@@ -1,1128 +1,714 @@
 /* =========================================================
-   آبادینو | محیط سه‌بعدی واقعی آبادی - Three.js
-   Elevated Front View with a Slight Downward Angle
+   آبادینو | موتور سه‌بعدی واقعی WebGL (Three.js) — village.js
+   نمای روبرو از ارتفاع با شیب ملایم، کویر زرد، کوهستان سه‌بعدی،
+   رودخانه با حاشیه سبز باریک، خرابه‌های خشتی با خشت‌های مجزا و ابر گذار
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
-  let api = null, playerData = null, canvas = null, renderer = null, scene = null, camera = null;
-  let frameId = 0, clock = null, raycaster = null, pointer = null;
-  let target = null, world = null, cloudGroup = null, cloudState = null;
-  let isPointerDown = false, movedPointer = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
-  let pinchDistance = 0, startFov = 42, selectedRuinId = null, resizeObserver = null;
-  let zoom = 42, initialized = false, disposed = false;
+  let api = null;
+  let playerData = null;
+  let canvas = null;
+  let animId = null;
 
-  const RUINS = [
+  // متغیرهای Three.js
+  let THREE_LIB = null;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let waterMesh = null;
+  let ruinGroups = [];
+  let raycaster = null;
+  let selectedRuinId = null;
+  let isSceneBuilt = false;
+
+  // کنترل دوربین (Elevated Front View with Slight Downward Angle)
+  // فاصله از ۴۵ (نمای خیلی نزدیک خشت‌ها) تا ۹۵۰ (دورنمایی بسیار وسیع)
+  let targetX = 0;
+  let targetZ = 20;
+  let camDist = 360;
+  let targetCamDist = 360;
+  const CAM_PITCH = 0.62; // شیب ملایم رو به پایین (رادیان ~ ۳۵ درجه)
+
+  let isDragging = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let pinchStartDist = 0;
+  let pinchStartCamDist = 360;
+
+  // لایه ابرهای گذار (Clash of Clans style)
+  let cloudCanvas = null;
+  let cloudCtx = null;
+  let cloudActive = false;
+  let cloudPhase = "in";
+  let cloudProgress = 0;
+  let cloudPuffs = [];
+
+  // مشخصات خرابه‌های خشتی و گلی
+  const RUINS_DATA = [
     {
-      id: 'ruin_qanat_tower',
-      title: 'برج و دهانه خشتی قنات کهن',
-      note: 'دیواره‌های خشتی در اثر فرسایش کویر ترک خورده و توده‌های گل در پای پی ریخته‌اند؛ چاه قنات در مرکز نیمه‌مسدود است.',
-      x: -95, z: 80, w: 34, d: 24, h: 18, kind: 'tower'
+      id: "ruin_qanat_tower",
+      title: "برج و دهانه خشتی قنات کهن",
+      note: "دیواره‌های خشتی در اثر فرسایش کویر فرو ریخته و توده‌های گل و خشت خام در پای پی جمع شده‌اند؛ رگه آب در عمق قنات زنده است.",
+      x: -135, z: -25, w: 34, d: 28, h: 24, brokenCorner: 1
     },
     {
-      id: 'ruin_mud_granary',
-      title: 'انبار غله خشتی و گلی فروریخته',
-      note: 'سقف گنبدیِ خشتی فرو ریخته است؛ ردیف‌های خشت خام در دیواره سالم‌تر دیده می‌شوند و گلِ نرم دور تا دورش را گرفته.',
-      x: 92, z: 125, w: 42, d: 28, h: 16, kind: 'granary'
+      id: "ruin_mud_granary",
+      title: "انبار غله خشتی و گلی فروریخته",
+      note: "طاق گلی انبار فرو ریخته است؛ ردیف خشت‌های آفتاب‌خشک در بخش سالم‌تر دیوار دیده می‌شوند و گلِ خشک‌شده اطرافش را گرفته.",
+      x: 125, z: -55, w: 42, d: 30, h: 20, brokenCorner: -1
     },
     {
-      id: 'ruin_river_mill',
-      title: 'آسیاب خشتی حاشیه رود',
-      note: 'دیوارهای گلی کنار نوار سبزِ رودخانه فرسوده شده‌اند؛ تکه‌های خشت و گلِ خیس در حاشیه تلنبار شده‌اند.',
-      x: -48, z: 250, w: 36, d: 24, h: 15, kind: 'mill'
+      id: "ruin_river_mill",
+      title: "آسیاب خشتی حاشیه رود",
+      note: "دیوارهای گلی کنار نوار سبزِ رودخانه شسته و فرسوده شده‌اند؛ تکه‌های خشت و توده‌های گل در حاشیه آن ریخته است.",
+      x: -55, z: 125, w: 36, d: 28, h: 19, brokenCorner: 1
     },
     {
-      id: 'ruin_caravan_gate',
-      title: 'دروازه و باروی خشتی کاروان‌سرا',
-      note: 'بقایای یک کاروان‌سرای کویری با خشت‌های آفتاب‌خشک و توده‌های گلِ فروریخته از طاقِ شکسته.',
-      x: 135, z: 285, w: 48, d: 30, h: 20, kind: 'gate'
+      id: "ruin_caravan_gate",
+      title: "دروازه و باروی خشتی کاروان‌سرا",
+      note: "بقایای کاروان‌سرای قدیمی در مسیر کویر با خشت‌های چیده‌شده و توده‌های گل ریخته‌شده از طاقِ شکسته.",
+      x: 155, z: 105, w: 46, d: 34, h: 26, brokenCorner: 1
     }
   ];
 
-  const THREE_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js';
-
-  function loadThree() {
-    if (window.THREE) return Promise.resolve(window.THREE);
-    if (window.__abadinoThreePromise) return window.__abadinoThreePromise;
-
-    window.__abadinoThreePromise = new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = THREE_CDN;
-      s.async = true;
-
-      s.onload = () => window.THREE
-        ? resolve(window.THREE)
-        : reject(new Error('Three.js بارگذاری نشد'));
-
-      s.onerror = () => reject(new Error('دریافت کتابخانه سه‌بعدی ناموفق بود'));
-
+  // بارگذاری خودکار Three.js از CDN بدون نیاز به تغییر index.html
+  function loadThreeJS() {
+    return new Promise((resolve, reject) => {
+      if (window.THREE) return resolve(window.THREE);
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+      s.onload = () => resolve(window.THREE);
+      s.onerror = () => reject(new Error("Three.js load failed"));
       document.head.appendChild(s);
     });
-
-    return window.__abadinoThreePromise;
   }
 
-  const rand = (a, b) => a + Math.random() * (b - a);
-
-  const mat = (color, roughness = .92) =>
-    new THREE.MeshStandardMaterial({ color, roughness });
-
-  function makeNoise(seed) {
-    let x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-    return x - Math.floor(x);
+  // معادله مسیر رودخانه (z بر حسب x)
+  function riverCenterZ(x) {
+    return 48 + Math.sin(x * 0.0055) * 62 + Math.cos(x * 0.0021) * 34;
   }
 
-  function createTerrain() {
-    const size = 2600, seg = 150;
+  // ارتفاع زمین در هر نقطه (کوهستان در شمال، دشت زرد در میانه، بستر گود رودخانه)
+  function getTerrainHeight(x, z) {
+    // ۱. موج‌های ملایم شن کویری
+    let h =
+      Math.sin(x * 0.014) * Math.cos(z * 0.014) * 2.2 +
+      Math.sin(x * 0.032 + z * 0.025) * 0.85;
 
-    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
-    geo.rotateX(-Math.PI / 2);
+    // ۲. کوهستان و کوهپایه واقعی در شمال (z منفی)
+    if (z < -170) {
+      const mFactor = Math.min(1, (-170 - z) / 420);
+      const ridge1 = Math.abs(Math.sin(x * 0.0062 + 0.7)) * 125 + Math.cos(x * 0.015) * 38;
+      const ridge2 = Math.abs(Math.sin(x * 0.019 - z * 0.008)) * 45;
+      h += Math.pow(mFactor, 1.45) * (ridge1 + ridge2 + 55);
+    }
+
+    // ۳. گود شدن بستر رودخانه
+    const distRiver = Math.abs(z - riverCenterZ(x));
+    if (distRiver < 34) {
+      const t = 1 - distRiver / 34;
+      h -= Math.pow(t, 1.8) * 11.5;
+    }
+
+    return h;
+  }
+
+  // ساخت بافت رویه‌ای شن کویری و بافت خشت خام (بدون نیاز به عکس بیرونی)
+  function createSandTexture(THREE) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#e0c082";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4500; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      g.fillStyle = Math.random() > 0.5 ? "rgba(255,244,214,0.18)" : "rgba(145,102,42,0.16)";
+      g.fillRect(x, y, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(36, 36);
+    return tex;
+  }
+
+  function createAdobeTexture(THREE) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#b88952";
+    g.fillRect(0, 0, 256, 256);
+    // ردیف‌های خشت و ملات کاهگل
+    const rows = 10;
+    const rowH = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      const offset = (r % 2) * 32;
+      g.strokeStyle = "rgba(82, 52, 22, 0.45)";
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+      for (let x = -32; x < 288; x += 64) {
+        g.fillStyle = `rgba(${175 + Math.random() * 30}, ${125 + Math.random() * 25}, ${70 + Math.random() * 20}, 0.55)`;
+        g.fillRect(x + offset + 2, y + 2, 60, rowH - 4);
+        g.beginPath(); g.moveTo(x + offset, y); g.lineTo(x + offset, y + rowH); g.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  // ساخت یک خرابه سه‌بعدی خشتی و گلی با خشت‌های جداگانه و توده‌های گل
+  function buildMudBrickRuin(THREE, data, adobeMat, brickMat, mudMat) {
+    const group = new THREE.Group();
+    const groundY = getTerrainHeight(data.x, data.z);
+    group.position.set(data.x, groundY, data.z);
+    group.userData = { ruin: data };
+
+    const wallThick = 3.2;
+    const w = data.w;
+    const d = data.d;
+    const h = data.h;
+
+    // دیوار پشتی (سالم‌تر)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallThick), adobeMat);
+    backWall.position.set(0, h * 0.5 - 1, -d * 0.5);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    group.add(backWall);
+
+    // دیوار کناری سالم
+    const intactSideX = data.brokenCorner > 0 ? -w * 0.5 : w * 0.5;
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, h * 0.88, d), adobeMat);
+    sideWall.position.set(intactSideX, h * 0.44 - 1, 0);
+    sideWall.castShadow = true;
+    sideWall.receiveShadow = true;
+    group.add(sideWall);
+
+    // دیوار کناری نیمه‌فروریخته (ارتفاع کوتاه‌تر)
+    const brokenSideX = -intactSideX;
+    const brokenSide = new THREE.Mesh(new THREE.BoxGeometry(wallThick, h * 0.36, d * 0.55), adobeMat);
+    brokenSide.position.set(brokenSideX, h * 0.18 - 1, -d * 0.22);
+    brokenSide.castShadow = true;
+    brokenSide.receiveShadow = true;
+    group.add(brokenSide);
+
+    // دیوار جلویی شکسته (فقط نیمه سالم)
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(w * 0.46, h * 0.62, wallThick), adobeMat);
+    frontWall.position.set(intactSideX * 0.52, h * 0.31 - 1, d * 0.5);
+    frontWall.castShadow = true;
+    frontWall.receiveShadow = true;
+    group.add(frontWall);
+
+    // خشت‌های جداگانه سه‌بعدی روی لبه‌های شکسته دیوار (وقتی زوم کنی تک‌تک خشت‌ها دیده می‌شوند)
+    const brickGeo = new THREE.BoxGeometry(3.4, 1.7, 2.2);
+    for (let i = 0; i < 16; i++) {
+      const b = new THREE.Mesh(brickGeo, brickMat);
+      const t = i / 16;
+      const bx = (t - 0.5) * w * 0.85;
+      const by = (i % 3 === 0 ? h * 0.96 : h * 0.62) - (data.brokenCorner > 0 ? Math.max(0, bx * 0.35) : Math.max(0, -bx * 0.35));
+      b.position.set(bx, Math.max(2, by), -d * 0.5 + (Math.random() - 0.5) * 1.4);
+      b.rotation.set((Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.15);
+      b.castShadow = true;
+      b.receiveShadow = true;
+      group.add(b);
+    }
+
+    // توده‌های گل و آوار ریخته‌شده روی زمین در سمت فروریخته
+    const mudGeo = new THREE.DodecahedronGeometry(1, 1);
+    const rubbleBaseX = brokenSideX * 0.65;
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.Mesh(mudGeo, mudMat);
+      const sx = 4 + Math.random() * 7;
+      const sy = 1.6 + Math.random() * 2.8;
+      const sz = 4 + Math.random() * 6;
+      m.scale.set(sx, sy, sz);
+      m.position.set(
+        rubbleBaseX + (Math.random() - 0.5) * 22,
+        sy * 0.35 - 0.8,
+        d * 0.25 + (Math.random() - 0.5) * 22
+      );
+      m.rotation.y = Math.random() * Math.PI;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+    }
+
+    // خشت‌های افتاده و پراکنده روی توده‌های گل
+    for (let i = 0; i < 18; i++) {
+      const fb = new THREE.Mesh(brickGeo, brickMat);
+      fb.position.set(
+        rubbleBaseX + (Math.random() - 0.5) * 26,
+        0.9 + Math.random() * 1.6,
+        d * 0.28 + (Math.random() - 0.5) * 26
+      );
+      fb.rotation.set(
+        (Math.random() - 0.5) * 0.6,
+        Math.random() * Math.PI,
+        (Math.random() - 0.5) * 0.6
+      );
+      fb.castShadow = true;
+      fb.receiveShadow = true;
+      group.add(fb);
+    }
+
+    // حلقه طلایی انتخاب (مخفی تا وقتی روی خرابه کلیک شود)
+    const ringGeo = new THREE.RingGeometry(Math.max(w, d) * 0.66, Math.max(w, d) * 0.72, 40);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf5b942, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.6;
+    ring.visible = false;
+    group.add(ring);
+    group.userData.ring = ring;
+
+    return group;
+  }
+
+  function buildScene(THREE) {
+    if (isSceneBuilt) return;
+    THREE_LIB = THREE;
+
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdcc7a1);
+    scene.fog = new THREE.FogExp2(0xdcc7a1, 0.00068);
+
+    camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 2, 4200);
+    raycaster = new THREE.Raycaster();
+
+    // نورپردازی واقعی آفتاب کویر ایران
+    const hemiLight = new THREE.HemisphereLight(0xfff6dd, 0x8a6a3d, 0.68);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.35);
+    sunLight.position.set(280, 390, 220);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 50;
+    sunLight.shadow.camera.far = 1400;
+    const dShadow = 360;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // زمین بسیار وسیع سه‌بعدی (۲۲۰۰ در ۲۲۰۰ واحد) با کوهستان، دشت زرد و بستر رود
+    const size = 2200;
+    const segs = 170;
+    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+    geo.rotateX(-Math.PI * 0.5);
 
     const pos = geo.attributes.position;
     const colors = [];
-
-    const c1 = new THREE.Color('#b99058');
-    const c2 = new THREE.Color('#d7b77d');
-    const c3 = new THREE.Color('#9c794c');
+    const cDesert = new THREE.Color(0xdfb871);
+    const cDesertWarm = new THREE.Color(0xcfa156);
+    const cFoothill = new THREE.Color(0xb08a58);
+    const cMountain = new THREE.Color(0x7c6855);
+    const cPeak = new THREE.Color(0xbdb1a1);
+    const cGreenBank = new THREE.Color(0x558736);
+    const cWetSand = new THREE.Color(0x9b7946);
+    const tmpCol = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
+      const y = getTerrainHeight(x, z);
+      pos.setY(i, y);
 
-      const n =
-        Math.sin(x * .021) * Math.cos(z * .018) +
-        Math.sin((x + z) * .047) * .22 +
-        Math.cos(z * .008) * .35;
+      const distRiver = Math.abs(z - riverCenterZ(x));
 
-      const h = n * 1.35 + Math.sin(x * .006 + z * .004) * .8;
-
-      pos.setY(i, h);
-
-      const grain = makeNoise(i * .31) * .13;
-
-      const col = c1.clone().lerp(
-        c2,
-        Math.max(0, Math.min(1, .38 + n * .18 + grain))
-      );
-
-      col.lerp(c3, Math.max(0, Math.min(.18, grain * .45)));
-
-      colors.push(col.r, col.g, col.b);
+      if (y > 68) {
+        tmpCol.copy(cMountain).lerp(cPeak, Math.min(1, (y - 68) / 85));
+      } else if (y > 16) {
+        tmpCol.copy(cFoothill).lerp(cMountain, (y - 16) / 52);
+      } else if (distRiver < 22) {
+        tmpCol.copy(cWetSand);
+      } else if (distRiver < 40) {
+        // فقط یک نوار باریک سبز در کنار رودخانه
+        const gBlend = 1 - Math.abs(distRiver - 30) / 10;
+        tmpCol.copy(cDesert).lerp(cGreenBank, Math.max(0, Math.min(1, gBlend * 0.92)));
+      } else {
+        const n = (Math.sin(x * 0.02) * Math.cos(z * 0.02) + 1) * 0.5;
+        tmpCol.copy(cDesert).lerp(cDesertWarm, n * 0.55);
+      }
+      colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
     }
 
-    geo.setAttribute(
-      'color',
-      new THREE.Float32BufferAttribute(colors, 3)
-    );
-
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    const ground = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 1
-      })
-    );
-
-    ground.receiveShadow = true;
-    ground.position.z = 430;
-    scene.add(ground);
-
-    const duneMat = mat('#c5a16c');
-
-    for (let i = 0; i < 34; i++) {
-      const x = rand(-1100, 1100);
-      const z = rand(-650, 1450);
-      const r = rand(35, 115);
-
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 12, 8),
-        duneMat
-      );
-
-      m.position.set(x, -1.7, z);
-      m.scale.set(r * .95, rand(1.2, 3.8), r * .48);
-      m.receiveShadow = true;
-
-      scene.add(m);
-    }
-  }
-
-  function ribbon(points, width, material, y = .15) {
-    const verts = [];
-    const indices = [];
-
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      const prev = points[Math.max(0, i - 1)];
-      const next = points[Math.min(points.length - 1, i + 1)];
-
-      const dx = next.x - prev.x;
-      const dz = next.z - prev.z;
-      const len = Math.hypot(dx, dz) || 1;
-
-      const ox = -dz / len * width * .5;
-      const oz = dx / len * width * .5;
-
-      verts.push(
-        p.x + ox, y, p.z + oz,
-        p.x - ox, y, p.z - oz
-      );
-
-      if (i < points.length - 1) {
-        const a = i * 2;
-        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
-    }
-
-    const g = new THREE.BufferGeometry();
-
-    g.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(verts, 3)
-    );
-
-    g.setIndex(indices);
-    g.computeVertexNormals();
-
-    const mesh = new THREE.Mesh(g, material);
-    mesh.receiveShadow = true;
-
-    scene.add(mesh);
-
-    return mesh;
-  }
-
-  function createRiverAndGreenBelt() {
-    const pts = [];
-
-    for (let i = 0; i <= 100; i++) {
-      const x = -1350 + i * 27;
-
-      const z =
-        205 +
-        Math.sin(x * .0024) * 112 +
-        Math.cos(x * .0009) * 58;
-
-      pts.push(new THREE.Vector3(x, 0, z));
-    }
-
-    ribbon(
-      pts,
-      30,
-      new THREE.MeshStandardMaterial({
-        color: '#397f88',
-        roughness: .26,
-        metalness: .08
-      }),
-      .15
-    );
-
-    const green = new THREE.MeshStandardMaterial({
-      color: '#667b43',
-      roughness: 1
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: createSandTexture(THREE),
+      roughness: 0.92,
+      metalness: 0.03
     });
+    const terrainMesh = new THREE.Mesh(geo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    scene.add(terrainMesh);
 
-    ribbon(
-      pts.map(p => new THREE.Vector3(p.x, 0, p.z - 17)),
-      23,
-      green,
-      .08
-    );
-
-    ribbon(
-      pts.map(p => new THREE.Vector3(p.x, 0, p.z + 17)),
-      23,
-      green,
-      .08
-    );
-
-    for (let i = 0; i < 88; i++) {
-      const p = pts[Math.floor(rand(2, 98))];
-      const side = Math.random() < .5 ? -1 : 1;
-
-      const x = p.x + rand(-12, 12);
-      const z = p.z + side * rand(20, 43);
-
-      const bush = new THREE.Group();
-
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(.22, .38, 1.8, 5),
-        mat('#6c5233')
-      );
-
-      trunk.position.y = .9;
-      bush.add(trunk);
-
-      const crown = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(rand(1.4, 2.7), 1),
-        new THREE.MeshStandardMaterial({
-          color: ['#667846', '#7d874a', '#536b3c'][i % 3],
-          roughness: 1
-        })
-      );
-
-      crown.position.y = 2.4;
-      crown.scale.y = .72;
-
-      bush.add(crown);
-
-      bush.position.set(x, .2, z);
-      bush.rotation.y = rand(0, 6.28);
-
-      scene.add(bush);
+    // سطح آب رودخانه درون بستر گودشده
+    const waterGeo = new THREE.PlaneGeometry(size, 64, 140, 2);
+    waterGeo.rotateX(-Math.PI * 0.5);
+    const wPos = waterGeo.attributes.position;
+    for (let i = 0; i < wPos.count; i++) {
+      const wx = wPos.getX(i);
+      const wzOffset = wPos.getZ(i);
+      wPos.setZ(i, riverCenterZ(wx) + wzOffset);
+      wPos.setY(i, -3.2);
     }
-  }
-
-  function createMountains() {
-    const palettes = [
-      '#89785f',
-      '#9a876a',
-      '#a99575',
-      '#766d5d'
-    ];
-
-    for (let i = 0; i < 34; i++) {
-      const x = -1450 + i * 70 + rand(-35, 35);
-      const z = 1080 + rand(-95, 140);
-      const h = rand(65, 210);
-      const r = rand(75, 180);
-
-      const g = new THREE.ConeGeometry(r, h, 7, 3);
-      const p = g.attributes.position;
-
-      for (let j = 0; j < p.count; j++) {
-        const v = makeNoise(j * 1.7 + i * 19);
-
-        p.setX(j, p.getX(j) * (0.82 + v * .32));
-        p.setZ(j, p.getZ(j) * (0.82 + v * .32));
-      }
-
-      g.computeVertexNormals();
-
-      const m = new THREE.Mesh(
-        g,
-        mat(palettes[i % palettes.length])
-      );
-
-      m.position.set(x, h * .48, z);
-      m.rotation.y = rand(-.4, .4);
-      m.receiveShadow = true;
-
-      scene.add(m);
-    }
-
-    for (let i = 0; i < 18; i++) {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 12, 8),
-        mat('#b29a76')
-      );
-
-      m.position.set(
-        rand(-1400, 1400),
-        rand(15, 35),
-        rand(760, 1020)
-      );
-
-      m.scale.set(
-        rand(80, 210),
-        rand(25, 65),
-        rand(45, 100)
-      );
-
-      scene.add(m);
-    }
-  }
-
-  function addBrick(
-    parent,
-    x,
-    y,
-    z,
-    w = 4.8,
-    h = 2.1,
-    d = 2.4,
-    rotation = 0
-  ) {
-    const g = new THREE.BoxGeometry(w, h, d);
-
-    const m = new THREE.Mesh(
-      g,
-      mat([
-        '#b7834e',
-        '#c4935c',
-        '#d0a16b',
-        '#a97849'
-      ][Math.floor(Math.random() * 4)])
-    );
-
-    m.position.set(x, y, z);
-    m.rotation.y = rotation;
-    m.castShadow = true;
-    m.receiveShadow = true;
-
-    parent.add(m);
-
-    return m;
-  }
-
-  function makeWall(
-    parent,
-    x,
-    z,
-    rows,
-    cols,
-    brickW = 5,
-    brickH = 2.2,
-    depth = 2.8,
-    broken = false
-  ) {
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (
-          broken &&
-          (
-            (c > cols * .62 && r > rows * .38) ||
-            (c < 1 && r > rows * .7)
-          )
-        ) {
-          continue;
-        }
-
-        const stagger = (r % 2) * brickW * .5;
-
-        addBrick(
-          parent,
-          x + (c - (cols - 1) / 2) * brickW + stagger,
-          yFor(r, brickH),
-          z,
-          brickW * .97,
-          brickH * .94,
-          depth,
-          rand(-.025, .025)
-        );
-      }
-    }
-  }
-
-  function yFor(row, h) {
-    return row * h + h * .5;
-  }
-
-  function createMudPile(parent, x, z, scale = 1) {
-    const m = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1, 2),
-      mat('#a77d50')
-    );
-
-    m.position.set(x, 1.3, z);
-
-    m.scale.set(
-      rand(8, 13) * scale,
-      rand(2.2, 4.2) * scale,
-      rand(5, 9) * scale
-    );
-
-    m.rotation.set(
-      rand(-.1, .1),
-      rand(0, 6.2),
-      rand(-.1, .1)
-    );
-
-    m.castShadow = true;
-    m.receiveShadow = true;
-
-    parent.add(m);
-
-    for (let i = 0; i < 8; i++) {
-      addBrick(
-        parent,
-        x + rand(-9, 9) * scale,
-        rand(.7, 3) * scale,
-        z + rand(-7, 7) * scale,
-        rand(3.2, 5.2) * scale,
-        rand(1.2, 2) * scale,
-        rand(1.8, 2.8) * scale,
-        rand(-.7, .7)
-      );
-    }
-  }
-
-  function createRuin(def) {
-    const root = new THREE.Group();
-
-    root.position.set(def.x, 0, def.z);
-    root.userData.ruinId = def.id;
-
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(def.w, 1.1, def.d),
-      mat('#92704b')
-    );
-
-    base.position.y = .25;
-    base.receiveShadow = true;
-
-    root.add(base);
-
-    const rows = Math.floor(def.h / 2.2);
-    const col = Math.max(5, Math.floor(def.w / 5));
-
-    makeWall(
-      root,
-      -def.w * .24,
-      -def.d * .43,
-      rows,
-      Math.max(3, Math.floor(col * .53)),
-      5, 2.2, 3, true
-    );
-
-    makeWall(
-      root,
-      def.w * .39,
-      0,
-      Math.max(3, rows - 3),
-      Math.max(3, Math.floor(col * .35)),
-      5, 2.2, 3, true
-    );
-
-    makeWall(
-      root,
-      0,
-      def.d * .42,
-      Math.max(2, rows - 4),
-      Math.max(4, col),
-      5, 2.2, 3, true
-    );
-
-    for (let i = 0; i < 12; i++) {
-      const b = addBrick(
-        root,
-        rand(-def.w * .42, def.w * .42),
-        rand(.8, 5),
-        rand(-def.d * .45, def.d * .45),
-        rand(3.5, 5.4),
-        rand(1.5, 2.3),
-        rand(2, 3.3),
-        rand(-.22, .22)
-      );
-
-      if (i % 3 === 0) {
-        b.rotation.z = rand(-.18, .18);
-      }
-    }
-
-    for (let i = 0; i < 8; i++) {
-      createMudPile(
-        root,
-        rand(-def.w * .55, def.w * .55),
-        rand(-def.d * .6, def.d * .6),
-        rand(.65, 1.05)
-      );
-    }
-
-    for (let i = 0; i < 15; i++) {
-      addBrick(
-        root,
-        rand(-def.w * .62, def.w * .62),
-        rand(.55, 1.1),
-        rand(-def.d * .68, def.d * .68),
-        rand(3, 5.4),
-        rand(1.1, 1.7),
-        rand(1.8, 3),
-        rand(-1, 1)
-      );
-    }
-
-    const dark = new THREE.Mesh(
-      new THREE.CylinderGeometry(5, 6, .35, 18),
-      mat('#42382b')
-    );
-
-    dark.position.set(-def.w * .1, .18, 0);
-
-    root.add(dark);
-
-    scene.add(root);
-
-    return root;
-  }
-
-  function createDistantDetails() {
-    const rockMat = mat('#9e815c');
-
-    for (let i = 0; i < 95; i++) {
-      const r = rand(.8, 2.8);
-
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(r, 0),
-        rockMat
-      );
-
-      rock.position.set(
-        rand(-1100, 1100),
-        r * .45,
-        rand(-300, 1150)
-      );
-
-      rock.rotation.set(
-        rand(0, 1),
-        rand(0, 6),
-        rand(0, 1)
-      );
-
-      rock.scale.y = .55;
-
-      scene.add(rock);
-    }
-  }
-
-  function buildCloudCurtain() {
-    cloudGroup = new THREE.Group();
-
-    camera.add(cloudGroup);
-    cloudGroup.position.set(0, 0, -70);
-
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: '#eee9df',
-      roughness: 1,
+    waterGeo.computeVertexNormals();
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x167b96,
+      roughness: 0.18,
+      metalness: 0.28,
       transparent: true,
-      opacity: .97,
-      depthWrite: false
+      opacity: 0.88
     });
+    waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.receiveShadow = true;
+    scene.add(waterMesh);
 
-    for (let row = 0; row < 5; row++) {
-      for (let col = 0; col < 7; col++) {
-        const puff = new THREE.Mesh(
-          new THREE.SphereGeometry(rand(28, 42), 12, 9),
-          cloudMat.clone()
-        );
-
-        puff.position.set(
-          (col - 3) * 64 + rand(-15, 15),
-          (row - 2) * 48 + rand(-14, 14),
-          0
-        );
-
-        puff.scale.set(
-          rand(1.2, 1.8),
-          rand(.7, 1.05),
-          .55
-        );
-
-        cloudGroup.add(puff);
-      }
-    }
-
-    cloudGroup.visible = false;
-  }
-
-  function startCloudTransition() {
-    if (!cloudGroup) return;
-
-    cloudGroup.visible = true;
-    cloudGroup.position.set(0, 0, -70);
-    cloudGroup.scale.set(1.45, 1.35, 1);
-
-    cloudState = {
-      t: 0,
-      phase: 'cover'
-    };
-  }
-
-  function updateClouds(dt) {
-    if (!cloudState || !cloudGroup) return;
-
-    cloudState.t += dt;
-
-    if (cloudState.phase === 'cover') {
-      const p = Math.min(1, cloudState.t / 0.68);
-
-      cloudGroup.position.z = -Math.max(0, 1 - p) * 45;
-
-      if (p >= 1) {
-        cloudState.phase = 'reveal';
-        cloudState.t = 0;
-      }
-    } else {
-      const p = Math.min(1, cloudState.t / 1.35);
-      const e = p * p * (3 - 2 * p);
-
-      cloudGroup.position.x = -e * 1050;
-      cloudGroup.position.y = e * 420;
-
-      cloudGroup.children.forEach(o => {
-        o.material.opacity = 1 - e;
+    // بوته‌ها و درختچه‌های سبز فقط در نوار باریک کنار رودخانه
+    const bushGeo = new THREE.DodecahedronGeometry(3.2, 0);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x457528, roughness: 0.9 });
+    for (let x = -520; x <= 520; x += 26) {
+      const rz = riverCenterZ(x);
+      [-1, 1].forEach(side => {
+        if (Math.random() < 0.45) return;
+        const bx = x + (Math.random() - 0.5) * 14;
+        const bz = rz + side * (25 + Math.random() * 11);
+        const by = getTerrainHeight(bx, bz);
+        const bush = new THREE.Mesh(bushGeo, bushMat);
+        const sc = 0.65 + Math.random() * 0.85;
+        bush.scale.set(sc, sc * 0.8, sc);
+        bush.position.set(bx, by + sc * 1.4, bz);
+        bush.castShadow = true;
+        scene.add(bush);
       });
+    }
 
-      if (p >= 1) {
-        cloudGroup.visible = false;
-        cloudState = null;
+    // خرابه‌های واقعی خشتی و گلی
+    const adobeMat = new THREE.MeshStandardMaterial({
+      map: createAdobeTexture(THREE),
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const brickMat = new THREE.MeshStandardMaterial({
+      color: 0xc9965b,
+      roughness: 0.9,
+      metalness: 0.02
+    });
+    const mudMat = new THREE.MeshStandardMaterial({
+      color: 0x9c7040,
+      roughness: 0.96,
+      metalness: 0.01
+    });
+
+    ruinGroups = [];
+    RUINS_DATA.forEach(data => {
+      const grp = buildMudBrickRuin(THREE, data, adobeMat, brickMat, mudMat);
+      scene.add(grp);
+      ruinGroups.push(grp);
+    });
+
+    isSceneBuilt = true;
+  }
+
+  // ساخت لایه ابرهای گذار روی صفحه
+  function ensureCloudLayer() {
+    if (cloudCanvas) return;
+    const stage = document.getElementById("stage-village");
+    if (!stage) return;
+    cloudCanvas = document.createElement("canvas");
+    cloudCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-events:none;";
+    stage.appendChild(cloudCanvas);
+    cloudCtx = cloudCanvas.getContext("2d");
+  }
+
+  function startClouds() {
+    ensureCloudLayer();
+    if (!cloudCanvas) return;
+    cloudCanvas.width = window.innerWidth;
+    cloudCanvas.height = window.innerHeight;
+    cloudPuffs = [];
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 7; c++) {
+        cloudPuffs.push({
+          nx: (c + 0.5) / 7 + (Math.random() - 0.5) * 0.08,
+          ny: (r + 0.5) / 5 + (Math.random() - 0.5) * 0.08,
+          rad: 165 + Math.random() * 90,
+          speed: 0.8 + Math.random() * 0.4,
+          bright: Math.random() > 0.45
+        });
       }
+    }
+    cloudActive = true;
+    cloudPhase = "in";
+    cloudProgress = 0;
+  }
+
+  function renderClouds(dt) {
+    if (!cloudActive || !cloudCtx) return;
+    const w = cloudCanvas.width;
+    const h = cloudCanvas.height;
+    const diag = Math.hypot(w, h);
+    cloudCtx.clearRect(0, 0, w, h);
+
+    if (cloudPhase === "in") {
+      cloudProgress = Math.min(1, cloudProgress + dt * 1.5);
+      if (cloudProgress >= 1) { cloudPhase = "out"; cloudProgress = 0; }
+    } else {
+      cloudProgress = Math.min(1, cloudProgress + dt * 1.15);
+      if (cloudProgress >= 1) { cloudActive = false; cloudCtx.clearRect(0, 0, w, h); return; }
+    }
+
+    for (const p of cloudPuffs) {
+      let cx = p.nx * w;
+      let cy = p.ny * h;
+      let alpha = 0.96;
+
+      if (cloudPhase === "in") {
+        const ease = 1 - Math.pow(1 - cloudProgress, 3);
+        const off = (1 - ease) * diag * 0.65 * p.speed;
+        cx += (cx < w * 0.5 ? -off : off);
+        cy += (cy < h * 0.5 ? -off * 0.4 : off * 0.4);
+        alpha = Math.min(0.98, ease * 1.15);
+      } else {
+        const ease = Math.pow(cloudProgress, 2.2);
+        const off = ease * diag * 0.85 * p.speed;
+        cx += (cx < w * 0.5 ? -off : off);
+        cy += (cy < h * 0.5 ? -off * 0.35 : off * 0.35);
+        alpha = Math.max(0, 1 - ease * 1.05);
+      }
+
+      const r = p.rad * Math.max(w, h) / 600;
+      const grad = cloudCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+      grad.addColorStop(0, p.bright ? `rgba(255,252,244,${alpha})` : `rgba(238,232,220,${alpha})`);
+      grad.addColorStop(0.58, `rgba(214,205,190,${alpha * 0.78})`);
+      grad.addColorStop(1, "rgba(180,168,150,0)");
+      cloudCtx.fillStyle = grad;
+      cloudCtx.beginPath();
+      cloudCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      cloudCtx.fill();
     }
   }
 
-  function setupScene() {
-    scene = new THREE.Scene();
-
-    scene.background = new THREE.Color('#b9c9c8');
-    scene.fog = new THREE.FogExp2('#c8b99e', .00048);
-
-    camera = new THREE.PerspectiveCamera(zoom, 1, .1, 4200);
-
-    target = new THREE.Vector3(0, 0, 410);
-
-    camera.position.set(0, 190, -175);
-    camera.lookAt(target);
-
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance'
-    });
-
-    renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, 1.65)
-    );
-
-    renderer.setSize(
-      canvas.clientWidth || innerWidth,
-      canvas.clientHeight || innerHeight,
-      false
-    );
-
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-
-    scene.add(
-      new THREE.HemisphereLight('#f4e9d2', '#765a3c', 2.0)
-    );
-
-    const sun = new THREE.DirectionalLight('#fff0d4', 3.1);
-
-    sun.position.set(-360, 620, -220);
-    sun.castShadow = true;
-
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -650;
-    sun.shadow.camera.right = 650;
-    sun.shadow.camera.top = 700;
-    sun.shadow.camera.bottom = -400;
-
-    scene.add(sun);
-
-    raycaster = new THREE.Raycaster();
-    pointer = new THREE.Vector2();
-    clock = new THREE.Clock();
-
-    createTerrain();
-    createMountains();
-    createRiverAndGreenBelt();
-    createDistantDetails();
-
-    world = new THREE.Group();
-    scene.add(world);
-
-    RUINS.forEach(r => world.add(createRuin(r)));
-
-    buildCloudCurtain();
+  function updateCamera() {
+    if (!camera) return;
+    camDist += (targetCamDist - camDist) * 0.14;
+    const camY = Math.sin(CAM_PITCH) * camDist;
+    const camOffsetZ = Math.cos(CAM_PITCH) * camDist;
+    camera.position.set(targetX, camY, targetZ + camOffsetZ);
+    camera.lookAt(targetX, 0, targetZ);
   }
 
-  function resize() {
-    if (!renderer || !camera) return;
+  let lastTime = performance.now();
+  function animate(now) {
+    const dt = Math.min(0.05, (now - lastTime) * 0.001);
+    lastTime = now;
 
-    const w = canvas.clientWidth || innerWidth;
-    const h = canvas.clientHeight || innerHeight;
-
-    renderer.setSize(w, h, false);
-
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    if (renderer && scene && camera) {
+      updateCamera();
+      if (waterMesh) {
+        waterMesh.position.y = Math.sin(now * 0.0018) * 0.18;
+      }
+      renderer.render(scene, camera);
+    }
+    renderClouds(dt);
+    animId = requestAnimationFrame(animate);
   }
 
   function showRuinInfo(ruin) {
-    const card = document.getElementById('village-ruin-card');
-
+    selectedRuinId = ruin.id;
+    ruinGroups.forEach(g => {
+      if (g.userData.ring) g.userData.ring.visible = g.userData.ruin.id === ruin.id;
+    });
+    const card = document.getElementById("village-ruin-card");
     if (!card) return;
-
-    document.getElementById('ruin-card-title').textContent =
-      '🏚️ ' + ruin.title;
-
-    document.getElementById('ruin-card-desc').textContent =
-      ruin.note;
-
-    card.classList.remove('hidden');
+    document.getElementById("ruin-card-title").textContent = `🏚️ ${ruin.title}`;
+    document.getElementById("ruin-card-desc").textContent = ruin.note;
+    card.classList.remove("hidden");
   }
 
   function hideRuinInfo() {
     selectedRuinId = null;
-
-    const card = document.getElementById('village-ruin-card');
-
-    if (card) card.classList.add('hidden');
+    ruinGroups.forEach(g => { if (g.userData.ring) g.userData.ring.visible = false; });
+    const card = document.getElementById("village-ruin-card");
+    if (card) card.classList.add("hidden");
   }
 
-  function pickRuin(clientX, clientY) {
-    if (cloudState) return;
-
+  function handleTap(clientX, clientY) {
+    if (!raycaster || !camera || !THREE_LIB || cloudActive) return;
     const rect = canvas.getBoundingClientRect();
-
-    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-
-    raycaster.setFromCamera(pointer, camera);
-
-    const hits = raycaster.intersectObjects(world.children, true);
-
-    const obj = hits.find(h => {
-      let p = h.object;
-
-      while (p && p !== world) {
-        if (p.userData.ruinId) return true;
-        p = p.parent;
-      }
-
-      return false;
-    });
-
-    if (obj) {
-      let p = obj.object;
-
-      while (p && p !== world && !p.userData.ruinId) {
-        p = p.parent;
-      }
-
-      const id = p && p.userData.ruinId;
-      const r = RUINS.find(x => x.id === id);
-
-      if (r) {
-        selectedRuinId = id;
-        showRuinInfo(r);
-
-        if (api?.playChime) {
-          api.playChime(587.33, .1);
-        }
-
+    const mouse = new THREE_LIB.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(ruinGroups, true);
+    if (hits.length > 0) {
+      let obj = hits[0].object;
+      while (obj && !obj.userData.ruin) obj = obj.parent;
+      if (obj && obj.userData.ruin) {
+        if (api && api.playChime) api.playChime(587.33, 0.1);
+        showRuinInfo(obj.userData.ruin);
         return;
       }
     }
-
     hideRuinInfo();
-  }
-
-  function setZoom(v) {
-    zoom = Math.max(24, Math.min(68, v));
-
-    camera.fov = zoom;
-    camera.updateProjectionMatrix();
   }
 
   function bindControls() {
-    canvas.style.touchAction = 'none';
-    canvas.style.cursor = 'grab';
-
-    canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' && e.isPrimary === false) return;
-
-      isPointerDown = true;
-      movedPointer = false;
-
-      downX = lastX = e.clientX;
-      downY = lastY = e.clientY;
-
-      canvas.setPointerCapture?.(e.pointerId);
-      canvas.style.cursor = 'grabbing';
+    window.addEventListener("resize", () => {
+      if (renderer && camera) {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+      if (cloudCanvas) {
+        cloudCanvas.width = window.innerWidth;
+        cloudCanvas.height = window.innerHeight;
+      }
     });
 
-    canvas.addEventListener('pointermove', e => {
-      if (!isPointerDown) return;
-
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-
-      if (
-        Math.hypot(
-          e.clientX - downX,
-          e.clientY - downY
-        ) > 5
-      ) {
-        movedPointer = true;
-      }
-
-      const scale = (zoom / 42) * 1.15;
-
-      target.x -= dx * scale;
-      target.z += dy * scale * 1.35;
-
-      target.x = Math.max(-950, Math.min(950, target.x));
-      target.z = Math.max(80, Math.min(850, target.z));
-
-      camera.position.x = target.x;
-      camera.position.z = target.z - 585;
-
-      camera.lookAt(target);
-
-      lastX = e.clientX;
-      lastY = e.clientY;
+    canvas.addEventListener("mousedown", e => {
+      isDragging = true; dragMoved = false;
+      dragStartX = e.clientX; dragStartY = e.clientY;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      if (Math.hypot(dx, dy) > 4) dragMoved = true;
+      const panSpeed = camDist * 0.00145;
+      targetX = Math.max(-580, Math.min(580, targetX - dx * panSpeed));
+      targetZ = Math.max(-280, Math.min(480, targetZ - dy * panSpeed * 1.25));
+      dragStartX = e.clientX; dragStartY = e.clientY;
+    });
+    window.addEventListener("mouseup", e => {
+      if (isDragging && !dragMoved) handleTap(e.clientX, e.clientY);
+      isDragging = false;
     });
 
-    const end = e => {
-      if (!isPointerDown) return;
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      targetCamDist = Math.max(45, Math.min(950, targetCamDist + (e.deltaY > 0 ? 48 : -48)));
+    }, { passive: false });
 
-      isPointerDown = false;
-      canvas.style.cursor = 'grab';
-
-      if (!movedPointer) {
-        pickRuin(e.clientX, e.clientY);
+    canvas.addEventListener("touchstart", e => {
+      if (e.touches.length === 1) {
+        isDragging = true; dragMoved = false;
+        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        pinchStartCamDist = targetCamDist;
       }
-    };
+    }, { passive: true });
 
-    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener("touchmove", e => {
+      if (e.touches.length === 1 && isDragging) {
+        const dx = e.touches[0].clientX - dragStartX;
+        const dy = e.touches[0].clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 5) dragMoved = true;
+        const panSpeed = camDist * 0.0016;
+        targetX = Math.max(-580, Math.min(580, targetX - dx * panSpeed));
+        targetZ = Math.max(-280, Math.min(480, targetZ - dy * panSpeed * 1.25));
+        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+      } else if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        targetCamDist = Math.max(45, Math.min(950, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+      }
+    }, { passive: true });
 
-    canvas.addEventListener('pointercancel', () => {
-      isPointerDown = false;
-      canvas.style.cursor = 'grab';
+    canvas.addEventListener("touchend", e => {
+      if (isDragging && !dragMoved && e.changedTouches.length === 1) {
+        handleTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }
+      isDragging = false; pinchStartDist = 0;
     });
 
-    canvas.addEventListener(
-      'wheel',
-      e => {
-        e.preventDefault();
-
-        setZoom(zoom + (e.deltaY < 0 ? -2.8 : 2.8));
-      },
-      { passive: false }
-    );
-
-    canvas.addEventListener(
-      'touchstart',
-      e => {
-        if (e.touches.length === 2) {
-          pinchDistance = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-          );
-
-          startFov = zoom;
-        }
-      },
-      { passive: true }
-    );
-
-    canvas.addEventListener(
-      'touchmove',
-      e => {
-        if (e.touches.length === 2 && pinchDistance) {
-          const d = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-          );
-
-          setZoom(startFov * pinchDistance / d);
-        }
-      },
-      { passive: true }
-    );
-
-    canvas.addEventListener(
-      'touchend',
-      () => {
-        pinchDistance = 0;
-      },
-      { passive: true }
-    );
-
-    document
-      .getElementById('btn-village-center')
-      ?.addEventListener('click', () => {
-        target.set(0, 0, 410);
-
-        camera.position.set(0, 190, -175);
-        camera.lookAt(target);
-
-        setZoom(42);
-        hideRuinInfo();
-
-        if (api?.playChime) {
-          api.playChime(523.25, .1);
-        }
-      });
-
-    document
-      .getElementById('btn-village-zoom-in')
-      ?.addEventListener('click', () => {
-        setZoom(zoom - 5);
-
-        if (api?.playChime) {
-          api.playChime(622, .08);
-        }
-      });
-
-    document
-      .getElementById('btn-village-zoom-out')
-      ?.addEventListener('click', () => {
-        setZoom(zoom + 5);
-
-        if (api?.playChime) {
-          api.playChime(440, .08);
-        }
-      });
-
-    document
-      .getElementById('btn-village-back')
-      ?.addEventListener('click', () => {
-        if (api?.playChime) {
-          api.playChime(440, .09);
-        }
-
-        close();
-
-        if (api?.onBackToWorld) {
-          api.onBackToWorld();
-        }
-      });
-
-    document
-      .getElementById('btn-close-ruin-card')
-      ?.addEventListener('click', hideRuinInfo);
-  }
-
-  function animate() {
-    if (disposed || !renderer) return;
-
-    frameId = requestAnimationFrame(animate);
-
-    const dt = Math.min(.05, clock.getDelta());
-
-    updateClouds(dt);
-    renderer.render(scene, camera);
-  }
-
-  function showLoadError(message) {
-    const old = document.getElementById('abadino-3d-error');
-
-    if (old) old.remove();
-
-    const box = document.createElement('div');
-
-    box.id = 'abadino-3d-error';
-    box.dir = 'rtl';
-
-    box.style.cssText =
-      'position:absolute;inset:50% 18px auto;transform:translateY(-50%);' +
-      'z-index:80;background:#211b14ee;color:#fff0d1;' +
-      'border:1px solid #b68b4d;border-radius:16px;padding:18px;' +
-      'text-align:center;font:14px Vazirmatn,sans-serif;line-height:2';
-
-    box.textContent =
-      'بارگذاری محیط سه‌بعدی انجام نشد. اتصال اینترنت را بررسی و دوباره وارد آبادی شوید. (' +
-      message +
-      ')';
-
-    document
-      .getElementById('stage-village')
-      ?.appendChild(box);
-  }
-
-  async function ensureScene() {
-    if (initialized) return;
-
-    try {
-      await loadThree();
-
-      if (!canvas) return;
-
-      setupScene();
-      bindControls();
-
-      window.addEventListener('resize', resize);
-
-      if (window.ResizeObserver) {
-        resizeObserver = new ResizeObserver(resize);
-        resizeObserver.observe(canvas);
-      }
-
-      initialized = true;
-
-    } catch (e) {
-      console.error('Abadino 3D:', e);
-
-      showLoadError(e.message || 'خطای گرافیکی');
-    }
+    document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
+      targetCamDist = Math.max(45, targetCamDist * 0.72);
+      if (api && api.playChime) api.playChime(622, 0.08);
+    });
+    document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
+      targetCamDist = Math.min(950, targetCamDist * 1.38);
+      if (api && api.playChime) api.playChime(440, 0.08);
+    });
+    document.getElementById("btn-village-center").addEventListener("click", () => {
+      targetX = 0; targetZ = 20; targetCamDist = 360;
+      hideRuinInfo();
+      if (api && api.playChime) api.playChime(523.25, 0.1);
+    });
+    document.getElementById("btn-village-back").addEventListener("click", () => {
+      if (api && api.playChime) api.playChime(440, 0.09);
+      close();
+      if (api && api.onBackToWorld) api.onBackToWorld();
+    });
+    document.getElementById("btn-close-ruin-card").addEventListener("click", hideRuinInfo);
   }
 
   function close() {
-    if (frameId) {
-      cancelAnimationFrame(frameId);
-    }
-
-    frameId = 0;
-    cloudState = null;
-
+    if (animId) cancelAnimationFrame(animId);
+    animId = null;
+    cloudActive = false;
     hideRuinInfo();
-
-    const stage = document.getElementById('stage-village');
-
-    if (stage) {
-      stage.classList.add('hidden');
-    }
+    const stage = document.getElementById("stage-village");
+    if (stage) stage.classList.add("hidden");
   }
 
   return {
     init(callbacks) {
-      api = callbacks || {};
-
-      canvas = document.getElementById('village-canvas');
-
+      api = callbacks;
+      canvas = document.getElementById("village-canvas");
       if (!canvas) return;
+      bindControls();
     },
-
     async open(data) {
       playerData = data || {};
-
-      const stage = document.getElementById('stage-village');
-
+      const stage = document.getElementById("stage-village");
       if (!stage) return;
+      stage.classList.remove("hidden");
+      document.getElementById("village-hud-title").textContent =
+        `${playerData.abadiName || "آبادی"} • ${playerData.city || ""}`;
 
-      stage.classList.remove('hidden');
+      targetX = 0; targetZ = 20; camDist = 360; targetCamDist = 360;
+      startClouds();
 
-      const title = document.getElementById('village-hud-title');
+      try {
+        const THREE = await loadThreeJS();
+        buildScene(THREE);
+        if (renderer && camera) {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+      } catch (e) {}
 
-      if (title) {
-        title.textContent =
-          `${playerData.abadiName || 'آبادی'} • ${playerData.city || ''}`;
-      }
-
-      await ensureScene();
-
-      if (!renderer) return;
-
-      resize();
-
-      target.set(0, 0, 410);
-
-      camera.position.set(0, 190, -175);
-      camera.lookAt(target);
-
-      setZoom(42);
-      hideRuinInfo();
-      startCloudTransition();
-
-      if (frameId) {
-        cancelAnimationFrame(frameId);
-      }
-
-      disposed = false;
-
-      clock.start();
-
-      frameId = requestAnimationFrame(animate);
+      lastTime = performance.now();
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(animate);
     },
-
     close
   };
 })();
