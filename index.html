@@ -11,7 +11,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
 
@@ -118,7 +118,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۷.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۸.۰</div>
   </div>
 
   <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
@@ -362,7 +362,7 @@
     </div>
   </div>
 
-  <!-- مرحله ۶: زمین بی‌نهایت و خرابه‌های خشتی داخل آبادی -->
+  <!-- مرحله ۶: زمین بی‌نهایت داخل آبادی -->
   <div id="stage-village" class="hidden" style="position:fixed;inset:0;z-index:35;background:#0b0d11;overflow:hidden;">
     <canvas id="village-canvas" style="display:block;width:100%;height:100%;touch-action:none;cursor:grab;"></canvas>
 
@@ -379,7 +379,7 @@
 
     <div id="village-ruin-card" class="world-card granite-surface hidden" style="position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:50;width:calc(100% - 92px);max-width:390px;">
       <div class="world-card-header">
-        <h3 id="ruin-card-title" class="world-card-title" style="font-size:1.25rem;margin:0;">خرابه</h3>
+        <h3 id="ruin-card-title" class="world-card-title" style="font-size:1.25rem;margin:0;">آبادی</h3>
         <button id="btn-close-ruin-card" class="panel-close-btn">✕</button>
       </div>
       <p id="ruin-card-desc" class="world-card-sub" style="margin-bottom:0;"></p>
@@ -387,9 +387,9 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=20"></script>
-  <script src="story.js?v=20"></script>
-  <script src="map.js?v=20"></script>
+  <script src="data.js?v=21"></script>
+  <script src="story.js?v=21"></script>
+  <script src="map.js?v=21"></script>
   <script>
     const vScript = document.createElement("script");
     vScript.src = "village.js?t=" + Date.now();
@@ -523,17 +523,24 @@
       duckMusic(true); safePlayAudio(narratorAudio);
     }
 
-    // صفحه اول: اگر قبلاً با گوگل ثبت‌نام و ورود کرده باشد، مستقیم به منو می‌رود؛ وگرنه صحنه حاج کریم و سپس ورود گوگل
+    // صفحه اول: برای کاربر ثبت‌نام‌شده هرگز حتی یک لحظه هم حاج کریم و صوتش پخش نمی‌شود
     screens.intro.addEventListener("click", async () => {
       passedIntro = true;
       playUiChime(523.25, 0.12);
       preloadStoryToMemory();
       startBgm();
 
+      let wasRegistered = false;
+      try { wasRegistered = localStorage.getItem("abadino_registered_v1") === "1"; } catch (e) {}
+
       if (currentUser) {
         await loadUserAndOpenMenu(currentUser);
-      } else {
+      } else if (wasRegistered && !authResolved) {
+        showScreen("menu");
+      } else if (!wasRegistered) {
         startHajiScene();
+      } else {
+        showScreen("auth");
       }
     });
 
@@ -642,7 +649,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.7.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.8.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -684,15 +691,17 @@
         authMod.onAuthStateChanged(fbAuth, async (user) => {
           currentUser = user;
           authResolved = true;
-          if (!passedIntro) return;
           if (!user) {
+            try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
             currentPlayerData = null;
+            if (!passedIntro) return;
             document.getElementById("btn-google-login").disabled = false;
             document.getElementById("auth-status").className = "status-msg";
             if (currentScreen !== "haji") showScreen("auth");
             return;
           }
-          // اگر کاربر لاگین شده بود و روی حاج کریم یا auth بود، مستقیم برود به منو
+          try { localStorage.setItem("abadino_registered_v1", "1"); } catch (e) {}
+          if (!passedIntro) return;
           narratorAudio.pause();
           duckMusic(false);
           await loadUserAndOpenMenu(user);
@@ -838,6 +847,7 @@
     document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
       playUiChime(392, 0.12);
       closeModalSmooth(logoutModal, async () => {
+        try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
         if (fbAuth) await fbMods.signOut(fbAuth);
         showScreen("auth");
       });
