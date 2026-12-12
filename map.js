@@ -1,0 +1,541 @@
+/* =========================================================
+   آبادینو | موتور نقشه واقعی ایران، بنیان آبادی و تعاملات (map.js)
+   مبتنی بر Leaflet با مختصات دقیق شهرها و صفر داده فیک
+   ========================================================= */
+
+window.ABADINO_MAP = (() => {
+  let map = null;
+  let markersLayer = null;
+  let api = null;
+  let allAbadis = [];
+  let inspectedAbadi = null;
+  let initialized = false;
+
+  const IRAN_CENTER = [32.4279, 53.6880];
+  const IRAN_BOUNDS = [[23.0, 42.0], [41.5, 65.5]];
+
+  function initLeaflet() {
+    if (map) {
+      setTimeout(() => map.invalidateSize(), 120);
+      return;
+    }
+    if (typeof L === "undefined") return;
+
+    map = L.map("iran-leaflet-map", {
+      center: IRAN_CENTER,
+      zoom: 5,
+      minZoom: 4.5,
+      maxZoom: 13,
+      maxBounds: IRAN_BOUNDS,
+      maxBoundsViscosity: 0.85,
+      zoomControl: false,
+      attributionControl: false
+    });
+
+    // لایه نقشه تیره و تمیز (با فیلتر گرانیتی-طلایی در style.css)
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd",
+      maxZoom: 14
+    }).addTo(map);
+
+    // رسم مسیر واقعی راه ابریشم روی نقشه
+    if (window.ABADINO_DATA && window.ABADINO_DATA.SILK_ROAD_COORDS) {
+      L.polyline(window.ABADINO_DATA.SILK_ROAD_COORDS, {
+        color: "#f5b942",
+        weight: 2.5,
+        opacity: 0.72,
+        dashArray: "7 7"
+      }).addTo(map);
+    }
+
+    markersLayer = L.layerGroup().addTo(map);
+    map.on("zoomend", renderMarkers);
+    setTimeout(() => map.invalidateSize(), 150);
+  }
+
+  function flyToCoords(lat, lng, zoom = 10) {
+    if (!map) return;
+    map.flyTo([lat, lng], zoom, { duration: 0.9 });
+  }
+
+  function resetView() {
+    if (!map) return;
+    map.flyTo(IRAN_CENTER, 5, { duration: 0.75 });
+  }
+
+  function renderMarkers() {
+    if (!map || !markersLayer || !window.ABADINO_DATA) return;
+    markersLayer.clearLayers();
+    if (!allAbadis.length) return;
+
+    const zoom = map.getZoom();
+    const curUser = api.getCurrentUser();
+    const { PROVINCES, getCityCoords } = window.ABADINO_DATA;
+
+    if (zoom < 7) {
+      // حالت نمای کل ایران: کلاستر عددی به تفکیک استان
+      const byProv = {};
+      allAbadis.forEach(a => {
+        if (!PROVINCES[a.province]) return;
+        if (!byProv[a.province]) byProv[a.province] = [];
+        byProv[a.province].push(a);
+      });
+
+      Object.entries(byProv).forEach(([provName, list]) => {
+        const prov = PROVINCES[provName];
+        const hasMine = !!(curUser && list.some(x => x.uid === curUser.uid));
+        const size = Math.min(54, 30 + list.length * 4);
+        const fontSize = Math.max(14, Math.round(size * 0.44));
+
+        const icon = L.divIcon({
+          className: "abadi-cluster-icon",
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+          html: `<div class="abadi-cluster-bubble ${hasMine ? "has-mine" : ""}" style="font-size:${fontSize}px">${api.toFa(list.length)}</div>`
+        });
+
+        const marker = L.marker(prov.center, { icon }).addTo(markersLayer);
+        marker.on("click", () => {
+          api.playChime(587, 0.1);
+          if (list.length === 1) {
+            const [lat, lng] = getCityCoords(list[0].province, list[0].city);
+            flyToCoords(lat, lng, 9);
+            openInspectModal(list[0]);
+          } else {
+            flyToCoords(prov.center[0], prov.center[1], 8);
+          }
+        });
+      });
+    } else {
+      // حالت زوم‌شده: پین دقیق روی مختصات واقعی هر شهر
+      const cityBuckets = {};
+      allAbadis.forEach(a => {
+        const key = `${a.province}|${a.city}`;
+        if (!cityBuckets[key]) cityBuckets[key] = [];
+        cityBuckets[key].push(a);
+      });
+
+      Object.values(cityBuckets).forEach(group => {
+        group.forEach((ab, idx) => {
+          let [lat, lng] = getCityCoords(ab.province, ab.city);
+          if (group.length > 1) {
+            const angle = (idx / group.length) * Math.PI * 2;
+            lat += Math.cos(angle) * 0.045;
+            lng += Math.sin(angle) * 0.045;
+          }
+          const isMine = !!(curUser && ab.uid === curUser.uid);
+          const icon = L.divIcon({
+            className: "abadi-pin-icon",
+            iconSize: [0, 0],
+            html: `<div class="abadi-pin-badge ${isMine ? "is-mine" : ""}"><span>${isMine ? "👑" : "🏡"}</span><span>${api.esc(ab.abadiName)}</span></div>`
+          });
+
+          const marker = L.marker([lat, lng], { icon }).addTo(markersLayer);
+          marker.on("click", () => {
+            api.playChime(622, 0.1);
+            openInspectModal(ab);
+          });
+        });
+      });
+    }
+  }
+
+  function getInviteCode() {
+    const u = api.getCurrentUser();
+    const raw = (u && u.uid ? u.uid : "ABADINO").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    return (raw.slice(0, 6) || "AB7X9K").padEnd(6, "7");
+  }
+
+  function renderWorldUI() {
+    const curUser = api.getCurrentUser();
+    const curPlayer = api.getCurrentPlayer();
+    const hasAbadi = !!(curPlayer && curPlayer.abadiName);
+
+    document.getElementById("my-invite-code").textContent = getInviteCode();
+    document.getElementById("world-no-abadi-card").classList.toggle("hidden", hasAbadi);
+    document.getElementById("world-my-abadi-card").classList.toggle("hidden", !hasAbadi);
+    document.getElementById("btn-map-gps").classList.toggle("hidden", !hasAbadi);
+
+    const hudCount = document.getElementById("map-hud-count");
+    if (hudCount) hudCount.textContent = `${api.toFa(allAbadis.length)} آبادی فعال در ایران`;
+
+    if (hasAbadi) {
+      const [lat, lng] = window.ABADINO_DATA.getCityCoords(curPlayer.province, curPlayer.city);
+      const silkKm = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+      document.getElementById("my-abadi-title").textContent = curPlayer.abadiName;
+      document.getElementById("my-abadi-loc").textContent = `${curPlayer.city} • ${curPlayer.province}`;
+      document.getElementById("my-abadi-silk").textContent = `${api.toFa(silkKm)} کیلومتر`;
+      document.getElementById("my-abadi-mayor").textContent = curPlayer.username;
+      const myIdx = allAbadis.findIndex(x => curUser && x.uid === curUser.uid);
+      document.getElementById("my-abadi-rank-badge").textContent = `رتبه ${api.toFa(myIdx >= 0 ? myIdx + 1 : 1)} از ${api.toFa(Math.max(1, allAbadis.length))}`;
+    }
+
+    document.getElementById("total-abadis-count").textContent = `${api.toFa(allAbadis.length)} آبادی`;
+    renderDirectory(document.getElementById("input-search-abadi").value);
+    renderMarkers();
+  }
+
+  function renderDirectory(query = "") {
+    const curUser = api.getCurrentUser();
+    const q = query.trim().toLowerCase();
+    const listEl = document.getElementById("world-abadi-list");
+
+    if (!allAbadis.length) {
+      listEl.innerHTML = `<div class="empty-state-box">هنوز هیچ آبادی در سرزمین آبادینو بنیان‌گذاری نشده است.<br/>اولین کدخدایی باش که خشت اول را روی نقشه ایران می‌گذارد! ✨</div>`;
+      return;
+    }
+
+    const filtered = allAbadis.filter(a =>
+      !q ||
+      (a.abadiName || "").toLowerCase().includes(q) ||
+      (a.username || "").toLowerCase().includes(q) ||
+      (a.province || "").toLowerCase().includes(q) ||
+      (a.city || "").toLowerCase().includes(q)
+    );
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state-box">آبادی با عبارت «${api.esc(query)}» پیدا نشد.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((a, i) => {
+      const isMine = !!(curUser && a.uid === curUser.uid);
+      const rep = (a.endorsedBy && a.endorsedBy.length) || 0;
+      return `
+        <div class="abadi-row ${isMine ? "mine" : ""}" data-uid="${api.esc(a.uid)}">
+          <div>
+            <span class="abadi-row-rank">${api.toFa(i + 1)}.</span>
+            <span class="abadi-row-name">${api.esc(a.abadiName)} ${isMine ? "👑" : ""}</span>
+          </div>
+          <div class="abadi-row-loc">${api.esc(a.username)} • ${api.esc(a.city)} ${rep > 0 ? `• 🏅${api.toFa(rep)}` : ""}</div>
+        </div>`;
+    }).join("");
+
+    listEl.querySelectorAll(".abadi-row").forEach(row => {
+      row.addEventListener("click", () => {
+        const ab = allAbadis.find(x => x.uid === row.dataset.uid);
+        if (!ab) return;
+        api.playChime(587, 0.1);
+        const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
+        flyToCoords(lat, lng, 10);
+        openInspectModal(ab);
+      });
+    });
+  }
+
+  function updateProvinceIntel(provName, cityName) {
+    const box = document.getElementById("province-intel-box");
+    const prov = window.ABADINO_DATA.PROVINCES[provName];
+    if (!prov) { box.classList.add("hidden"); return; }
+
+    const [lat, lng] = window.ABADINO_DATA.getCityCoords(provName, cityName);
+    const silkKm = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+    const locLabel = cityName ? `فاصله ${cityName} تا راه ابریشم` : `فاصله تا راه ابریشم`;
+
+    box.innerHTML = `
+      <div class="province-intel-top">
+        <strong>🏔️ اقلیم: ${prov.terrain}</strong>
+        <span>✦ ${locLabel}: ${api.toFa(silkKm)} کیلومتر</span>
+      </div>
+      <div><b>صنایع دستی:</b> ${prov.crafts}</div>
+      <div><b>سوغات بومی:</b> ${prov.souvenirs}</div>
+      <div><b>آثار تاریخی:</b> ${prov.landmarks}</div>
+      <div><b>محصولات:</b> ${prov.products}</div>`;
+    box.classList.remove("hidden");
+  }
+
+  function runFoundingAnimation(abadiName, onDone) {
+    const stage = document.getElementById("stage-founding");
+    const fill = document.getElementById("founding-bar-fill");
+    const pctEl = document.getElementById("founding-pct");
+    const factEl = document.getElementById("founding-fact");
+    const facts = window.ABADINO_DATA.FOUNDING_FACTS;
+
+    document.getElementById("founding-title").textContent = `در حال بنیان‌گذاری «${abadiName}»...`;
+    factEl.textContent = facts[Math.floor(Math.random() * facts.length)];
+    fill.style.width = "0%";
+    pctEl.textContent = "۰٪";
+    stage.classList.remove("hidden");
+
+    let p = 0;
+    const timer = setInterval(() => {
+      p += Math.floor(Math.random() * 14) + 9;
+      if (p >= 100) {
+        p = 100;
+        fill.style.width = "100%";
+        pctEl.textContent = "۱۰۰٪";
+        clearInterval(timer);
+        setTimeout(() => {
+          stage.classList.add("hidden");
+          if (onDone) onDone();
+        }, 420);
+      } else {
+        fill.style.width = `${p}%`;
+        pctEl.textContent = `${api.toFa(p)}٪`;
+      }
+    }, 150);
+  }
+
+  function switchInspectTab(tab) {
+    document.querySelectorAll(".inspect-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    ["info", "diplomacy", "report"].forEach(t => {
+      document.getElementById(`inspect-tab-${t}`).classList.toggle("hidden", t !== tab);
+    });
+  }
+
+  function openInspectModal(ab) {
+    inspectedAbadi = ab;
+    const curUser = api.getCurrentUser();
+    const prov = window.ABADINO_DATA.PROVINCES[ab.province] || { landmarks: "-", crafts: "-", products: "-" };
+    const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
+    const silkKm = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+    const idx = allAbadis.findIndex(x => x.uid === ab.uid);
+    const endorsedList = Array.isArray(ab.endorsedBy) ? ab.endorsedBy : [];
+    const isMine = !!(curUser && ab.uid === curUser.uid);
+    const alreadyEndorsed = !!(curUser && endorsedList.includes(curUser.uid));
+
+    document.getElementById("inspect-name").textContent = ab.abadiName;
+    document.getElementById("inspect-sub").textContent = `کدخدا: ${ab.username} • ${ab.city} (${ab.province})`;
+    document.getElementById("ins-rank").textContent = `${api.toFa(idx >= 0 ? idx + 1 : 1)} از ${api.toFa(allAbadis.length)}`;
+    document.getElementById("ins-reputation").textContent = `${api.toFa(endorsedList.length)} نشان`;
+    document.getElementById("ins-mood").textContent = `${ab.size || "روستای نوپا"} • ${ab.mood || "شاد"}`;
+    document.getElementById("ins-silk").textContent = `${api.toFa(silkKm)} کیلومتر`;
+    document.getElementById("ins-heritage-box").innerHTML = `
+      <div><b>آثار تاریخی:</b> ${prov.landmarks}</div>
+      <div><b>صنایع دستی:</b> ${prov.crafts}</div>
+      <div><b>محصولات بومی:</b> ${prov.products}</div>`;
+
+    const btnEndorse = document.getElementById("btn-give-endorse");
+    if (isMine) {
+      btnEndorse.textContent = "👑 آبادی خودت";
+      btnEndorse.disabled = true;
+    } else if (alreadyEndorsed) {
+      btnEndorse.textContent = "🏅 نشان ثبت شد ✓";
+      btnEndorse.disabled = true;
+    } else {
+      btnEndorse.textContent = "🏅 اهدای نشان اعتبار";
+      btnEndorse.disabled = false;
+    }
+
+    document.getElementById("inspect-status").className = "status-msg";
+    switchInspectTab("info");
+    document.getElementById("modal-inspect-abadi").classList.remove("hidden");
+  }
+
+  function bindEvents() {
+    const selectProv = document.getElementById("select-province");
+    const selectCity = document.getElementById("select-city");
+    const modalFound = document.getElementById("modal-found-abadi");
+    const modalInspect = document.getElementById("modal-inspect-abadi");
+    const setupStatus = document.getElementById("setup-status");
+    const inspectStatus = document.getElementById("inspect-status");
+    const inviteStatus = document.getElementById("invite-status");
+
+    Object.keys(window.ABADINO_DATA.PROVINCES)
+      .sort((a, b) => a.localeCompare(b, "fa"))
+      .forEach(p => {
+        const o = document.createElement("option");
+        o.value = o.textContent = p;
+        selectProv.appendChild(o);
+      });
+
+    selectProv.addEventListener("change", () => {
+      const p = selectProv.value;
+      selectCity.innerHTML = "";
+      if (!p) {
+        selectCity.disabled = true;
+        selectCity.innerHTML = '<option value="">ابتدا استان...</option>';
+        updateProvinceIntel("", "");
+        return;
+      }
+      selectCity.disabled = false;
+      selectCity.innerHTML = '<option value="">انتخاب شهر...</option>';
+      Object.keys(window.ABADINO_DATA.PROVINCES[p].cities)
+        .sort((a, b) => a.localeCompare(b, "fa"))
+        .forEach(c => {
+          const o = document.createElement("option");
+          o.value = o.textContent = c;
+          selectCity.appendChild(o);
+        });
+      updateProvinceIntel(p, "");
+    });
+
+    selectCity.addEventListener("change", () => {
+      if (selectProv.value) updateProvinceIntel(selectProv.value, selectCity.value);
+    });
+
+    document.getElementById("btn-map-zoom-in").addEventListener("click", () => { api.playChime(622, 0.08); if (map) map.zoomIn(); });
+    document.getElementById("btn-map-zoom-out").addEventListener("click", () => { api.playChime(440, 0.08); if (map) map.zoomOut(); });
+    document.getElementById("btn-map-reset").addEventListener("click", () => { api.playChime(523, 0.09); resetView(); });
+    document.getElementById("btn-map-gps").addEventListener("click", () => {
+      const cp = api.getCurrentPlayer();
+      if (!cp || !cp.province) return;
+      api.playChime(659, 0.11);
+      const [lat, lng] = window.ABADINO_DATA.getCityCoords(cp.province, cp.city);
+      flyToCoords(lat, lng, 10);
+    });
+
+    document.getElementById("btn-world-back").addEventListener("click", () => { api.playChime(440, 0.09); api.onBackToMenu(); });
+    document.getElementById("input-search-abadi").addEventListener("input", e => renderDirectory(e.target.value));
+
+    document.getElementById("btn-open-found-modal").addEventListener("click", () => {
+      api.playChime(587, 0.11);
+      const u = api.getCurrentUser();
+      const inputUser = document.getElementById("input-username");
+      if (u && u.displayName && !inputUser.value) inputUser.value = u.displayName;
+      setupStatus.className = "status-msg";
+      document.getElementById("btn-save-abadi").disabled = false;
+      modalFound.classList.remove("hidden");
+    });
+
+    const closeFound = () => { api.playChime(440, 0.09); modalFound.classList.add("hidden"); };
+    document.getElementById("btn-close-found").addEventListener("click", closeFound);
+    document.getElementById("btn-cancel-found").addEventListener("click", closeFound);
+
+    document.getElementById("btn-save-abadi").addEventListener("click", async () => {
+      const username = document.getElementById("input-username").value.trim();
+      const abadiName = document.getElementById("input-abadi").value.trim();
+      const province = selectProv.value;
+      const city = selectCity.value;
+      const referralCode = document.getElementById("input-referral").value.trim();
+
+      if (username.length < 2) return api.showStatus(setupStatus, "لطفاً نام کدخدا را حداقل ۲ حرف وارد کنید.", true);
+      if (abadiName.length < 2) return api.showStatus(setupStatus, "لطفاً نام آبادی را حداقل ۲ حرف وارد کنید.", true);
+      if (!province || !city) return api.showStatus(setupStatus, "لطفاً استان و شهر را دقیق انتخاب کنید.", true);
+
+      const btn = document.getElementById("btn-save-abadi");
+      btn.disabled = true;
+      api.showStatus(setupStatus, "در حال ثبت سند رسمی آبادی...", false);
+
+      const ok = await api.onSaveAbadi({ username, abadiName, province, city, referralCode: referralCode || null });
+      if (!ok) {
+        api.showStatus(setupStatus, "خطا در ذخیره اطلاعات! لطفاً اتصال اینترنت را بررسی کنید.", true);
+        btn.disabled = false;
+        return;
+      }
+
+      modalFound.classList.add("hidden");
+      api.playChime(659.25, 0.14);
+      runFoundingAnimation(abadiName, () => {
+        renderWorldUI();
+        const [lat, lng] = window.ABADINO_DATA.getCityCoords(province, city);
+        flyToCoords(lat, lng, 10);
+      });
+    });
+
+    document.getElementById("btn-enter-my-village").addEventListener("click", () => {
+      api.playChime(659, 0.13);
+      api.onEnterVillage();
+    });
+
+    document.getElementById("btn-rename-abadi").addEventListener("click", async () => {
+      const cp = api.getCurrentPlayer();
+      if (!cp) return;
+      const newName = prompt("نام جدید آبادی خود را وارد کنید:", cp.abadiName);
+      if (!newName || newName.trim().length < 2) return;
+      await api.onRenameAbadi(newName.trim());
+    });
+
+    document.getElementById("btn-copy-invite").addEventListener("click", async () => {
+      api.playChime(587, 0.1);
+      const code = getInviteCode();
+      try { await navigator.clipboard.writeText(code); api.showStatus(inviteStatus, "کد دعوت کپی شد ✓", false); }
+      catch (e) { api.showStatus(inviteStatus, `کد دعوت شما: ${code}`, false); }
+    });
+
+    document.getElementById("btn-share-invite").addEventListener("click", async () => {
+      api.playChime(659, 0.11);
+      const code = getInviteCode();
+      const text = `بیا توی بازی ایرانی آبادینو آبادی خودت رو بساز! با کد دعوت من (${code}) هر دو ۱٬۰۰۰ سکه هدیه می‌گیریم:\nhttps://jabbar68jhj.github.io/abadino/`;
+      if (navigator.share) { try { await navigator.share({ title: "دعوت به آبادینو", text }); return; } catch (e) {} }
+      try { await navigator.clipboard.writeText(text); api.showStatus(inviteStatus, "متن دعوت کپی شد! برای دوستانت بفرست ✓", false); } catch (e) {}
+    });
+
+    const msgContainer = document.getElementById("inspect-quick-msgs");
+    msgContainer.innerHTML = window.ABADINO_DATA.QUICK_MESSAGES.map(m =>
+      `<button class="quick-msg-btn" data-msg="${api.esc(m)}">${api.esc(m)}</button>`
+    ).join("");
+    msgContainer.querySelectorAll(".quick-msg-btn").forEach(b => {
+      b.addEventListener("click", async () => {
+        if (!inspectedAbadi) return;
+        api.playChime(587, 0.1);
+        await api.onSendInteraction(inspectedAbadi.uid, "message", b.dataset.msg);
+        api.showStatus(inspectStatus, `پیام برای کدخدا «${inspectedAbadi.username}» ارسال شد ✓`, false);
+      });
+    });
+
+    const pactsContainer = document.getElementById("inspect-pacts-list");
+    pactsContainer.innerHTML = window.ABADINO_DATA.DIPLOMACY_PACTS.map(p => `
+      <div class="pact-row">
+        <div><h4>${p.icon} ${p.title}</h4><p>${p.desc}</p></div>
+        <button class="pact-btn" data-pact="${p.title}">پیشنهاد</button>
+      </div>`).join("");
+    pactsContainer.querySelectorAll(".pact-btn").forEach(b => {
+      b.addEventListener("click", async () => {
+        if (!inspectedAbadi) return;
+        api.playChime(659, 0.11);
+        await api.onSendInteraction(inspectedAbadi.uid, "pact", b.dataset.pact);
+        api.showStatus(inspectStatus, `پیشنهاد «${b.dataset.pact}» ارسال شد ✓`, false);
+      });
+    });
+
+    document.querySelectorAll(".inspect-tab-btn").forEach(b => {
+      b.addEventListener("click", () => { api.playChime(523, 0.08); switchInspectTab(b.dataset.tab); });
+    });
+    document.getElementById("btn-close-inspect").addEventListener("click", () => {
+      api.playChime(440, 0.09);
+      modalInspect.classList.add("hidden");
+    });
+
+    document.getElementById("btn-give-endorse").addEventListener("click", async () => {
+      if (!inspectedAbadi) return;
+      const btn = document.getElementById("btn-give-endorse");
+      btn.disabled = true;
+      const newCount = await api.onEndorseAbadi(inspectedAbadi.uid);
+      if (newCount !== null) {
+        document.getElementById("ins-reputation").textContent = `${api.toFa(newCount)} نشان`;
+        btn.textContent = "🏅 نشان ثبت شد ✓";
+        api.playChime(659, 0.13);
+        api.showStatus(inspectStatus, `نشان اعتبار شما برای آبادی «${inspectedAbadi.abadiName}» ثبت شد 🏅`, false);
+        renderDirectory(document.getElementById("input-search-abadi").value);
+      } else {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-visit-abadi").addEventListener("click", () => {
+      if (!inspectedAbadi) return;
+      api.playChime(622, 0.11);
+      api.showStatus(inspectStatus, `نمای ساخت‌وساز داخل آبادی «${inspectedAbadi.abadiName}» در مرحله بعدی فعال می‌شود ✨`, false);
+    });
+
+    document.getElementById("btn-send-report").addEventListener("click", async () => {
+      if (!inspectedAbadi) return;
+      const txtEl = document.getElementById("inspect-report-text");
+      const txt = txtEl.value.trim();
+      if (txt.length < 10) return api.showStatus(inspectStatus, "لطفاً توضیح تخلف را حداقل ۱۰ حرف بنویسید.", true);
+      await api.onReportAbadi(inspectedAbadi.uid, txt);
+      txtEl.value = "";
+      api.showStatus(inspectStatus, "گزارش شما با کد پیگیری ثبت شد و بررسی می‌شود ✓", false);
+    });
+  }
+
+  return {
+    init(callbacks) {
+      api = callbacks;
+      if (!initialized) {
+        bindEvents();
+        initialized = true;
+      }
+    },
+    open(abadiList) {
+      allAbadis = Array.isArray(abadiList) ? abadiList : [];
+      initLeaflet();
+      renderWorldUI();
+    },
+    setAbadis(abadiList) {
+      allAbadis = Array.isArray(abadiList) ? abadiList : [];
+      renderWorldUI();
+    }
+  };
+})();
