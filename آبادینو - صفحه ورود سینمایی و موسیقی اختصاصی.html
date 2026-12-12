@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>آبادینو | شکوهِ ایرانِ باستان</title>
+  <!-- فونت فارسی وزیرمتن -->
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+  <style>
+    :root {
+      --gold-light: #fae3a7;
+      --gold-main: #d89e3c;
+      --gold-deep: #8b5b14;
+      --turquoise: #18a89e;
+      --turquoise-glow: rgba(24, 168, 158, 0.45);
+      --obsidian: rgba(14, 13, 12, 0.82);
+      --border-gold: rgba(216, 158, 60, 0.36);
+      --text-cream: #f4ebd8;
+      --text-muted: #c9bda5;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Vazirmatn', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #130f0d;
+      color: var(--text-cream);
+    }
+
+    /* بوم سه‌بعدی ثابت بدون امکان جابه‌جایی با دست */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* لایه وینیت و هاله نوری غروب برای عمق سینمایی */
+    .atmosphere-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(255, 188, 92, 0.08) 0%, rgba(16, 13, 10, 0.48) 62%, rgba(7, 6, 5, 0.92) 100%);
+      transition: opacity 1.5s ease;
+    }
+
+    .atmosphere-overlay.narrating {
+      opacity: 0.72;
+    }
+
+    /* دکمه مینیمال دایره‌ای قطع و وصل کل صدا (موسیقی + راوی) در گوشه بالا چپ */
+    .mute-btn {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 40;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(16, 14, 12, 0.58);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(216, 158, 60, 0.42);
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: transform 0.15s ease, border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .mute-btn:hover {
+      border-color: rgba(250, 227, 167, 0.85);
+      background: rgba(26, 22, 18, 0.8);
+    }
+
+    .mute-btn:active {
+      transform: scale(0.92);
+    }
+
+    .mute-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* =====================================================================
+       صفحه ورود اولیه (تمام‌صفحه، اختصاصی و سینمایی)
+       ===================================================================== */
+    .entry-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12vh 24px 10vh;
+      cursor: pointer;
+      transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.95s ease;
+    }
+
+    .entry-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .brand-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      animation: heroReveal 1.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* نشان اختصاصی هندسی خورشید و ستاره فیروزه‌ای ایرانی */
+    .emblem-crest {
+      width: 66px;
+      height: 66px;
+      margin-bottom: 12px;
+      filter: drop-shadow(0 0 18px rgba(216, 158, 60, 0.42));
+      animation: emblemFloat 5s ease-in-out infinite;
+    }
+
+    /* تیتر طلایی متالیک با درخشش بسیار ظریف */
+    .game-title {
+      font-size: clamp(54px, 14vw, 84px);
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: -1px;
+      background: linear-gradient(
+        110deg,
+        #c58a2b 0%,
+        #fae3a7 28%,
+        #ffffff 48%,
+        #e5b14d 68%,
+        #9b6718 100%
+      );
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.85));
+      animation: goldShimmer 6s linear infinite;
+    }
+
+    .game-subtitle {
+      margin-top: 10px;
+      font-size: clamp(13px, 3.5vw, 16.5px);
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+    }
+
+    /* جداکننده تزئینی با نگین فیروزه‌ای-طلایی */
+    .ornamental-divider {
+      margin-top: 22px;
+      width: min(270px, 70vw);
+      height: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .ornamental-divider::before,
+    .ornamental-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(216, 158, 60, 0) 0%, rgba(216, 158, 60, 0.72) 100%);
+    }
+
+    .ornamental-divider::after {
+      background: linear-gradient(270deg, rgba(216, 158, 60, 0) 0%, rgba(216, 158, 60, 0.72) 100%);
+    }
+
+    .divider-gem {
+      width: 8px;
+      height: 8px;
+      background: linear-gradient(135deg, #43d9ce 0%, #14857d 100%);
+      border: 1px solid var(--gold-light);
+      transform: rotate(45deg);
+      box-shadow: 0 0 12px var(--turquoise-glow);
+    }
+
+    /* پیام دعوت به ورود در یک‌سوم پایینی */
+    .tap-cue {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      animation: gentlePulse 2.6s ease-in-out infinite;
+    }
+
+    .tap-cue span {
+      font-size: clamp(14px, 3.8vw, 16px);
+      font-weight: 500;
+      color: var(--gold-light);
+      letter-spacing: 0.7px;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+    }
+
+    .tap-underline {
+      width: 48px;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, var(--gold-main), transparent);
+    }
+
+    /* =====================================================================
+       بخش روایت حاج کریم (کارت شیشه‌ای تیره و طلای آنتیک)
+       ===================================================================== */
+    .narration-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 20px 16px 26px;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.9s ease, visibility 0.9s ease;
+    }
+
+    .narration-stage.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .narration-wrapper {
+      width: 100%;
+      max-width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      pointer-events: auto;
+      transform: translateY(26px);
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .narration-stage.active .narration-wrapper {
+      transform: translateY(0);
+    }
+
+    .narrator-card {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+      background: var(--obsidian);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-gold);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow:
+        0 22px 54px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0 rgba(250, 227, 167, 0.16);
+    }
+
+    /* قاب تصویر حاج کریم با قوس معماری ایرانی */
+    .haji-portrait {
+      flex-shrink: 0;
+      width: 96px;
+      height: 126px;
+      border-radius: 48px 48px 14px 14px;
+      border: 1.5px solid rgba(216, 158, 60, 0.65);
+      background: radial-gradient(circle at 50% 35%, #2b2319 0%, #110e0b 100%);
+      overflow: hidden;
+      align-self: center;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6), inset 0 0 14px rgba(216, 158, 60, 0.18);
+    }
+
+    .haji-portrait img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+
+    .narrator-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 120px;
+    }
+
+    .narrator-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(216, 158, 60, 0.2);
+    }
+
+    .narrator-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--gold-light);
+    }
+
+    /* موج صدای فیروزه‌ای-طلایی هنگام صحبت راوی */
+    .voice-wave {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 14px;
+    }
+
+    .voice-wave span {
+      width: 2.5px;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #43d9ce 0%, #d89e3c 100%);
+      animation: wavePulse 0.85s ease-in-out infinite;
+    }
+
+    .voice-wave span:nth-child(2) { animation-delay: 0.15s; }
+    .voice-wave span:nth-child(3) { animation-delay: 0.3s; }
+    .voice-wave span:nth-child(4) { animation-delay: 0.45s; }
+
+    .voice-wave.paused span {
+      animation: none;
+      height: 3px;
+      opacity: 0.35;
+    }
+
+    .dialogue-text {
+      font-size: 13.5px;
+      line-height: 1.88;
+      color: #ebe1ce;
+      font-weight: 400;
+      text-align: justify;
+    }
+
+    /* دکمه طلایی لوکس ثبت‌نام پس از پایان روایت */
+    .cta-container {
+      width: 100%;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: opacity 0.75s ease, transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cta-container.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .btn-royal-gold {
+      width: 100%;
+      padding: 15px 24px;
+      border-radius: 15px;
+      border: 1px solid rgba(250, 227, 167, 0.62);
+      background: linear-gradient(180deg, #ebc068 0%, #c28827 52%, #8e5d13 100%);
+      color: #17110a;
+      font-size: 15.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      box-shadow:
+        0 12px 30px rgba(0, 0, 0, 0.65),
+        0 0 22px rgba(216, 158, 60, 0.28),
+        inset 0 1px 1px rgba(255, 248, 224, 0.7);
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+
+    .btn-royal-gold:hover {
+      filter: brightness(1.07);
+    }
+
+    .btn-royal-gold:active {
+      transform: scale(0.98);
+    }
+
+    /* =====================================================================
+       مودال دروازه‌های ثبت‌نام (طلایی‌تیره و شکیل)
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(8, 7, 6, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 360px;
+      background: linear-gradient(180deg, rgba(24, 21, 17, 0.96) 0%, rgba(13, 11, 9, 0.98) 100%);
+      border: 1px solid rgba(216, 158, 60, 0.48);
+      border-radius: 20px;
+      padding: 28px 24px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(250, 227, 167, 0.16);
+      transform: scale(0.94);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop.open .modal-box {
+      transform: scale(1);
+    }
+
+    .modal-ornament {
+      width: 84px;
+      height: 1px;
+      margin: 0 auto 18px;
+      background: linear-gradient(90deg, transparent, var(--gold-main), transparent);
+    }
+
+    .modal-message {
+      font-size: 14.5px;
+      line-height: 1.9;
+      color: #e6dac4;
+      margin-bottom: 24px;
+    }
+
+    .btn-modal-close {
+      width: 100%;
+      padding: 12px 20px;
+      border-radius: 12px;
+      border: 1px solid rgba(216, 158, 60, 0.55);
+      background: rgba(216, 158, 60, 0.12);
+      color: var(--gold-light);
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-modal-close:hover {
+      background: rgba(216, 158, 60, 0.22);
+    }
+
+    .btn-modal-close:active {
+      transform: scale(0.97);
+    }
+
+    @keyframes heroReveal {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes emblemFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    @keyframes goldShimmer {
+      0% { background-position: 0% center; }
+      100% { background-position: 220% center; }
+    }
+
+    @keyframes gentlePulse {
+      0%, 100% { opacity: 0.45; transform: translateY(0); }
+      50% { opacity: 0.98; transform: translateY(-2px); }
+    }
+
+    @keyframes wavePulse {
+      0%, 100% { height: 3px; }
+      50% { height: 14px; }
+    }
+
+    @media (max-width: 400px) {
+      .haji-portrait {
+        width: 82px;
+        height: 112px;
+      }
+      .dialogue-text {
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- فایل صوتی حاج کریم (در کنار index.html روی گیت‌هاب) -->
+  <audio id="hajiAudio" src="voice.wav" preload="auto"></audio>
+
+  <!-- بوم سه‌بعدی آبادی ایران باستان -->
+  <div id="canvas-container"></div>
+
+  <!-- لایه اتمسفر و وینیت غروب -->
+  <div class="atmosphere-overlay" id="atmosphereOverlay"></div>
+
+  <!-- دکمه قطع و وصل صدا -->
+  <button class="mute-btn" id="muteBtn" aria-label="قطع و وصل صدا" onclick="toggleMute(event)">
+    <svg id="iconAudioOn" viewBox="0 0 24 24">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+    <svg id="iconAudioOff" viewBox="0 0 24 24" style="display: none;">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+  </button>
+
+  <!-- صفحه ورود اولیه -->
+  <div class="entry-overlay" id="entryOverlay" onclick="handleEnterGame()">
+    <div class="brand-hero">
+      <!-- نشان اختصاصی هندسی خورشید و ستاره فیروزه‌ای ایرانی -->
+      <svg class="emblem-crest" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="crestGold" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fae3a7" />
+            <stop offset="50%" stop-color="#d89e3c" />
+            <stop offset="100%" stop-color="#8b5b14" />
+          </linearGradient>
+          <radialGradient id="crestTurq" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#48e5da" />
+            <stop offset="100%" stop-color="#0d6e68" />
+          </radialGradient>
+        </defs>
+        <!-- ستاره هشت‌پر ایرانی -->
+        <polygon points="50,6 60,34 88,24 72,48 94,64 66,68 74,94 50,76 26,94 34,68 6,64 28,48 12,24 40,34" stroke="url(#crestGold)" stroke-width="1.8" fill="rgba(216,158,60,0.08)" />
+        <circle cx="50" cy="50" r="24" stroke="url(#crestGold)" stroke-width="1.3" stroke-dasharray="3 3" />
+        <polygon points="50,31 69,50 50,69 31,50" fill="url(#crestTurq)" stroke="#fae3a7" stroke-width="1.5" />
+        <circle cx="50" cy="50" r="5" fill="#fae3a7" />
+      </svg>
+
+      <h1 class="game-title">آبادینو</h1>
+      <p class="game-subtitle">شکوهِ ایرانِ باستان • از چشمه تا تمدن</p>
+      <div class="ornamental-divider">
+        <div class="divider-gem"></div>
+      </div>
+    </div>
+
+    <div class="tap-cue">
+      <span>برای ورود لمس کنید</span>
+      <div class="tap-underline"></div>
+    </div>
+  </div>
+
+  <!-- بخش روایت حاج کریم -->
+  <div class="narration-stage" id="narrationStage">
+    <div class="narration-wrapper">
+      <div class="narrator-card">
+        <div class="haji-portrait">
+          <img id="hajiImg" src="haji.png" alt="حاج کریم" onerror="applyHajiFallback(this)" />
+        </div>
+        <div class="narrator-content">
+          <div class="narrator-top">
+            <span class="narrator-title">حاج کریم • راهنمای سرزمین</span>
+            <div class="voice-wave" id="voiceWave">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="dialogue-text" id="dialogueText"></div>
+        </div>
+      </div>
+
+      <div class="cta-container" id="ctaContainer">
+        <button class="btn-royal-gold" onclick="openSoonModal()">
+          ثبت‌نام و آغاز ساخت آبادی
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- مودال دروازه‌های ثبت‌نام -->
+  <div class="modal-backdrop" id="soonModal" onclick="closeSoonModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-ornament"></div>
+      <p class="modal-message">دروازه‌های ثبت‌نام و تأسیس آبادی در مرحله بعدی بازی گشوده خواهد شد.</p>
+      <button class="btn-modal-close" onclick="closeSoonModal()">بازگشت</button>
+    </div>
+  </div>
+
+  <!-- کتابخانه Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // =========================================================================
+    // ۱. تصویر جایگزین اختصاصی برای حاج کریم (در صورت نبودن موقت فایل haji.png)
+    // =========================================================================
+    function applyHajiFallback(img) {
+      img.onerror = null;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 210">
+        <defs>
+          <linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fae3a7" stop-opacity="0.88"/>
+            <stop offset="100%" stop-color="#8b5b14" stop-opacity="0.38"/>
+          </linearGradient>
+        </defs>
+        <rect width="160" height="210" fill="#14110d"/>
+        <circle cx="80" cy="74" r="25" fill="url(#fg)"/>
+        <path d="M51 64 C51 39, 109 39, 109 64 Z" fill="#221b14" stroke="#d89e3c" stroke-width="1.6"/>
+        <path d="M30 205 C35 142, 125 142, 130 205 Z" fill="url(#fg)"/>
+        <polygon points="80,16 86,24 80,32 74,24" fill="#18a89e" stroke="#fae3a7" stroke-width="1"/>
+      </svg>`;
+      img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    // =========================================================================
+    // ۲. موتور موسیقی بی‌کلام نوستالژیک و مدرن ایرانی (Web Audio API)
+    //    بدون نیاز به هیچ فایل صوتی خارجی + کاهش خودکار صدا هنگام صحبت راوی
+    // =========================================================================
+    const PersianSoundtrack = (function () {
+      let ctx = null;
+      let masterGain = null;
+      let musicGain = null;
+      let delayNode = null;
+      let delayFeedback = null;
+      let isPlaying = false;
+      let isMuted = false;
+      let stepIndex = 0;
+      let schedulerTimer = null;
+
+      // گام الهام‌گرفته از دستگاه شور و حجاز (D, Eb, F#, G, A, Bb, C, D)
+      const scale = {
+        D2: 73.42, A2: 110.00,
+        D3: 146.83, Eb3: 155.56, Fs3: 185.00, G3: 196.00, A3: 220.00, Bb3: 233.08, C4: 261.63,
+        D4: 293.66, Eb4: 311.13, Fs4: 369.99, G4: 392.00, A4: 440.00, Bb4: 466.16, C5: 523.25, D5: 587.33
+      };
+
+      // ملودی نوستالژیک و آرامش‌بخش (شبیه‌سازی سه‌تار و سنتور)
+      const motifA = [
+        'A4', null, 'Bb4', 'A4', 'G4', null, 'Fs4', 'G4',
+        'A4', null, 'G4', 'Fs4', 'Eb4', null, 'D4', null
+      ];
+      const motifB = [
+        'D5', null, 'C5', 'Bb4', 'A4', null, 'G4', 'A4',
+        'Bb4', 'A4', 'G4', 'Fs4', 'Eb4', 'Fs4', 'D4', null
+      ];
+
+      function initAudio() {
+        if (ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        ctx = new AudioCtx();
+
+        masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(isMuted ? 0 : 1, ctx.currentTime);
+        masterGain.connect(ctx.destination);
+
+        musicGain = ctx.createGain();
+        musicGain.gain.setValueAtTime(0.001, ctx.currentTime);
+        musicGain.connect(masterGain);
+
+        // افکت اکو (Delay) فضاساز مدرن
+        delayNode = ctx.createDelay(1.0);
+        delayNode.delayTime.setValueAtTime(0.42, ctx.currentTime);
+        delayFeedback = ctx.createGain();
+        delayFeedback.gain.setValueAtTime(0.36, ctx.currentTime);
+
+        const delayFilter = ctx.createBiquadFilter();
+        delayFilter.type = 'lowpass';
+        delayFilter.frequency.setValueAtTime(1600, ctx.currentTime);
+
+        delayNode.connect(delayFilter);
+        delayFilter.connect(delayFeedback);
+        delayFeedback.connect(delayNode);
+        delayFilter.connect(musicGain);
+      }
+
+      // پد گرم و مدرن پس‌زمینه (Ambient Drone Pad)
+      function startWarmPad() {
+        const freqs = [scale.D2, scale.A2, scale.D3, scale.A3];
+        freqs.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, ctx.currentTime);
+          osc.detune.setValueAtTime((i - 1.5) * 4, ctx.currentTime);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(420, ctx.currentTime);
+
+          gain.gain.setValueAtTime(i < 2 ? 0.09 : 0.045, ctx.currentTime);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(musicGain);
+          osc.start();
+        });
+      }
+
+      // صدای زخمه ساز ایرانی (شبیه‌سازی سه‌تار/سنتور)
+      function playPluck(freq, time, velocity = 0.14) {
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const env = ctx.createGain();
+
+        osc1.type = 'triangle';
+        osc2.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 2, time);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2400, time);
+        filter.frequency.exponentialRampToValueAtTime(520, time + 1.1);
+
+        env.gain.setValueAtTime(0.0001, time);
+        env.gain.linearRampToValueAtTime(velocity, time + 0.015);
+        env.gain.exponentialRampToValueAtTime(0.0008, time + 1.45);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(env);
+        env.connect(musicGain);
+        env.connect(delayNode);
+
+        osc1.start(time);
+        osc2.start(time);
+        osc1.stop(time + 1.55);
+        osc2.stop(time + 1.55);
+      }
+
+      // ضربان بسیار نرم و محو دف در پس‌زمینه
+      function playSoftDaf(time, accent = false) {
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(accent ? 92 : 68, time);
+        osc.frequency.exponentialRampToValueAtTime(36, time + 0.18);
+
+        env.gain.setValueAtTime(0.0001, time);
+        env.gain.linearRampToValueAtTime(accent ? 0.11 : 0.06, time + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0005, time + 0.28);
+
+        osc.connect(env);
+        env.connect(musicGain);
+        osc.start(time);
+        osc.stop(time + 0.3);
+      }
+
+      function scheduleStep() {
+        if (!isPlaying || !ctx) return;
+        const now = ctx.currentTime + 0.05;
+        const bar = Math.floor(stepIndex / 16) % 2;
+        const pos = stepIndex % 16;
+        const noteName = bar === 0 ? motifA[pos] : motifB[pos];
+
+        if (noteName && scale[noteName]) {
+          playPluck(scale[noteName], now, pos % 4 === 0 ? 0.15 : 0.105);
+        }
+
+        // همراهی بم آرام در ابتدای میزان
+        if (pos === 0) playPluck(scale.D3, now, 0.09);
+        if (pos === 8) playPluck(bar === 0 ? scale.G3 : scale.A3, now, 0.08);
+
+        // ضربان نرم دف
+        if (pos === 0 || pos === 6 || pos === 12) {
+          playSoftDaf(now, pos === 0);
+        }
+
+        stepIndex++;
+      }
+
+      return {
+        start: function () {
+          try {
+            initAudio();
+            if (ctx.state === 'suspended') ctx.resume();
+            if (isPlaying) return;
+            isPlaying = true;
+            startWarmPad();
+            // شروع ملایم موسیقی (در ابتدا کمی پایین‌تر برای هم‌زمان شدن با صدای حاج کریم)
+            musicGain.gain.cancelScheduledValues(ctx.currentTime);
+            musicGain.gain.setTargetAtTime(0.28, ctx.currentTime, 0.8);
+            scheduleStep();
+            schedulerTimer = setInterval(scheduleStep, 520);
+          } catch (e) {
+            // مدیریت خطا در مرورگرهای محدود
+          }
+        },
+        duck: function (isSpeaking) {
+          if (!ctx || !musicGain) return;
+          const target = isSpeaking ? 0.16 : 0.58;
+          musicGain.gain.cancelScheduledValues(ctx.currentTime);
+          musicGain.gain.setTargetAtTime(target, ctx.currentTime, 0.65);
+        },
+        setMuted: function (muted) {
+          isMuted = muted;
+          if (ctx && masterGain) {
+            masterGain.gain.cancelScheduledValues(ctx.currentTime);
+            masterGain.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.15);
+          }
+        }
+      };
+    })();
+
+    // =========================================================================
+    // ۳. تولید بافت‌های واقع‌گرایانه رویه‌ای (Procedural PBR CanvasTextures)
+    // =========================================================================
+    function createSkyGradientTexture() {
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 512;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 512);
+      g.addColorStop(0.0, '#14172b');   // شب‌رنگ نیلی در اوج آسمان
+      g.addColorStop(0.32, '#2d263b');  // بنفش دودی غروب
+      g.addColorStop(0.56, '#7a4537');  // کهربایی گرم
+      g.addColorStop(0.75, '#d18244');  // نارنجی طلایی افق
+      g.addColorStop(0.92, '#f2bd71');  // درخشش طلایی خورشید
+      g.addColorStop(1.0, '#2a2018');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 32, 512);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createKahgelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#b49269';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // ذرات کاه و بافت خشت طبیعی
+      for (let i = 0; i < 4500; i++) {
+        const bright = Math.random() > 0.5;
+        ctx.fillStyle = bright ? 'rgba(242, 218, 178, 0.16)' : 'rgba(82, 58, 34, 0.18)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, Math.random() * 4 + 1, 1.5);
+      }
+      // خطوط افقی ملات و اندود کاهگل
+      ctx.strokeStyle = 'rgba(72, 50, 28, 0.22)';
+      ctx.lineWidth = 1.2;
+      for (let y = 0; y < 256; y += 22) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y + (Math.random() - 0.5) * 2);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPersianDomeTileTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0d7e7c';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // کاشی‌کاری فیروزه‌ای و طلایی
+      for (let y = 0; y < 256; y += 16) {
+        for (let x = 0; x < 256; x += 16) {
+          ctx.fillStyle = ((x + y) / 16) % 2 === 0 ? 'rgba(34, 196, 186, 0.34)' : 'rgba(6, 62, 64, 0.3)';
+          ctx.fillRect(x + 1, y + 1, 14, 14);
+        }
+      }
+      ctx.strokeStyle = 'rgba(235, 186, 78, 0.45)';
+      ctx.lineWidth = 1.5;
+      for (let y = 0; y < 256; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+        for (let x = 0; x < 256; x += 32) {
+          ctx.strokeRect(x + 10, y + 10, 12, 12);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createWalnutDoorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#331d10';
+      ctx.fillRect(0, 0, 128, 256);
+      ctx.strokeStyle = '#1b0e07';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(6, 6, 116, 244);
+      ctx.beginPath(); ctx.moveTo(64, 6); ctx.lineTo(64, 250); ctx.stroke();
+
+      // گل‌میخ‌ها و کوبه‌های برنجی
+      ctx.fillStyle = '#d89e3c';
+      for (let y = 40; y < 230; y += 45) {
+        ctx.beginPath(); ctx.arc(24, y, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(104, y, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = '#e5b24d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(52, 138, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(76, 138, 8, 0, Math.PI * 2); ctx.stroke();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createGlowingOrosiTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2a160a';
+      ctx.fillRect(0, 0, 128, 128);
+      const colors = ['#ffb84d', '#ff8c42', '#1ec9be', '#f7d16c'];
+      for (let y = 10; y < 114; y += 22) {
+        for (let x = 10; x < 114; x += 22) {
+          ctx.fillStyle = colors[((x + y) / 22) % colors.length];
+          ctx.fillRect(x, y, 16, 16);
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createCobblestoneTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#8b7355';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 24) {
+        for (let x = 0; x < 256; x += 32) {
+          const offset = (y / 24) % 2 === 0 ? 0 : 16;
+          ctx.fillStyle = Math.random() > 0.5 ? '#9c8362' : '#7d664a';
+          ctx.fillRect((x + offset) % 256, y + 2, 28, 20);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 10);
+      return tex;
+    }
+
+    // =========================================================================
+    // ۴. ساخت صحنه سه‌بعدی واقع‌گرایانه آبادی ایران باستان (Three.js r128)
+    // =========================================================================
+    let scene, camera, renderer, clock;
+    let springWaterGeo, springVerts, springBaseY;
+    let channelWaterGeo, channelVerts, channelBaseY;
+    let emberParticles, emberPositions;
+    const flickeringLights = [];
+    let hasEnteredNarration = false;
+
+    // پارامترهای حرکت آرام و خودکار دوربین (بدون امکان درگ با دست)
+    let currentRadius = 29;
+    let currentHeight = 16.5;
+    let currentLookY = 1.6;
+    let orbitAngle = 0.45;
+
+    function initWorld() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x2c1f19, 0.0115);
+
+      camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 260);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      container.appendChild(renderer.domElement);
+
+      // گنبد آسمان غروب طلایی
+      const skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(150, 32, 24),
+        new THREE.MeshBasicMaterial({ map: createSkyGradientTexture(), side: THREE.BackSide, fog: false })
+      );
+      scene.add(skyDome);
+
+      // نورپردازی غروب گرم و سایه‌های نرم واقعی
+      const hemiLight = new THREE.HemisphereLight(0xffd6a5, 0x3b281c, 0.65);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xffb86c, 1.75);
+      sunLight.position.set(34, 24, -22);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 5;
+      sunLight.shadow.camera.far = 110;
+      const sd = 34;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      // متریال‌های رویه‌ای
+      const kahgelMat = new THREE.MeshStandardMaterial({ map: createKahgelTexture(), roughness: 0.9, metalness: 0.02 });
+      const kahgelDarkMat = new THREE.MeshStandardMaterial({ color: 0x8d6f4e, map: createKahgelTexture(), roughness: 0.92 });
+      const domeTileMat = new THREE.MeshStandardMaterial({ map: createPersianDomeTileTexture(), roughness: 0.25, metalness: 0.28 });
+      const doorMat = new THREE.MeshStandardMaterial({ map: createWalnutDoorTexture(), roughness: 0.72 });
+      const orosiTex = createGlowingOrosiTexture();
+      const orosiMat = new THREE.MeshStandardMaterial({
+        map: orosiTex,
+        emissiveMap: orosiTex,
+        emissive: new THREE.Color(0xffa94d),
+        emissiveIntensity: 0.95,
+        roughness: 0.3
+      });
+      const cobbleMat = new THREE.MeshStandardMaterial({ map: createCobblestoneTexture(), roughness: 0.92 });
+
+      // ۱. زمین کویری با پستی‌وبلندی ملایم و رشته‌کوه‌های دوردست
+      const terrainGeo = new THREE.PlaneGeometry(180, 180, 72, 72);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const tPos = terrainGeo.attributes.position;
+      for (let i = 0; i < tPos.count; i++) {
+        const x = tPos.getX(i), z = tPos.getZ(i);
+        const dist = Math.sqrt(x * x + z * z);
+        let y = 0;
+        if (dist > 26) {
+          const ridge = Math.sin(x * 0.09) * Math.cos(z * 0.08) * 3.8 + Math.sin(x * 0.18 + z * 0.12) * 1.6;
+          y = Math.max(0, (dist - 26) * 0.24 + ridge);
+        } else {
+          y = Math.sin(x * 0.15) * Math.cos(z * 0.15) * 0.12;
+        }
+        tPos.setY(i, y);
+      }
+      terrainGeo.computeVertexNormals();
+      const terrain = new THREE.Mesh(
+        terrainGeo,
+        new THREE.MeshStandardMaterial({ color: 0xb69165, roughness: 0.95 })
+      );
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      // چمن‌زار و حاشیه سبز اطراف چشمه و جوی آب
+      const oasisGrass = new THREE.Mesh(
+        new THREE.CircleGeometry(14.5, 48),
+        new THREE.MeshStandardMaterial({ color: 0x456634, roughness: 0.9 })
+      );
+      oasisGrass.rotation.x = -Math.PI / 2;
+      oasisGrass.position.set(0, 0.04, 2.5);
+      oasisGrass.receiveShadow = true;
+      scene.add(oasisGrass);
+
+      // مسیر سنگفرش اصلی
+      const mainPath = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 24), cobbleMat);
+      mainPath.position.set(0, 0.06, 9);
+      mainPath.receiveShadow = true;
+      scene.add(mainPath);
+
+      // ۲. چشمه مرکزی فیروزه‌ای و جوی آب روان + پل سنگی قوسی
+      const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.9, 0.45, 36, 1, true), kahgelDarkMat);
+      poolRim.position.set(0, 0.22, 3.2);
+      poolRim.castShadow = true; poolRim.receiveShadow = true;
+      scene.add(poolRim);
+
+      const poolCap = new THREE.Mesh(new THREE.RingGeometry(4.15, 4.75, 36), kahgelMat);
+      poolCap.rotation.x = -Math.PI / 2;
+      poolCap.position.set(0, 0.45, 3.2);
+      scene.add(poolCap);
+
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x139e9a,
+        emissive: 0x06383a,
+        roughness: 0.12,
+        metalness: 0.65,
+        transparent: true,
+        opacity: 0.92
+      });
+
+      springWaterGeo = new THREE.CircleGeometry(4.25, 48);
+      springWaterGeo.rotateX(-Math.PI / 2);
+      springVerts = springWaterGeo.attributes.position;
+      springBaseY = new Float32Array(springVerts.count);
+      for (let i = 0; i < springVerts.count; i++) springBaseY[i] = springVerts.getY(i);
+
+      const springWater = new THREE.Mesh(springWaterGeo, waterMat);
+      springWater.position.set(0, 0.28, 3.2);
+      scene.add(springWater);
+
+      // جوی آب روان از چشمه به سمت جلو
+      channelWaterGeo = new THREE.PlaneGeometry(1.75, 16, 10, 32);
+      channelWaterGeo.rotateX(-Math.PI / 2);
+      channelVerts = channelWaterGeo.attributes.position;
+      channelBaseY = new Float32Array(channelVerts.count);
+      for (let i = 0; i < channelVerts.count; i++) channelBaseY[i] = channelVerts.getY(i);
+
+      const channelWater = new THREE.Mesh(channelWaterGeo, waterMat);
+      channelWater.position.set(0, 0.16, 14.5);
+      scene.add(channelWater);
+
+      // پل سنگی کوچک قوسی روی جوی آب
+      const bridgeGroup = new THREE.Group();
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 2.6), kahgelDarkMat);
+      bridgeDeck.position.y = 0.62;
+      bridgeDeck.castShadow = true; bridgeDeck.receiveShadow = true;
+      bridgeGroup.add(bridgeDeck);
+      [-1.15, 1.15].forEach(bz => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.42, 0.22), kahgelMat);
+        rail.position.set(0, 0.92, bz);
+        rail.castShadow = true;
+        bridgeGroup.add(rail);
+      });
+      bridgeGroup.position.set(0, 0, 11.2);
+      scene.add(bridgeGroup);
+
+      // ۳. عمارت بزرگ مرکزی ایران باستان (گنبد فیروزه‌ای، ایوان، دو بادگیر و پنجره‌های ارسی)
+      const mansion = new THREE.Group();
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.6, 8.6), kahgelDarkMat);
+      plinth.position.y = 0.3;
+      plinth.receiveShadow = true;
+      mansion.add(plinth);
+
+      const mainHall = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.2, 6.8), kahgelMat);
+      mainHall.position.y = 2.7;
+      mainHall.castShadow = true; mainHall.receiveShadow = true;
+      mansion.add(mainHall);
+
+      // پیش‌طاق و ایوان مرکزی
+      const iwanWall = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.2, 1.4), kahgelMat);
+      iwanWall.position.set(0, 3.2, 3.4);
+      iwanWall.castShadow = true;
+      mansion.add(iwanWall);
+
+      const iwanRecess = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.4, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e130c }));
+      iwanRecess.position.set(0, 2.3, 3.92);
+      mansion.add(iwanRecess);
+
+      const grandDoor = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.6), doorMat);
+      grandDoor.position.set(0, 1.9, 4.19);
+      mansion.add(grandDoor);
+
+      // پنجره‌های ارسی روشن در دو طرف ایوان
+      [-3.1, 3.1].forEach(wx => {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 2.1), orosiMat);
+        win.position.set(wx, 2.55, 3.43);
+        mansion.add(win);
+      });
+
+      // گنبد فیروزه‌ای با پایه استوانه‌ای و گلدسته طلایی
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.48, 0.95, 28), kahgelMat);
+      drum.position.set(0, 5.25, -0.4);
+      drum.castShadow = true;
+      mansion.add(drum);
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.42, 36, 26, 0, Math.PI * 2, 0, Math.PI * 0.56), domeTileMat);
+      dome.position.set(0, 5.6, -0.4);
+      dome.castShadow = true;
+      mansion.add(dome);
+
+      const finial = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.95, 8),
+        new THREE.MeshStandardMaterial({ color: 0xebc068, metalness: 0.75, roughness: 0.25 })
+      );
+      finial.position.set(0, 8.4, -0.4);
+      mansion.add(finial);
+
+      // دو بادگیر سنتی پرجزئیات در دو سوی عمارت
+      [-3.8, 3.8].forEach(bx => {
+        const badgir = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.1, 1.25), kahgelMat);
+        badgir.position.set(bx, 6.2, -1.5);
+        badgir.castShadow = true;
+        mansion.add(badgir);
+        for (let v = -0.35; v <= 0.35; v += 0.35) {
+          const vent = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 1.3), new THREE.MeshStandardMaterial({ color: 0x1e130b }));
+          vent.position.set(bx + v, 6.75, -1.5);
+          mansion.add(vent);
+        }
+      });
+
+      // نور گرم فانوس داخل ایوان
+      const iwanLight = new THREE.PointLight(0xffa43b, 2.1, 14);
+      iwanLight.position.set(0, 3.2, 4.6);
+      mansion.add(iwanLight);
+      flickeringLights.push({ light: iwanLight, base: 2.1, phase: 0.2 });
+
+      mansion.position.set(0, 0, -6.5);
+      scene.add(mansion);
+
+      // ۴. خانه‌های کاهگلی و حیاط‌های پیرامونی با طاق و فانوس
+      function buildCourtyardHouse(x, z, rotY, hasBadgir = false) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.9, 4.0), kahgelMat);
+        body.position.y = 1.45;
+        body.castShadow = true; body.receiveShadow = true;
+        g.add(body);
+
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 4.2), kahgelDarkMat);
+        parapet.position.y = 3.02;
+        parapet.castShadow = true;
+        g.add(parapet);
+
+        const door = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.85), doorMat);
+        door.position.set(0, 0.95, 2.02);
+        g.add(door);
+
+        [-1.55, 1.55].forEach(wx => {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.15), orosiMat);
+          win.position.set(wx, 1.55, 2.02);
+          g.add(win);
+        });
+
+        if (hasBadgir) {
+          const bg = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.0, 0.9), kahgelMat);
+          bg.position.set(-1.6, 4.0, -0.8);
+          bg.castShadow = true;
+          g.add(bg);
+        }
+
+        const lantern = new THREE.PointLight(0xffa036, 1.25, 9);
+        lantern.position.set(0, 2.1, 2.8);
+        g.add(lantern);
+        flickeringLights.push({ light: lantern, base: 1.25, phase: Math.random() * 6 });
+
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+      }
+
+      buildCourtyardHouse(-10.5, -1.8, 0.55, true);
+      buildCourtyardHouse(10.5, -1.6, -0.55, true);
+      buildCourtyardHouse(-11.2, 7.2, 1.05, false);
+      buildCourtyardHouse(11.2, 7.0, -1.05, false);
+
+      // دیوارهای پیرامونی آبادی
+      const wallPositions = [
+        [-15.5, -6, 12, Math.PI / 2],
+        [15.5, -6, 12, Math.PI / 2],
+        [-10, -13.5, 12, 0],
+        [10, -13.5, 12, 0]
+      ];
+      wallPositions.forEach(([wx, wz, len, ry]) => {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(len, 1.9, 0.65), kahgelDarkMat);
+        w.position.set(wx, 0.95, wz);
+        w.rotation.y = ry;
+        w.castShadow = true; w.receiveShadow = true;
+        scene.add(w);
+      });
+
+      // ۵. طبیعت اصیل ایرانی: درختان سرو، نخل خرما و درختان انار
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a311e, roughness: 0.92 });
+      const cypressMat = new THREE.MeshStandardMaterial({ color: 0x26482c, roughness: 0.88 });
+      const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3b6331, roughness: 0.85, side: THREE.DoubleSide });
+      const gardenLeafMat = new THREE.MeshStandardMaterial({ color: 0x345b2c, roughness: 0.85 });
+      const pomegMat = new THREE.MeshStandardMaterial({ color: 0xb83529, roughness: 0.5 });
+
+      function addCypress(x, z, s = 1) {
+        const t = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 1.0, 8), trunkMat);
+        tr.position.y = 0.5;
+        t.add(tr);
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.68, 3.2, 10), cypressMat);
+        c1.position.y = 2.3; c1.castShadow = true;
+        t.add(c1);
+        t.position.set(x, 0, z);
+        t.scale.setScalar(s);
+        scene.add(t);
+      }
+
+      function addDatePalm(x, z, s = 1) {
+        const p = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 4.4, 8), trunkMat);
+        tr.position.y = 2.2; tr.rotation.z = 0.08; tr.castShadow = true;
+        p.add(tr);
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2;
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.2, 5), palmLeafMat);
+          frond.position.set(Math.cos(ang) * 0.85 + 0.16, 4.35, Math.sin(ang) * 0.85);
+          frond.rotation.z = -Math.PI / 2.6;
+          frond.rotation.y = -ang;
+          frond.castShadow = true;
+          p.add(frond);
+        }
+        p.position.set(x, 0, z);
+        p.scale.setScalar(s);
+        scene.add(p);
+      }
+
+      function addPomegranateTree(x, z, s = 1) {
+        const t = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 1.3, 8), trunkMat);
+        tr.position.y = 0.65; tr.castShadow = true;
+        t.add(tr);
+        const f1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), gardenLeafMat);
+        f1.position.y = 1.85; f1.castShadow = true;
+        t.add(f1);
+        for (let i = 0; i < 4; i++) {
+          const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), pomegMat);
+          fruit.position.set(Math.cos(i * 1.6) * 0.72, 1.7 + (i % 2) * 0.3, Math.sin(i * 1.6) * 0.72);
+          t.add(fruit);
+        }
+        t.position.set(x, 0, z);
+        t.scale.setScalar(s);
+        scene.add(t);
+      }
+
+      addCypress(-6.4, -4.5, 1.15);
+      addCypress(6.4, -4.5, 1.15);
+      addCypress(-6.2, 1.5, 0.95);
+      addCypress(6.2, 1.5, 0.95);
+
+      addDatePalm(-8.5, 4.6, 1.05);
+      addDatePalm(8.8, 4.2, 0.95);
+      addDatePalm(-5.2, -10.8, 1.1);
+      addDatePalm(5.6, -10.5, 1.0);
+
+      addPomegranateTree(-5.2, 6.2, 1.0);
+      addPomegranateTree(5.2, 6.4, 0.95);
+      addPomegranateTree(-4.2, 11.4, 0.85);
+      addPomegranateTree(4.3, 11.2, 0.9);
+
+      // ۶. ذرات معلق طلایی (غبار نورانی و اخگرهای گرم غروب)
+      const emberCount = 120;
+      const emberGeo = new THREE.BufferGeometry();
+      emberPositions = new Float32Array(emberCount * 3);
+      for (let i = 0; i < emberCount; i++) {
+        emberPositions[i * 3] = (Math.random() - 0.5) * 34;
+        emberPositions[i * 3 + 1] = 0.6 + Math.random() * 11;
+        emberPositions[i * 3 + 2] = (Math.random() - 0.5) * 34;
+      }
+      emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+      const emberMat = new THREE.PointsMaterial({
+        color: 0xffdf99,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.55
+      });
+      emberParticles = new THREE.Points(emberGeo, emberMat);
+      scene.add(emberParticles);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      clock = new THREE.Clock();
+      animate();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // حرکت آرام، پیوسته و سینمایی دوربین بدون امکان دخالت دست
+      orbitAngle += 0.0014;
+      const targetRadius = hasEnteredNarration ? 21.5 : 29.0;
+      const targetHeight = hasEnteredNarration ? 11.2 : 16.5;
+      const targetLookY = hasEnteredNarration ? 2.1 : 1.4;
+
+      currentRadius += (targetRadius - currentRadius) * 0.022;
+      currentHeight += (targetHeight - currentHeight) * 0.022;
+      currentLookY += (targetLookY - currentLookY) * 0.022;
+
+      const swayAngle = Math.sin(orbitAngle) * 0.42;
+      camera.position.x = Math.sin(swayAngle) * currentRadius;
+      camera.position.z = Math.cos(swayAngle) * currentRadius + 2.5;
+      camera.position.y = currentHeight + Math.sin(t * 0.35) * 0.35;
+      camera.lookAt(0, currentLookY, -1.8);
+
+      // موج‌های زنده روی سطح آب چشمه و جوی آب
+      for (let i = 0; i < springVerts.count; i++) {
+        const x = springVerts.getX(i), z = springVerts.getZ(i);
+        springVerts.setY(i, springBaseY[i] + Math.sin(x * 1.8 + t * 2.5) * 0.022 + Math.cos(z * 1.8 + t * 2.1) * 0.022);
+      }
+      springVerts.needsUpdate = true;
+
+      for (let i = 0; i < channelVerts.count; i++) {
+        const z = channelVerts.getZ(i);
+        channelVerts.setY(i, channelBaseY[i] + Math.sin(z * 1.6 - t * 3.4) * 0.018);
+      }
+      channelVerts.needsUpdate = true;
+
+      // لرزش طبیعی و لطیف نور فانوس‌ها
+      for (let i = 0; i < flickeringLights.length; i++) {
+        const f = flickeringLights[i];
+        f.light.intensity = f.base + Math.sin(t * 5.2 + f.phase) * 0.16 + Math.cos(t * 9.1 + f.phase) * 0.08;
+      }
+
+      // صعود آرام ذرات طلایی در هوا
+      const posAttr = emberParticles.geometry.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) + 0.008;
+        if (y > 12) y = 0.6;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initWorld();
+    };
+
+    // =========================================================================
+    // ۵. مدیریت ورود به بازی، پخش موسیقی و صدای حاج کریم، و زیرنویس همگام
+    // =========================================================================
+    let isMuted = false;
+    let hasStarted = false;
+
+    const fullSpeech = "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ «آبادینو» خوش آمدی. اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست. از یک چشمه‌ی زلال در دلِ این خاک، می‌توانی باغ‌ها برویانی، کاروان‌ها به راه بیندازی و تمدنی بنا کنی که نامش در تاریخ بماند. اگر آماده‌ای تا سرزمینِ خودت را از نو بسازی... قدم پیش بگذار!";
+
+    function toggleMute(e) {
+      if (e) e.stopPropagation();
+      isMuted = !isMuted;
+      const audio = document.getElementById('hajiAudio');
+      audio.muted = isMuted;
+      PersianSoundtrack.setMuted(isMuted);
+      document.getElementById('iconAudioOn').style.display = isMuted ? 'none' : 'block';
+      document.getElementById('iconAudioOff').style.display = isMuted ? 'block' : 'none';
+    }
+
+    function handleEnterGame() {
+      if (hasStarted) return;
+      hasStarted = true;
+      hasEnteredNarration = true;
+
+      document.getElementById('entryOverlay').classList.add('hidden');
+      document.getElementById('atmosphereOverlay').classList.add('narrating');
+
+      // شروع موسیقی بی‌کلام نوستالژیک و مدرن ایرانی
+      PersianSoundtrack.start();
+      PersianSoundtrack.duck(true);
+
+      const narrationStage = document.getElementById('narrationStage');
+      const textEl = document.getElementById('dialogueText');
+      const audio = document.getElementById('hajiAudio');
+      const voiceWave = document.getElementById('voiceWave');
+      const ctaContainer = document.getElementById('ctaContainer');
+
+      setTimeout(() => {
+        narrationStage.classList.add('active');
+      }, 360);
+
+      let ctaRevealed = false;
+      function finishNarration() {
+        if (ctaRevealed) return;
+        ctaRevealed = true;
+        voiceWave.classList.add('paused');
+        ctaContainer.classList.add('visible');
+        // افزایش دوباره و ملایم حجم موسیقی پس از پایان صحبت حاج کریم
+        PersianSoundtrack.duck(false);
+      }
+
+      audio.muted = isMuted;
+      audio.onended = finishNarration;
+      audio.play().catch(() => {
+        // اگر فایل voice.wav هنوز در کنار صفحه نباشد، موسیقی ملایم ادامه می‌یابد
+      });
+
+      // تایپ نرم و همگام متن روایت
+      let idx = 0;
+      const typeTimer = setInterval(() => {
+        if (idx < fullSpeech.length) {
+          textEl.textContent += fullSpeech[idx];
+          idx++;
+        } else {
+          clearInterval(typeTimer);
+          setTimeout(finishNarration, 1400);
+        }
+      }, 65);
+    }
+
+    function openSoonModal() {
+      document.getElementById('soonModal').classList.add('open');
+    }
+
+    function closeSoonModal() {
+      document.getElementById('soonModal').classList.remove('open');
+    }
+  </script>
+</body>
+</html>
