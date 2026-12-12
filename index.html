@@ -10,11 +10,10 @@
       --gold-light: #fde68a;
       --gold: #f5b942;
       --gold-dark: #b4690e;
-      --bronze: #784212;
-      --wood-dark: #1a120b;
-      --wood-mid: #2c1e14;
-      --text-main: #fef9ef;
-      --text-muted: #d6c7b2;
+      --navy-dark: #0a1019;
+      --navy-mid: #121c2b;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
       --emerald: #10b981;
       --danger: #ef4444;
     }
@@ -25,40 +24,29 @@
       padding: 0;
       font-family: 'Vazirmatn', sans-serif;
       user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     body, html {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #120c08;
+      background-color: #090d14;
       color: var(--text-main);
     }
 
-    /* پس‌زمینه عکس ثابت سینمایی و فاخر */
+    /* پس‌زمینه ثابت سینمایی */
     .static-bg {
       position: fixed;
       inset: 0;
       z-index: 1;
       background-image:
-        radial-gradient(circle at center, rgba(18, 12, 8, 0.35) 0%, rgba(10, 7, 5, 0.88) 100%),
-        linear-gradient(180deg, rgba(20, 12, 6, 0.55) 0%, rgba(12, 8, 5, 0.78) 100%),
+        radial-gradient(circle at center, rgba(10, 16, 25, 0.42) 0%, rgba(7, 11, 18, 0.92) 100%),
         url('bg.jpg'),
         url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1920&q=85');
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;
-    }
-
-    /* قاب طلایی محیطی کل صفحه */
-    .cinema-frame {
-      position: fixed;
-      inset: 10px;
-      z-index: 2;
-      border: 1px solid rgba(245, 185, 66, 0.22);
-      border-radius: 18px;
-      pointer-events: none;
-      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.75);
     }
 
     .ui-layer {
@@ -68,246 +56,299 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 20px;
       pointer-events: none;
     }
 
-    .top-bar {
+    /* دکمه‌های دایره‌ای ظریف بالای صفحه (صدا و فلش بازگشت) */
+    .floating-top-left {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 50;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      gap: 8px;
       pointer-events: auto;
     }
 
-    .brand-badge {
-      background: linear-gradient(145deg, rgba(44, 30, 20, 0.92), rgba(20, 13, 8, 0.95));
-      border: 1.5px solid var(--gold);
-      padding: 7px 20px;
-      border-radius: 12px;
+    .floating-top-right {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 50;
       display: flex;
-      align-items: center;
-      gap: 10px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), inset 0 0 12px rgba(245, 185, 66, 0.15);
+      gap: 8px;
+      pointer-events: auto;
     }
 
-    .brand-gem {
-      width: 11px;
-      height: 11px;
-      transform: rotate(45deg);
-      background: linear-gradient(135deg, #fff6cc, var(--gold));
-      box-shadow: 0 0 10px var(--gold);
-    }
-
-    .audio-controls { display: flex; gap: 8px; }
-
-    .icon-btn {
-      background: linear-gradient(145deg, rgba(44, 30, 20, 0.92), rgba(20, 13, 8, 0.95));
-      border: 1.5px solid rgba(245, 185, 66, 0.55);
+    .circle-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(12, 18, 28, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 185, 66, 0.35);
       color: var(--gold-light);
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
       display: grid;
       place-items: center;
       cursor: pointer;
       font-size: 18px;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
       transition: all 0.2s ease;
     }
-    .icon-btn:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 0 16px rgba(245, 185, 66, 0.4); }
-
-    .center-stage {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 10px;
-      overflow-y: auto;
-    }
+    .circle-btn:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.16); }
+    .circle-btn.active { border-color: var(--emerald); color: #6ee7b7; }
 
     .hidden { display: none !important; }
 
-    /* کادر فاخر و سینمایی بازی */
-    .ornate-card {
-      pointer-events: auto;
-      position: relative;
-      width: 100%;
-      max-width: 450px;
-      background: linear-gradient(165deg, rgba(38, 25, 16, 0.94) 0%, rgba(19, 12, 8, 0.97) 100%);
-      border: 2px solid var(--gold);
-      border-radius: 22px;
-      padding: 28px 24px 24px;
-      box-shadow:
-        0 28px 70px rgba(0, 0, 0, 0.85),
-        0 0 0 5px rgba(26, 18, 11, 0.85),
-        0 0 0 6px rgba(245, 185, 66, 0.35),
-        inset 0 0 35px rgba(245, 185, 66, 0.1);
+    /* =========================================
+       مرحله ۱: صفحه اول مدرن و بدون کادر
+       ========================================= */
+    #stage-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       text-align: center;
-      animation: fadeUp 0.55s ease;
-    }
-
-    /* تزئینات طلایی گوشه‌های کادر */
-    .ornate-card::before, .ornate-card::after {
-      content: "✦";
-      position: absolute;
-      color: var(--gold);
-      font-size: 14px;
-      opacity: 0.85;
-      pointer-events: none;
-    }
-    .ornate-card::before { top: 8px; left: 12px; }
-    .ornate-card::after { bottom: 8px; right: 12px; }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(20px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    /* دکمه فلش بازگشت در هر مرحله */
-    .back-arrow-btn {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      border: 1.5px solid rgba(245, 185, 66, 0.5);
-      background: rgba(245, 185, 66, 0.12);
-      color: var(--gold-light);
-      font-size: 1.2rem;
-      font-weight: 900;
+      padding: 24px;
       cursor: pointer;
-      display: grid;
-      place-items: center;
-      transition: all 0.2s ease;
-    }
-    .back-arrow-btn:hover {
-      background: var(--gold);
-      color: #1a120b;
-      transform: translateX(2px);
+      pointer-events: auto;
+      animation: fadeIn 0.8s ease;
     }
 
-    /* صفحه اول سینمایی */
-    .hero-box {
-      padding: 36px 26px;
-    }
-
-    .hero-emblem {
-      width: 74px;
-      height: 74px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(245, 185, 66, 0.3) 0%, rgba(26, 18, 11, 0.9) 75%);
-      border: 2px solid var(--gold);
-      display: grid;
-      place-items: center;
-      font-size: 34px;
-      box-shadow: 0 0 28px rgba(245, 185, 66, 0.4);
-    }
-
-    .hero-title {
-      font-size: 3.1rem;
+    .intro-logo {
+      font-size: 4rem;
       font-weight: 900;
-      background: linear-gradient(180deg, #fffbeb 0%, var(--gold) 55%, #c26d0a 100%);
+      background: linear-gradient(180deg, #fffbeb 0%, var(--gold) 58%, #c97a16 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.9));
-      margin-bottom: 8px;
+      filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.85));
+      letter-spacing: -1px;
+      margin-bottom: 10px;
     }
 
-    .hero-divider {
-      height: 2px;
-      width: 140px;
-      margin: 10px auto 16px;
-      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    .intro-tagline {
+      font-size: 1.02rem;
+      color: #e2e8f0;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      margin-bottom: 22px;
     }
 
-    .hero-tagline {
-      font-size: 0.98rem;
-      color: var(--text-muted);
-      margin-bottom: 28px;
-      line-height: 1.8;
+    .gold-line-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 220px;
+      margin-bottom: 54px;
+    }
+    .gold-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.8), transparent);
+    }
+    .gold-diamond {
+      width: 7px;
+      height: 7px;
+      background: var(--gold);
+      transform: rotate(45deg);
+      box-shadow: 0 0 10px var(--gold);
     }
 
-    /* صحنه حاج کریم */
-    .haji-portrait-wrap {
-      position: relative;
-      margin: 6px auto 22px;
-      width: 175px;
-      height: 175px;
+    .tap-hint {
+      font-size: 0.95rem;
+      color: rgba(254, 243, 199, 0.82);
+      animation: softPulse 2.2s infinite ease-in-out;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
     }
 
-    .haji-portrait {
+    @keyframes softPulse {
+      0%, 100% { opacity: 0.45; transform: translateY(0); }
+      50% { opacity: 1; transform: translateY(-3px); }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* =========================================
+       مرحله ۲: صحنه مدرن حاج کریم (قبل ثبت‌نام)
+       ========================================= */
+    #stage-haji {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(9, 13, 20, 0.25) 0%, rgba(9, 13, 20, 0.88) 72%, rgba(7, 10, 16, 0.98) 100%);
+      padding: 20px 18px 28px;
+      animation: fadeIn 0.6s ease;
+    }
+
+    .haji-hero-visual {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-top: 30px;
+    }
+
+    .haji-glow-ring {
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      padding: 4px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-dark));
+      box-shadow: 0 0 55px rgba(245, 185, 66, 0.35), 0 20px 45px rgba(0, 0, 0, 0.8);
+    }
+
+    .haji-glow-ring img {
       width: 100%;
       height: 100%;
       border-radius: 50%;
       object-fit: cover;
-      border: 4px solid var(--gold);
-      box-shadow: 0 0 0 6px rgba(245, 185, 66, 0.18), 0 16px 36px rgba(0, 0, 0, 0.85);
-      background: #241810;
+      background: #1a1f2c;
     }
 
-    .haji-name-tag {
-      position: absolute;
-      bottom: -12px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: linear-gradient(135deg, #fde68a, var(--gold), var(--gold-dark));
-      color: #1a120b;
-      font-weight: 900;
-      font-size: 0.86rem;
-      padding: 5px 20px;
-      border-radius: 999px;
-      white-space: nowrap;
-      border: 1.5px solid #fffbeb;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
-    }
-
-    .subtitle-box {
+    .dialogue-panel {
       width: 100%;
-      min-height: 96px;
-      background: linear-gradient(180deg, rgba(14, 9, 6, 0.92), rgba(26, 17, 11, 0.95));
-      border: 1.5px solid rgba(245, 185, 66, 0.45);
-      border-radius: 16px;
+      max-width: 500px;
+      position: relative;
+    }
+
+    .skip-pill {
+      position: absolute;
+      top: -42px;
+      left: 0;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(245, 185, 66, 0.38);
+      color: var(--gold-light);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .skip-pill:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.16); }
+
+    .dialogue-box {
+      background: rgba(11, 16, 26, 0.86);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(245, 185, 66, 0.32);
+      border-radius: 18px;
       padding: 16px 18px;
-      margin: 14px 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 104px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    }
+
+    .dialogue-avatar {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1.5px solid var(--gold);
+      flex-shrink: 0;
+      background: #1e293b;
+    }
+
+    .dialogue-content { flex: 1; text-align: right; }
+    .dialogue-speaker {
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .dialogue-text {
+      font-size: 0.94rem;
+      line-height: 1.75;
+      color: #f1f5f9;
+      min-height: 48px;
+    }
+
+    /* =========================================
+       مرحله ۳ و ۴: ورود گوگل و فرم ثبت‌نام (شناور و مدرن)
+       ========================================= */
+    .floating-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.7);
+      padding: 70px 20px 24px;
+      overflow-y: auto;
+      pointer-events: auto;
+      background: radial-gradient(circle at center, rgba(12, 18, 28, 0.68) 0%, rgba(7, 10, 16, 0.92) 100%);
+      animation: fadeIn 0.45s ease;
     }
 
-    #subtitle-text {
-      font-size: 0.98rem;
-      line-height: 1.85;
-      color: #fef3c7;
-      font-weight: 600;
-      transition: opacity 0.3s ease;
+    .modern-form-wrap {
+      width: 100%;
+      max-width: 410px;
+      text-align: center;
     }
 
-    .game-title {
-      font-size: 1.85rem;
+    .section-title {
+      font-size: 2rem;
       font-weight: 900;
-      background: linear-gradient(180deg, #fffbeb 0%, var(--gold) 60%, #b4690e 100%);
+      background: linear-gradient(180deg, #fffbeb 0%, var(--gold) 65%, #c97a16 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
     }
 
-    .game-subtitle {
-      font-size: 0.88rem;
+    .section-desc {
+      font-size: 0.9rem;
       color: var(--text-muted);
-      margin-bottom: 18px;
-      line-height: 1.65;
+      margin-bottom: 22px;
+      line-height: 1.7;
     }
 
-    /* دکمه‌های برجسته و سینمایی */
+    .form-group { text-align: right; margin-bottom: 12px; }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--gold-light);
+      margin-bottom: 5px;
+      font-weight: 700;
+    }
+
+    .glass-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 13px;
+      border: 1px solid rgba(245, 185, 66, 0.3);
+      background: rgba(13, 20, 32, 0.78);
+      backdrop-filter: blur(10px);
+      color: #fff;
+      font-size: 0.92rem;
+      outline: none;
+      transition: all 0.2s;
+    }
+    .glass-input:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 14px rgba(245, 185, 66, 0.22);
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
     .btn {
       width: 100%;
       padding: 14px 18px;
       border-radius: 14px;
       border: none;
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       font-weight: 800;
       cursor: pointer;
       display: flex;
@@ -318,240 +359,495 @@
     }
 
     .btn-gold {
-      background: linear-gradient(180deg, #fde047 0%, var(--gold) 45%, #c26d0a 100%);
-      color: #1c1208;
-      border: 1px solid #fef08a;
-      border-bottom: 4px solid #7c3f05;
-      box-shadow: 0 10px 26px rgba(245, 185, 66, 0.35);
+      background: linear-gradient(180deg, #fde047 0%, var(--gold) 50%, #c26d0a 100%);
+      color: #161006;
+      box-shadow: 0 10px 26px rgba(245, 185, 66, 0.32);
     }
-    .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.07); }
-    .btn-gold:active { transform: translateY(1px); border-bottom-width: 2px; }
+    .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.06); }
 
     .btn-google {
-      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      background: #ffffff;
       color: #1e293b;
-      border: 1px solid #e2e8f0;
-      border-bottom: 4px solid #cbd5e1;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-      margin-bottom: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     }
-    .btn-google:hover { transform: translateY(-2px); }
-
-    .btn-outline {
-      background: rgba(245, 185, 66, 0.08);
-      color: var(--gold-light);
-      border: 1.5px solid rgba(245, 185, 66, 0.38);
-      margin-top: 10px;
-    }
-    .btn-outline:hover { background: rgba(245, 185, 66, 0.18); border-color: var(--gold); }
+    .btn-google:hover { transform: translateY(-2px); background: #f8fafc; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
-    /* فیلدهای فرم */
-    .form-group { text-align: right; margin-bottom: 12px; }
-    .form-group label { display: block; font-size: 0.83rem; color: var(--gold-light); margin-bottom: 5px; font-weight: 700; }
-
-    .form-control {
-      width: 100%;
-      padding: 11px 14px;
-      border-radius: 12px;
-      border: 1.5px solid rgba(245, 185, 66, 0.32);
-      background: rgba(12, 8, 5, 0.85);
-      color: #fff;
-      font-size: 0.92rem;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .form-control:focus {
-      border-color: var(--gold);
-      box-shadow: 0 0 12px rgba(245, 185, 66, 0.25);
-    }
-
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
     .status-msg { font-size: 0.82rem; margin-top: 12px; padding: 9px 12px; border-radius: 10px; display: none; }
-    .status-error { display: block; background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5); color: #fca5a5; }
-    .status-info { display: block; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.5); color: #6ee7b7; }
+    .status-error { display: block; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .status-info { display: block; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
 
-    /* سند آبادی ثبت‌شده (ساده و واقعی - فقط خود بازیکن) */
-    .deed-box {
-      background: rgba(12, 8, 5, 0.72);
-      border: 1.5px solid rgba(245, 185, 66, 0.4);
-      border-radius: 16px;
-      padding: 16px;
-      margin: 14px 0 18px;
-      text-align: right;
-    }
-    .deed-row {
+    /* =========================================
+       مرحله ۵: منوی اصلی اختصاصی آبادینو
+       ========================================= */
+    #stage-menu {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
       align-items: center;
-      padding: 8px 0;
-      border-bottom: 1px dashed rgba(245, 185, 66, 0.2);
-      font-size: 0.9rem;
+      justify-content: center;
+      padding: 60px 18px 24px;
+      pointer-events: auto;
+      animation: fadeIn 0.5s ease;
     }
-    .deed-row:last-child { border-bottom: none; }
-    .deed-row span { color: var(--text-muted); }
-    .deed-row strong { color: var(--gold-light); }
 
-    .footer-note {
+    .menu-arch {
+      width: 100%;
+      max-width: 370px;
+      background: linear-gradient(180deg, rgba(14, 24, 38, 0.94) 0%, rgba(9, 15, 25, 0.97) 100%);
+      border: 2px solid var(--gold);
+      border-radius: 185px 185px 22px 22px;
+      padding: 54px 24px 26px;
       text-align: center;
-      font-size: 0.76rem;
-      color: rgba(254, 243, 199, 0.55);
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      position: relative;
+      box-shadow:
+        0 26px 65px rgba(0, 0, 0, 0.82),
+        inset 0 0 36px rgba(245, 185, 66, 0.08);
+    }
+
+    .menu-arch::before {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border: 1px dashed rgba(245, 185, 66, 0.28);
+      border-radius: 178px 178px 16px 16px;
+      pointer-events: none;
+    }
+
+    .menu-logo {
+      font-size: 2.8rem;
+      font-weight: 900;
+      background: linear-gradient(180deg, #fffbeb 0%, var(--gold) 58%, #c97a16 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 4px;
+    }
+
+    .menu-tagline {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .menu-primary-btn {
+      width: 100%;
+      padding: 15px 18px;
+      margin: 14px 0 22px;
+      border-radius: 14px;
+      border: 1px solid rgba(245, 185, 66, 0.5);
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.22), rgba(180, 105, 14, 0.12));
+      color: var(--gold-light);
+      font-size: 1.12rem;
+      font-weight: 900;
+      cursor: default;
+      opacity: 0.88;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 14px;
+      margin-bottom: 24px;
+    }
+
+    .menu-item-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 11px 8px;
+      color: #f1f5f9;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .menu-item-btn.active-item {
+      border-color: rgba(245, 185, 66, 0.45);
+      background: rgba(245, 185, 66, 0.08);
+      color: var(--gold-light);
+    }
+    .menu-item-btn.active-item:hover {
+      background: rgba(245, 185, 66, 0.2);
+      border-color: var(--gold);
+      transform: translateY(-2px);
+    }
+
+    .menu-item-btn.inactive-item {
+      color: rgba(203, 213, 225, 0.55);
+      cursor: default;
+    }
+
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(245, 185, 66, 0.28);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 0.84rem;
+    }
+
+    .user-pill-name { color: var(--gold-light); font-weight: 800; }
+    .user-pill-sep { color: rgba(255, 255, 255, 0.25); }
+    .user-pill-logout {
+      background: none;
+      border: none;
+      color: #cbd5e1;
+      font-size: 0.82rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .user-pill-logout:hover { color: #fca5a5; }
+
+    .arch-base {
+      width: 100%;
+      max-width: 390px;
+      height: 12px;
+      background: linear-gradient(90deg, #8c5a18, var(--gold), #8c5a18);
+      border-radius: 4px;
+      margin-top: -2px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+
+    .version-badge {
+      position: fixed;
+      bottom: 16px;
+      left: 18px;
+      background: rgba(12, 18, 28, 0.78);
+      border: 1px solid rgba(245, 185, 66, 0.25);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      color: var(--gold-light);
+    }
+
+    /* =========================================
+       مرحله ۶: بخش سینمایی «داستان» (۶ پرده)
+       ========================================= */
+    #stage-story {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 20px 18px 26px;
+      pointer-events: auto;
+      overflow: hidden;
+      background: #060911;
+    }
+
+    .story-visual-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      transition: background 1.2s ease;
+    }
+
+    .story-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.9s ease;
+      pointer-events: none;
+    }
+    .story-scene.active { opacity: 1; }
+
+    /* پرده ۱: شب پرستاره */
+    .scene-1-bg {
+      background: radial-gradient(circle at 50% 25%, #162447 0%, #090e1a 60%, #04060a 100%);
+    }
+    .stars-layer {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(2px 2px at 20% 20%, #fff, transparent),
+        radial-gradient(2px 2px at 75% 15%, #fde68a, transparent),
+        radial-gradient(1.5px 1.5px at 45% 32%, #fff, transparent),
+        radial-gradient(2px 2px at 85% 38%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 15% 42%, #fde68a, transparent),
+        radial-gradient(2px 2px at 60% 18%, #fff, transparent);
+      opacity: 0.85;
+    }
+
+    /* پرده ۲: حاج کریم با نور گرم */
+    .scene-2-bg {
+      background: radial-gradient(circle at 50% 45%, #3b2614 0%, #140d08 65%, #070504 100%);
+    }
+
+    /* پرده ۳ و ۴: طمع و خشکسالی */
+    .scene-3-bg {
+      background: linear-gradient(180deg, #9ca3af 0%, #d6cbb8 45%, #2b2118 85%, #140f0b 100%);
+    }
+
+    /* پرده ۵: نقطه امید */
+    .scene-5-bg {
+      background: radial-gradient(circle at 50% 58%, #fef3c7 0%, #c8b698 40%, #3d3122 85%, #120e0a 100%);
+    }
+    .hope-drop {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #38bdf8 60%, #0284c7 100%);
+      box-shadow: 0 0 32px #38bdf8, 0 0 60px rgba(56, 189, 248, 0.7);
+      animation: hopeFloat 2.4s infinite ease-in-out;
+    }
+    @keyframes hopeFloat {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-10px) scale(1.12); }
+    }
+
+    /* پرده ۶: طلوع و لوگوی آبادینو */
+    .scene-6-bg {
+      background: linear-gradient(180deg, #f3e5cc 0%, #e5c694 45%, #1c140c 85%, #090705 100%);
+    }
+
+    .silhouette-svg {
+      position: absolute;
+      bottom: 120px;
+      width: 100%;
+      max-width: 560px;
+      height: auto;
+      opacity: 0.92;
+    }
+
+    .story-dialogue-wrap {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 500px;
     }
   </style>
 </head>
 <body>
 
-  <!-- پس‌زمینه عکس ثابت سینمایی -->
   <div class="static-bg"></div>
-  <div class="cinema-frame"></div>
 
+  <!-- فایل‌های صوتی -->
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
+  <audio id="story-audio" src="story.wav" preload="auto"></audio>
 
-  <div class="ui-layer">
-    <div class="top-bar">
-      <div class="brand-badge">
-        <div class="brand-gem"></div>
-        <span style="font-weight: 900; font-size: 1rem; color: #fde68a;">آبادینو</span>
-      </div>
-      <div class="audio-controls">
-        <button id="btn-voice" class="icon-btn" title="پخش/توقف صدای حاج کریم">🎙️</button>
-        <button id="btn-music" class="icon-btn" title="روشن/خاموش کردن موسیقی">🎵</button>
+  <!-- دکمه‌های دایره‌ای ثابت گوشه‌های بالا -->
+  <div class="floating-top-left">
+    <button id="btn-music" class="circle-btn" title="موسیقی">🔊</button>
+  </div>
+  <div class="floating-top-right">
+    <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
+  </div>
+
+  <!-- =========================================
+       مرحله ۱: صفحه اول مدرن و بدون کادر
+       ========================================= -->
+  <div id="stage-intro">
+    <h1 class="intro-logo">آبادینو</h1>
+    <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
+    <div class="gold-line-wrap">
+      <div class="gold-line"></div>
+      <div class="gold-diamond"></div>
+      <div class="gold-line"></div>
+    </div>
+    <p class="tap-hint">برای آغاز سفر لمس کنید</p>
+  </div>
+
+  <!-- =========================================
+       مرحله ۲: صحنه مدرن حاج کریم (قبل ثبت‌نام)
+       ========================================= -->
+  <div id="stage-haji" class="hidden">
+    <div class="haji-hero-visual">
+      <div class="haji-glow-ring">
+        <img src="haji.png" alt="حاج کریم" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%231e293b%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
       </div>
     </div>
 
-    <div class="center-stage">
-      <!-- مرحله ۱: صفحه اول سینمایی -->
-      <div id="stage-intro" class="ornate-card hero-box">
-        <div class="hero-emblem">🏰</div>
-        <h1 class="hero-title">آبادینو</h1>
-        <div class="hero-divider"></div>
-        <p class="hero-tagline">سرزمینی کهن و اصیل، آماده تا با تدبیر و دستان تو دوباره شکوفا شود...</p>
-        <button id="btn-start-journey" class="btn btn-gold" style="font-size: 1.08rem; padding: 16px;">
-          ورود به سرزمین آبادینو ✨
-        </button>
-      </div>
-
-      <!-- مرحله ۲: صحنه حاج کریم با عکس، صدا، زیرنویس و فلش بازگشت -->
-      <div id="stage-haji" class="ornate-card hidden">
-        <button id="back-from-haji" class="back-arrow-btn" title="بازگشت به صفحه اول">→</button>
-
-        <div class="haji-portrait-wrap">
-          <img src="haji.png" alt="حاج کریم" class="haji-portrait" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%232c1e14%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
-          <div class="haji-name-tag">حاج کریم • ریش‌سفید آبادی</div>
+    <div class="dialogue-panel">
+      <button id="btn-skip-haji" class="skip-pill">رد کردن</button>
+      <div class="dialogue-box">
+        <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
+        <div class="dialogue-content">
+          <div class="dialogue-speaker">حاج کریم</div>
+          <div id="haji-subtitle" class="dialogue-text"></div>
         </div>
+      </div>
+      <button id="btn-go-register" class="btn btn-gold hidden" style="margin-top: 12px;">
+        بریم برای ثبت‌نام و ورود 🏡
+      </button>
+    </div>
+  </div>
 
-        <div class="subtitle-box">
-          <p id="subtitle-text">«درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.»</p>
-        </div>
+  <!-- =========================================
+       مرحله ۳: ورود با گوگل (شناور و مدرن)
+       ========================================= -->
+  <div id="card-auth" class="floating-screen hidden">
+    <div class="modern-form-wrap">
+      <h2 class="section-title">ورود به آبادینو</h2>
+      <p class="section-desc">برای جلوگیری از اکانت‌های فیک و ذخیره دائمی آبادی شما، با حساب گوگل وارد شوید:</p>
 
-        <button id="btn-go-register" class="btn btn-gold hidden">
-          <span>بریم برای ثبت‌نام و ورود 🏡</span>
-        </button>
-        <button id="btn-skip-haji" class="btn btn-outline" style="padding: 10px; font-size: 0.86rem;">
-          رد کردن و ادامه ⏭️
-        </button>
+      <button id="btn-google-login" class="btn btn-google">
+        <svg width="20" height="20" viewBox="0 0 48 48">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        <span>ورود / ثبت‌نام با حساب گوگل</span>
+      </button>
+
+      <div id="auth-status" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- =========================================
+       مرحله ۴: فرم تأسیس آبادی (با کد معرف و تمام شهرهای ایران)
+       ========================================= -->
+  <div id="card-setup" class="floating-screen hidden">
+    <div class="modern-form-wrap">
+      <h2 class="section-title" style="font-size: 1.75rem;">تأسیس آبادی جدید</h2>
+      <p class="section-desc" style="margin-bottom: 16px;">مشخصات خود و آبادی‌تان را ثبت کنید:</p>
+
+      <div class="form-group">
+        <label for="input-username">نام کدخدا (نام کاربری شما)</label>
+        <input type="text" id="input-username" class="glass-input" placeholder="مثلاً: علی رافعی" maxlength="25" />
       </div>
 
-      <!-- مرحله ۳: ورود و ثبت‌نام با گوگل -->
-      <div id="card-auth" class="ornate-card hidden">
-        <button id="back-from-auth" class="back-arrow-btn" title="بازگشت به صحبت‌های حاج کریم">→</button>
-
-        <h2 class="game-title">ورود به آبادینو</h2>
-        <div class="hero-divider" style="width: 90px; margin: 8px auto 14px;"></div>
-        <p class="game-subtitle">برای امنیت بازی، جلوگیری از اکانت‌های فیک و ذخیره دائمی آبادی، با حساب گوگل وارد شوید:</p>
-
-        <button id="btn-google-login" class="btn btn-google">
-          <svg width="20" height="20" viewBox="0 0 48 48">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-          </svg>
-          <span>ورود / ثبت‌نام با حساب گوگل</span>
-        </button>
-
-        <div id="auth-status" class="status-msg"></div>
+      <div class="form-group">
+        <label for="input-abadi">نام آبادی شما</label>
+        <input type="text" id="input-abadi" class="glass-input" placeholder="مثلاً: سبزآباد، مهرشهر، ..." maxlength="25" />
       </div>
 
-      <!-- مرحله ۴: فرم تأسیس آبادی (نام کاربری + نام آبادی + استان و شهر + کد معرف) -->
-      <div id="card-setup" class="ornate-card hidden">
-        <button id="back-from-setup" class="back-arrow-btn" title="بازگشت">→</button>
-
-        <h2 class="game-title" style="font-size: 1.65rem;">تأسیس آبادی جدید</h2>
-        <div class="hero-divider" style="width: 90px; margin: 6px auto 12px;"></div>
-        <p class="game-subtitle" style="margin-bottom: 12px;">حساب گوگل شما تایید شد؛ مشخصات آبادی را ثبت کنید:</p>
-
+      <div class="row-2">
         <div class="form-group">
-          <label for="input-username">نام کدخدا (نام کاربری شما)</label>
-          <input type="text" id="input-username" class="form-control" placeholder="مثلاً: علی رافعی" maxlength="25" />
+          <label for="select-province">استان</label>
+          <select id="select-province" class="glass-input">
+            <option value="">انتخاب استان...</option>
+          </select>
         </div>
-
         <div class="form-group">
-          <label for="input-abadi">نام آبادی شما</label>
-          <input type="text" id="input-abadi" class="form-control" placeholder="مثلاً: سبزآباد، مهرشهر، ..." maxlength="25" />
+          <label for="select-city">شهرستان / شهر</label>
+          <select id="select-city" class="glass-input" disabled>
+            <option value="">ابتدا استان...</option>
+          </select>
         </div>
-
-        <div class="row-2">
-          <div class="form-group">
-            <label for="select-province">استان</label>
-            <select id="select-province" class="form-control">
-              <option value="">انتخاب استان...</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="select-city">شهرستان / شهر</label>
-            <select id="select-city" class="form-control" disabled>
-              <option value="">ابتدا استان را بزنید</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="input-referral">کد معرف (اختیاری)</label>
-          <input type="text" id="input-referral" class="form-control" placeholder="اگر کسی دعوتت کرده، کدش را بنویس" maxlength="20" />
-        </div>
-
-        <button id="btn-save-abadi" class="btn btn-gold">
-          <span>ثبت سند آبادی 🏡</span>
-        </button>
-        <div id="setup-status" class="status-msg"></div>
       </div>
 
-      <!-- مرحله ۵: سند آبادی ثبت‌شده (ساده و واقعی - فقط خود بازیکن) -->
-      <div id="card-dashboard" class="ornate-card hidden">
-        <button id="back-from-dash" class="back-arrow-btn" title="بازگشت به صفحه اول">→</button>
+      <div class="form-group">
+        <label for="input-referral">کد معرف (اختیاری)</label>
+        <input type="text" id="input-referral" class="glass-input" placeholder="اگر کسی دعوتت کرده، کدش را بنویس" maxlength="20" />
+      </div>
 
-        <h2 id="dash-abadi-name" class="game-title" style="font-size: 1.9rem;">آبادی ...</h2>
-        <div class="hero-divider" style="width: 100px; margin: 6px auto 12px;"></div>
-        <p class="game-subtitle" style="margin-bottom: 6px;">سند آبادی شما با موفقیت در سرور ثبت شد</p>
+      <button id="btn-save-abadi" class="btn btn-gold" style="margin-top: 6px;">
+        ثبت سند آبادی و ورود 🏡
+      </button>
+      <div id="setup-status" class="status-msg"></div>
+    </div>
+  </div>
 
-        <div class="deed-box">
-          <div class="deed-row">
-            <span>نام کدخدا:</span>
-            <strong id="dash-username">...</strong>
-          </div>
-          <div class="deed-row">
-            <span>موقعیت:</span>
-            <strong id="dash-location">...</strong>
-          </div>
-          <div class="deed-row">
-            <span>جمعیت فعلی:</span>
-            <strong>۱ نفر (فقط خودت)</strong>
-          </div>
-          <div id="dash-ref-row" class="deed-row hidden">
-            <span>کد معرف ثبت‌شده:</span>
-            <strong id="dash-referral">...</strong>
-          </div>
+  <!-- =========================================
+       مرحله ۵: منوی اصلی آبادینو (بعد از ثبت‌نام)
+       ========================================= -->
+  <div id="stage-menu" class="hidden">
+    <div class="menu-arch">
+      <h1 class="menu-logo">آبادینو</h1>
+      <p class="menu-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
+
+      <button class="menu-primary-btn" disabled>ورود به سرزمین</button>
+
+      <div class="menu-grid">
+        <button id="btn-open-story" class="menu-item-btn active-item">داستان</button>
+        <button class="menu-item-btn inactive-item" disabled>تنظیمات</button>
+        <button class="menu-item-btn inactive-item" disabled>نظرسنجی</button>
+        <button class="menu-item-btn inactive-item" disabled>پشتیبانی</button>
+      </div>
+
+      <div class="user-pill">
+        <span id="menu-username" class="user-pill-name">کدخدا</span>
+        <span class="user-pill-sep">|</span>
+        <button id="btn-logout-menu" class="user-pill-logout">خروج از حساب</button>
+      </div>
+    </div>
+    <div class="arch-base"></div>
+    <div class="version-badge">✨ نسخه ۱.۰.۰</div>
+  </div>
+
+  <!-- =========================================
+       مرحله ۶: بخش سینمایی «داستان» (۶ پرده)
+       ========================================= -->
+  <div id="stage-story" class="hidden">
+    <div class="story-visual-layer">
+      <!-- پرده ۱: شب پرستاره -->
+      <div id="story-scene-0" class="story-scene scene-1-bg">
+        <div class="stars-layer"></div>
+      </div>
+
+      <!-- پرده ۲: حاج کریم -->
+      <div id="story-scene-1" class="story-scene scene-2-bg">
+        <div class="haji-glow-ring" style="width: 210px; height: 210px; margin-bottom: 80px;">
+          <img src="haji.png" alt="حاج کریم" onerror="this.style.display='none'" />
         </div>
+      </div>
 
-        <button id="btn-logout-dash" class="btn btn-outline">خروج از حساب گوگل</button>
+      <!-- پرده ۳: طمع و برداشت بی‌رویه -->
+      <div id="story-scene-2" class="story-scene scene-3-bg">
+        <svg class="silhouette-svg" viewBox="0 0 400 180" fill="#110c08">
+          <rect x="0" y="140" width="400" height="40"/>
+          <circle cx="80" cy="82" r="14"/><path d="M68 98 h24 l6 42 h-36 z"/>
+          <circle cx="165" cy="82" r="14"/><path d="M153 98 h24 l6 42 h-36 z"/>
+          <circle cx="250" cy="82" r="14"/><path d="M238 98 h24 l6 42 h-36 z"/>
+          <circle cx="330" cy="82" r="14"/><path d="M318 98 h24 l6 42 h-36 z"/>
+        </svg>
+      </div>
+
+      <!-- پرده ۴: خاموشی و درخت‌های خشک -->
+      <div id="story-scene-3" class="story-scene scene-3-bg">
+        <svg class="silhouette-svg" viewBox="0 0 400 180" fill="#120d09">
+          <rect x="0" y="140" width="400" height="40"/>
+          <rect x="25" y="75" width="38" height="65" rx="6"/>
+          <rect x="70" y="95" width="32" height="45" rx="4"/>
+          <path d="M160 140 V85 M160 105 L146 90 M160 102 L175 88" stroke="#120d09" stroke-width="5"/>
+          <path d="M230 140 V78 M230 100 L215 84 M230 98 L246 82" stroke="#120d09" stroke-width="5"/>
+          <path d="M310 140 V88 M310 108 L296 94 M310 106 L325 92" stroke="#120d09" stroke-width="5"/>
+        </svg>
+      </div>
+
+      <!-- پرده ۵: نقطه امید -->
+      <div id="story-scene-4" class="story-scene scene-5-bg">
+        <div class="hope-drop" style="margin-bottom: 60px;"></div>
+      </div>
+
+      <!-- پرده ۶: طلوع و لوگوی آبادینو -->
+      <div id="story-scene-5" class="story-scene scene-6-bg">
+        <h1 class="intro-logo" style="font-size: 3.4rem; margin-bottom: 130px;">آبادینو</h1>
+        <svg class="silhouette-svg" viewBox="0 0 400 160" fill="#110c08">
+          <rect x="0" y="125" width="400" height="35"/>
+          <rect x="40" y="65" width="26" height="60"/>
+          <path d="M85 125 V80 Q110 55 135 80 V125 Z"/>
+          <rect x="165" y="45" width="22" height="80"/>
+          <rect x="210" y="75" width="42" height="50"/>
+          <path d="M270 125 V85 Q290 65 310 85 V125 Z"/>
+          <rect x="330" y="55" width="24" height="70"/>
+        </svg>
       </div>
     </div>
 
-    <div class="footer-note">
-      آبادینو • نسخه ابری و امن
+    <div class="story-dialogue-wrap">
+      <button id="btn-skip-story" class="skip-pill">رد کردن</button>
+      <div class="dialogue-box">
+        <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
+        <div class="dialogue-content">
+          <div class="dialogue-speaker">حاج کریم</div>
+          <div id="story-subtitle" class="dialogue-text"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -574,6 +870,7 @@
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
 
+    // لیست کامل ۳۱ استان و شهرهای ایران
     const IRAN_DATA = {
       "آذربایجان شرقی": ["تبریز", "مراغه", "مرند", "اهر", "میانه", "بناب", "سراب", "آذرشهر", "هادی‌شهر", "عجب‌شیر", "ملکان", "شبستر", "بستان‌آباد", "هشترود", "جلفا", "اسکو", "کلیبر", "هریس", "ورزقان", "چاروایماق", "خداآفرین", "هوراند", "ترکمانچای", "ایلخچی", "خسروشاه", "باسمنج", "سهند", "ممقان", "گوگان", "صوفیان", "تسوج", "شرفخانه", "کشکسرای", "زنوز", "یامچی", "خامنه", "لیلان", "تیکمه‌داش", "قره‌آغاج", "آبش‌احمد"],
       "آذربایجان غربی": ["ارومیه", "خوی", "بوکان", "مهاباد", "میاندوآب", "سلماس", "پیرانشهر", "نقده", "تکاب", "ماکو", "سردشت", "شاهین‌دژ", "اشنویه", "شوط", "چالدران", "پلدشت", "چایپاره", "چهاربرج", "باروق", "میرآباد", "ربط", "محمدیار", "بازرگان", "سیه‌چشمه", "قره‌ضیاءالدین", "فیرورق", "قطور", "ایواوغلی", "تازه‌شهر", "نوشین‌شهر", "قوشچی", "سرو", "سیلوانه", "کشاورز", "محمودآباد"],
@@ -608,14 +905,20 @@
       "یزد": ["یزد", "میبد", "اردکان", "حمیدیا", "بافق", "مهریز", "ابرکوه", "اشکذر", "تفت", "زارچ", "هرات", "بهاباد", "خاتم", "مروست", "شاهدیه", "عقدا", "احمدآباد", "ندوشن", "بفروئیه", "مهردشت", "نیر", "خضرآباد", "مجومرد"]
     };
 
+    // المان‌های صفحه
     const stageIntro = document.getElementById("stage-intro");
     const stageHaji = document.getElementById("stage-haji");
     const cardAuth = document.getElementById("card-auth");
     const cardSetup = document.getElementById("card-setup");
-    const cardDashboard = document.getElementById("card-dashboard");
+    const stageMenu = document.getElementById("stage-menu");
+    const stageStory = document.getElementById("stage-story");
 
-    const btnStartJourney = document.getElementById("btn-start-journey");
-    const subtitleText = document.getElementById("subtitle-text");
+    const globalBackBtn = document.getElementById("global-back-btn");
+    const btnMusic = document.getElementById("btn-music");
+    const narratorAudio = document.getElementById("narrator-audio");
+    const storyAudio = document.getElementById("story-audio");
+
+    const hajiSubtitle = document.getElementById("haji-subtitle");
     const btnGoRegister = document.getElementById("btn-go-register");
     const btnSkipHaji = document.getElementById("btn-skip-haji");
 
@@ -629,156 +932,237 @@
     const inputReferral = document.getElementById("input-referral");
     const btnSaveAbadi = document.getElementById("btn-save-abadi");
     const setupStatus = document.getElementById("setup-status");
-    const btnLogoutDash = document.getElementById("btn-logout-dash");
 
-    const narratorAudio = document.getElementById("narrator-audio");
-    const btnVoice = document.getElementById("btn-voice");
-    const btnMusic = document.getElementById("btn-music");
+    const menuUsername = document.getElementById("menu-username");
+    const btnLogoutMenu = document.getElementById("btn-logout-menu");
+    const btnOpenStory = document.getElementById("btn-open-story");
+    const btnSkipStory = document.getElementById("btn-skip-story");
+    const storySubtitle = document.getElementById("story-subtitle");
 
-    // زیرنویس دقیق هماهنگ با صدای حاج کریم
-    const HAJI_SUBTITLES = [
-      "«درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.»",
-      "«اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.»",
-      "«از یک چشمه‌ی زلال در دلِ این خاک، می‌توانی باغ‌ها برویانی، کاروان‌ها به راه بیندازی، و تمدنی بنا کنی که نامش در تاریخ بماند.»",
-      "«اگر آماده‌ای تا سرزمینِ خودت را از نو بسازی... قدم پیش بگذار!»"
-    ];
-
-    let subTimer = null;
+    let currentScreen = "intro";
     let currentUser = null;
     let passedIntro = false;
+    let typingTimer = null;
+    let sequenceTimeouts = [];
 
-    function showScreen(target) {
-      [stageIntro, stageHaji, cardAuth, cardSetup, cardDashboard].forEach(el => el.classList.add("hidden"));
-      target.classList.remove("hidden");
-    }
-
-    // موسیقی بی‌کلام نوستالژیک داخلی
+    // =========================================
+    // سیستم صوتی: موسیقی باستانی تقویت‌شده + افکت صدای تایپ
+    // =========================================
     let audioCtx = null, musicInterval = null, musicPlaying = false;
-    function startMusic() {
-      if (musicPlaying) return;
+
+    function ensureAudioCtx() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
-      const notes = [293.66, 329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66];
-      let idx = 0;
-      musicPlaying = true;
-      btnMusic.style.borderColor = "#10b981";
-      const playNote = () => {
-        if (!musicPlaying) return;
+    }
+
+    // افکت ظریف صدای تایپ کلمه‌به‌کلمه
+    function playTypeClick() {
+      if (!audioCtx) return;
+      try {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = notes[idx % notes.length];
-        gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(680 + Math.random() * 140, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.045, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.035);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
         osc.start();
-        osc.stop(audioCtx.currentTime + 1.55);
+        osc.stop(audioCtx.currentTime + 0.04);
+      } catch (e) {}
+    }
+
+    // موسیقی بی‌کلام ایران باستانی (تقویت‌شده و گرم)
+    function startMusic() {
+      if (musicPlaying) return;
+      ensureAudioCtx();
+      // گام نوستالژیک ایرانی (نوا / همایون)
+      const melody = [293.66, 329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66, 261.63, 293.66];
+      let idx = 0;
+      musicPlaying = true;
+      btnMusic.classList.add("active");
+      btnMusic.textContent = "🔊";
+
+      const playNote = () => {
+        if (!musicPlaying) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = "triangle";
+        osc2.type = "sine";
+        const freq = melody[idx % melody.length];
+        osc.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq / 2, now); // بمِ گرم برای عمق صدا
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
+
+        osc.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc2.start(now);
+        osc.stop(now + 1.9);
+        osc2.stop(now + 1.9);
         idx++;
       };
+
       playNote();
-      musicInterval = setInterval(playNote, 1600);
+      musicInterval = setInterval(playNote, 1750);
     }
 
     function stopMusic() {
       clearInterval(musicInterval);
       musicPlaying = false;
-      btnMusic.style.borderColor = "";
+      btnMusic.classList.remove("active");
+      btnMusic.textContent = "🔇";
     }
 
     btnMusic.addEventListener("click", () => musicPlaying ? stopMusic() : startMusic());
 
-    btnVoice.addEventListener("click", () => {
-      if (narratorAudio.paused) {
-        narratorAudio.play().catch(() => {});
-        btnVoice.style.borderColor = "#10b981";
-      } else {
-        narratorAudio.pause();
-        btnVoice.style.borderColor = "";
+    // تایپ کلمه‌به‌کلمه با افکت صدا
+    function clearAllTimers() {
+      clearInterval(typingTimer);
+      sequenceTimeouts.forEach(t => clearTimeout(t));
+      sequenceTimeouts = [];
+    }
+
+    function typeWords(element, text, durationMs) {
+      clearInterval(typingTimer);
+      element.textContent = "";
+      const words = text.split(" ");
+      const intervalMs = Math.max(95, Math.floor((durationMs * 0.85) / words.length));
+      let i = 0;
+      typingTimer = setInterval(() => {
+        if (i < words.length) {
+          element.textContent += (i === 0 ? "" : " ") + words[i];
+          playTypeClick();
+          i++;
+        } else {
+          clearInterval(typingTimer);
+        }
+      }, intervalMs);
+    }
+
+    // مدیریت تغییر صفحات و دکمه فلش بازگشت
+    function showScreen(name) {
+      currentScreen = name;
+      [stageIntro, stageHaji, cardAuth, cardSetup, stageMenu, stageStory].forEach(el => el.classList.add("hidden"));
+      globalBackBtn.classList.toggle("hidden", name === "intro" || name === "menu");
+
+      if (name === "intro") stageIntro.classList.remove("hidden");
+      if (name === "haji") stageHaji.classList.remove("hidden");
+      if (name === "auth") cardAuth.classList.remove("hidden");
+      if (name === "setup") cardSetup.classList.remove("hidden");
+      if (name === "menu") stageMenu.classList.remove("hidden");
+      if (name === "story") stageStory.classList.remove("hidden");
+    }
+
+    globalBackBtn.addEventListener("click", async () => {
+      clearAllTimers();
+      narratorAudio.pause();
+      storyAudio.pause();
+
+      if (currentScreen === "haji") showScreen("intro");
+      else if (currentScreen === "auth") startHajiScene();
+      else if (currentScreen === "setup") {
+        await signOut(auth);
+        showScreen("auth");
+      } else if (currentScreen === "story") {
+        showScreen("menu");
       }
     });
 
+    // =========================================
+    // مرحله ۱ و ۲: شروع و صحنه حاج کریم (قبل ثبت‌نام)
+    // =========================================
+    const HAJI_INTRO_LINES = [
+      { text: "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.", ratio: 0.22 },
+      { text: "اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.", ratio: 0.22 },
+      { text: "از یک چشمه‌ی زلال در دلِ این خاک، می‌توانی باغ‌ها برویانی، کاروان‌ها به راه بیندازی، و تمدنی بنا کنی که نامش در تاریخ بماند.", ratio: 0.36 },
+      { text: "اگر آماده‌ای تا سرزمینِ خودت را از نو بسازی... قدم پیش بگذار!", ratio: 0.20 }
+    ];
+
+    function runTimedSubtitles(audioEl, targetEl, lines, onSceneChange, onComplete) {
+      clearAllTimers();
+      const startSequence = () => {
+        const totalMs = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 3)
+          ? audioEl.duration * 1000
+          : lines.length * 5200;
+
+        let elapsed = 0;
+        lines.forEach((item, index) => {
+          const segMs = totalMs * item.ratio;
+          const t = setTimeout(() => {
+            if (onSceneChange) onSceneChange(index);
+            typeWords(targetEl, item.text, segMs);
+          }, elapsed);
+          sequenceTimeouts.push(t);
+          elapsed += segMs;
+        });
+
+        const endT = setTimeout(() => {
+          if (onComplete) onComplete();
+        }, totalMs + 300);
+        sequenceTimeouts.push(endT);
+      };
+
+      audioEl.currentTime = 0;
+      if (audioEl.readyState >= 1) {
+        audioEl.play().catch(() => {});
+        startSequence();
+      } else {
+        audioEl.onloadedmetadata = () => {
+          audioEl.play().catch(() => {});
+          startSequence();
+        };
+        audioEl.play().catch(() => startSequence());
+      }
+    }
+
     function startHajiScene() {
-      showScreen(stageHaji);
+      showScreen("haji");
       btnGoRegister.classList.add("hidden");
       btnSkipHaji.classList.remove("hidden");
 
-      narratorAudio.currentTime = 0;
-      narratorAudio.play().then(() => {
-        btnVoice.style.borderColor = "#10b981";
-      }).catch(() => {});
-
-      let step = 0;
-      clearInterval(subTimer);
-      subtitleText.textContent = HAJI_SUBTITLES[0];
-
-      subTimer = setInterval(() => {
-        step++;
-        if (step < HAJI_SUBTITLES.length) {
-          subtitleText.style.opacity = "0";
-          setTimeout(() => {
-            subtitleText.textContent = HAJI_SUBTITLES[step];
-            subtitleText.style.opacity = "1";
-          }, 220);
-          if (step === HAJI_SUBTITLES.length - 1) {
-            btnGoRegister.classList.remove("hidden");
-            btnSkipHaji.classList.add("hidden");
-          }
-        } else {
-          clearInterval(subTimer);
+      runTimedSubtitles(
+        narratorAudio,
+        hajiSubtitle,
+        HAJI_INTRO_LINES,
+        null,
+        () => {
+          btnGoRegister.classList.remove("hidden");
+          btnSkipHaji.classList.add("hidden");
         }
-      }, 4500);
+      );
     }
 
-    narratorAudio.addEventListener("ended", () => {
-      btnVoice.style.borderColor = "";
-      btnGoRegister.classList.remove("hidden");
-      btnSkipHaji.classList.add("hidden");
-    });
-
-    // دکمه‌های بازگشت (فلش) در تمام مراحل
-    document.getElementById("back-from-haji").addEventListener("click", () => {
-      clearInterval(subTimer);
-      narratorAudio.pause();
-      btnVoice.style.borderColor = "";
-      showScreen(stageIntro);
-    });
-
-    document.getElementById("back-from-auth").addEventListener("click", () => {
-      startHajiScene();
-    });
-
-    document.getElementById("back-from-setup").addEventListener("click", async () => {
-      await signOut(auth);
-      showScreen(cardAuth);
-    });
-
-    document.getElementById("back-from-dash").addEventListener("click", () => {
-      showScreen(stageIntro);
-    });
-
-    // شروع سفر از صفحه اول
-    btnStartJourney.addEventListener("click", () => {
+    stageIntro.addEventListener("click", () => {
       passedIntro = true;
       startMusic();
       startHajiScene();
     });
 
-    async function proceedToAuthOrGame() {
-      clearInterval(subTimer);
+    async function proceedAfterHaji() {
+      clearAllTimers();
       narratorAudio.pause();
-      btnVoice.style.borderColor = "";
       if (currentUser) {
         await handleAuthenticatedUser(currentUser);
       } else {
-        showScreen(cardAuth);
+        showScreen("auth");
       }
     }
 
-    btnGoRegister.addEventListener("click", proceedToAuthOrGame);
-    btnSkipHaji.addEventListener("click", proceedToAuthOrGame);
+    btnGoRegister.addEventListener("click", proceedAfterHaji);
+    btnSkipHaji.addEventListener("click", proceedAfterHaji);
 
-    // پر کردن استان‌ها و شهرها
+    // =========================================
+    // مرحله ۳ و ۴: گوگل و فرم ثبت‌نام
+    // =========================================
     Object.keys(IRAN_DATA).sort((a, b) => a.localeCompare(b, 'fa')).forEach(prov => {
       const opt = document.createElement("option");
       opt.value = prov;
@@ -791,14 +1175,14 @@
       selectCity.innerHTML = "";
       if (!prov) {
         selectCity.disabled = true;
-        selectCity.innerHTML = '<option value="">ابتدا استان را بزنید</option>';
+        selectCity.innerHTML = '<option value="">ابتدا استان...</option>';
         return;
       }
       selectCity.disabled = false;
-      const defaultOpt = document.createElement("option");
-      defaultOpt.value = "";
-      defaultOpt.textContent = "انتخاب شهر...";
-      selectCity.appendChild(defaultOpt);
+      const def = document.createElement("option");
+      def.value = "";
+      def.textContent = "انتخاب شهر...";
+      selectCity.appendChild(def);
 
       [...new Set(IRAN_DATA[prov])].sort((a, b) => a.localeCompare(b, 'fa')).forEach(city => {
         const opt = document.createElement("option");
@@ -822,7 +1206,6 @@
         console.error(err);
         let msg = "خطا در ورود با گوگل. اتصال اینترنت یا فیلترشکن را بررسی کنید.";
         if (err.code === "auth/popup-closed-by-user") msg = "پنجره ورود گوگل بسته شد.";
-        if (err.code === "auth/unauthorized-domain") msg = "این دامنه در Firebase مجاز نشده است.";
         showStatus(authStatus, msg, true);
         btnGoogleLogin.disabled = false;
       }
@@ -832,15 +1215,15 @@
       try {
         const snap = await getDoc(doc(db, "players", user.uid));
         if (snap.exists()) {
-          renderDashboard(snap.data());
+          openMainMenu(snap.data());
         } else {
           if (user.displayName && !inputUsername.value) inputUsername.value = user.displayName;
-          showScreen(cardSetup);
+          showScreen("setup");
         }
       } catch (err) {
         console.error(err);
-        showScreen(cardAuth);
-        showStatus(authStatus, "خطا در ارتباط با دیتابیس آبادی.", true);
+        showScreen("auth");
+        showStatus(authStatus, "خطا در ارتباط با دیتابیس.", true);
         btnGoogleLogin.disabled = false;
       }
     }
@@ -851,7 +1234,7 @@
       if (!user) {
         btnGoogleLogin.disabled = false;
         authStatus.className = "status-msg";
-        showScreen(cardAuth);
+        showScreen("auth");
         return;
       }
       await handleAuthenticatedUser(user);
@@ -886,7 +1269,7 @@
 
       try {
         await setDoc(doc(db, "players", currentUser.uid), playerData);
-        renderDashboard(playerData);
+        openMainMenu(playerData);
       } catch (err) {
         console.error(err);
         showStatus(setupStatus, "خطا در ذخیره اطلاعات! دوباره تلاش کنید.", true);
@@ -894,22 +1277,52 @@
       }
     });
 
-    function renderDashboard(data) {
-      document.getElementById("dash-abadi-name").textContent = `آبادی ${data.abadiName}`;
-      document.getElementById("dash-username").textContent = data.username;
-      document.getElementById("dash-location").textContent = `استان ${data.province}، ${data.city}`;
-
-      const refRow = document.getElementById("dash-ref-row");
-      if (data.referralCode) {
-        document.getElementById("dash-referral").textContent = data.referralCode;
-        refRow.classList.remove("hidden");
-      } else {
-        refRow.classList.add("hidden");
-      }
-      showScreen(cardDashboard);
+    function openMainMenu(data) {
+      menuUsername.textContent = data.username || "کدخدا";
+      showScreen("menu");
     }
 
-    btnLogoutDash.addEventListener("click", () => signOut(auth));
+    btnLogoutMenu.addEventListener("click", async () => {
+      await signOut(auth);
+      showScreen("auth");
+    });
+
+    // =========================================
+    // مرحله ۶: بخش سینمایی «داستان» (۶ پرده با story.wav)
+    // =========================================
+    const STORY_SCENES = [
+      { text: "یکی بود، یکی نبود... زیر همین آسمونِ پُرستاره، یه سرزمینِ خاموش بود و یه پیرمرد که هنوز بوی نونِ تازه و صدای کاروان‌هاش رو یادش مونده.", ratio: 0.16 },
+      { text: "من حاج کریم‌ام؛ ریش‌سفیدِ قدیمیِ این دیار. سال‌ها اینجا پر از برکت بود؛ باغ‌های پُربار، بازارچه‌های شلوغ و مردمی که دست‌به‌دستِ هم، آبادی رو سرپا نگه می‌داشتن.", ratio: 0.18 },
+      { text: "اما کم‌کم همه‌چیز عوض شد... هر کی فقط به فکرِ سودِ خودش افتاد. رفاقت و همکاری یادشون رفت و هر کدوم بیشتر از حقش از آب و خاکِ مشترک برداشت.", ratio: 0.17 },
+      { text: "زمین خسته شد، بازارها سوت‌وکور موندن و مردم یکی‌یکی کوچ کردن... تا اینکه از اون همه شکوه، فقط همین سکوت و دشتِ خالی موند.", ratio: 0.15 },
+      { text: "ولی گوش کن... هنوز توی دلِ این خاک، یه ریشه‌ی زنده نفس می‌کشه. این سرزمین هنوز منتظرِ یه کدخدای باهوش و باهمته.", ratio: 0.15 },
+      { text: "دستای من دیگه مثل قدیم توان نداره، اما تو جوونی. بسم‌الله بگو و خشتِ اول رو بذار... فقط یادت باشه: آبادی با تدبیر و انصاف زنده می‌مونه. خب، آماده‌ای؟ بریم آبادینو رو از نو بسازیم!", ratio: 0.19 }
+    ];
+
+    function setActiveStoryScene(idx) {
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById(`story-scene-${i}`);
+        if (el) el.classList.toggle("active", i === idx);
+      }
+    }
+
+    btnOpenStory.addEventListener("click", () => {
+      showScreen("story");
+      setActiveStoryScene(0);
+      runTimedSubtitles(
+        storyAudio,
+        storySubtitle,
+        STORY_SCENES,
+        (idx) => setActiveStoryScene(idx),
+        () => showScreen("menu")
+      );
+    });
+
+    btnSkipStory.addEventListener("click", () => {
+      clearAllTimers();
+      storyAudio.pause();
+      showScreen("menu");
+    });
   </script>
 </body>
 </html>
