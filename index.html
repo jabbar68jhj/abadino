@@ -9,8 +9,8 @@
     :root {
       --gold: #f5b942;
       --gold-dark: #c98a18;
-      --bg-glass: rgba(18, 22, 28, 0.78);
-      --border-glass: rgba(245, 185, 66, 0.35);
+      --bg-glass: rgba(15, 20, 28, 0.82);
+      --border-glass: rgba(245, 185, 66, 0.38);
       --text-main: #f8fafc;
       --text-muted: #cbd5e1;
       --emerald: #10b981;
@@ -46,7 +46,7 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 20px;
+      padding: 18px;
       pointer-events: none;
     }
 
@@ -66,7 +66,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
 
     .brand-dot {
@@ -93,7 +93,6 @@
       font-size: 18px;
       transition: transform 0.2s, border-color 0.2s;
     }
-
     .icon-btn:hover { transform: scale(1.06); border-color: var(--gold); }
 
     .center-stage {
@@ -101,9 +100,123 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px;
+      padding: 10px;
     }
 
+    .hidden { display: none !important; }
+
+    /* صفحه اول سینمایی */
+    .intro-hero {
+      pointer-events: auto;
+      text-align: center;
+      max-width: 460px;
+      animation: fadeUp 0.8s ease;
+    }
+
+    .hero-title {
+      font-size: 3.4rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, #fff8dc 0%, var(--gold) 50%, #d97706 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 24px rgba(0,0,0,0.85));
+      margin-bottom: 10px;
+    }
+
+    .hero-tagline {
+      font-size: 1.05rem;
+      color: #f1f5f9;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+      margin-bottom: 32px;
+      line-height: 1.7;
+    }
+
+    .btn-hero {
+      padding: 16px 38px;
+      border-radius: 999px;
+      border: 2px solid #fde68a;
+      background: linear-gradient(135deg, var(--gold) 0%, #b45309 100%);
+      color: #111827;
+      font-size: 1.12rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 0 32px rgba(245, 185, 66, 0.55);
+      transition: transform 0.25s, box-shadow 0.25s;
+      animation: pulseGlow 2.2s infinite;
+    }
+    .btn-hero:hover { transform: scale(1.05); box-shadow: 0 0 44px rgba(245, 185, 66, 0.8); }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 22px rgba(245, 185, 66, 0.45); }
+      50% { box-shadow: 0 0 38px rgba(245, 185, 66, 0.85); }
+    }
+
+    /* صحنه سینمایی حاج کریم و زیرنویس */
+    .haji-stage {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      animation: fadeUp 0.6s ease;
+    }
+
+    .haji-portrait-wrap {
+      position: relative;
+      margin-bottom: 16px;
+    }
+
+    .haji-portrait {
+      width: 185px;
+      height: 185px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 4px solid var(--gold);
+      box-shadow: 0 0 40px rgba(245, 185, 66, 0.45), 0 16px 36px rgba(0,0,0,0.75);
+      background: #1e293b;
+    }
+
+    .haji-name-tag {
+      position: absolute;
+      bottom: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: #111827;
+      font-weight: 900;
+      font-size: 0.88rem;
+      padding: 4px 18px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+    }
+
+    .subtitle-box {
+      width: 100%;
+      min-height: 92px;
+      background: rgba(10, 14, 20, 0.86);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 20px;
+      padding: 18px 20px;
+      margin: 14px 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+    }
+
+    #subtitle-text {
+      font-size: 1rem;
+      line-height: 1.8;
+      color: #fef3c7;
+      font-weight: 500;
+      transition: opacity 0.35s ease;
+    }
+
+    /* کارت‌های استاندارد (گوگل، ثبت‌نام، داشبورد) */
     .card {
       pointer-events: auto;
       width: 100%;
@@ -112,7 +225,7 @@
       backdrop-filter: blur(16px);
       border: 1px solid var(--border-glass);
       border-radius: 24px;
-      padding: 26px 24px;
+      padding: 24px 22px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
       text-align: center;
       animation: fadeUp 0.5s ease;
@@ -123,49 +236,21 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .hidden { display: none !important; }
-
     .game-title {
-      font-size: 2.3rem;
+      font-size: 2rem;
       font-weight: 900;
       background: linear-gradient(135deg, #fff6d6 0%, var(--gold) 55%, #d97706 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       margin-bottom: 6px;
-      letter-spacing: -0.5px;
     }
 
     .game-subtitle {
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       color: var(--text-muted);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       line-height: 1.6;
     }
-
-    .narrator-box {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(245, 185, 66, 0.25);
-      border-radius: 18px;
-      padding: 12px;
-      margin-bottom: 20px;
-      text-align: right;
-    }
-
-    .haji-avatar {
-      width: 64px;
-      height: 64px;
-      border-radius: 16px;
-      object-fit: cover;
-      border: 2px solid var(--gold);
-      background: #1e293b;
-      flex-shrink: 0;
-    }
-
-    .narrator-text h4 { font-size: 0.9rem; color: var(--gold); margin-bottom: 4px; }
-    .narrator-text p { font-size: 0.8rem; color: #e2e8f0; line-height: 1.55; }
 
     .btn {
       width: 100%;
@@ -193,32 +278,31 @@
     .btn-gold {
       background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%);
       color: #111827;
-      box-shadow: 0 8px 24px rgba(245, 185, 66, 0.3);
+      box-shadow: 0 8px 24px rgba(245, 185, 66, 0.35);
     }
     .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.06); }
 
     .btn-outline {
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-main);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.2);
       margin-top: 8px;
     }
     .btn-outline:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.1); }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
-    .form-group { text-align: right; margin-bottom: 14px; }
-    .form-group label { display: block; font-size: 0.84rem; color: var(--gold); margin-bottom: 6px; font-weight: 600; }
+    .form-group { text-align: right; margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.84rem; color: var(--gold); margin-bottom: 5px; font-weight: 600; }
 
     .form-control {
       width: 100%;
       padding: 12px 14px;
       border-radius: 12px;
       border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.88);
       color: #fff;
       font-size: 0.94rem;
       outline: none;
-      transition: border-color 0.2s;
     }
     .form-control:focus { border-color: var(--gold); }
 
@@ -241,11 +325,11 @@
     }
 
     .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
-    .stat-box { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 10px 6px; }
+    .stat-box { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px; padding: 10px 6px; }
     .stat-box span { display: block; font-size: 0.75rem; color: var(--text-muted); }
     .stat-box strong { font-size: 1.05rem; color: var(--gold); }
 
-    .footer-note { text-align: center; font-size: 0.78rem; color: rgba(255, 255, 255, 0.6); text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
+    .footer-note { text-align: center; font-size: 0.76rem; color: rgba(255, 255, 255, 0.6); text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
   </style>
 </head>
 <body>
@@ -260,24 +344,42 @@
         <span style="font-weight: 800; font-size: 0.95rem;">آبادینو</span>
       </div>
       <div class="audio-controls">
-        <button id="btn-voice" class="icon-btn" title="پخش صدای حاج کریم">🎙️</button>
-        <button id="btn-music" class="icon-btn" title="موسیقی زمینه">🎵</button>
+        <button id="btn-voice" class="icon-btn" title="پخش/توقف صدای حاج کریم">🎙️</button>
+        <button id="btn-music" class="icon-btn" title="روشن/خاموش کردن موسیقی">🎵</button>
       </div>
     </div>
 
     <div class="center-stage">
-      <!-- کارت ۱: صفحه ورود و ثبت‌نام با گوگل -->
-      <div id="card-auth" class="card">
-        <h1 class="game-title">آبادینو</h1>
-        <p class="game-subtitle">خشت به خشت، آبادی رویاییت رو در دل ایران بساز</p>
+      <!-- مرحله ۱: صفحه اول سینمایی با یک دکمه -->
+      <div id="stage-intro" class="intro-hero">
+        <h1 class="hero-title">آبادینو</h1>
+        <p class="hero-tagline">سرزمین نوستالژیک و سه‌بعدی تو منتظره تا دوباره جون بگیره...</p>
+        <button id="btn-start-journey" class="btn-hero">ورود به سرزمین آبادینو ✨</button>
+      </div>
 
-        <div class="narrator-box">
-          <img src="haji.png" alt="حاج کریم" class="haji-avatar" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23334155%22/><text x=%2250%22 y=%2258%22 font-size=%2242%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
-          <div class="narrator-text">
-            <h4>حاج کریم (ریش‌سفید آبادی):</h4>
-            <p>«سلام پسرم! این زمینِ بایر سال‌هاست منتظر یه کدخدای باهوش و باهمته. با حساب گوگلت وارد شو تا سند آبادی رو به نامت بزنم!»</p>
-          </div>
+      <!-- مرحله ۲: صحنه حاج کریم با عکس، پخش خودکار صدا، زیرنویس و دکمه بریم برای ثبت‌نام -->
+      <div id="stage-haji" class="haji-stage hidden">
+        <div class="haji-portrait-wrap">
+          <img src="haji.png" alt="حاج کریم" class="haji-portrait" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23334155%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
+          <div class="haji-name-tag">حاج کریم • ریش‌سفید آبادی</div>
         </div>
+
+        <div class="subtitle-box">
+          <p id="subtitle-text">در حال آماده شدن صدای حاج کریم...</p>
+        </div>
+
+        <button id="btn-go-register" class="btn btn-gold hidden" style="max-width: 320px;">
+          <span>بریم برای ثبت‌نام و ورود 🏡</span>
+        </button>
+        <button id="btn-skip-haji" class="btn btn-outline" style="max-width: 220px; padding: 10px; font-size: 0.85rem;">
+          رد کردن و ادامه ⏭️
+        </button>
+      </div>
+
+      <!-- مرحله ۳: ورود و ثبت‌نام با گوگل -->
+      <div id="card-auth" class="card hidden">
+        <h2 class="game-title">ورود به آبادینو</h2>
+        <p class="game-subtitle">برای جلوگیری از اکانت‌های فیک و ذخیره دائمی آبادی شما، با حساب گوگل وارد شوید:</p>
 
         <button id="btn-google-login" class="btn btn-google">
           <svg width="20" height="20" viewBox="0 0 48 48">
@@ -289,13 +391,14 @@
           <span>ورود / ثبت‌نام با حساب گوگل</span>
         </button>
 
+        <button id="btn-back-to-haji" class="btn btn-outline">بازگشت به صحبت‌های حاج کریم</button>
         <div id="auth-status" class="status-msg"></div>
       </div>
 
-      <!-- کارت ۲: فرم ساخت آبادی جدید (نام + استان + شهر) -->
+      <!-- مرحله ۴: فرم تأسیس آبادی (نام کاربری + نام آبادی + استان و شهر) -->
       <div id="card-setup" class="card hidden">
         <h2 class="game-title" style="font-size: 1.7rem;">تأسیس آبادی جدید</h2>
-        <p class="game-subtitle" style="margin-bottom: 14px;">حساب گوگل شما تایید شد! حالا مشخصات آبادی خود را ثبت کنید:</p>
+        <p class="game-subtitle" style="margin-bottom: 14px;">حساب گوگل شما تایید شد! مشخصات آبادی خود را وارد کنید:</p>
 
         <div class="form-group">
           <label for="input-username">نام کدخدا (نام کاربری شما)</label>
@@ -326,11 +429,10 @@
           <span>ثبت سند آبادی و ورود به بازی 🏡</span>
         </button>
         <button id="btn-logout-setup" class="btn btn-outline">خروج از حساب گوگل</button>
-
         <div id="setup-status" class="status-msg"></div>
       </div>
 
-      <!-- کارت ۳: داشبورد آبادی ثبت‌شده -->
+      <!-- مرحله ۵: داشبورد آبادی ثبت‌شده -->
       <div id="card-dashboard" class="card hidden">
         <div id="dash-location" class="abadi-badge">📍 استان ... - شهر ...</div>
         <h2 id="dash-abadi-name" class="game-title" style="font-size: 1.9rem;">آبادی ...</h2>
@@ -362,7 +464,8 @@
       نسخه ابری و ضدتقلب آبادینو • ذخیره‌سازی خودکار روی سرور
     </div>
   </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -387,20 +490,20 @@
       "آذربایجان شرقی": ["تبریز", "مراغه", "مرند", "اهر", "میانه", "بناب", "سراب", "آذرشهر", "هادی‌شهر", "عجب‌شیر", "ملکان", "شبستر", "بستان‌آباد", "هشترود", "جلفا", "اسکو", "کلیبر", "هریس", "ورزقان", "چاروایماق", "خداآفرین", "هوراند", "ترکمانچای", "ایلخچی", "خسروشاه", "باسمنج", "سهند", "ممقان", "گوگان", "صوفیان", "تسوج", "شرفخانه", "کشکسرای", "زنوز", "یامچی", "خامنه", "لیلان", "تیکمه‌داش", "قره‌آغاج", "آبش‌احمد"],
       "آذربایجان غربی": ["ارومیه", "خوی", "بوکان", "مهاباد", "میاندوآب", "سلماس", "پیرانشهر", "نقده", "تکاب", "ماکو", "سردشت", "شاهین‌دژ", "اشنویه", "شوط", "چالدران", "پلدشت", "چایپاره", "چهاربرج", "باروق", "میرآباد", "ربط", "محمدیار", "بازرگان", "سیه‌چشمه", "قره‌ضیاءالدین", "فیرورق", "قطور", "ایواوغلی", "تازه‌شهر", "نوشین‌شهر", "قوشچی", "سرو", "سیلوانه", "کشاورز", "محمودآباد"],
       "اردبیل": ["اردبیل", "پارس‌آباد", "مشگین‌شهر", "خلخال", "گرمی", "بیله‌سوار", "نمین", "نیر", "کوثر", "سرعین", "اصلاندوز", "انگوت", "تازه‌کند", "جعفرآباد", "آبی‌بیگلو", "عنبران", "هیر", "رضی", "لاهرود", "فخرآباد", "هشتجین", "کلور", "گیوی", "کورائیم"],
-      "اصفهان": ["اصفهان", "کاشان", "خمینی‌شهر", "نجف‌آباد", "شاهین‌شهر", "شهرضا", "فولادشهر", "مبارکه", "آران و بیدگل", "گلپایگان", "زرین‌شهر", "درچه", "فلاورجان", "لنجان", "سمیرم", "نائین", "خوانسار", "نطنز", "اردستان", "برخوار", "تیران و کرون", "چادگان", "خور و بیابانک", "دهاقان", "فریدن", "فریدون‌شهر", "بوئین و میاندشت", "ورزنه", "هرند", "کوهپایه", "جرقویه", "میمه", "وزوان", "گز و برخوار", "دولت‌آباد", "خوراسگان", "بهارستان", "سپاهان‌شهر", "ابریشم", "قهدریجان", "کلیشاد و سودرجان", "باغ‌بهادران", "چرمهین", "زواره", "مهاباد", "بادرود", "نوش‌آباد", "قمصر", "نیاسر", "برزک", "جوشقان قالی", "کامو و چوگان", "انارک", "دارن", "عسگران", "حنا", "کمه", "ونک"],
+      "اصفهان": ["اصفهان", "کاشان", "خمینی‌شهر", "نجف‌آباد", "شاهین‌شهر", "شهرضا", "فولادشهر", "مبارکه", "آران و بیدگل", "گلپایگان", "زرین‌شهر", "درچه", "فلاورجان", "لنجان", "سمیرم", "نائین", "خوانسار", "نطنز", "اردستان", "برخوار", "تیران و کرون", "چادگان", "خور و بیابانک", "دهاقان", "فریدن", "فریدون‌شهر", "بوئین و میاندشت", "ورزنه", "هرند", "کوهپایه", "جرقویه", "میمه", "وزوان", "گز و برخوار", "دولت‌آباد", "خوراسگان", "بهارستان", "سپاهان‌شهر", "ابریشم", "قهدریجان", "کلیشاد و سودرجان", "باغ‌بهادران", "چرمهین", "زواره", "مهاباد", "بادرود", "نوش‌آباد", "قمصر", "نیاسر", "برزک", "جوشقان قالی", "کامو و چوگان", "انارک", "داران", "عسگران", "حنا", "کمه", "ونک"],
       "البرز": ["کرج", "فردیس", "کمال‌شهر", "نظرآباد", "محمدشهر", "ماهدشت", "مشکین‌دشت", "هشتگرد", "چهارباغ", "اشتهارد", "طالقان", "ساوجبلاغ", "مهرشهر", "گوهردشت", "عظیمیه", "جهانشهر", "حصارک", "گرمدره", "کوهسار", "گلسار", "تنکمان", "آسارا"],
       "ایلام": ["ایلام", "دهلران", "ایوان", "آبدانان", "دره‌شهر", "مهران", "سرابله", "ارکواز", "بدره", "ملکشاهی", "چرداول", "سیروان", "هلیلان", "چوار", "زرنه", "مورموری", "پهله", "موسیان", "سراب‌باغ", "لومار", "توحید", "صالح‌آباد", "دلگشا", "مهر"],
       "بوشهر": ["بوشهر", "برازجان", "بندر گناوه", "بندر کنگان", "خورموج", "جم", "عسلویه", "بندر دیر", "دیلم", "تنگستان", "دشتی", "دشتستان", "اهرم", "کاکی", "آب‌پخش", "وحدتیه", "سعدآباد", "شبانکاره", "دالکی", "بندر ریگ", "بنک", "نخل تقی", "سیراف", "انارستان", "ریز", "بردخون", "آبدان", "دوراهک", "بادوله", "شنبه", "چغادک", "عالی‌شهر", "خارک", "امام حسن"],
       "تهران": ["تهران", "اسلام‌شهر", "شهریار", "قدس", "ملارد", "ورامین", "پاکدشت", "قرچک", "رباط‌کریم", "نسیم‌شهر", "پردیس", "دماوند", "پیشوا", "پرند", "ری", "شمیرانات", "فیروزکوه", "بهارستان", "گلستان", "صالحیه", "باقرشهر", "کهریزک", "حسن‌آباد", "چهاردانگه", "احمدآباد مستوفی", "صفادشت", "اندیشه", "باغستان", "شاهدشهر", "فردوسیه", "وحیدیه", "صباشهر", "بومهن", "رودهن", "آبسرد", "کیلان", "آبعلی", "فشم", "شمشک", "لواسان", "جوادآباد", "شریف‌آباد", "فرون‌آباد"],
       "چهارمحال و بختیاری": ["شهرکرد", "بروجن", "لردگان", "فرخ‌شهر", "فارسان", "هفشجان", "جونقان", "سامان", "بن", "کوهرنگ", "کیار", "اردل", "خانمیرزا", "فلارد", "سورشجان", "چلگرد", "شلمزار", "گندمان", "بلداجی", "فرادنبه", "سفیددشت", "نقنه", "باباحیدر", "پردنجان", "گوجان", "دشتک", "کاج", "ناغان", "سرخون", "آلونی", "مال‌خلیفه", "منج", "سردشت"],
       "خراسان جنوبی": ["بیرجند", "قائن", "طبس", "فردوس", "نهبندان", "بشرویه", "سرایان", "سربیشه", "درمیان", "زیرکوه", "خوسف", "عشق‌آباد", "دیهوک", "اسلامیه", "باغستان", "آیسک", "سه قلعه", "ارسک", "خضری دشت‌بیاض", "نیمبلوک", "اسفدن", "آرین‌شهر", "حاجی‌آباد", "زهان", "اسدیه", "قهستان", "گزیک", "طبس مسینا", "مود", "شوسف", "ماژان"],
-      "خراسان رضوی": ["مشهد", "نیشابور", "سبزوار", "تربت حیدریه", "کاشمر", "قوچان", "تربت جام", "تایباد", "چناران", "سرخس", "گناباد", "فریمان", "درگز", "خواف", "بردسکن", "طرقبه", "شاندیز", "جوین", "جغتای", "خلیل‌آباد", "مه ولات", "بجستان", "کلات", "رشتخوار", "باخرز", "زاوه", "فیروزه", "خوشاب", "داورزن", "صالح‌آباد", "بخش مرکزی", "کوهسرخ", "زبرخان", "ششتمد", "میان جلگه", "گلبهار", "نصرآباد", "احمدآباد صولت", "نیل‌شهر", "کاریز", "مشهد ریزه", "باجگیران", "چاپشلو", "لطف‌آباد", "نوخندان", "سلامی", "سنگان", "نشتیفان", "قاسم‌آباد", "انابد", "شهرآباد", "فیض‌آباد", "شادمهـر", "دولت‌آباد", "کدکن", "رباط سنگ", "چکنه", "همت‌آباد", "سلطان‌آباد", "نقاب", "حکم‌آباد", "ریوش", "بیدخت", "کاخک", "یونسی", "جنگل", "ملک‌آباد", "رضویه", "فرهادگرد", "قلندرآباد", "سفیدسنگ", "مزدآوند", "کندر"],
+      "خراسان رضوی": ["مشهد", "نیشابور", "سبزوار", "تربت حیدریه", "کاشمر", "قوچان", "تربت جام", "تایباد", "چناران", "سرخس", "گناباد", "فریمان", "درگز", "خواف", "بردسکن", "طرقبه", "شاندیز", "جوین", "جغتای", "خلیل‌آباد", "مه ولات", "بجستان", "کلات", "رشتخوار", "باخرز", "زاوه", "فیروزه", "خوشاب", "داورزن", "صالح‌آباد", "کوهسرخ", "زبرخان", "ششتمد", "میان جلگه", "گلبهار", "نصرآباد", "احمدآباد صولت", "نیل‌شهر", "کاریز", "مشهد ریزه", "باجگیران", "چاپشلو", "لطف‌آباد", "نوخندان", "سلامی", "سنگان", "نشتیفان", "قاسم‌آباد", "انابد", "شهرآباد", "فیض‌آباد", "شادمهر", "دولت‌آباد", "کدکن", "رباط سنگ", "چکنه", "همت‌آباد", "سلطان‌آباد", "نقاب", "حکم‌آباد", "ریوش", "بیدخت", "کاخک", "یونسی", "جنگل", "ملک‌آباد", "رضویه", "فرهادگرد", "قلندرآباد", "سفیدسنگ", "مزدآوند", "کندر"],
       "خراسان شمالی": ["بجنورد", "شیروان", "اسفراین", "آشخانه", "جاجرم", "فاروج", "گرمه", "راز و جرگلان", "مانه و سملقان", "بام و صفی‌آباد", "سنخواست", "شوقان", "ایور", "درق", "پیش‌قلعه", "قاضی", "حصار گرم‌خان", "چناران‌شهر", "لوجلی", "قوشخانه", "زیارت", "تیتکانلو", "صفی‌آباد", "راز", "یکه‌سعود"],
       "خوزستان": ["اهواز", "دزفول", "آبادان", "بندر ماهشهر", "اندیمشک", "خرمشهر", "بهبهان", "ایذه", "شوشتر", "مسجدسلیمان", "شوش", "رامهرمز", "امیدیه", "شادگان", "سوسنگرد", "باغ‌ملک", "هندیجان", "رامشیر", "گتوند", "لالی", "هفتکل", "هویزه", "باوی", "حمیدیه", "کارون", "آغاجاری", "دشت آزادگان", "اندیکا", "کرخه", "صیدون", "دزپارت", "بندر امام خمینی", "چمران", "ملاثانی", "شیبان", "ویس", "کوت عبدالله", "شاوور", "الوان", "حر", "صفی‌آباد", "شمس‌آباد", "میان‌رود", "سردشت", "چغامیش", "حسینیه", "بیدروبه", "اروندکنار", "چوئبده", "مینوشهر", "مقاومت", "سرداران", "تشان", "منصوریه", "جایزان", "میانکوه", "قلعه تل", "میداود", "صالح‌شهر", "سماله", "ترکالکی", "جنت‌مکان", "عنبر", "آبژدان", "قلعه خواجه", "دارخوین", "خنافره", "بستان", "رفیع", "زهره"],
-      "زنجان": ["زنجان", "ابهر", "خرمدره", "قیدار", "هیدج", "صائین‌قلعه", "آب‌بر", "سلطانیه", "ماه‌نشان", "ایجرود", "طارم", "خدابنده", "سجاس", "سهرورد", "گرماب", "زرین‌رود", "نوربهار", "کرسب", "دندی", "چورزق", "حلب", "زرین‌آباد", "ارمغانخانه", "نیک‌پی"],
+      "زنجان": ["زنجان", "ابهر", "خرمدره", "قیدار", "هیدج", "صائین‌قلعه", "آب‌بر", "سلطانیه", "ماه‌نشان", "ایجرود", "طارم", "خدابنده", "سجاس", "سهرورد", "گرماب", "زرین‌رود", "نوربهار", "کرسف", "دندی", "چورزق", "حلب", "زرین‌آباد", "ارمغانخانه", "نیک‌پی"],
       "سمنان": ["سمنان", "شاهرود", "دامغان", "گرمسار", "مهدی‌شهر", "ایوانکی", "شهمیرزاد", "میامی", "آرادان", "سرخه", "بسطام", "بیارجمند", "مجن", "کلاته خیج", "رودیان", "دیباج", "امیریه", "کلاته", "درجزین", "کهن‌آباد"],
-          "سیستان و بلوچستان": ["زاهدان", "زابل", "ایرانشهر", "چابهار", "سراوان", "خاش", "کنارک", "نیک‌شهر", "زهک", "سرباز", "میرجاوه", "دلگان", "فنوج", "قصرقند", "مهرستان", "سیب و سوران", "هیرمند", "نیمروز", "هامون", "بمپور", "تفتان", "دشتیاری", "زرآباد", "گلشن", "لاشار", "راسک", "پیشین", "نگور", "پلان", "بنت", "اسپکه", "محمدان", "بزمان", "گلمورتی", "جالق", "سیرکان", "گشت", "محمدی", "سوران", "هیدوچ", "زابلی", "نوک‌آباد", "اسماعیل‌آباد", "نصرت‌آباد", "دوست‌محمد", "ادیمی", "محمدآباد", "بنجار", "جزینک", "علی‌اکبر"],
-      "فارس": ["شیراز", "مرودشت", "جهرم", "فسا", "کازرون", "صدرا", "داراب", "فیروزآباد", "لار", "آباده", "نورآباد", "نی‌ریز", "اقلید", "استهبان", "گراش", "زرقان", "کوار", "لامرد", "مهر", "خرامه", "سروستان", "ارسنجان", "پاسارگاد", "خرم‌بید", "بوانات", "سرچهان", "سپیدان", "بیضا", "رستم", "ممسنی", "کوه‌چنار", "فراشبند", "قیر و کارزین", "خنج", "اوز", "جویم", "بختگان", "زرین‌دشت", "سعادت‌شهر", "صفاشهر", "قادرآباد", "سوریان", "حاجی‌آباد", "دبیران", "شهرپیر", "جنت‌شهر", "فورگ", "فدامی", "قطب‌آباد", "خاوران", "باب انار", "ششده", "زاهدشهر", "نوبندگان", "میانشهر", "رونیز", "ایج", "آباده طشک", "مشکان", "قطرویه", "قائمیه", "نودان", "کنارتخته", "خشت", "بالاده", "سیوند", "سیدان", "کامفیروز", "راMesh", "درودزن", "لپویی", "داریان", "خفر", "میمند", "قیر", "کارزین", "افزر", "امام شهر", "مبارک‌آباد", "علامرودشت", "اشکنان", "اهل", "گله‌دار", "وراوی", "اسیر", "خوزی", "بیرم", "بنارویه", "لطیفی", "خور", "عمادشهر", "مصیری", "خومه‌زار", "بابامنیر", "اردکان", "هماشهر", "کوهنجان"],
+      "سیستان و بلوچستان": ["زاهدان", "زابل", "ایرانشهر", "چابهار", "سراوان", "خاش", "کنارک", "نیک‌شهر", "زهک", "سرباز", "میرجاوه", "دلگان", "فنوج", "قصرقند", "مهرستان", "سیب و سوران", "هیرمند", "نیمروز", "هامون", "بمپور", "تفتان", "دشتیاری", "زرآباد", "گلشن", "لاشار", "راسک", "پیشین", "نگور", "پلان", "بنت", "اسپکه", "محمدان", "بزمان", "گلمورتی", "جالق", "سیرکان", "گشت", "محمدی", "سوران", "هیدوچ", "زابلی", "نوک‌آباد", "اسماعیل‌آباد", "نصرت‌آباد", "دوست‌محمد", "ادیمی", "محمدآباد", "بنجار", "جزینک", "علی‌اکبر"],
+      "فارس": ["شیراز", "مرودشت", "جهرم", "فسا", "کازرون", "صدرا", "داراب", "فیروزآباد", "لار", "آباده", "نورآباد", "نی‌ریز", "اقلید", "استهبان", "گراش", "زرقان", "کوار", "لامرد", "مهر", "خرامه", "سروستان", "ارسنجان", "پاسارگاد", "خرم‌بید", "بوانات", "سرچهان", "سپیدان", "بیضا", "رستم", "ممسنی", "کوه‌چنار", "فراشبند", "قیر و کارزین", "خنج", "اوز", "جویم", "بختگان", "زرین‌دشت", "سعادت‌شهر", "صفاشهر", "قادرآباد", "سوریان", "حاجی‌آباد", "دبیران", "شهرپیر", "جنت‌شهر", "فورگ", "فدامی", "قطب‌آباد", "خاوران", "باب انار", "ششده", "زاهدشهر", "نوبندگان", "میانشهر", "رونیز", "ایج", "آباده طشک", "مشکان", "قطرویه", "قائمیه", "نودان", "کنارتخته", "خشت", "بالاده", "سیوند", "سیدان", "کامفیروز", "رامجرد", "درودزن", "لپویی", "داریان", "خفر", "میمند", "قیر", "کارزین", "افزر", "امام شهر", "مبارک‌آباد", "علامرودشت", "اشکنان", "اهل", "گله‌دار", "وراوی", "اسیر", "خوزی", "بیرم", "بنارویه", "لطیفی", "خور", "عمادشهر", "مصیری", "خومه‌زار", "بابامنیر", "اردکان", "هماشهر", "کوهنجان"],
       "قزوین": ["قزوین", "الوند", "تاکستان", "آبیک", "اقبالیه", "محمدیه", "بیدستان", "بوئین‌زهرا", "شال", "البرز", "آوج", "محمودآباد نمونه", "خرمدشت", "ضیاءآباد", "نرجه", "اسفرورین", "دانسفهان", "سگزآباد", "ارداق", "آبگرم", "شریفیه", "معلم‌کلایه", "رازمیان", "کوهین", "سیردان"],
       "قم": ["قم", "قنوات", "جعفریه", "کهک", "دستجرد", "سلفچگان"],
       "کردستان": ["سنندج", "سقز", "مریوان", "بانه", "قروه", "کامیاران", "بیجار", "دیواندره", "دهگلان", "سروآباد", "سریش‌آباد", "دلبران", "دزج", "موچش", "شویشه", "حسین‌آباد", "صاحب", "سنته", "کانی‌سور", "آرمرده", "بویین سفلی", "چناره", "کانی‌دینار", "برده‌رشه", "اورامان تخت", "زرینه", "توپ‌آغاج", "بابارشانی", "یاسوکند", "پیرتاج", "بلبان‌آباد"],
@@ -408,7 +511,7 @@
       "کرمانشاه": ["کرمانشاه", "اسلام‌آباد غرب", "جوانرود", "کنگاور", "سرپل ذهاب", "سنقر", "هرسین", "صحنه", "پاوه", "روانسر", "گیلانغرب", "ثلاث باباجانی", "دالاهو", "قصرشیرین", "تازه‌آباد", "کرند غرب", "گهواره", "بیستون", "کوزران", "رباط", "هلشی", "حمیل", "سطر", "میانراهان", "شاهو", "نودشه", "نوسود", "باینگان", "بانه وره", "سومار", "ازگله", "میرآباد", "سرمست", "ریجاب"],
       "کهگیلویه و بویراحمد": ["یاسوج", "دوگنبدان (گچساران)", "دهدشت", "لیکک", "چرام", "لنده", "باشت", "سی‌سخت", "بویراحمد", "کهگیلویه", "بهمئی", "دنا", "مارگون", "مادوان", "چیتاب", "پاتاوه", "سرفاریاب", "سوق", "قلعه رئیسی", "دیشموک", "سپیدار", "ممبی", "سرآسیاب یوسفی"],
       "گلستان": ["گرگان", "گنبد کاووس", "بندر ترکمن", "علی‌آباد کتول", "آزادشهر", "کردکوی", "کلاله", "آق‌قلا", "مینودشت", "گالیکش", "بندر گز", "رامیان", "مراوه‌تپه", "گمیشان", "جلین", "سرخنکلاته", "انبار آلوم", "سیمین‌شهر", "نگین‌شهر", "نوده خاندوز", "خان ببین", "دلند", "تاتار علیا", "فاضل‌آباد", "مزرعه", "سنگدوین", "نوکنده", "فراغی", "گلی‌داغ", "اینچه‌برون", "کرند", "صادق‌آباد"],
-      "گیلان": ["رشت", "بندر انزلی", "لاهیجان", "لنگرود", "هشتپر (تالش)", "آستارا", "صومعه‌سرا", "آستانه اشرفیه", "رودسر", "فومن", "خمام", "سیاهکل", "رضوانشهر", "ماسال", "شفت", "املش", "رودبار", "منجیل", "لوشان", "رستم‌آباد", "توتکابن", "بره‌سر", "جیرنده", "خشکبیجار", "کوچصفهان", "لشت نشا", "سنگر", "خمام", "چاف و چمخاله", "شلمان", "کومله", "اطاقور", "کیاشهر", "لولمان", "ماسوله", "ماکلوان", "احمدسرگوراب", "شاندرمن", "پره‌سر", "اسالم", "لیسار", "حویق", "چوبر", "لوندویل", "مرجقل", "گوراب زرمیخ", "طاهرگوراب", "کلاچای", "واجارگاه", "چابکسر", "رحیم‌آباد", "رانکوه", "دیلمان"],
+      "گیلان": ["رشت", "بندر انزلی", "لاهیجان", "لنگرود", "هشتپر (تالش)", "آستارا", "صومعه‌سرا", "آستانه اشرفیه", "رودسر", "فومن", "خمام", "سیاهکل", "رضوانشهر", "ماسال", "شفت", "املش", "رودبار", "منجیل", "لوشان", "رستم‌آباد", "توتکابن", "بره‌سر", "جیرنده", "خشکبیجار", "کوچصفهان", "لشت نشا", "سنگر", "چاف و چمخاله", "شلمان", "کومله", "اطاقور", "کیاشهر", "لولمان", "ماسوله", "ماکلوان", "احمدسرگوراب", "شاندرمن", "پره‌سر", "اسالم", "لیسار", "حویق", "چوبر", "لوندویل", "مرجقل", "گوراب زرمیخ", "طاهرگوراب", "کلاچای", "واجارگاه", "چابکسر", "رحیم‌آباد", "رانکوه", "دیلمان"],
       "لرستان": ["خرم‌آباد", "بروجرد", "دورود", "کوهدشت", "الیگودرز", "نورآباد", "ازنا", "الشتر", "پلدختر", "دلفان", "سلسله", "چگنی", "رومشکان", "معمولان", "اشترینان", "ونایی", "چالانچولان", "سپیددشت", "بیران‌شهر", "زاغه", "سراب دوره", "ویسیان", "فیروزآباد", "هفت‌چشمه", "گراب", "کونانی", "درب گنبد", "چقابل", "شول‌آباد", "مومن‌آباد"],
       "مازندران": ["ساری", "بابل", "آمل", "قائم‌شهر", "بهشهر", "چالوس", "نکا", "بابلسر", "تنکابن", "نوشهر", "فریدونکنار", "رامسر", "جویبار", "محمودآباد", "نور", "گلوگاه", "سوادکوه", "سوادکوه شمالی", "میاندورود", "سیمرغ", "عباس‌آباد", "کلاردشت", "پل سفید", "زیرآب", "آلاشت", "شیرگاه", "کیاکلا", "ارطه", "سورک", "کیاسر", "فریم", "پایین هولار", "امیرکلا", "گتاب", "خوش‌رودپی", "مرزیکلا", "زرگرمحله", "گلوگاه بابل", "سرخرود", "ایزدشهر", "چمستان", "رویان", "بلده", "مرزن‌آباد", "هچیرود", "کجور", "پول", "سلمان‌شهر", "کلارآباد", "نشتارود", "خرم‌آباد تنکابن", "شیرود", "کتالم و سادات‌شهر", "خلیل‌شهر", "رستمکلا", "کوهی‌خیل", "بهنمیر", "هادی‌شهر"],
       "مرکزی": ["اراک", "ساوه", "خمین", "محلات", "دلیجان", "شازند", "مأمونیه", "تفرش", "آشتیان", "کمیجان", "خنداب", "فراهان", "زرندیه", "میلاجرد", "فرمهین", "ساروق", "داودآباد", "کارچان", "مهاجران", "آستانه", "توره", "شهباز", "هندودر", "قورچی‌باشی", "نیمور", "نراق", "غرق‌آباد", "نوبران", "آوه", "زاویه", "پرندک", "خشکرود", "رازقان", "جاورسیان"],
@@ -416,9 +519,18 @@
       "همدان": ["همدان", "ملایر", "نهاوند", "اسدآباد", "تویسرکان", "بهار", "کبودرآهنگ", "رزن", "فامنین", "درگزین", "قروه درجزین", "لالجین", "مهاجران", "صالح‌آباد", "جورقان", "مریانج", "قهاوند", "ازندریان", "سامن", "جوکار", "زنگنه", "اسلام‌شهر آق‌گل", "فیروزان", "گیان", "برزول", "سرکان", "فرسفج", "آجین", "گل‌تپه", "شیرین‌سو", "دمق"],
       "یزد": ["یزد", "میبد", "اردکان", "حمیدیا", "بافق", "مهریز", "ابرکوه", "اشکذر", "تفت", "زارچ", "هرات", "بهاباد", "خاتم", "مروست", "شاهدیه", "عقدا", "احمدآباد", "ندوشن", "بفروئیه", "مهردشت", "نیر", "خضرآباد", "مجومرد"]
     };
-        const cardAuth = document.getElementById("card-auth");
+
+    const stageIntro = document.getElementById("stage-intro");
+    const stageHaji = document.getElementById("stage-haji");
+    const cardAuth = document.getElementById("card-auth");
     const cardSetup = document.getElementById("card-setup");
     const cardDashboard = document.getElementById("card-dashboard");
+
+    const btnStartJourney = document.getElementById("btn-start-journey");
+    const subtitleText = document.getElementById("subtitle-text");
+    const btnGoRegister = document.getElementById("btn-go-register");
+    const btnSkipHaji = document.getElementById("btn-skip-haji");
+    const btnBackToHaji = document.getElementById("btn-back-to-haji");
 
     const btnGoogleLogin = document.getElementById("btn-google-login");
     const authStatus = document.getElementById("auth-status");
@@ -434,6 +546,137 @@
     const btnLogoutDash = document.getElementById("btn-logout-dash");
     const btnEnterWorld = document.getElementById("btn-enter-world");
 
+    const narratorAudio = document.getElementById("narrator-audio");
+    const btnVoice = document.getElementById("btn-voice");
+    const btnMusic = document.getElementById("btn-music");
+
+    // زیرنویس‌های سینمایی صحبت‌های حاج کریم
+    const HAJI_SUBTITLES = [
+      "«سلام پسرم، خوش اومدی به آبادینو! خیلی وقت بود چشم‌انتظارت بودیم...»",
+      "«یه روزگاری این آبادی پر از صدای خنده و بوی نون تازه و گندم‌زارهای طلایی بود.»",
+      "«حالا نوبت توئه که خشت به خشت این سرزمین رو دوباره بسازی و آبادش کنی!»",
+      "«اگه آماده‌ای سند آبادی رو به نامت بزنم، بزن رو دکمه پایین تا بریم برای ثبت‌نام!»"
+    ];
+
+    let subTimer = null;
+    let currentUser = null;
+    let passedIntro = false;
+
+    function showScreen(target) {
+      [stageIntro, stageHaji, cardAuth, cardSetup, cardDashboard].forEach(el => el.classList.add("hidden"));
+      target.classList.remove("hidden");
+    }
+
+    // شروع موسیقی بی‌کلام نوستالژیک داخلی
+    let audioCtx = null, musicInterval = null, musicPlaying = false;
+    function startMusic() {
+      if (musicPlaying) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const notes = [293.66, 329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66];
+      let idx = 0;
+      musicPlaying = true;
+      btnMusic.style.borderColor = "#10b981";
+      const playNote = () => {
+        if (!musicPlaying) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = notes[idx % notes.length];
+        gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 1.55);
+        idx++;
+      };
+      playNote();
+      musicInterval = setInterval(playNote, 1600);
+    }
+
+    function stopMusic() {
+      clearInterval(musicInterval);
+      musicPlaying = false;
+      btnMusic.style.borderColor = "";
+    }
+
+    btnMusic.addEventListener("click", () => musicPlaying ? stopMusic() : startMusic());
+
+    btnVoice.addEventListener("click", () => {
+      if (narratorAudio.paused) {
+        narratorAudio.play().catch(() => {});
+        btnVoice.style.borderColor = "#10b981";
+      } else {
+        narratorAudio.pause();
+        btnVoice.style.borderColor = "";
+      }
+    });
+
+    // اجرای صحنه حاج کریم (پخش صدا + زیرنویس + نمایش دکمه ثبت‌نام)
+    function startHajiScene() {
+      showScreen(stageHaji);
+      btnGoRegister.classList.add("hidden");
+      btnSkipHaji.classList.remove("hidden");
+
+      narratorAudio.currentTime = 0;
+      narratorAudio.play().then(() => {
+        btnVoice.style.borderColor = "#10b981";
+      }).catch(() => {});
+
+      let step = 0;
+      clearInterval(subTimer);
+      subtitleText.textContent = HAJI_SUBTITLES[0];
+
+      subTimer = setInterval(() => {
+        step++;
+        if (step < HAJI_SUBTITLES.length) {
+          subtitleText.style.opacity = "0";
+          setTimeout(() => {
+            subtitleText.textContent = HAJI_SUBTITLES[step];
+            subtitleText.style.opacity = "1";
+          }, 250);
+          if (step === HAJI_SUBTITLES.length - 1) {
+            btnGoRegister.classList.remove("hidden");
+            btnSkipHaji.classList.add("hidden");
+          }
+        } else {
+          clearInterval(subTimer);
+        }
+      }, 4200);
+    }
+
+    narratorAudio.addEventListener("ended", () => {
+      btnVoice.style.borderColor = "";
+      btnGoRegister.classList.remove("hidden");
+      btnSkipHaji.classList.add("hidden");
+    });
+
+    // کلیک روی دکمه صفحه اول سینمایی
+    btnStartJourney.addEventListener("click", () => {
+      passedIntro = true;
+      startMusic();
+      startHajiScene();
+    });
+
+    // رفتن به بخش ورود/ثبت‌نام بعد از حاج کریم
+    async function proceedToAuthOrGame() {
+      clearInterval(subTimer);
+      narratorAudio.pause();
+      btnVoice.style.borderColor = "";
+
+      if (currentUser) {
+        await handleAuthenticatedUser(currentUser);
+      } else {
+        showScreen(cardAuth);
+      }
+    }
+
+    btnGoRegister.addEventListener("click", proceedToAuthOrGame);
+    btnSkipHaji.addEventListener("click", proceedToAuthOrGame);
+    btnBackToHaji.addEventListener("click", startHajiScene);
+
+    // پر کردن لیست استان‌ها و شهرها
     Object.keys(IRAN_DATA).sort((a, b) => a.localeCompare(b, 'fa')).forEach(prov => {
       const opt = document.createElement("option");
       opt.value = prov;
@@ -455,8 +698,7 @@
       defaultOpt.textContent = "انتخاب شهر...";
       selectCity.appendChild(defaultOpt);
 
-      const uniqueCities = [...new Set(IRAN_DATA[prov])].sort((a, b) => a.localeCompare(b, 'fa'));
-      uniqueCities.forEach(city => {
+      [...new Set(IRAN_DATA[prov])].sort((a, b) => a.localeCompare(b, 'fa')).forEach(city => {
         const opt = document.createElement("option");
         opt.value = city;
         opt.textContent = city;
@@ -469,11 +711,7 @@
       el.className = "status-msg " + (isError ? "status-error" : "status-info");
     }
 
-    function showCard(target) {
-      [cardAuth, cardSetup, cardDashboard].forEach(c => c.classList.add("hidden"));
-      target.classList.remove("hidden");
-    }
-
+    // ورود با گوگل
     btnGoogleLogin.addEventListener("click", async () => {
       btnGoogleLogin.disabled = true;
       showStatus(authStatus, "در حال اتصال به حساب گوگل...", false);
@@ -481,45 +719,46 @@
         await signInWithPopup(auth, provider);
       } catch (err) {
         console.error(err);
-        let msg = "خطا در ورود با گوگل. لطفاً اتصال اینترنت یا فیلترشکن را بررسی کنید.";
+        let msg = "خطا در ورود با گوگل. اتصال اینترنت یا فیلترشکن را بررسی کنید.";
         if (err.code === "auth/popup-closed-by-user") msg = "پنجره ورود گوگل بسته شد.";
-        if (err.code === "auth/unauthorized-domain") msg = "این دامنه در تنظیمات Firebase مجاز نشده است.";
+        if (err.code === "auth/unauthorized-domain") msg = "این دامنه در Firebase مجاز نشده است.";
         showStatus(authStatus, msg, true);
         btnGoogleLogin.disabled = false;
       }
     });
 
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        btnGoogleLogin.disabled = false;
-        authStatus.className = "status-msg";
-        showCard(cardAuth);
-        return;
-      }
-
+    async function handleAuthenticatedUser(user) {
       try {
-        const userRef = doc(db, "players", user.uid);
-        const snap = await getDoc(userRef);
-
+        const snap = await getDoc(doc(db, "players", user.uid));
         if (snap.exists()) {
           renderDashboard(snap.data());
         } else {
-          if (user.displayName && !inputUsername.value) {
-            inputUsername.value = user.displayName;
-          }
-          showCard(cardSetup);
+          if (user.displayName && !inputUsername.value) inputUsername.value = user.displayName;
+          showScreen(cardSetup);
         }
       } catch (err) {
         console.error(err);
-        showStatus(authStatus, "خطا در ارتباط با دیتابیس آبادی. قوانین Firestore را بررسی کنید.", true);
+        showScreen(cardAuth);
+        showStatus(authStatus, "خطا در ارتباط با دیتابیس آبادی.", true);
         btnGoogleLogin.disabled = false;
       }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!passedIntro) return;
+      if (!user) {
+        btnGoogleLogin.disabled = false;
+        authStatus.className = "status-msg";
+        showScreen(cardAuth);
+        return;
+      }
+      await handleAuthenticatedUser(user);
     });
 
+    // ذخیره آبادی جدید در Firestore
     btnSaveAbadi.addEventListener("click", async () => {
-      const user = auth.currentUser;
-      if (!user) return;
-
+      if (!currentUser) return;
       const username = inputUsername.value.trim();
       const abadiName = inputAbadi.value.trim();
       const province = selectProvince.value;
@@ -533,8 +772,8 @@
       showStatus(setupStatus, "در حال ثبت سند آبادی در سرور...", false);
 
       const playerData = {
-        uid: user.uid,
-        email: user.email,
+        uid: currentUser.uid,
+        email: currentUser.email,
         username,
         abadiName,
         province,
@@ -546,7 +785,7 @@
       };
 
       try {
-        await setDoc(doc(db, "players", user.uid), playerData);
+        await setDoc(doc(db, "players", currentUser.uid), playerData);
         renderDashboard(playerData);
       } catch (err) {
         console.error(err);
@@ -562,12 +801,10 @@
       document.getElementById("stat-coins").textContent = `${data.coins} سکه`;
       document.getElementById("stat-pop").textContent = `${data.population} نفر`;
       document.getElementById("stat-level").textContent = `سطح ${data.level}`;
-      showCard(cardDashboard);
+      showScreen(cardDashboard);
     }
 
-    [btnLogoutSetup, btnLogoutDash].forEach(btn => {
-      btn.addEventListener("click", () => signOut(auth));
-    });
+    [btnLogoutSetup, btnLogoutDash].forEach(btn => btn.addEventListener("click", () => signOut(auth)));
 
     btnEnterWorld.addEventListener("click", () => {
       cardDashboard.classList.add("hidden");
@@ -582,52 +819,8 @@
       document.body.appendChild(backBtn);
     });
 
-    const narratorAudio = document.getElementById("narrator-audio");
-    const btnVoice = document.getElementById("btn-voice");
-    const btnMusic = document.getElementById("btn-music");
-
-    btnVoice.addEventListener("click", () => {
-      if (narratorAudio.paused) {
-        narratorAudio.play().catch(() => {});
-        btnVoice.style.borderColor = "#10b981";
-      } else {
-        narratorAudio.pause();
-        btnVoice.style.borderColor = "";
-      }
-    });
-
-    let audioCtx = null, musicInterval = null, musicPlaying = false;
-    btnMusic.addEventListener("click", () => {
-      if (musicPlaying) {
-        clearInterval(musicInterval);
-        musicPlaying = false;
-        btnMusic.style.borderColor = "";
-        return;
-      }
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const notes = [293.66, 329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66];
-      let idx = 0;
-      musicPlaying = true;
-      btnMusic.style.borderColor = "#10b981";
-
-      const playNote = () => {
-        if (!musicPlaying) return;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = notes[idx % notes.length];
-        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.4);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 1.45);
-        idx++;
-      };
-      playNote();
-      musicInterval = setInterval(playNote, 1500);
-    });
-        const container = document.getElementById("canvas-container");
+    // صحنه سه‌بعدی ایزومتریک آبادی
+    const container = document.getElementById("canvas-container");
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x13222e);
     scene.fog = new THREE.FogExp2(0x13222e, 0.022);
