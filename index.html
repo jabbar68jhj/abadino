@@ -11,7 +11,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=19" />
 </head>
 <body>
 
@@ -59,7 +59,7 @@
     <p class="tap-hint">برای آغاز سفر لمس کنید</p>
   </div>
 
-  <!-- مرحله ۲: حاج کریم -->
+  <!-- مرحله ۲: حاج کریم (فقط بار اول) -->
   <div id="stage-haji" class="hidden">
     <div class="haji-hero-visual">
       <div class="haji-glow-ring">
@@ -118,7 +118,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۵.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۶.۰</div>
   </div>
 
   <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
@@ -362,7 +362,7 @@
     </div>
   </div>
 
-  <!-- مرحله ۶: زمین بی‌نهایت و خرابه‌های داخل آبادی -->
+  <!-- مرحله ۶: زمین بی‌نهایت و خرابه‌های خشتی داخل آبادی -->
   <div id="stage-village" class="hidden" style="position:fixed;inset:0;z-index:35;background:#0b0d11;overflow:hidden;">
     <canvas id="village-canvas" style="display:block;width:100%;height:100%;touch-action:none;cursor:grab;"></canvas>
 
@@ -387,10 +387,15 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=17"></script>
-  <script src="story.js?v=17"></script>
-  <script src="map.js?v=17"></script>
-  <script src="village.js?v=17"></script>
+  <script src="data.js?v=19"></script>
+  <script src="story.js?v=19"></script>
+  <script src="map.js?v=19"></script>
+  <script>
+    // بارگذاری بدون کشِ village.js برای اطمینان از اجرای آخرین نسخه
+    const vScript = document.createElement("script");
+    vScript.src = "village.js?t=" + Date.now();
+    document.body.appendChild(vScript);
+  </script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
@@ -480,7 +485,7 @@
     };
     const globalBackBtn = document.getElementById("global-back-btn");
     const storyEngine = window.ABADINO_VISUALS ? window.ABADINO_VISUALS.createStoryEngine(storyAudio) : null;
-    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [];
+    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], villageInited = false;
 
     function showScreen(name) {
       currentScreen = name;
@@ -519,7 +524,24 @@
       duckMusic(true); safePlayAudio(narratorAudio);
     }
 
-    screens.intro.addEventListener("click", () => { passedIntro = true; playUiChime(523.25, 0.12); preloadStoryToMemory(); startBgm(); startHajiScene(); });
+    // صفحه اول: فقط بار اول ویس و صحنه حاج کریم پخش شود؛ دفعات بعد مستقیم برود به منو/ورود
+    screens.intro.addEventListener("click", async () => {
+      passedIntro = true;
+      playUiChime(523.25, 0.12);
+      preloadStoryToMemory();
+      startBgm();
+
+      let seenHaji = false;
+      try { seenHaji = localStorage.getItem("abadino_seen_haji_v1") === "1"; } catch (e) {}
+
+      if (!seenHaji) {
+        try { localStorage.setItem("abadino_seen_haji_v1", "1"); } catch (e) {}
+        startHajiScene();
+      } else {
+        if (currentUser) await loadUserAndOpenMenu(currentUser);
+        else showScreen("auth");
+      }
+    });
 
     document.getElementById("btn-open-story").addEventListener("click", async () => {
       playUiChime(587.33, 0.11); showScreen("story"); duckMusic(true);
@@ -626,7 +648,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.5.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.6.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -692,11 +714,14 @@
       catch (err) { showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btnGoogleLogin.disabled = false; }
     });
 
-    if (window.ABADINO_VILLAGE) {
-      window.ABADINO_VILLAGE.init({
-        playChime: playUiChime,
-        onBackToWorld: () => showScreen("world")
-      });
+    function ensureVillageReady() {
+      if (!villageInited && window.ABADINO_VILLAGE) {
+        window.ABADINO_VILLAGE.init({
+          playChime: playUiChime,
+          onBackToWorld: () => showScreen("world")
+        });
+        villageInited = true;
+      }
     }
 
     if (window.ABADINO_MAP) {
@@ -775,6 +800,7 @@
           try { await fbMods.setDoc(fbMods.doc(fbDb, REPORTS_COL, `${currentUser.uid}_${Date.now()}`), { reporterUid: currentUser.uid, targetUid, reason, createdAtMs: Date.now() }); } catch (e) {}
         },
         onEnterVillage: () => {
+          ensureVillageReady();
           showScreen("village");
           if (window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.open(currentPlayerData);
         }
