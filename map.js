@@ -1,6 +1,6 @@
 /* =========================================================
-   آبادینو | موتور نقشه واقعی ایران، بنیان آبادی و تعاملات (map.js)
-   مبتنی بر Leaflet با مختصات دقیق شهرها و صفر داده فیک
+   آبادینو | موتور نقشه رایگان و دقیق ایران + سیستم گفت‌وگو (map.js)
+   بدون نیاز به API Key، بدون متن روی پین‌ها، با درخواست چت دوطرفه
    ========================================================= */
 
 window.ABADINO_MAP = (() => {
@@ -9,6 +9,7 @@ window.ABADINO_MAP = (() => {
   let api = null;
   let allAbadis = [];
   let inspectedAbadi = null;
+  let selectedUid = null;
   let initialized = false;
 
   const IRAN_CENTER = [32.4279, 53.6880];
@@ -32,34 +33,33 @@ window.ABADINO_MAP = (() => {
       attributionControl: false
     });
 
-    // لایه نقشه تیره و تمیز (با فیلتر گرانیتی-طلایی در style.css)
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
+    // لایه نقشه کاملاً رایگان و بدون API Key (OpenStreetMap)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 14
     }).addTo(map);
 
-    // رسم مسیر واقعی راه ابریشم روی نقشه
     if (window.ABADINO_DATA && window.ABADINO_DATA.SILK_ROAD_COORDS) {
       L.polyline(window.ABADINO_DATA.SILK_ROAD_COORDS, {
         color: "#f5b942",
         weight: 2.5,
-        opacity: 0.72,
+        opacity: 0.85,
         dashArray: "7 7"
       }).addTo(map);
     }
 
     markersLayer = L.layerGroup().addTo(map);
     map.on("zoomend", renderMarkers);
-    setTimeout(() => map.invalidateSize(), 150);
+    setTimeout(() => map.invalidateSize(), 160);
   }
 
   function flyToCoords(lat, lng, zoom = 10) {
     if (!map) return;
-    map.flyTo([lat, lng], zoom, { duration: 0.9 });
+    map.flyTo([lat, lng], zoom, { duration: 0.85 });
   }
 
   function resetView() {
     if (!map) return;
+    selectedUid = null;
     map.flyTo(IRAN_CENTER, 5, { duration: 0.75 });
   }
 
@@ -73,7 +73,6 @@ window.ABADINO_MAP = (() => {
     const { PROVINCES, getCityCoords } = window.ABADINO_DATA;
 
     if (zoom < 7) {
-      // حالت نمای کل ایران: کلاستر عددی به تفکیک استان
       const byProv = {};
       allAbadis.forEach(a => {
         if (!PROVINCES[a.province]) return;
@@ -84,7 +83,7 @@ window.ABADINO_MAP = (() => {
       Object.entries(byProv).forEach(([provName, list]) => {
         const prov = PROVINCES[provName];
         const hasMine = !!(curUser && list.some(x => x.uid === curUser.uid));
-        const size = Math.min(54, 30 + list.length * 4);
+        const size = Math.min(52, 30 + list.length * 4);
         const fontSize = Math.max(14, Math.round(size * 0.44));
 
         const icon = L.divIcon({
@@ -99,6 +98,7 @@ window.ABADINO_MAP = (() => {
           api.playChime(587, 0.1);
           if (list.length === 1) {
             const [lat, lng] = getCityCoords(list[0].province, list[0].city);
+            selectedUid = list[0].uid;
             flyToCoords(lat, lng, 9);
             openInspectModal(list[0]);
           } else {
@@ -107,7 +107,6 @@ window.ABADINO_MAP = (() => {
         });
       });
     } else {
-      // حالت زوم‌شده: پین دقیق روی مختصات واقعی هر شهر
       const cityBuckets = {};
       allAbadis.forEach(a => {
         const key = `${a.province}|${a.city}`;
@@ -120,19 +119,28 @@ window.ABADINO_MAP = (() => {
           let [lat, lng] = getCityCoords(ab.province, ab.city);
           if (group.length > 1) {
             const angle = (idx / group.length) * Math.PI * 2;
-            lat += Math.cos(angle) * 0.045;
-            lng += Math.sin(angle) * 0.045;
+            lat += Math.cos(angle) * 0.035;
+            lng += Math.sin(angle) * 0.035;
           }
+
           const isMine = !!(curUser && ab.uid === curUser.uid);
+          const isSelected = selectedUid === ab.uid;
+          const badgeSymbol = isMine ? "👑" : "🏡";
+          const classes = ["abadi-node"];
+          if (isMine) classes.push("is-mine");
+          if (isSelected) classes.push("is-selected");
+
           const icon = L.divIcon({
             className: "abadi-pin-icon",
             iconSize: [0, 0],
-            html: `<div class="abadi-pin-badge ${isMine ? "is-mine" : ""}"><span>${isMine ? "👑" : "🏡"}</span><span>${api.esc(ab.abadiName)}</span></div>`
+            html: `<div class="${classes.join(" ")}">${badgeSymbol}</div>`
           });
 
           const marker = L.marker([lat, lng], { icon }).addTo(markersLayer);
           marker.on("click", () => {
             api.playChime(622, 0.1);
+            selectedUid = ab.uid;
+            renderMarkers();
             openInspectModal(ab);
           });
         });
@@ -216,6 +224,8 @@ window.ABADINO_MAP = (() => {
         const ab = allAbadis.find(x => x.uid === row.dataset.uid);
         if (!ab) return;
         api.playChime(587, 0.1);
+        selectedUid = ab.uid;
+        renderMarkers();
         const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
         flyToCoords(lat, lng, 10);
         openInspectModal(ab);
@@ -281,10 +291,96 @@ window.ABADINO_MAP = (() => {
     ["info", "diplomacy", "report"].forEach(t => {
       document.getElementById(`inspect-tab-${t}`).classList.toggle("hidden", t !== tab);
     });
+    if (tab === "diplomacy" && inspectedAbadi) {
+      renderChatPanel(inspectedAbadi);
+    }
+  }
+
+  async function renderChatPanel(targetAbadi) {
+    const curUser = api.getCurrentUser();
+    const area = document.getElementById("chat-request-area");
+    if (!curUser || targetAbadi.uid === curUser.uid) {
+      area.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);text-align:center;padding:8px;">این آبادی متعلق به خودتان است.</div>`;
+      return;
+    }
+
+    const thread = await api.onGetChatThread(targetAbadi.uid);
+    const status = thread ? thread.status : "none";
+    const messages = (thread && Array.isArray(thread.messages)) ? thread.messages : [];
+
+    if (status === "none") {
+      area.innerHTML = `
+        <div style="font-size:0.8rem;color:#d1d5db;margin-bottom:8px;">برای شروع گفت‌وگوی آزاد، درخواست تعامل بفرستید؛ پس از پذیرش کدخدای مقابل، گفت‌وگو باز می‌شود.</div>
+        <button id="btn-send-chat-req" class="btn btn-gold shimmer-btn">🤝 ارسال درخواست گفت‌وگو و تعامل</button>`;
+      document.getElementById("btn-send-chat-req").addEventListener("click", async () => {
+        api.playChime(659, 0.12);
+        await api.onRequestChat(targetAbadi.uid);
+        api.showStatus(document.getElementById("inspect-status"), "درخواست گفت‌وگو ارسال شد ✓", false);
+        renderChatPanel(targetAbadi);
+      });
+    } else if (status === "pending") {
+      const isIncoming = thread.toUid === curUser.uid;
+      if (isIncoming) {
+        area.innerHTML = `
+          <div style="font-size:0.82rem;color:var(--gold-light);margin-bottom:8px;">کدخدا «${api.esc(targetAbadi.username)}» درخواست گفت‌وگو و تعامل فرستاده است:</div>
+          <div class="row-2">
+            <button id="btn-accept-chat" class="btn btn-gold">✓ پذیرش گفت‌وگو</button>
+            <button id="btn-reject-chat" class="btn btn-outline">✕ رد کردن</button>
+          </div>`;
+        document.getElementById("btn-accept-chat").addEventListener("click", async () => {
+          api.playChime(659, 0.13);
+          await api.onRespondChat(targetAbadi.uid, "accepted");
+          renderChatPanel(targetAbadi);
+        });
+        document.getElementById("btn-reject-chat").addEventListener("click", async () => {
+          api.playChime(440, 0.1);
+          await api.onRespondChat(targetAbadi.uid, "rejected");
+          renderChatPanel(targetAbadi);
+        });
+      } else {
+        area.innerHTML = `
+          <div style="font-size:0.82rem;color:var(--gold-light);margin-bottom:8px;">⏳ درخواست گفت‌وگو ارسال شده و در انتظار تأیید کدخدای مقابل است.</div>
+          <button id="btn-demo-accept-chat" class="btn btn-outline" style="font-size:0.78rem;padding:8px 12px;">تست: شبیه‌سازی پذیرش درخواست توسط طرف مقابل</button>`;
+        document.getElementById("btn-demo-accept-chat").addEventListener("click", async () => {
+          api.playChime(659, 0.12);
+          await api.onRespondChat(targetAbadi.uid, "accepted");
+          renderChatPanel(targetAbadi);
+        });
+      }
+    } else if (status === "rejected") {
+      area.innerHTML = `<div style="font-size:0.8rem;color:#fca5a5;">درخواست گفت‌وگو رد شده است.</div>`;
+    } else if (status === "accepted") {
+      const bubblesHtml = messages.length
+        ? messages.map(m => `<div class="chat-bubble ${m.senderUid === curUser.uid ? "me" : "them"}">${api.esc(m.text)}</div>`).join("")
+        : `<div style="font-size:0.76rem;color:var(--text-muted);text-align:center;">درخواست پذیرفته شد؛ پیام خود را بنویسید.</div>`;
+
+      area.innerHTML = `
+        <div style="font-size:0.8rem;color:var(--turquoise-bright);font-weight:700;margin-bottom:6px;">💬 گفت‌وگوی فعال با کدخدا ${api.esc(targetAbadi.username)}</div>
+        <div id="chat-bubbles-box" class="chat-box-messages">${bubblesHtml}</div>
+        <div class="chat-send-row">
+          <input type="text" id="input-chat-msg" maxlength="220" placeholder="پیام خود را بنویسید..." />
+          <button id="btn-send-chat-msg" class="btn-mini-save">ارسال</button>
+        </div>`;
+
+      const sendFn = async () => {
+        const inp = document.getElementById("input-chat-msg");
+        const txt = inp.value.trim();
+        if (!txt) return;
+        inp.value = "";
+        api.playChime(587, 0.1);
+        await api.onSendChatMessage(targetAbadi.uid, txt);
+        renderChatPanel(targetAbadi);
+      };
+      document.getElementById("btn-send-chat-msg").addEventListener("click", sendFn);
+      document.getElementById("input-chat-msg").addEventListener("keydown", e => { if (e.key === "Enter") sendFn(); });
+    }
   }
 
   function openInspectModal(ab) {
     inspectedAbadi = ab;
+    selectedUid = ab.uid;
+    renderMarkers();
+
     const curUser = api.getCurrentUser();
     const prov = window.ABADINO_DATA.PROVINCES[ab.province] || { landmarks: "-", crafts: "-", products: "-" };
     const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
@@ -371,6 +467,8 @@ window.ABADINO_MAP = (() => {
       const cp = api.getCurrentPlayer();
       if (!cp || !cp.province) return;
       api.playChime(659, 0.11);
+      selectedUid = cp.uid;
+      renderMarkers();
       const [lat, lng] = window.ABADINO_DATA.getCityCoords(cp.province, cp.city);
       flyToCoords(lat, lng, 10);
     });
@@ -417,6 +515,8 @@ window.ABADINO_MAP = (() => {
       modalFound.classList.add("hidden");
       api.playChime(659.25, 0.14);
       runFoundingAnimation(abadiName, () => {
+        const curUser = api.getCurrentUser();
+        if (curUser) selectedUid = curUser.uid;
         renderWorldUI();
         const [lat, lng] = window.ABADINO_DATA.getCityCoords(province, city);
         flyToCoords(lat, lng, 10);
@@ -459,23 +559,8 @@ window.ABADINO_MAP = (() => {
       b.addEventListener("click", async () => {
         if (!inspectedAbadi) return;
         api.playChime(587, 0.1);
-        await api.onSendInteraction(inspectedAbadi.uid, "message", b.dataset.msg);
-        api.showStatus(inspectStatus, `پیام برای کدخدا «${inspectedAbadi.username}» ارسال شد ✓`, false);
-      });
-    });
-
-    const pactsContainer = document.getElementById("inspect-pacts-list");
-    pactsContainer.innerHTML = window.ABADINO_DATA.DIPLOMACY_PACTS.map(p => `
-      <div class="pact-row">
-        <div><h4>${p.icon} ${p.title}</h4><p>${p.desc}</p></div>
-        <button class="pact-btn" data-pact="${p.title}">پیشنهاد</button>
-      </div>`).join("");
-    pactsContainer.querySelectorAll(".pact-btn").forEach(b => {
-      b.addEventListener("click", async () => {
-        if (!inspectedAbadi) return;
-        api.playChime(659, 0.11);
-        await api.onSendInteraction(inspectedAbadi.uid, "pact", b.dataset.pact);
-        api.showStatus(inspectStatus, `پیشنهاد «${b.dataset.pact}» ارسال شد ✓`, false);
+        await api.onSendQuickMessage(inspectedAbadi.uid, b.dataset.msg);
+        api.showStatus(inspectStatus, `پیام کوتاه برای کدخدا «${inspectedAbadi.username}» ارسال شد ✓`, false);
       });
     });
 
@@ -484,6 +569,8 @@ window.ABADINO_MAP = (() => {
     });
     document.getElementById("btn-close-inspect").addEventListener("click", () => {
       api.playChime(440, 0.09);
+      selectedUid = null;
+      renderMarkers();
       modalInspect.classList.add("hidden");
     });
 
