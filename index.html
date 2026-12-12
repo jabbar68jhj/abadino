@@ -11,7 +11,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
 
@@ -118,7 +118,27 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۳.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۴.۰</div>
+  </div>
+
+  <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
+  <div id="modal-confirm-logout" class="modal-stage hidden">
+    <div class="panel-shell confirm-shell granite-surface">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <div class="panel-icon-badge">🚪</div>
+          <h2 class="panel-title" style="font-size:1.65rem;">خروج از حساب</h2>
+        </div>
+        <button id="btn-close-logout-modal" class="panel-close-btn">✕</button>
+      </div>
+      <p class="section-desc" style="margin-bottom:6px;">
+        آیا مطمئن هستید که می‌خواهید از حساب کاربری خود خارج شوید؟
+      </p>
+      <div class="row-2">
+        <button id="btn-cancel-logout" class="btn btn-outline">انصراف</button>
+        <button id="btn-confirm-logout" class="btn btn-danger-3d">بله، خارج شو</button>
+      </div>
+    </div>
   </div>
 
   <!-- مرحله ۵: نقشه واقعی ایران و سرزمین آبادینو -->
@@ -217,7 +237,7 @@
     <p id="founding-fact" class="founding-fact"></p>
   </div>
 
-  <!-- پنجره مشاهده آبادی (بدون پیمان‌ها؛ با درخواست گفت‌وگو و چت اختصاصی) -->
+  <!-- پنجره مشاهده آبادی -->
   <div id="modal-inspect-abadi" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
       <div class="panel-header">
@@ -308,7 +328,7 @@
     </div>
   </div>
 
-  <!-- پشتیبانی (آپلود فایل مستقیم به گالری روی موبایل) -->
+  <!-- پشتیبانی -->
   <div id="stage-support" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
       <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">🛟</div><h2 class="panel-title">پشتیبانی آبادینو</h2></div><button id="btn-close-support" class="panel-close-btn">✕</button></div>
@@ -343,9 +363,9 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=15"></script>
-  <script src="story.js?v=15"></script>
-  <script src="map.js?v=15"></script>
+  <script src="data.js?v=16"></script>
+  <script src="story.js?v=16"></script>
+  <script src="map.js?v=16"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
@@ -356,6 +376,22 @@
     const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
     const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     const showStatus = (el, msg, err = false) => { el.textContent = msg; el.className = "status-msg " + (err ? "status-error" : "status-info"); };
+
+    // باز و بسته شدن نرم و آهسته پنجره‌ها
+    function openModalSmooth(modalEl) {
+      if (!modalEl) return;
+      modalEl.classList.remove("closing");
+      modalEl.classList.remove("hidden");
+    }
+    function closeModalSmooth(modalEl, afterClose) {
+      if (!modalEl || modalEl.classList.contains("hidden") || modalEl.classList.contains("closing")) return;
+      modalEl.classList.add("closing");
+      setTimeout(() => {
+        modalEl.classList.add("hidden");
+        modalEl.classList.remove("closing");
+        if (afterClose) afterClose();
+      }, 420);
+    }
 
     if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) document.getElementById("webview-banner").classList.remove("hidden");
     if (window.ABADINO_VISUALS) window.ABADINO_VISUALS.initAmbientBackground(() => settings);
@@ -424,7 +460,7 @@
 
     function showScreen(name) {
       currentScreen = name;
-      Object.values(screens).forEach(el => el.classList.add("hidden"));
+      Object.values(screens).forEach(el => { el.classList.add("hidden"); el.classList.remove("closing"); });
       globalBackBtn.classList.toggle("hidden", ["intro", "menu", "world", "survey", "settings", "support"].includes(name));
       if (name !== "story" && storyEngine) storyEngine.stop();
       if (screens[name]) screens[name].classList.remove("hidden");
@@ -503,9 +539,9 @@
     document.getElementById("btn-open-settings").addEventListener("click", () => {
       playUiChime(587, 0.1); settingsStatus.className = "status-msg";
       inputDisplayName.value = (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "";
-      showScreen("settings");
+      openModalSmooth(screens.settings);
     });
-    document.getElementById("btn-close-settings").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+    document.getElementById("btn-close-settings").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.settings); });
     document.getElementById("btn-save-display-name").addEventListener("click", async () => {
       const n = inputDisplayName.value.trim(); if (n.length < 2) return showStatus(settingsStatus, "نام نمایشی باید حداقل ۲ حرف باشد.", true);
       menuUsername.textContent = n; if (currentPlayerData) currentPlayerData.username = n;
@@ -536,8 +572,8 @@
         ? localReviewsCache.map(r => `<div class="review-card"><div class="review-card-top"><div class="review-author"><span class="review-avatar-badge">${esc((r.authorName || "ک")[0])}</span><span>${esc(r.authorName || "کدخدا")}</span></div><div class="review-stars">${"★".repeat(r.rating || 5)}${"☆".repeat(5 - (r.rating || 5))}</div></div><div class="review-body">${r.comment ? esc(r.comment) : '<span style="color:#64748b;font-style:italic;">امتیاز بدون متن ثبت شده است.</span>'}</div></div>`).join("")
         : `<div class="empty-state-box">اولین نفری باش که به آبادینو امتیاز می‌دهد! ✨</div>`;
     }
-    document.getElementById("btn-open-survey").addEventListener("click", () => { playUiChime(587, 0.1); surveyStatus.className = "status-msg"; showScreen("survey"); loadReviewsFromDb(); });
-    document.getElementById("btn-close-survey").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+    document.getElementById("btn-open-survey").addEventListener("click", () => { playUiChime(587, 0.1); surveyStatus.className = "status-msg"; openModalSmooth(screens.survey); loadReviewsFromDb(); });
+    document.getElementById("btn-close-survey").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.survey); });
     document.getElementById("btn-submit-survey").addEventListener("click", async () => {
       if (selectedRating < 1) return showStatus(surveyStatus, "لطفاً اول از ۱ تا ۵ ستاره انتخاب کن ⭐", true);
       const rev = { uid: currentUser ? currentUser.uid : "g_" + Date.now(), authorName: (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "کدخدا", rating: selectedRating, comment: surveyComment.value.trim(), createdAtMs: Date.now() };
@@ -549,8 +585,8 @@
     // پشتیبانی
     const supportSubject = document.getElementById("support-subject"), supportMessage = document.getElementById("support-message"), supportFileInput = document.getElementById("support-file-input"), supportFileChip = document.getElementById("support-file-chip"), supportFileName = document.getElementById("support-file-name"), supportStatus = document.getElementById("support-status"), supportTicketsList = document.getElementById("support-tickets-list");
     let localTicketsCache = [], selectedSupportFile = null;
-    document.getElementById("btn-open-support").addEventListener("click", () => { playUiChime(587, 0.1); supportStatus.className = "status-msg"; showScreen("support"); loadTicketsFromDb(); });
-    document.getElementById("btn-close-support").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+    document.getElementById("btn-open-support").addEventListener("click", () => { playUiChime(587, 0.1); supportStatus.className = "status-msg"; openModalSmooth(screens.support); loadTicketsFromDb(); });
+    document.getElementById("btn-close-support").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.support); });
     document.getElementById("btn-upload-file").addEventListener("click", () => { playUiChime(523, 0.09); supportFileInput.click(); });
     supportFileInput.addEventListener("change", () => {
       const f = supportFileInput.files && supportFileInput.files[0]; if (!f) return;
@@ -568,17 +604,16 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.3.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.4.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
     });
 
-    // Firebase + سیستم درخواست گفت‌وگو و چت اختصاصی
+    // Firebase + خروج دو مرحله‌ای
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
     const PLAYERS_COL = "players_v8", REVIEWS_COL = "reviews_v8", SUPPORT_COL = "support_v8", CHATS_COL = "chats_v8", REPORTS_COL = "reports_v8";
     const localChatsCache = {};
-
     const getThreadId = (u1, u2) => [u1, u2].sort().join("__");
 
     async function loadAllWorldAbadis() {
@@ -723,7 +758,28 @@
       if (window.ABADINO_MAP) window.ABADINO_MAP.open(list);
     });
 
-    document.getElementById("btn-logout-menu").addEventListener("click", async () => { playUiChime(440, 0.09); if (fbAuth) await fbMods.signOut(fbAuth); showScreen("auth"); });
+    // پنجره تأیید خروج از حساب
+    const logoutModal = document.getElementById("modal-confirm-logout");
+    document.getElementById("btn-logout-menu").addEventListener("click", () => {
+      playUiChime(493.88, 0.1);
+      openModalSmooth(logoutModal);
+    });
+    document.getElementById("btn-cancel-logout").addEventListener("click", () => {
+      playUiChime(440, 0.09);
+      closeModalSmooth(logoutModal);
+    });
+    document.getElementById("btn-close-logout-modal").addEventListener("click", () => {
+      playUiChime(440, 0.09);
+      closeModalSmooth(logoutModal);
+    });
+    document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
+      playUiChime(392, 0.12);
+      closeModalSmooth(logoutModal, async () => {
+        if (fbAuth) await fbMods.signOut(fbAuth);
+        showScreen("auth");
+      });
+    });
+
     document.getElementById("btn-reset-test").addEventListener("click", async () => {
       if (!currentUser || !fbDb) return;
       try { await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid)); currentPlayerData = null; alert("اکانت تست شما با موفقیت پاک شد!"); }
