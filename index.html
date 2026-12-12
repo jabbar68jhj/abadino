@@ -8,12 +8,14 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
   <style>
     :root {
-      --gold-bright: #fff3b0;
+      --gold-bright: #fff4bd;
       --gold-light: #fde68a;
       --gold: #f5b942;
       --gold-dark: #a16207;
-      --navy-deep: #060a12;
-      --navy-mid: #0f172a;
+      --turquoise: #14b8a6;
+      --turquoise-glow: rgba(20, 184, 166, 0.35);
+      --lapis-deep: #060b16;
+      --lapis-mid: #0d182b;
       --text-main: #f8fafc;
       --text-muted: #cbd5e1;
       --emerald: #10b981;
@@ -32,34 +34,18 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: var(--navy-deep);
+      background-color: var(--lapis-deep);
       color: var(--text-main);
     }
 
-    /* پس‌زمینه سینمایی با حرکت بسیار نرم (بدون وابستگی به سایت خارجی) */
-    .static-bg {
-      position: fixed;
-      inset: -3%;
-      z-index: 1;
-      background-image:
-        radial-gradient(circle at 50% 35%, rgba(245, 185, 66, 0.12) 0%, rgba(8, 13, 24, 0.65) 55%, rgba(4, 7, 13, 0.96) 100%),
-        url('bg.jpg');
-      background-size: cover;
-      background-position: center;
-      animation: bgBreathe 24s ease-in-out infinite alternate;
-    }
-
-    @keyframes bgBreathe {
-      0% { transform: scale(1); }
-      100% { transform: scale(1.06); }
-    }
-
-    /* بوم ذرات طلایی معلق برای حس سینمایی */
-    #particles-canvas {
+    /* بوم منظره زنده و سینمایی پس‌زمینه کل بازی */
+    #ambient-bg-canvas {
       position: fixed;
       inset: 0;
-      z-index: 2;
-      pointer-events: none;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
     }
 
     /* هشدار مرورگر داخلی تلگرام / ایتا */
@@ -80,14 +66,14 @@
     .floating-top-left {
       position: fixed;
       top: 18px; left: 18px;
-      z-index: 60;
+      z-index: 120;
       display: flex;
       gap: 8px;
     }
     .floating-top-right {
       position: fixed;
       top: 18px; right: 18px;
-      z-index: 60;
+      z-index: 120;
       display: flex;
       gap: 8px;
     }
@@ -96,19 +82,19 @@
       width: 44px;
       height: 44px;
       border-radius: 50%;
-      background: rgba(10, 16, 28, 0.68);
+      background: rgba(10, 18, 34, 0.72);
       backdrop-filter: blur(12px);
-      border: 1px solid rgba(245, 185, 66, 0.4);
+      border: 1px solid rgba(245, 185, 66, 0.45);
       color: var(--gold-light);
       display: grid;
       place-items: center;
       cursor: pointer;
       font-size: 18px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
       transition: all 0.25s ease;
     }
-    .circle-btn:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.18); transform: scale(1.05); }
-    .circle-btn.active { border-color: var(--emerald); color: #6ee7b7; box-shadow: 0 0 16px rgba(16, 185, 129, 0.35); }
+    .circle-btn:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.2); transform: scale(1.06); }
+    .circle-btn.active { border-color: var(--turquoise); color: #5eead4; box-shadow: 0 0 18px var(--turquoise-glow); }
 
     .hidden { display: none !important; }
 
@@ -129,31 +115,35 @@
       animation: fadeIn 0.9s ease;
     }
 
-    .intro-emblem-glow {
-      width: 140px;
-      height: 140px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(245, 185, 66, 0.24) 0%, transparent 70%);
-      position: absolute;
-      z-index: -1;
-      filter: blur(12px);
+    .intro-shamsa {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 12px;
+      opacity: 0.92;
+      filter: drop-shadow(0 0 18px rgba(245, 185, 66, 0.55));
+      animation: slowSpin 38s linear infinite;
+    }
+
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
     }
 
     .intro-logo {
-      font-size: 4.4rem;
+      font-size: 4.5rem;
       font-weight: 900;
       background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 28%, var(--gold) 65%, #b45309 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.9));
+      filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.92));
       letter-spacing: -1px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .intro-tagline {
       font-size: 1.05rem;
       color: #e2e8f0;
-      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95);
       margin-bottom: 24px;
       font-weight: 500;
     }
@@ -164,36 +154,37 @@
       justify-content: center;
       gap: 12px;
       width: 240px;
-      margin-bottom: 60px;
+      margin-bottom: 58px;
     }
     .gold-line {
       flex: 1;
       height: 1.5px;
-      background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.85), transparent);
+      background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.9), transparent);
     }
     .gold-diamond {
-      width: 8px;
-      height: 8px;
-      background: var(--gold-light);
+      width: 9px;
+      height: 9px;
+      background: var(--turquoise);
+      border: 1.5px solid var(--gold-bright);
       transform: rotate(45deg);
-      box-shadow: 0 0 14px var(--gold);
+      box-shadow: 0 0 14px var(--turquoise);
     }
 
     .tap-hint {
-      font-size: 0.96rem;
+      font-size: 0.98rem;
       color: var(--gold-light);
       letter-spacing: 0.3px;
       animation: softPulse 2.2s infinite ease-in-out;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
     }
 
     @keyframes softPulse {
-      0%, 100% { opacity: 0.4; transform: translateY(0); }
+      0%, 100% { opacity: 0.42; transform: translateY(0); }
       50% { opacity: 1; transform: translateY(-4px); }
     }
     @keyframes fadeIn {
-      from { opacity: 0; transform: scale(0.99); }
-      to { opacity: 1; transform: scale(1); }
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     /* =========================================
@@ -207,7 +198,7 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      background: linear-gradient(180deg, rgba(6, 10, 18, 0.25) 0%, rgba(6, 10, 18, 0.88) 72%, rgba(4, 7, 13, 0.98) 100%);
+      background: linear-gradient(180deg, rgba(6, 11, 22, 0.25) 0%, rgba(6, 11, 22, 0.85) 70%, rgba(4, 7, 15, 0.98) 100%);
       padding: 20px 18px 28px;
       animation: fadeIn 0.6s ease;
     }
@@ -217,17 +208,23 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding-top: 24px;
+      padding-top: 20px;
     }
 
     .haji-glow-ring {
-      width: 215px;
-      height: 215px;
+      width: 220px;
+      height: 220px;
       border-radius: 50%;
       padding: 4px;
-      background: linear-gradient(135deg, var(--gold-bright), var(--gold), var(--gold-dark));
-      box-shadow: 0 0 65px rgba(245, 185, 66, 0.38), 0 22px 50px rgba(0, 0, 0, 0.85);
+      background: linear-gradient(135deg, var(--gold-bright), var(--gold), var(--turquoise));
+      box-shadow: 0 0 70px rgba(245, 185, 66, 0.4), 0 22px 50px rgba(0, 0, 0, 0.85);
+      animation: floatGentle 4.5s ease-in-out infinite;
     }
+    @keyframes floatGentle {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
     .haji-glow-ring img {
       width: 100%;
       height: 100%;
@@ -246,9 +243,9 @@
       position: absolute;
       top: -44px;
       left: 0;
-      background: rgba(12, 19, 34, 0.82);
+      background: rgba(12, 21, 38, 0.85);
       backdrop-filter: blur(10px);
-      border: 1px solid rgba(245, 185, 66, 0.45);
+      border: 1px solid rgba(245, 185, 66, 0.5);
       color: var(--gold-light);
       padding: 7px 18px;
       border-radius: 999px;
@@ -257,29 +254,30 @@
       cursor: pointer;
       transition: all 0.2s;
     }
-    .skip-pill:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.2); }
+    .skip-pill:hover { border-color: var(--gold); background: rgba(245, 185, 66, 0.22); }
 
     .dialogue-box {
-      background: linear-gradient(160deg, rgba(14, 22, 38, 0.92), rgba(7, 11, 20, 0.95));
+      background: linear-gradient(160deg, rgba(13, 24, 43, 0.93), rgba(6, 11, 22, 0.96));
       backdrop-filter: blur(16px);
-      border: 1px solid rgba(245, 185, 66, 0.4);
+      border: 1px solid rgba(245, 185, 66, 0.45);
       border-radius: 20px;
       padding: 16px 18px;
       display: flex;
       align-items: center;
       gap: 14px;
-      min-height: 106px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      min-height: 108px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     .dialogue-avatar {
-      width: 60px;
-      height: 60px;
-      border-radius: 14px;
+      width: 62px;
+      height: 62px;
+      border-radius: 15px;
       object-fit: cover;
       border: 1.5px solid var(--gold);
       flex-shrink: 0;
       background: #1e293b;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
     }
 
     .dialogue-content { flex: 1; text-align: right; }
@@ -287,14 +285,14 @@
       font-size: 0.9rem;
       font-weight: 900;
       color: var(--gold);
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
     .dialogue-text {
       font-size: 0.95rem;
-      line-height: 1.78;
+      line-height: 1.8;
       color: #f8fafc;
-      min-height: 48px;
-      transition: opacity 0.25s ease;
+      min-height: 50px;
+      transition: opacity 0.28s ease;
     }
 
     /* =========================================
@@ -309,7 +307,7 @@
       justify-content: center;
       padding: 70px 20px 24px;
       overflow-y: auto;
-      background: radial-gradient(circle at center, rgba(10, 16, 28, 0.72) 0%, rgba(5, 8, 15, 0.94) 100%);
+      background: radial-gradient(circle at center, rgba(11, 20, 38, 0.72) 0%, rgba(5, 9, 18, 0.95) 100%);
       animation: fadeIn 0.45s ease;
     }
 
@@ -348,8 +346,8 @@
       width: 100%;
       padding: 12px 14px;
       border-radius: 13px;
-      border: 1px solid rgba(245, 185, 66, 0.34);
-      background: rgba(12, 19, 33, 0.82);
+      border: 1px solid rgba(245, 185, 66, 0.36);
+      background: rgba(11, 20, 36, 0.84);
       backdrop-filter: blur(12px);
       color: #fff;
       font-size: 0.92rem;
@@ -358,7 +356,7 @@
     }
     .glass-input:focus {
       border-color: var(--gold);
-      box-shadow: 0 0 16px rgba(245, 185, 66, 0.28);
+      box-shadow: 0 0 18px rgba(245, 185, 66, 0.28);
     }
 
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -381,7 +379,7 @@
     .btn-gold {
       background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 52%, #b45309 100%);
       color: #160f05;
-      box-shadow: 0 10px 28px rgba(245, 185, 66, 0.36);
+      box-shadow: 0 10px 28px rgba(245, 185, 66, 0.38);
     }
     .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.06); }
 
@@ -398,8 +396,8 @@
     .status-info { display: block; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
 
     .deed-box {
-      background: rgba(12, 19, 33, 0.85);
-      border: 1px solid rgba(245, 185, 66, 0.4);
+      background: rgba(11, 20, 36, 0.86);
+      border: 1px solid rgba(245, 185, 66, 0.42);
       border-radius: 16px;
       padding: 16px;
       margin: 16px 0 20px;
@@ -417,7 +415,7 @@
     .deed-row strong { color: var(--gold-light); }
 
     /* =========================================
-       مرحله ۴: منوی اصلی فاخر آبادینو
+       مرحله ۴: منوی اصلی فاخر و اختصاصی آبادینو
        ========================================= */
     #stage-menu {
       position: fixed;
@@ -433,78 +431,82 @@
 
     .menu-arch {
       width: 100%;
-      max-width: 375px;
-      background: radial-gradient(circle at 50% 18%, rgba(28, 42, 68, 0.92) 0%, rgba(9, 15, 26, 0.97) 75%);
+      max-width: 380px;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(20, 184, 166, 0.16) 0%, transparent 50%),
+        radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.14) 0%, transparent 45%),
+        linear-gradient(180deg, rgba(13, 25, 45, 0.94) 0%, rgba(7, 13, 25, 0.98) 100%);
       border: 2px solid var(--gold);
-      border-radius: 190px 190px 24px 24px;
-      padding: 56px 24px 26px;
+      border-radius: 192px 192px 24px 24px;
+      padding: 54px 24px 24px;
       text-align: center;
       position: relative;
       box-shadow:
-        0 30px 75px rgba(0, 0, 0, 0.88),
-        0 0 35px rgba(245, 185, 66, 0.14),
-        inset 0 0 40px rgba(245, 185, 66, 0.1);
+        0 32px 80px rgba(0, 0, 0, 0.9),
+        0 0 42px rgba(245, 185, 66, 0.18),
+        inset 0 0 45px rgba(20, 184, 166, 0.08);
     }
 
     .menu-arch::before {
       content: "";
       position: absolute;
       inset: 8px;
-      border: 1px solid rgba(245, 185, 66, 0.26);
-      border-radius: 182px 182px 18px 18px;
+      border: 1px solid rgba(245, 185, 66, 0.3);
+      border-radius: 184px 184px 18px 18px;
       pointer-events: none;
     }
 
-    .menu-crown {
+    .menu-crown-svg {
       position: absolute;
-      top: 14px;
+      top: 12px;
       left: 50%;
       transform: translateX(-50%);
-      color: var(--gold);
-      font-size: 16px;
-      text-shadow: 0 0 12px var(--gold);
+      width: 34px;
+      height: 34px;
+      filter: drop-shadow(0 0 10px rgba(245, 185, 66, 0.7));
     }
 
     .menu-logo {
-      font-size: 3rem;
+      font-size: 3.1rem;
       font-weight: 900;
       background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 35%, var(--gold) 70%, #b45309 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.8));
+      filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.85));
       margin-bottom: 4px;
     }
 
     .menu-tagline {
       font-size: 0.86rem;
       color: var(--text-muted);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .menu-primary-btn {
       width: 100%;
-      padding: 15px 18px;
-      margin: 14px 0 22px;
-      border-radius: 15px;
-      border: 1.5px solid var(--gold-light);
-      background: linear-gradient(135deg, rgba(245, 185, 66, 0.34), rgba(180, 105, 14, 0.2));
+      padding: 16px 18px;
+      margin: 12px 0 22px;
+      border-radius: 16px;
+      border: 1.5px solid var(--gold-bright);
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.38), rgba(20, 184, 166, 0.22));
       color: var(--gold-bright);
-      font-size: 1.14rem;
+      font-size: 1.15rem;
       font-weight: 900;
       cursor: pointer;
-      box-shadow: 0 10px 28px rgba(245, 185, 66, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 30px rgba(245, 185, 66, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.3);
       transition: all 0.22s ease;
     }
     .menu-primary-btn:hover {
-      background: linear-gradient(135deg, rgba(245, 185, 66, 0.48), rgba(180, 105, 14, 0.32));
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.52), rgba(20, 184, 166, 0.32));
       transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(245, 185, 66, 0.35);
     }
 
     .menu-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px 14px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
 
     .menu-item-btn {
@@ -520,18 +522,18 @@
     }
 
     .menu-item-btn.active-item {
-      border-color: rgba(245, 185, 66, 0.5);
-      background: rgba(245, 185, 66, 0.1);
-      color: var(--gold-light);
+      border-color: rgba(20, 184, 166, 0.6);
+      background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(245, 185, 66, 0.1));
+      color: var(--gold-bright);
     }
     .menu-item-btn.active-item:hover {
-      background: rgba(245, 185, 66, 0.22);
+      background: linear-gradient(135deg, rgba(20, 184, 166, 0.28), rgba(245, 185, 66, 0.2));
       border-color: var(--gold);
       transform: translateY(-2px);
     }
 
     .menu-item-btn.inactive-item {
-      color: rgba(203, 213, 225, 0.48);
+      color: rgba(203, 213, 225, 0.45);
       cursor: default;
     }
 
@@ -541,7 +543,7 @@
       justify-content: center;
       gap: 10px;
       background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(245, 185, 66, 0.3);
+      border: 1px solid rgba(245, 185, 66, 0.32);
       border-radius: 999px;
       padding: 8px 16px;
       font-size: 0.82rem;
@@ -572,20 +574,20 @@
 
     .arch-base {
       width: 100%;
-      max-width: 396px;
+      max-width: 402px;
       height: 12px;
-      background: linear-gradient(90deg, #784212, var(--gold-light), var(--gold), #784212);
+      background: linear-gradient(90deg, #784212, var(--gold-bright), var(--gold), #784212);
       border-radius: 4px;
       margin-top: -2px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
     }
 
     .version-badge {
       position: fixed;
       bottom: 16px;
       left: 18px;
-      background: rgba(10, 16, 28, 0.8);
-      border: 1px solid rgba(245, 185, 66, 0.28);
+      background: rgba(10, 18, 34, 0.82);
+      border: 1px solid rgba(245, 185, 66, 0.3);
       padding: 5px 14px;
       border-radius: 999px;
       font-size: 0.78rem;
@@ -593,60 +595,104 @@
     }
 
     /* =========================================
-       بخش سینمایی «داستان» (ویدیو تمام‌صفحه + زیرنویس دقیق)
+       بخش سینمایی و انیمیشنی «داستان» (۶ پرده زنده روی Canvas)
        ========================================= */
     #stage-story {
       position: fixed;
       inset: 0;
-      z-index: 30;
+      z-index: 40;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
       padding: 20px 18px 26px;
       overflow: hidden;
-      background: #05080f;
+      background: #040710;
     }
 
-    #story-video {
+    #story-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: cover;
       z-index: 1;
-      opacity: 0;
-      transition: opacity 0.6s ease;
+      display: block;
     }
-    #story-video.loaded { opacity: 1; }
 
-    /* سایه سینمایی پایین ویدیو برای خوانایی کامل زیرنویس */
-    .story-vignette {
+    /* تصویر حاج کریم در پرده ۲ روی صحنه انیمیشنی */
+    #story-haji-overlay {
       position: absolute;
-      inset: 0;
-      z-index: 2;
-      background: linear-gradient(180deg, rgba(5, 8, 15, 0.35) 0%, rgba(5, 8, 15, 0.15) 45%, rgba(5, 8, 15, 0.88) 85%, rgba(4, 6, 12, 0.98) 100%);
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      z-index: 3;
+      opacity: 0;
+      transition: opacity 0.9s ease, transform 1.2s ease;
       pointer-events: none;
     }
+    #story-haji-overlay.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
 
-    /* ثانیه‌شمار ریز تست برای تنظیم دقیق ثانیه‌ها */
-    .story-timer-debug {
+    /* لوگوی طلایی آبادینو در پرده ۶ */
+    #story-logo-overlay {
+      position: absolute;
+      top: 34%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.85);
+      z-index: 3;
+      opacity: 0;
+      text-align: center;
+      transition: opacity 1.1s ease, transform 1.4s ease;
+      pointer-events: none;
+    }
+    #story-logo-overlay.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* نوار پیشرفت و ثانیه‌شمار واضح بالای بخش داستان */
+    .story-top-hud {
       position: fixed;
-      top: 22px;
+      top: 18px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 60;
-      background: rgba(0, 0, 0, 0.55);
-      border: 1px solid rgba(245, 185, 66, 0.3);
-      color: var(--gold-light);
-      font-size: 0.74rem;
-      padding: 4px 12px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      width: 190px;
+      pointer-events: none;
+    }
+    .story-progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.16);
       border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(245, 185, 66, 0.28);
+    }
+    .story-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--turquoise), var(--gold-bright));
+      transition: width 0.12s linear;
+    }
+    .story-time-label {
+      font-size: 0.74rem;
+      color: var(--gold-light);
+      background: rgba(6, 11, 22, 0.72);
+      padding: 2px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 185, 66, 0.3);
+      direction: ltr;
     }
 
     .story-dialogue-wrap {
       position: relative;
-      z-index: 10;
+      z-index: 15;
       width: 100%;
       max-width: 520px;
     }
@@ -654,8 +700,8 @@
 </head>
 <body>
 
-  <div class="static-bg"></div>
-  <canvas id="particles-canvas"></canvas>
+  <!-- منظره زنده و سینمایی پس‌زمینه -->
+  <canvas id="ambient-bg-canvas"></canvas>
 
   <!-- هشدار مرورگر داخلی تلگرام/ایتا -->
   <div id="webview-banner" class="webview-banner hidden">
@@ -666,7 +712,7 @@
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
   <audio id="story-audio" src="story.wav" preload="auto"></audio>
 
-  <!-- دکمه‌های دایره‌ای ثابت گوشه‌های بالا -->
+  <!-- دکمه‌های دایره‌ای گوشه‌های بالا -->
   <div class="floating-top-left">
     <button id="btn-music" class="circle-btn" title="موسیقی">🔊</button>
   </div>
@@ -674,9 +720,12 @@
     <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
   </div>
 
-  <!-- مرحله ۱: صفحه اول مدرن و بدون کادر -->
+  <!-- مرحله ۱: صفحه اول مدرن و فاخر (بدون کادر) -->
   <div id="stage-intro">
-    <div class="intro-emblem-glow"></div>
+    <svg class="intro-shamsa" viewBox="0 0 100 100" fill="none">
+      <polygon points="50,4 61,32 90,22 72,46 96,62 67,67 74,95 50,76 26,95 33,67 4,62 28,46 10,22 39,32" fill="rgba(245,185,66,0.18)" stroke="#f5b942" stroke-width="2"/>
+      <circle cx="50" cy="50" r="14" fill="#14b8a6" stroke="#fff4bd" stroke-width="2"/>
+    </svg>
     <h1 class="intro-logo">آبادینو</h1>
     <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
     <div class="gold-line-wrap">
@@ -733,7 +782,10 @@
   <!-- مرحله ۴: منوی اصلی آبادینو -->
   <div id="stage-menu" class="hidden">
     <div class="menu-arch">
-      <div class="menu-crown">✦</div>
+      <svg class="menu-crown-svg" viewBox="0 0 100 100" fill="none">
+        <polygon points="50,6 60,34 90,26 70,50 90,74 60,66 50,94 40,66 10,74 30,50 10,26 40,34" fill="#f5b942" opacity="0.9"/>
+        <circle cx="50" cy="50" r="12" fill="#14b8a6" stroke="#fff4bd" stroke-width="3"/>
+      </svg>
       <h1 class="menu-logo">آبادینو</h1>
       <p class="menu-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
 
@@ -816,11 +868,30 @@
     </div>
   </div>
 
-  <!-- بخش سینمایی «داستان» با کلیپ ویدیویی تمام‌صفحه (story.mp4) -->
+  <!-- بخش سینمایی و انیمیشنی «داستان» (۶ پرده متحرک + هماهنگی دقیق با صدا) -->
   <div id="stage-story" class="hidden">
-    <video id="story-video" src="story.mp4" playsinline muted preload="auto"></video>
-    <div class="story-vignette"></div>
-    <div id="story-timer-debug" class="story-timer-debug">0.0s</div>
+    <canvas id="story-canvas"></canvas>
+
+    <!-- نوار پیشرفت و ثانیه‌شمار واضح بالای صفحه -->
+    <div class="story-top-hud">
+      <div class="story-progress-track">
+        <div id="story-progress-fill" class="story-progress-fill"></div>
+      </div>
+      <div id="story-time-label" class="story-time-label">00:00 / 00:00</div>
+    </div>
+
+    <!-- نمایش حاج کریم در پرده ۲ -->
+    <div id="story-haji-overlay">
+      <div class="haji-glow-ring" style="width: 225px; height: 225px;">
+        <img src="haji.png" alt="حاج کریم" onerror="this.style.display='none'" />
+      </div>
+    </div>
+
+    <!-- نمایش لوگوی آبادینو در پرده ۶ -->
+    <div id="story-logo-overlay">
+      <h1 class="intro-logo" style="font-size: 3.8rem; margin-bottom: 4px;">آبادینو</h1>
+      <p style="color: #fff4bd; font-size: 0.95rem; text-shadow: 0 2px 12px rgba(0,0,0,0.9);">آغاز یک تمدن تازه</p>
+    </div>
 
     <div class="story-dialogue-wrap">
       <button id="btn-skip-story" class="skip-pill">رد کردن</button>
@@ -836,46 +907,134 @@
 
   <script>
     // =========================================================
-    // ۱. موتور ذرات طلایی معلق (اجرای فوری بدون وابستگی به اینترنت)
+    // ۱. پس‌زمینه زنده و سینمایی ایرانی (گنبدهای فیروزه‌ای، کوهستان، فانوس‌ها و ذرات طلایی)
     // =========================================================
-    (function initParticles() {
-      const canvas = document.getElementById("particles-canvas");
+    (function initAmbientBackground() {
+      const canvas = document.getElementById("ambient-bg-canvas");
       const ctx = canvas.getContext("2d");
-      let w, h, particles = [];
+      let w, h, stars = [], motes = [], lanterns = [];
+
       function resize() {
         w = canvas.width = window.innerWidth;
         h = canvas.height = window.innerHeight;
+        stars = Array.from({ length: 75 }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h * 0.58,
+          r: Math.random() * 1.6 + 0.4,
+          phase: Math.random() * Math.PI * 2,
+          speed: Math.random() * 0.02 + 0.008
+        }));
+        motes = Array.from({ length: 42 }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 2.1 + 0.6,
+          vy: -(Math.random() * 0.35 + 0.12),
+          vx: (Math.random() - 0.5) * 0.25,
+          a: Math.random() * 0.55 + 0.2
+        }));
+        lanterns = [0.14, 0.28, 0.44, 0.62, 0.78, 0.89].map(p => ({
+          x: w * p,
+          y: h * (0.79 + (Math.random() * 0.05)),
+          phase: Math.random() * Math.PI * 2
+        }));
       }
       window.addEventListener("resize", resize);
       resize();
 
-      for (let i = 0; i < 42; i++) {
-        particles.push({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          r: Math.random() * 1.9 + 0.6,
-          vy: -(Math.random() * 0.35 + 0.12),
-          vx: (Math.random() - 0.5) * 0.25,
-          a: Math.random() * 0.6 + 0.2
-        });
-      }
+      function draw(t) {
+        const time = t * 0.001;
+        // آسمان شبِ لاجوردی و گرگ‌ومیش
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, "#050914");
+        sky.addColorStop(0.45, "#0d1b33");
+        sky.addColorStop(0.75, "#1b2838");
+        sky.addColorStop(1, "#090d16");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
 
-      function draw() {
-        ctx.clearRect(0, 0, w, h);
-        for (const p of particles) {
-          p.y += p.vy;
-          p.x += p.vx;
-          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
-          if (p.x < -10) p.x = w + 10;
-          if (p.x > w + 10) p.x = -10;
+        // هاله گرم افق
+        const horizonGlow = ctx.createRadialGradient(w * 0.5, h * 0.74, 10, w * 0.5, h * 0.74, Math.max(w, h) * 0.65);
+        horizonGlow.addColorStop(0, "rgba(245, 185, 66, 0.22)");
+        horizonGlow.addColorStop(0.45, "rgba(20, 184, 166, 0.09)");
+        horizonGlow.addColorStop(1, "transparent");
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, 0, w, h);
+
+        // ستاره‌های چشمک‌زن
+        for (const s of stars) {
+          const alpha = 0.35 + 0.65 * Math.abs(Math.sin(time * s.speed * 40 + s.phase));
+          ctx.fillStyle = `rgba(255, 248, 220, ${alpha})`;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(253, 230, 138, ${p.a})`;
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
+
+        // کوهستان‌های دور
+        ctx.fillStyle = "#0a1324";
+        ctx.beginPath();
+        ctx.moveTo(0, h * 0.76);
+        ctx.quadraticCurveTo(w * 0.22, h * 0.60, w * 0.45, h * 0.72);
+        ctx.quadraticCurveTo(w * 0.72, h * 0.58, w, h * 0.74);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // نمای شهر ایرانی (بادگیرها، گنبدهای فیروزه‌ای و طاق‌ها)
+        const baseY = h * 0.84;
+        ctx.fillStyle = "#080e1a";
+        ctx.fillRect(0, baseY, w, h - baseY);
+
+        // گنبد فیروزه‌ای مرکزی
+        const cx = w * 0.5;
+        ctx.fillStyle = "rgba(20, 184, 166, 0.25)";
+        ctx.beginPath();
+        ctx.arc(cx, baseY - 22, 46, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = "#0d2b36";
+        ctx.beginPath();
+        ctx.arc(cx, baseY - 18, 38, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(245, 185, 66, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // بادگیرها و ساختمان‌های خشتی دو طرف
+        ctx.fillStyle = "#0b1220";
+        ctx.fillRect(cx - 110, baseY - 46, 36, 46);
+        ctx.fillRect(cx + 74, baseY - 54, 34, 54);
+        ctx.fillRect(w * 0.12, baseY - 38, 52, 38);
+        ctx.fillRect(w * 0.78, baseY - 42, 58, 42);
+
+        // پنجره‌ها و فانوس‌های گرمِ چشمک‌زن
+        for (const l of lanterns) {
+          const glow = 0.6 + 0.4 * Math.sin(time * 2.2 + l.phase);
+          const rad = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, 26);
+          rad.addColorStop(0, `rgba(255, 224, 130, ${0.85 * glow})`);
+          rad.addColorStop(0.4, `rgba(245, 158, 11, ${0.35 * glow})`);
+          rad.addColorStop(1, "transparent");
+          ctx.fillStyle = rad;
+          ctx.beginPath();
+          ctx.arc(l.x, l.y, 26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // ذرات طلایی معلق
+        for (const m of motes) {
+          m.y += m.vy;
+          m.x += m.vx + Math.sin(time + m.y * 0.01) * 0.15;
+          if (m.y < -10) { m.y = h + 10; m.x = Math.random() * w; }
+          if (m.x < -10) m.x = w + 10;
+          if (m.x > w + 10) m.x = -10;
+          ctx.fillStyle = `rgba(253, 230, 138, ${m.a})`;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         requestAnimationFrame(draw);
       }
-      draw();
+      requestAnimationFrame(draw);
     })();
 
     // تشخیص مرورگر داخلی تلگرام / ایتا
@@ -883,7 +1042,409 @@
       document.getElementById("webview-banner").classList.remove("hidden");
     }
 
-    // لیست کامل ۳۱ استان و شهرهای ایران
+    // =========================================================
+    // ۲. موتور موسیقی اتمسفریک ایرانی (دستگاه همایون + پد گرم + اکو + کم‌کردن خودکار صدا)
+    // =========================================================
+    let audioCtx = null, masterMusicGain = null, delayNode = null, droneOsc1 = null, droneOsc2 = null;
+    let musicPlaying = false, musicTimer = null;
+
+    // فرکانس‌های دستگاه همایون (D, Eb, F#, G, A, Bb, C, D5)
+    const HOMAYOUN_SCALE = [293.66, 311.13, 369.99, 392.00, 440.00, 466.16, 523.25, 587.33];
+    const MELODY_PATTERN = [0, 2, 3, 4, 3, 2, 1, 0, 4, 5, 4, 3, 2, 1, 0, 2, 4, 7, 5, 4, 3, 2, 0];
+    let melodyStep = 0;
+
+    function initMusicEngine() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterMusicGain = audioCtx.createGain();
+      masterMusicGain.gain.value = 0.42;
+
+      // فیلتر گرم برای حذف تیزی صدا
+      const masterFilter = audioCtx.createBiquadFilter();
+      masterFilter.type = "lowpass";
+      masterFilter.frequency.value = 1800;
+
+      // اکو و فضای سینمایی (Delay Feedback)
+      delayNode = audioCtx.createDelay(1.0);
+      delayNode.delayTime.value = 0.42;
+      const feedback = audioCtx.createGain();
+      feedback.gain.value = 0.36;
+      const delayFilter = audioCtx.createBiquadFilter();
+      delayFilter.type = "lowpass";
+      delayFilter.frequency.value = 1100;
+
+      delayNode.connect(delayFilter);
+      delayFilter.connect(feedback);
+      feedback.connect(delayNode);
+      delayFilter.connect(masterFilter);
+
+      masterMusicGain.connect(masterFilter);
+      masterMusicGain.connect(delayNode);
+      masterFilter.connect(audioCtx.destination);
+    }
+
+    function playPersianPluck(freq, duration = 2.6, vol = 0.22) {
+      if (!audioCtx || !musicPlaying) return;
+      const now = audioCtx.currentTime;
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      // شبیه‌سازی زخمه گرم سه‌تار / سنتور
+      osc1.type = "triangle";
+      osc2.type = "sine";
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 2, now); // هارمونیک لطیف
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2200, now);
+      filter.frequency.exponentialRampToValueAtTime(380, now + duration);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterMusicGain);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + duration + 0.05);
+      osc2.stop(now + duration + 0.05);
+    }
+
+    function startMusic() {
+      initMusicEngine();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (musicPlaying) return;
+      musicPlaying = true;
+      btnMusic.classList.add("active");
+      btnMusic.textContent = "🔊";
+
+      // پدِ بم و پیوسته (واخوانِ ر و لا - حس اصیل موسیقی ایرانی)
+      const now = audioCtx.currentTime;
+      const droneGain = audioCtx.createGain();
+      droneGain.gain.setValueAtTime(0.001, now);
+      droneGain.gain.linearRampToValueAtTime(0.085, now + 2.0);
+      droneGain.connect(masterMusicGain);
+
+      droneOsc1 = audioCtx.createOscillator();
+      droneOsc2 = audioCtx.createOscillator();
+      droneOsc1.type = "sine";
+      droneOsc2.type = "triangle";
+      droneOsc1.frequency.value = 146.83; // D3
+      droneOsc2.frequency.value = 220.00; // A3
+      droneOsc1.connect(droneGain);
+      droneOsc2.connect(droneGain);
+      droneOsc1.start(now);
+      droneOsc2.start(now);
+      droneOsc1._g = droneGain;
+
+      function scheduleNextNote() {
+        if (!musicPlaying) return;
+        const noteIdx = MELODY_PATTERN[melodyStep % MELODY_PATTERN.length];
+        const freq = HOMAYOUN_SCALE[noteIdx];
+        const isPhraseEnd = (melodyStep % 4 === 3);
+        playPersianPluck(freq, isPhraseEnd ? 3.2 : 1.9, isPhraseEnd ? 0.24 : 0.18);
+        melodyStep++;
+        const nextDelay = isPhraseEnd ? 1850 : (850 + Math.random() * 450);
+        musicTimer = setTimeout(scheduleNextNote, nextDelay);
+      }
+      scheduleNextNote();
+    }
+
+    function stopMusic() {
+      musicPlaying = false;
+      clearTimeout(musicTimer);
+      if (droneOsc1) {
+        try {
+          droneOsc1.stop();
+          droneOsc2.stop();
+        } catch (e) {}
+        droneOsc1 = null;
+        droneOsc2 = null;
+      }
+      btnMusic.classList.remove("active");
+      btnMusic.textContent = "🔇";
+    }
+
+    // کم کردن نرم صدای موسیقی هنگام صحبت حاج کریم
+    function duckMusic(isSpeaking) {
+      if (!audioCtx || !masterMusicGain) return;
+      const now = audioCtx.currentTime;
+      masterMusicGain.gain.cancelScheduledValues(now);
+      masterMusicGain.gain.linearRampToValueAtTime(isSpeaking ? 0.14 : 0.42, now + 0.5);
+    }
+
+    // =========================================================
+    // ۳. موتور انیمیشن ۶ پرده «داستان» روی Canvas (کاملاً زنده و سینمایی)
+    // =========================================================
+    const storyCanvas = document.getElementById("story-canvas");
+    const sCtx = storyCanvas.getContext("2d");
+    const storyHajiOverlay = document.getElementById("story-haji-overlay");
+    const storyLogoOverlay = document.getElementById("story-logo-overlay");
+
+    let storyAnimActive = false;
+    let activeStorySceneIdx = 0;
+    let sceneStartTime = 0;
+    let storyParticles = [];
+
+    function resizeStoryCanvas() {
+      storyCanvas.width = window.innerWidth;
+      storyCanvas.height = window.innerHeight;
+      storyParticles = Array.from({ length: 65 }, () => ({
+        x: Math.random() * storyCanvas.width,
+        y: Math.random() * storyCanvas.height,
+        r: Math.random() * 2.2 + 0.6,
+        vx: Math.random() * 1.4 + 0.4,
+        vy: -(Math.random() * 0.6 + 0.15),
+        phase: Math.random() * Math.PI * 2
+      }));
+    }
+    window.addEventListener("resize", resizeStoryCanvas);
+    resizeStoryCanvas();
+
+    function drawStoryFrame(now) {
+      if (!storyAnimActive) return;
+      const w = storyCanvas.width, h = storyCanvas.height;
+      const t = now * 0.001;
+      const st = (now - sceneStartTime) * 0.001; // زمان سپری‌شده در پرده فعلی
+
+      sCtx.clearRect(0, 0, w, h);
+
+      if (activeStorySceneIdx === 0) {
+        // پرده ۱: شب پرستاره، ماه هلالی، شهاب‌سنگ و دشت خاموش
+        const g = sCtx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#040814");
+        g.addColorStop(0.55, "#0d1b36");
+        g.addColorStop(1, "#05070d");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // ستاره‌ها
+        for (const p of storyParticles) {
+          const a = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.8 + p.phase));
+          sCtx.fillStyle = `rgba(255, 250, 230, ${a})`;
+          sCtx.beginPath();
+          sCtx.arc(p.x, p.y * 0.62, p.r * 0.85, 0, Math.PI * 2);
+          sCtx.fill();
+        }
+
+        // شهاب‌سنگ نرم
+        const shootX = ((t * 140) % (w + 300)) - 150;
+        const shootY = h * 0.16 + shootX * 0.18;
+        const sg = sCtx.createLinearGradient(shootX, shootY, shootX - 90, shootY - 16);
+        sg.addColorStop(0, "rgba(255, 244, 189, 0.9)");
+        sg.addColorStop(1, "transparent");
+        sCtx.strokeStyle = sg;
+        sCtx.lineWidth = 2;
+        sCtx.beginPath();
+        sCtx.moveTo(shootX, shootY);
+        sCtx.lineTo(shootX - 90, shootY - 16);
+        sCtx.stroke();
+
+        // ماه درخشان
+        const mx = w * 0.78, my = h * 0.2;
+        const mg = sCtx.createRadialGradient(mx, my, 10, mx, my, 75);
+        mg.addColorStop(0, "rgba(253, 230, 138, 0.35)");
+        mg.addColorStop(1, "transparent");
+        sCtx.fillStyle = mg;
+        sCtx.beginPath();
+        sCtx.arc(mx, my, 75, 0, Math.PI * 2);
+        sCtx.fill();
+        sCtx.fillStyle = "#fef3c7";
+        sCtx.beginPath();
+        sCtx.arc(mx, my, 18, 0, Math.PI * 2);
+        sCtx.fill();
+
+        // تپه‌های کویر در شب
+        sCtx.fillStyle = "#080e1c";
+        sCtx.beginPath();
+        sCtx.moveTo(0, h * 0.7);
+        sCtx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.65, h * 0.72);
+        sCtx.quadraticCurveTo(w * 0.85, h * 0.77, w, h * 0.68);
+        sCtx.lineTo(w, h);
+        sCtx.lineTo(0, h);
+        sCtx.fill();
+      } else if (activeStorySceneIdx === 1) {
+        // پرده ۲: حاج کریم در هاله طلایی و شراره‌های گرم فانوس
+        const g = sCtx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.42, Math.max(w, h) * 0.7);
+        g.addColorStop(0, "#4a2c11");
+        g.addColorStop(0.45, "#1b120a");
+        g.addColorStop(1, "#070606");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // شراره‌های نور طلایی بالارونده
+        for (const p of storyParticles) {
+          p.y += p.vy * 1.4;
+          if (p.y < 0) p.y = h;
+          const a = 0.35 + 0.5 * Math.sin(t * 2 + p.phase);
+          sCtx.fillStyle = `rgba(251, 191, 36, ${a})`;
+          sCtx.beginPath();
+          sCtx.arc(p.x + Math.sin(t + p.phase) * 14, p.y, p.r, 0, Math.PI * 2);
+          sCtx.fill();
+        }
+      } else if (activeStorySceneIdx === 2) {
+        // پرده ۳: طمع و برداشت بی‌رویه — آفتاب سوزان و کوچک شدن چشمه
+        const g = sCtx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#7c2d12");
+        g.addColorStop(0.42, "#d97706");
+        g.addColorStop(0.7, "#451a03");
+        g.addColorStop(1, "#120905");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // خورشید داغ در وسط
+        const sunR = 75 + Math.sin(t * 2) * 5;
+        const sg = sCtx.createRadialGradient(w * 0.5, h * 0.34, 15, w * 0.5, h * 0.34, sunR * 2.2);
+        sg.addColorStop(0, "#fef3c7");
+        sg.addColorStop(0.4, "rgba(251, 146, 60, 0.5)");
+        sg.addColorStop(1, "transparent");
+        sCtx.fillStyle = sg;
+        sCtx.beginPath();
+        sCtx.arc(w * 0.5, h * 0.34, sunR * 2.2, 0, Math.PI * 2);
+        sCtx.fill();
+
+        // سایه‌نگاری آدم‌ها در حال برداشت بی‌رویه
+        const groundY = h * 0.72;
+        sCtx.fillStyle = "#140b06";
+        sCtx.fillRect(0, groundY, w, h - groundY);
+        const positions = [0.2, 0.4, 0.6, 0.8];
+        positions.forEach((pos, idx) => {
+          const px = w * pos;
+          const bob = Math.sin(t * 3.5 + idx) * 4;
+          sCtx.beginPath();
+          sCtx.arc(px, groundY - 68 + bob, 13, 0, Math.PI * 2);
+          sCtx.fill();
+          sCtx.fillRect(px - 11, groundY - 52 + bob, 22, 52);
+        });
+
+        // رگه آبی زیرزمینی که کم‌کم باریک می‌شود
+        const shrink = Math.max(0.15, 1 - st * 0.08);
+        sCtx.fillStyle = `rgba(56, 189, 248, ${0.7 * shrink})`;
+        sCtx.fillRect(w * 0.15, groundY + 24, w * 0.7 * shrink, 8 * shrink);
+      } else if (activeStorySceneIdx === 3) {
+        // پرده ۴: خشکسالی، طوفان شن و درخت‌های خشک
+        const g = sCtx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#3f3830");
+        g.addColorStop(0.55, "#786855");
+        g.addColorStop(1, "#18120c");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // زمین خشک و درخت‌های بی‌برگ
+        const groundY = h * 0.72;
+        sCtx.fillStyle = "#16100a";
+        sCtx.fillRect(0, groundY, w, h - groundY);
+
+        [0.22, 0.5, 0.78].forEach((p, idx) => {
+          const tx = w * p;
+          const sway = Math.sin(t * 2.2 + idx) * 3;
+          sCtx.strokeStyle = "#16100a";
+          sCtx.lineWidth = 6;
+          sCtx.beginPath();
+          sCtx.moveTo(tx, groundY);
+          sCtx.lineTo(tx + sway, groundY - 75);
+          sCtx.moveTo(tx + sway * 0.6, groundY - 42);
+          sCtx.lineTo(tx - 24 + sway, groundY - 66);
+          sCtx.moveTo(tx + sway * 0.7, groundY - 52);
+          sCtx.lineTo(tx + 26 + sway, groundY - 76);
+          sCtx.stroke();
+        });
+
+        // ذرات طوفان شن افقی
+        sCtx.fillStyle = "rgba(214, 195, 165, 0.45)";
+        for (const p of storyParticles) {
+          p.x += p.vx * 3.8;
+          if (p.x > w) p.x = 0;
+          sCtx.fillRect(p.x, p.y, 16, 1.5);
+        }
+      } else if (activeStorySceneIdx === 4) {
+        // پرده ۵: نقطه امید — ریشه زنده و قطره درخشان در دل خاک
+        const g = sCtx.createRadialGradient(w * 0.5, h * 0.48, 10, w * 0.5, h * 0.48, Math.max(w, h) * 0.65);
+        g.addColorStop(0, "#0f3d3e");
+        g.addColorStop(0.4, "#081c24");
+        g.addColorStop(1, "#04070d");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // امواج دایره‌ای نبض حیات
+        const cx = w * 0.5, cy = h * 0.46;
+        for (let i = 0; i < 3; i++) {
+          const r = ((t * 48 + i * 55) % 165) + 20;
+          const alpha = Math.max(0, 1 - r / 185);
+          sCtx.strokeStyle = `rgba(45, 212, 191, ${alpha * 0.65})`;
+          sCtx.lineWidth = 2;
+          sCtx.beginPath();
+          sCtx.arc(cx, cy, r, 0, Math.PI * 2);
+          sCtx.stroke();
+        }
+
+        // هسته نورانی فیروزه‌ای-طلایی
+        const core = sCtx.createRadialGradient(cx, cy, 2, cx, cy, 48);
+        core.addColorStop(0, "#ffffff");
+        core.addColorStop(0.35, "#2dd4bf");
+        core.addColorStop(0.7, "rgba(245, 185, 66, 0.4)");
+        core.addColorStop(1, "transparent");
+        sCtx.fillStyle = core;
+        sCtx.beginPath();
+        sCtx.arc(cx, cy, 48, 0, Math.PI * 2);
+        sCtx.fill();
+      } else if (activeStorySceneIdx === 5) {
+        // پرده ۶: طلوع طلایی، پرتوهای نور و بالا آمدن شهر آبادینو
+        const g = sCtx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#1e3a5f");
+        g.addColorStop(0.45, "#f59e0b");
+        g.addColorStop(0.72, "#fde68a");
+        g.addColorStop(1, "#0c0a08");
+        sCtx.fillStyle = g;
+        sCtx.fillRect(0, 0, w, h);
+
+        // پرتوهای چرخان خورشید (God Rays)
+        sCtx.save();
+        sCtx.translate(w * 0.5, h * 0.62);
+        sCtx.rotate(t * 0.08);
+        for (let i = 0; i < 12; i++) {
+          sCtx.rotate(Math.PI / 6);
+          sCtx.fillStyle = "rgba(255, 248, 210, 0.11)";
+          sCtx.beginPath();
+          sCtx.moveTo(0, 0);
+          sCtx.lineTo(-28, -h);
+          sCtx.lineTo(28, -h);
+          sCtx.closePath();
+          sCtx.fill();
+        }
+        sCtx.restore();
+
+        // نمای شهر باشکوه ایرانی که آرام بالا می‌آید
+        const rise = Math.min(1, st * 0.45);
+        const baseY = h * (0.82 - rise * 0.08);
+        sCtx.fillStyle = "#100c08";
+        sCtx.fillRect(0, baseY, w, h - baseY);
+
+        // مناره‌ها و گنبدها
+        const cx = w * 0.5;
+        sCtx.beginPath();
+        sCtx.arc(cx, baseY - 25, 48, Math.PI, 0);
+        sCtx.fill();
+        sCtx.fillRect(cx - 95, baseY - 95, 18, 95);
+        sCtx.fillRect(cx + 77, baseY - 95, 18, 95);
+        sCtx.fillRect(cx - 165, baseY - 52, 55, 52);
+        sCtx.fillRect(cx + 110, baseY - 58, 60, 58);
+      }
+
+      // همگام‌سازی خودکار زیرنویس و ثانیه‌شمار با زمان واقعی storyAudio
+      updateStorySync();
+      requestAnimationFrame(drawStoryFrame);
+    }
+
+    // =========================================================
+    // ۴. داده‌های ایران و المان‌های رابط کاربری
+    // =========================================================
     const IRAN_DATA = {
       "آذربایجان شرقی": ["تبریز", "مراغه", "مرند", "اهر", "میانه", "بناب", "سراب", "آذرشهر", "هادی‌شهر", "عجب‌شیر", "ملکان", "شبستر", "بستان‌آباد", "هشترود", "جلفا", "اسکو", "کلیبر", "هریس", "ورزقان", "چاروایماق", "خداآفرین", "هوراند", "ترکمانچای", "ایلخچی", "خسروشاه", "باسمنج", "سهند", "ممقان", "گوگان", "صوفیان", "تسوج", "شرفخانه", "کشکسرای", "زنوز", "یامچی", "خامنه", "لیلان", "تیکمه‌داش", "قره‌آغاج", "آبش‌احمد"],
       "آذربایجان غربی": ["ارومیه", "خوی", "بوکان", "مهاباد", "میاندوآب", "سلماس", "پیرانشهر", "نقده", "تکاب", "ماکو", "سردشت", "شاهین‌دژ", "اشنویه", "شوط", "چالدران", "پلدشت", "چایپاره", "چهاربرج", "باروق", "میرآباد", "ربط", "محمدیار", "بازرگان", "سیه‌چشمه", "قره‌ضیاءالدین", "فیرورق", "قطور", "ایواوغلی", "تازه‌شهر", "نوشین‌شهر", "قوشچی", "سرو", "سیلوانه", "کشاورز", "محمودآباد"],
@@ -918,7 +1479,6 @@
       "یزد": ["یزد", "میبد", "اردکان", "حمیدیا", "بافق", "مهریز", "ابرکوه", "اشکذر", "تفت", "زارچ", "هرات", "بهاباد", "خاتم", "مروست", "شاهدیه", "عقدا", "احمدآباد", "ندوشن", "بفروئیه", "مهردشت", "نیر", "خضرآباد", "مجومرد"]
     };
 
-    // المان‌های UI
     const stageIntro = document.getElementById("stage-intro");
     const stageHaji = document.getElementById("stage-haji");
     const cardAuth = document.getElementById("card-auth");
@@ -931,8 +1491,6 @@
     const btnMusic = document.getElementById("btn-music");
     const narratorAudio = document.getElementById("narrator-audio");
     const storyAudio = document.getElementById("story-audio");
-    const storyVideo = document.getElementById("story-video");
-    const storyTimerDebug = document.getElementById("story-timer-debug");
 
     const hajiSubtitle = document.getElementById("haji-subtitle");
     const btnGoRegister = document.getElementById("btn-go-register");
@@ -953,65 +1511,25 @@
     const inputReferral = document.getElementById("input-referral");
     const btnSaveAbadi = document.getElementById("btn-save-abadi");
     const setupStatus = document.getElementById("setup-status");
+
     const btnSkipStory = document.getElementById("btn-skip-story");
     const storySubtitle = document.getElementById("story-subtitle");
+    const storyProgressFill = document.getElementById("story-progress-fill");
+    const storyTimeLabel = document.getElementById("story-time-label");
 
     let currentScreen = "intro";
     let currentUser = null;
     let currentPlayerData = null;
     let passedIntro = false;
 
-    // موسیقی بی‌کلام ایران باستانی (تقویت‌شده)
-    let audioCtx = null, musicInterval = null, musicPlaying = false;
-    function startMusic() {
-      if (musicPlaying) return;
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const melody = [293.66, 329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66, 261.63, 293.66];
-      let idx = 0;
-      musicPlaying = true;
-      btnMusic.classList.add("active");
-      btnMusic.textContent = "🔊";
-
-      const playNote = () => {
-        if (!musicPlaying) return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "triangle";
-        osc2.type = "sine";
-        const freq = melody[idx % melody.length];
-        osc.frequency.setValueAtTime(freq, now);
-        osc2.frequency.setValueAtTime(freq / 2, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.11, now + 0.15);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
-        osc.connect(gain);
-        osc2.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc2.start(now);
-        osc.stop(now + 1.9);
-        osc2.stop(now + 1.9);
-        idx++;
-      };
-      playNote();
-      musicInterval = setInterval(playNote, 1750);
-    }
-
-    function stopMusic() {
-      clearInterval(musicInterval);
-      musicPlaying = false;
-      btnMusic.classList.remove("active");
-      btnMusic.textContent = "🔇";
-    }
     btnMusic.addEventListener("click", () => musicPlaying ? stopMusic() : startMusic());
 
     function showScreen(name) {
       currentScreen = name;
       [stageIntro, stageHaji, cardAuth, stageMenu, cardSetup, cardLand, stageStory].forEach(el => el.classList.add("hidden"));
       globalBackBtn.classList.toggle("hidden", name === "intro" || name === "menu");
+
+      if (name !== "story") storyAnimActive = false;
 
       if (name === "intro") stageIntro.classList.remove("hidden");
       if (name === "haji") stageHaji.classList.remove("hidden");
@@ -1025,13 +1543,13 @@
     globalBackBtn.addEventListener("click", () => {
       narratorAudio.pause();
       storyAudio.pause();
-      storyVideo.pause();
+      duckMusic(false);
       if (currentScreen === "haji") showScreen("intro");
       else if (currentScreen === "auth") startHajiScene();
       else if (currentScreen === "setup" || currentScreen === "land" || currentScreen === "story") showScreen("menu");
     });
 
-    // همگام‌سازی دقیق زیرنویس حاج کریم (صفحه اول)
+    // صحنه حاج کریم (قبل از ورود)
     const HAJI_INTRO_SEGMENTS = [
       { text: "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.", end: 0.24 },
       { text: "اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.", end: 0.46 },
@@ -1057,9 +1575,11 @@
         }
       };
       narratorAudio.onended = () => {
+        duckMusic(false);
         btnGoRegister.classList.remove("hidden");
         btnSkipHaji.classList.add("hidden");
       };
+      duckMusic(true);
       narratorAudio.currentTime = 0;
       narratorAudio.play().catch(() => {});
     }
@@ -1071,60 +1591,89 @@
     });
 
     // =========================================================
-    // ۲. بخش سینمایی «داستان» (ویدیو story.mp4 + زیرنویس دقیق بر اساس ثانیه)
+    // ۵. هماهنگی خودکار و دقیق ۶ پرده داستان بر اساس طول واقعی فایل صوتی
     // =========================================================
-    storyVideo.addEventListener("canplay", () => storyVideo.classList.add("loaded"));
-
-    // زمان شروع هر جمله بر حسب ثانیه (در صورت نیاز به راحتی قابل تنظیم دقیق)
-    const STORY_CUES = [
-      { start: 0.0,  text: "یکی بود، یکی نبود... زیر همین آسمونِ پُرستاره، یه سرزمینِ خاموش بود و یه پیرمرد که هنوز بوی نونِ تازه و صدای کاروان‌هاش رو یادش مونده." },
-      { start: 10.5, text: "من حاج کریم‌ام؛ ریش‌سفیدِ قدیمیِ این دیار. سال‌ها اینجا پر از برکت بود؛ باغ‌های پُربار، بازارچه‌های شلوغ و مردمی که دست‌به‌دستِ هم، آبادی رو سرپا نگه می‌داشتن." },
-      { start: 23.5, text: "اما کم‌کم همه‌چیز عوض شد... هر کی فقط به فکرِ سودِ خودش افتاد. رفاقت و همکاری یادشون رفت و هر کدوم بیشتر از حقش از آب و خاکِ مشترک برداشت." },
-      { start: 35.5, text: "زمین خسته شد، بازارها سوت‌وکور موندن و مردم یکی‌یکی کوچ کردن... تا اینکه از اون همه شکوه، فقط همین سکوت و دشتِ خالی موند." },
-      { start: 46.0, text: "ولی گوش کن... هنوز توی دلِ این خاک، یه ریشه‌ی زنده نفس می‌کشه. این سرزمین هنوز منتظرِ یه کدخدای باهوش و باهمته." },
-      { start: 56.0, text: "دستای من دیگه مثل قدیم توان نداره، اما تو جوونی. بسم‌الله بگو و خشتِ اول رو بذار... فقط یادت باشه: آبادی با تدبیر و انصاف زنده می‌مونه. خب، آماده‌ای؟ بریم آبادینو رو از نو بسازیم!" }
+    const STORY_TEXTS = [
+      "یکی بود، یکی نبود... زیر همین آسمونِ پُرستاره، یه سرزمینِ خاموش بود و یه پیرمرد که هنوز بوی نونِ تازه و صدای کاروان‌هاش رو یادش مونده.",
+      "من حاج کریم‌ام؛ ریش‌سفیدِ قدیمیِ این دیار. سال‌ها اینجا پر از برکت بود؛ باغ‌های پُربار، بازارچه‌های شلوغ و مردمی که دست‌به‌دستِ هم، آبادی رو سرپا نگه می‌داشتن.",
+      "اما کم‌کم همه‌چیز عوض شد... هر کی فقط به فکرِ سودِ خودش افتاد. رفاقت و همکاری یادشون رفت و هر کدوم بیشتر از حقش از آب و خاکِ مشترک برداشت.",
+      "زمین خسته شد، بازارها سوت‌وکور موندن و مردم یکی‌یکی کوچ کردن... تا اینکه از اون همه شکوه، فقط همین سکوت و دشتِ خالی موند.",
+      "ولی گوش کن... هنوز توی دلِ این خاک، یه ریشه‌ی زنده نفس می‌کشه. این سرزمین هنوز منتظرِ یه کدخدای باهوش و باهمته.",
+      "دستای من دیگه مثل قدیم توان نداره، اما تو جوونی. بسم‌الله بگو و خشتِ اول رو بذار... فقط یادت باشه: آبادی با تدبیر و انصاف زنده می‌مونه. خب، آماده‌ای؟ بریم آبادینو رو از نو بسازیم!"
     ];
+
+    // محاسبه وزن دقیق هر جمله بر اساس طول متن + مکث بین پاراگراف‌ها
+    const STORY_WEIGHTS = STORY_TEXTS.map(t => t.length + 18);
+    const TOTAL_WEIGHT = STORY_WEIGHTS.reduce((a, b) => a + b, 0);
+    const STORY_THRESHOLDS = [];
+    let accWeight = 0;
+    for (let i = 0; i < STORY_WEIGHTS.length; i++) {
+      accWeight += STORY_WEIGHTS[i];
+      STORY_THRESHOLDS.push(accWeight / TOTAL_WEIGHT);
+    }
+
+    function formatMMSS(sec) {
+      if (!isFinite(sec) || sec < 0) return "00:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    let lastRenderedStoryIdx = -1;
+
+    function applyStoryScene(idx) {
+      if (idx === lastRenderedStoryIdx) return;
+      lastRenderedStoryIdx = idx;
+      activeStorySceneIdx = idx;
+      sceneStartTime = performance.now();
+
+      storySubtitle.style.opacity = "0";
+      setTimeout(() => {
+        storySubtitle.textContent = STORY_TEXTS[idx];
+        storySubtitle.style.opacity = "1";
+      }, 180);
+
+      storyHajiOverlay.classList.toggle("show", idx === 1);
+      storyLogoOverlay.classList.toggle("show", idx === 5);
+    }
+
+    function updateStorySync() {
+      const cur = storyAudio.currentTime || 0;
+      const dur = (storyAudio.duration && isFinite(storyAudio.duration)) ? storyAudio.duration : 0;
+      storyTimeLabel.textContent = `${formatMMSS(cur)} / ${formatMMSS(dur)}`;
+
+      if (dur > 0) {
+        const p = Math.min(1, cur / dur);
+        storyProgressFill.style.width = `${(p * 100).toFixed(1)}%`;
+        let idx = STORY_THRESHOLDS.findIndex(th => p < th);
+        if (idx === -1) idx = STORY_TEXTS.length - 1;
+        applyStoryScene(idx);
+      }
+    }
 
     btnOpenStory.addEventListener("click", () => {
       showScreen("story");
-      let lastIdx = -1;
-      storySubtitle.textContent = STORY_CUES[0].text;
-      storyAudio.currentTime = 0;
-      storyVideo.currentTime = 0;
-
-      storyAudio.ontimeupdate = () => {
-        const t = storyAudio.currentTime;
-        storyTimerDebug.textContent = `${t.toFixed(1)}s`;
-        // همگام نگه داشتن ویدیو با صدا اگر بیش از ۰.۴ ثانیه عقب/جلو افتاد
-        if (storyVideo.readyState >= 2 && Math.abs(storyVideo.currentTime - t) > 0.4) {
-          storyVideo.currentTime = t;
-        }
-        let idx = 0;
-        for (let i = STORY_CUES.length - 1; i >= 0; i--) {
-          if (t >= STORY_CUES[i].start) { idx = i; break; }
-        }
-        if (idx !== lastIdx) {
-          lastIdx = idx;
-          storySubtitle.style.opacity = "0";
-          setTimeout(() => {
-            storySubtitle.textContent = STORY_CUES[idx].text;
-            storySubtitle.style.opacity = "1";
-          }, 160);
-        }
-      };
+      lastRenderedStoryIdx = -1;
+      applyStoryScene(0);
+      storyProgressFill.style.width = "0%";
+      storyAnimActive = true;
+      duckMusic(true);
 
       storyAudio.onended = () => {
-        storyVideo.pause();
+        storyAnimActive = false;
+        duckMusic(false);
         showScreen("menu");
       };
 
+      storyAudio.currentTime = 0;
       storyAudio.play().catch(() => {});
-      storyVideo.play().catch(() => {});
+      requestAnimationFrame(drawStoryFrame);
     });
 
     btnSkipStory.addEventListener("click", () => {
+      storyAnimActive = false;
       storyAudio.pause();
-      storyVideo.pause();
+      duckMusic(false);
       showScreen("menu");
     });
 
@@ -1172,10 +1721,10 @@
     document.getElementById("btn-back-to-menu").addEventListener("click", () => showScreen("menu"));
 
     // =========================================================
-    // ۳. اتصال غیرمسدودکننده به Firebase (هرگز لود صفحه را قفل نمی‌کند)
+    // ۶. اتصال غیرمسدودکننده به Firebase (دیتابیس خالی players_v4)
     // =========================================================
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
-    const PLAYERS_COL = "players_v3"; // دیتابیس جدید و کاملاً خالی
+    const PLAYERS_COL = "players_v4";
 
     async function initFirebase() {
       try {
@@ -1229,6 +1778,7 @@
 
     async function proceedAfterHaji() {
       narratorAudio.pause();
+      duckMusic(false);
       if (currentUser) await loadUserAndOpenMenu(currentUser);
       else showScreen("auth");
     }
@@ -1237,7 +1787,7 @@
 
     btnGoogleLogin.addEventListener("click", async () => {
       if (!fbAuth) {
-        showStatus(authStatus, "در حال اتصال به سرور گوگل... چند لحظه صبر کنید و دوباره بزنید (فیلترشکن را چک کنید).", true);
+        showStatus(authStatus, "در حال اتصال به سرور گوگل... چند لحظه صبر کنید و دوباره بزنید.", true);
         await initFirebase();
         return;
       }
