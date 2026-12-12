@@ -4,59 +4,442 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>آبادینو | سرزمین آبادی‌سازی</title>
-
-  <!-- فونت‌های فارسی -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lalezar&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+  <style>
+    :root {
+      --font-display: 'Lalezar', 'Vazirmatn', sans-serif;
+      --font-body: 'Vazirmatn', system-ui, -apple-system, Tahoma, sans-serif;
+      --granite-950: #0b0d11;
+      --granite-900: #13161d;
+      --granite-850: #1a1e27;
+      --granite-800: #222733;
+      --granite-highlight: rgba(255, 255, 255, 0.075);
+      --gold-bright: #fff6c4;
+      --gold-light: #fde68a;
+      --gold: #f5b942;
+      --gold-deep: #b45309;
+      --turquoise-bright: #5eead4;
+      --turquoise: #14b8a6;
+      --turquoise-deep: #0f766e;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-body); user-select: none; -webkit-tap-highlight-color: transparent; }
+    input, textarea, select { user-select: text; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background-color: var(--granite-950); color: var(--text-main); }
 
-  <!-- موتور نقشه حرفه‌ای Leaflet -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    body.low-gfx .dialogue-box, body.low-gfx .modern-form-wrap, body.low-gfx .panel-shell, body.low-gfx .world-card, body.low-gfx .circle-btn {
+      backdrop-filter: none !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65) !important;
+    }
+    body.low-gfx .shimmer-btn::after { display: none !important; }
 
-  <!-- استایل اختصاصی گرانیتی آبادینو -->
-  <link rel="stylesheet" href="style.css?v=10" />
+    .granite-surface {
+      background-color: var(--granite-900);
+      background-image:
+        radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.055) 0%, transparent 48%),
+        radial-gradient(circle at 86% 100%, rgba(20, 184, 166, 0.09) 0%, transparent 46%),
+        url("data:image/svg+xml,%3Csvg width='76' height='76' viewBox='0 0 76 76' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f5b942' stroke-opacity='0.055' stroke-width='1'%3E%3Cpath d='M38 0L48 28L76 38L48 48L38 76L28 48L0 38L28 28Z'/%3E%3Ccircle cx='38' cy='38' r='9'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(165deg, rgba(35, 40, 52, 0.95) 0%, rgba(19, 22, 29, 0.98) 54%, rgba(12, 14, 19, 0.99) 100%);
+    }
+
+    .shimmer-btn { position: relative; overflow: hidden; }
+    .shimmer-btn::after {
+      content: ""; position: absolute; top: 0; left: -125%; width: 58%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+      transform: skewX(-22deg); animation: shimmerSweep 4.2s infinite; pointer-events: none;
+    }
+    @keyframes shimmerSweep { 0% { left: -125%; } 32%, 100% { left: 165%; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes spinReverse { to { transform: rotate(-360deg); } }
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
+    @keyframes slowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes floatGentle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    @keyframes softPulse { 0%, 100% { opacity: 0.58; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+
+    .hidden { display: none !important; }
+    #ambient-bg-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+
+    .webview-banner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+      background: linear-gradient(90deg, #92400e, #d97706); color: #fff;
+      font-size: 0.78rem; font-weight: 700; text-align: center; padding: 8px 12px;
+    }
+    .audio-loading-toast {
+      position: fixed; bottom: 146px; left: 50%; transform: translateX(-50%); z-index: 200;
+      background: rgba(19, 22, 29, 0.95); border: 1px solid rgba(245, 185, 66, 0.5); color: var(--gold-light);
+      padding: 7px 18px; border-radius: 999px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px;
+    }
+    .spinner-dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--gold); border-top-color: transparent; animation: spin 0.8s linear infinite; }
+
+    .floating-top-right { position: fixed; top: 18px; right: 18px; z-index: 130; display: flex; gap: 8px; }
+    .circle-btn {
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(22, 26, 35, 0.82); backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 185, 66, 0.45); color: var(--gold-light); display: grid; place-items: center;
+      cursor: pointer; font-size: 18px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55); transition: all 0.22s;
+    }
+    .circle-btn:hover { border-color: var(--gold-bright); background: rgba(245, 185, 66, 0.2); transform: scale(1.06); }
+
+    /* صفحه اول */
+    #stage-intro {
+      position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 24px; cursor: pointer; animation: fadeIn 0.85s ease;
+    }
+    .intro-shamsa-wrap { position: relative; width: 78px; height: 78px; margin-bottom: 10px; display: grid; place-items: center; }
+    .intro-shamsa-glow { position: absolute; inset: -16px; border-radius: 50%; background: radial-gradient(circle, rgba(245, 185, 66, 0.34), transparent 70%); filter: blur(8px); }
+    .intro-shamsa { width: 70px; height: 70px; filter: drop-shadow(0 0 22px rgba(245, 185, 66, 0.65)); animation: slowSpin 42s linear infinite; }
+    .intro-logo {
+      font-family: var(--font-display); font-size: 5.2rem; font-weight: 400; line-height: 1.05;
+      background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 28%, var(--gold) 66%, var(--gold-deep) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.95)); margin-bottom: 6px;
+    }
+    .intro-tagline { font-size: 1.04rem; color: #e5e7eb; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95); margin-bottom: 24px; font-weight: 500; }
+    .gold-line-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; width: 250px; margin-bottom: 56px; }
+    .gold-line { flex: 1; height: 1.5px; background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.95), transparent); }
+    .gold-diamond { width: 10px; height: 10px; background: var(--turquoise); border: 1.5px solid var(--gold-bright); transform: rotate(45deg); box-shadow: 0 0 16px var(--turquoise); }
+    .tap-hint {
+      font-size: 0.98rem; color: var(--gold-bright); padding: 10px 28px; border-radius: 999px;
+      background: rgba(19, 22, 29, 0.65); border: 1px solid rgba(245, 185, 66, 0.4); backdrop-filter: blur(8px); animation: softPulse 2.3s infinite ease-in-out;
+    }
+
+    /* حاج کریم */
+    #stage-haji {
+      position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      background: linear-gradient(180deg, rgba(11, 13, 17, 0.25) 0%, rgba(11, 13, 17, 0.86) 70%, rgba(8, 10, 14, 0.98) 100%);
+      padding: 20px 18px 28px; animation: fadeIn 0.55s ease;
+    }
+    .haji-hero-visual { flex: 1; display: flex; align-items: center; justify-content: center; padding-top: 20px; }
+    .haji-glow-ring {
+      width: 224px; height: 224px; border-radius: 50%; padding: 5px;
+      background: conic-gradient(from 0deg, var(--gold-bright), var(--gold), var(--turquoise), var(--gold-deep), var(--gold-bright));
+      box-shadow: 0 0 75px rgba(245, 185, 66, 0.36), 0 24px 55px rgba(0, 0, 0, 0.88); animation: floatGentle 4.5s ease-in-out infinite;
+    }
+    .haji-glow-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--granite-850); border: 3px solid var(--granite-950); }
+    .dialogue-panel { width: 100%; max-width: 520px; position: relative; }
+    .skip-pill {
+      position: absolute; top: -46px; left: 0; background: rgba(22, 26, 35, 0.9); backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 185, 66, 0.52); color: var(--gold-light); padding: 7px 20px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .dialogue-box {
+      background: linear-gradient(160deg, rgba(31, 36, 47, 0.95), rgba(16, 19, 25, 0.98)); backdrop-filter: blur(18px);
+      border: 1px solid rgba(245, 185, 66, 0.45); border-radius: 22px; padding: 16px 18px; display: flex; align-items: center; gap: 14px; min-height: 112px;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--granite-highlight); transition: opacity 0.25s;
+    }
+    .dialogue-avatar { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 1.5px solid var(--gold); flex-shrink: 0; background: var(--granite-800); }
+    .dialogue-content { flex: 1; text-align: right; }
+    .dialogue-speaker { font-family: var(--font-display); font-size: 1.14rem; color: var(--gold); margin-bottom: 3px; }
+    .dialogue-text { font-size: 0.93rem; line-height: 1.84; color: #f3f4f6; min-height: 50px; transition: opacity 0.25s; }
+
+    /* فرم‌ها و دکمه‌ها */
+    .floating-screen {
+      position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+      padding: 72px 20px 24px; overflow-y: auto; background: radial-gradient(circle at center, rgba(22, 25, 32, 0.72) 0%, rgba(9, 11, 15, 0.96) 100%);
+    }
+    .modern-form-wrap {
+      width: 100%; max-width: 420px; text-align: center; border: 1px solid rgba(245, 185, 66, 0.36); border-radius: 26px; padding: 28px 22px;
+      backdrop-filter: blur(18px); box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--granite-highlight);
+    }
+    .section-title {
+      font-family: var(--font-display); font-size: 2.35rem; font-weight: 400;
+      background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 45%, var(--gold) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px;
+    }
+    .section-desc { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 20px; line-height: 1.75; }
+    .form-group { text-align: right; margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.8rem; color: var(--gold-light); margin-bottom: 5px; font-weight: 700; }
+    .glass-input {
+      width: 100%; padding: 11px 14px; border-radius: 14px; border: 1px solid rgba(245, 185, 66, 0.3);
+      background: rgba(11, 13, 18, 0.9); color: #fff; font-size: 0.9rem; outline: none;
+    }
+    .glass-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 16px rgba(245, 185, 66, 0.26); }
+    .glass-input:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .btn {
+      width: 100%; padding: 13px 18px; border-radius: 15px; border: none; font-size: 0.94rem; font-weight: 800;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.22s;
+    }
+    .btn-gold {
+      background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 52%, var(--gold-deep) 100%);
+      color: #160f05; box-shadow: 0 10px 28px rgba(245, 185, 66, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+    .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .btn-outline { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(245, 185, 66, 0.36); color: var(--gold-light); }
+    .btn-outline:hover { background: rgba(245, 185, 66, 0.14); border-color: var(--gold-bright); }
+    .btn-google { background: #ffffff; color: #1e293b; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+    .btn:disabled { opacity: 0.52; cursor: not-allowed; transform: none; }
+
+    .status-msg { font-size: 0.82rem; margin-top: 10px; padding: 9px 12px; border-radius: 12px; display: none; line-height: 1.65; }
+    .status-error { display: block; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .status-info { display: block; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+
+    /* منوی اصلی */
+    #stage-menu { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 58px 18px 24px; animation: fadeIn 0.55s ease; }
+    .menu-arch {
+      width: 100%; max-width: 386px; border: 2px solid var(--gold); border-radius: 196px 196px 26px 26px;
+      padding: 56px 24px 24px; text-align: center; position: relative;
+      box-shadow: 0 34px 85px rgba(0, 0, 0, 0.92), 0 0 46px rgba(245, 185, 66, 0.18);
+    }
+    .menu-arch::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(245, 185, 66, 0.32); border-radius: 188px 188px 18px 18px; pointer-events: none; }
+    .menu-crown-svg { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 38px; height: 38px; filter: drop-shadow(0 0 12px rgba(245, 185, 66, 0.8)); }
+    .menu-logo {
+      font-family: var(--font-display); font-size: 3.6rem; font-weight: 400; line-height: 1.05;
+      background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 35%, var(--gold) 70%, var(--gold-deep) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 2px;
+    }
+    .menu-tagline { font-size: 0.86rem; color: var(--text-muted); margin-bottom: 16px; }
+    .menu-primary-btn {
+      width: 100%; padding: 15px 18px; margin: 10px 0 22px; border-radius: 16px; border: 1.5px solid var(--gold-bright);
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.42), rgba(20, 184, 166, 0.24));
+      color: var(--gold-bright); font-family: var(--font-display); font-size: 1.5rem; cursor: pointer; transition: all 0.24s;
+    }
+    .menu-primary-btn:hover { transform: translateY(-3px); }
+    .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-bottom: 20px; }
+    .menu-item-btn {
+      border-radius: 14px; padding: 11px 8px; font-size: 0.94rem; font-weight: 700; cursor: pointer; transition: all 0.22s;
+      border: 1px solid rgba(245, 185, 66, 0.38); background: linear-gradient(145deg, rgba(46, 53, 66, 0.74), rgba(24, 28, 36, 0.88)); color: var(--gold-bright);
+    }
+    .menu-item-btn:hover { border-color: var(--gold-bright); transform: translateY(-2px); }
+    .user-pill { display: inline-flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(245, 185, 66, 0.32); border-radius: 999px; padding: 8px 18px; font-size: 0.82rem; }
+    .user-pill-name { color: var(--gold-light); font-weight: 800; }
+    .user-pill-sep { color: rgba(255, 255, 255, 0.22); }
+    .user-pill-logout { background: none; border: none; color: #cbd5e1; font-size: 0.8rem; cursor: pointer; font-weight: 600; }
+    .reset-test-btn { margin-top: 10px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; cursor: pointer; }
+    .arch-base { width: 100%; max-width: 408px; height: 13px; background: linear-gradient(90deg, #784212, var(--gold-bright), var(--gold), #784212); border-radius: 5px; margin-top: -2px; }
+    .version-badge { position: fixed; bottom: 16px; left: 18px; background: rgba(19, 22, 29, 0.88); border: 1px solid rgba(245, 185, 66, 0.34); padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--gold-light); }
+
+    /* =========================================
+       نقشه دقیق جغرافیایی ایران (بدون وابستگی خارجی)
+       ========================================= */
+    #stage-world {
+      position: fixed; inset: 0; z-index: 25; overflow-y: auto; overflow-x: hidden;
+      background: radial-gradient(circle at 50% 10%, #141c2b 0%, #0b0d11 58%, #07090d 100%); animation: fadeIn 0.45s ease;
+    }
+    .world-map-shell {
+      position: relative; width: 100%; height: 54vh; min-height: 340px; max-height: 480px;
+      background: radial-gradient(circle at 50% 48%, #132238 0%, #0a101a 78%);
+      border-bottom: 1.5px solid rgba(245, 185, 66, 0.35); overflow: hidden; touch-action: none; cursor: grab;
+    }
+    .world-map-shell:active { cursor: grabbing; }
+    #iran-map-transform {
+      position: absolute; inset: 0; transform-origin: center center; transition: transform 0.14s ease-out;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #iran-map-transform.dragging { transition: none; }
+    .iran-svg-wrap { position: relative; width: 390px; height: 350px; }
+    .iran-svg-wrap svg { width: 100%; height: 100%; overflow: visible; }
+    .map-markers-layer { position: absolute; inset: 0; pointer-events: none; }
+
+    .map-cluster {
+      position: absolute; transform: translate(-50%, -50%); border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #fff8d6 0%, #f5b942 54%, #92400e 100%);
+      border: 2px solid var(--gold-bright); color: #160f05; font-family: var(--font-display);
+      display: grid; place-items: center; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7), 0 0 18px rgba(245, 185, 66, 0.5);
+      cursor: pointer; pointer-events: auto; transition: transform 0.2s;
+    }
+    .map-cluster.has-mine { border-color: var(--turquoise-bright); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.72), 0 0 24px rgba(20, 184, 166, 0.9); }
+
+    .map-pin {
+      position: absolute; transform: translate(-50%, -50%); padding: 3px 9px; border-radius: 999px;
+      background: rgba(16, 20, 28, 0.94); border: 1.5px solid var(--gold); color: var(--gold-bright);
+      font-size: 0.7rem; font-weight: 800; white-space: nowrap; cursor: pointer; pointer-events: auto;
+      display: flex; align-items: center; gap: 4px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.78);
+    }
+    .map-pin.is-mine { background: linear-gradient(135deg, var(--turquoise-deep), var(--turquoise)); border-color: var(--gold-bright); color: #fff; z-index: 25; }
+
+    .map-top-hud { position: absolute; top: 12px; left: 14px; right: 14px; z-index: 40; display: flex; justify-content: space-between; pointer-events: none; }
+    .map-hud-pill {
+      pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+      background: rgba(15, 18, 25, 0.88); border: 1px solid rgba(245, 185, 66, 0.42); color: var(--gold-bright); font-size: 0.78rem; font-weight: 700;
+    }
+    .map-hud-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--turquoise); box-shadow: 0 0 10px var(--turquoise); }
+
+    .map-controls-left { position: absolute; left: 14px; bottom: 18px; z-index: 40; display: flex; flex-direction: column; gap: 8px; }
+    .map-ctrl-btn {
+      width: 42px; height: 42px; border-radius: 50%; background: rgba(17, 21, 29, 0.92);
+      border: 1px solid rgba(245, 185, 66, 0.46); color: var(--gold-light); font-size: 18px; font-weight: 800;
+      display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.68);
+    }
+    .map-ctrl-btn.gps-btn { border-color: var(--turquoise); color: var(--turquoise-bright); }
+    .map-legend-pill {
+      position: absolute; right: 14px; bottom: 18px; z-index: 40; padding: 5px 12px; border-radius: 999px;
+      background: rgba(15, 18, 25, 0.86); border: 1px solid rgba(245, 185, 66, 0.3); color: var(--text-muted);
+      font-size: 0.72rem; display: flex; align-items: center; gap: 7px; pointer-events: none;
+    }
+    .legend-silk-line { width: 18px; height: 2px; border-top: 2px dashed var(--gold); }
+
+    .world-content-sheet { width: 100%; max-width: 510px; margin: 0 auto; padding: 16px 14px 88px; display: flex; flex-direction: column; gap: 14px; }
+    .world-card { border: 1.2px solid rgba(245, 185, 66, 0.32); border-radius: 24px; padding: 18px 16px; box-shadow: 0 16px 42px rgba(0, 0, 0, 0.62); }
+    .world-card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .world-card-title {
+      font-family: var(--font-display); font-size: 1.65rem; font-weight: 400;
+      background: linear-gradient(180deg, #fff, var(--gold-bright) 48%, var(--gold) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .world-card-sub { font-size: 0.84rem; color: var(--text-muted); line-height: 1.78; margin-bottom: 14px; text-align: right; }
+    .my-abadi-meta {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: rgba(11, 13, 18, 0.76);
+      border: 1px solid rgba(245, 185, 66, 0.2); border-radius: 16px; padding: 11px 12px; margin-bottom: 14px; text-align: right;
+    }
+    .my-abadi-meta div span { color: var(--text-muted); display: block; font-size: 0.72rem; margin-bottom: 2px; }
+    .my-abadi-meta div strong { color: var(--gold-light); font-size: 0.84rem; }
+    .invite-code-box {
+      font-family: monospace; font-size: 1.72rem; font-weight: 900; letter-spacing: 6px; color: var(--gold-bright);
+      text-align: center; background: rgba(11, 13, 18, 0.88); border: 1px dashed rgba(245, 185, 66, 0.48);
+      border-radius: 16px; padding: 11px; margin: 10px 0 12px; direction: ltr;
+    }
+    .search-box-wrap { position: relative; margin-bottom: 12px; }
+    .search-box-wrap input { padding-right: 38px; }
+    .search-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); opacity: 0.65; pointer-events: none; }
+    .abadi-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+    .abadi-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(13, 16, 22, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 15px; padding: 12px 14px; cursor: pointer;
+    }
+    .abadi-row.mine { border-color: rgba(20, 184, 166, 0.6); background: rgba(20, 184, 166, 0.1); }
+    .abadi-row-name { font-weight: 800; font-size: 0.92rem; color: #f8fafc; }
+    .abadi-row-rank { color: var(--gold); font-weight: 900; margin-left: 6px; }
+    .abadi-row-loc { font-size: 0.77rem; color: var(--text-muted); text-align: left; }
+    .empty-state-box {
+      text-align: center; padding: 20px 14px; background: rgba(11, 13, 18, 0.55);
+      border: 1px dashed rgba(245, 185, 66, 0.24); border-radius: 16px; color: var(--text-muted); font-size: 0.84rem; line-height: 1.75;
+    }
+    .world-back-pill {
+      position: fixed; bottom: 18px; left: 18px; z-index: 520; background: rgba(19, 22, 29, 0.94);
+      border: 1px solid rgba(245, 185, 66, 0.5); color: var(--gold-light); padding: 9px 20px; border-radius: 999px; font-size: 0.85rem; font-weight: 800; cursor: pointer;
+    }
+
+    .province-intel-box {
+      background: rgba(11, 14, 20, 0.86); border: 1px solid rgba(20, 184, 166, 0.36); border-radius: 16px;
+      padding: 12px 14px; text-align: right; font-size: 0.8rem; line-height: 1.8; color: #d1d5db;
+    }
+    .province-intel-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed rgba(245, 185, 66, 0.28); }
+    .province-intel-top strong { color: var(--gold-bright); font-size: 0.88rem; }
+    .province-intel-top span { color: var(--turquoise-bright); font-weight: 700; font-size: 0.8rem; }
+    .province-intel-box b { color: var(--gold-light); }
+
+    #stage-founding {
+      position: fixed; inset: 0; z-index: 95; background: radial-gradient(circle at 50% 42%, #182334 0%, #0b0d11 72%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center;
+    }
+    .founding-ring {
+      width: 100px; height: 100px; border-radius: 50%; border: 3px solid rgba(20, 184, 166, 0.22);
+      border-top-color: var(--gold-bright); border-right-color: var(--turquoise); display: grid; place-items: center;
+      font-size: 38px; animation: spin 1.6s linear infinite; margin-bottom: 24px;
+    }
+    .founding-ring span { animation: spinReverse 1.6s linear infinite; }
+    .founding-title { font-family: var(--font-display); font-size: 2.1rem; color: var(--gold-bright); margin-bottom: 16px; }
+    .founding-bar-track { width: 100%; max-width: 320px; height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-bottom: 10px; }
+    .founding-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--turquoise), var(--gold-bright)); transition: width 0.14s linear; }
+    .founding-pct { font-size: 0.92rem; font-weight: 800; color: var(--gold-light); margin-bottom: 18px; }
+    .founding-fact { font-size: 0.85rem; color: var(--text-muted); max-width: 330px; line-height: 1.8; }
+
+    /* پنل‌های مدال */
+    .modal-stage {
+      position: fixed; inset: 0; z-index: 600; display: flex; justify-content: center; padding: 16px 14px 28px; overflow-y: auto;
+      background: radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.12) 0%, transparent 45%), rgba(8, 10, 14, 0.93); backdrop-filter: blur(12px);
+    }
+    .panel-shell {
+      width: 100%; max-width: 472px; margin: auto; border: 1.5px solid rgba(245, 185, 66, 0.38); border-radius: 28px;
+      padding: 20px 18px 22px; box-shadow: 0 32px 88px rgba(0, 0, 0, 0.92); display: flex; flex-direction: column; gap: 14px;
+    }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .panel-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .panel-icon-badge { width: 40px; height: 40px; border-radius: 13px; background: linear-gradient(135deg, rgba(245, 185, 66, 0.24), rgba(47, 54, 70, 0.78)); border: 1px solid rgba(245, 185, 66, 0.5); display: grid; place-items: center; font-size: 19px; }
+    .panel-title { font-family: var(--font-display); font-size: 1.95rem; font-weight: 400; background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 45%, var(--gold) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.1; }
+    .panel-close-btn { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #cbd5e1; font-size: 17px; cursor: pointer; display: grid; place-items: center; }
+
+    .inspect-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: rgba(11, 13, 18, 0.88); padding: 4px; border-radius: 15px; border: 1px solid rgba(245, 185, 66, 0.16); }
+    .inspect-tab-btn { background: transparent; border: none; color: var(--text-muted); padding: 8px 4px; border-radius: 11px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .inspect-tab-btn.active { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #160f05; }
+    .inspect-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .inspect-stat-item { background: rgba(12, 15, 21, 0.86); border: 1px solid rgba(245, 185, 66, 0.18); border-radius: 13px; padding: 9px 12px; text-align: right; }
+    .inspect-stat-item span { display: block; font-size: 0.72rem; color: var(--text-muted); }
+    .inspect-stat-item strong { font-size: 0.88rem; color: var(--gold-light); }
+    .quick-msg-btn { width: 100%; text-align: right; padding: 10px 14px; border-radius: 13px; background: rgba(12, 15, 21, 0.86); border: 1px solid rgba(245, 185, 66, 0.22); color: #e5e7eb; font-size: 0.82rem; cursor: pointer; margin-bottom: 7px; }
+    .pact-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(12, 15, 21, 0.86); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; text-align: right; }
+    .pact-row h4 { font-size: 0.86rem; color: var(--gold-light); margin-bottom: 2px; }
+    .pact-row p { font-size: 0.74rem; color: var(--text-muted); }
+    .pact-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(20, 184, 166, 0.55); background: rgba(20, 184, 166, 0.16); color: var(--turquoise-bright); font-size: 0.78rem; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+
+    /* تنظیمات، نظرسنجی، پشتیبانی */
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 2px; }
+    .setting-label { font-size: 0.92rem; font-weight: 700; color: #e5e7eb; flex-shrink: 0; }
+    .setting-sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+    .slider-wrap { flex: 1; display: flex; align-items: center; gap: 10px; max-width: 245px; }
+    .gold-range { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--gold) 0%, var(--gold) var(--val, 70%), rgba(255, 255, 255, 0.14) var(--val, 70%), rgba(255, 255, 255, 0.14) 100%); outline: none; cursor: pointer; }
+    .gold-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff, var(--gold-bright) 45%, var(--gold) 100%); border: 2px solid #13161d; cursor: pointer; }
+    .range-val { font-size: 0.76rem; color: var(--gold-light); min-width: 34px; text-align: left; direction: ltr; }
+    .toggle-switch { position: relative; width: 52px; height: 28px; border-radius: 999px; background: rgba(55, 62, 74, 0.85); border: 1px solid rgba(255, 255, 255, 0.14); cursor: pointer; transition: all 0.25s; flex-shrink: 0; }
+    .toggle-switch::after { content: ""; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: #cbd5e1; transition: all 0.25s; }
+    .toggle-switch.on { background: linear-gradient(90deg, rgba(245, 185, 66, 0.55), rgba(20, 184, 166, 0.55)); border-color: var(--gold); }
+    .toggle-switch.on::after { right: 27px; background: var(--gold-bright); }
+    .settings-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.24), transparent); margin: 2px 0; }
+    .name-edit-row { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 265px; }
+    .name-edit-row input { flex: 1; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(245, 185, 66, 0.34); background: rgba(11, 13, 18, 0.9); color: #fff; font-size: 0.88rem; outline: none; }
+    .btn-mini-save { padding: 9px 16px; border-radius: 12px; border: 1px solid rgba(245, 185, 66, 0.55); background: linear-gradient(180deg, rgba(245, 185, 66, 0.24), rgba(180, 83, 9, 0.24)); color: var(--gold-bright); font-size: 0.84rem; font-weight: 800; cursor: pointer; }
+    .settings-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 6px; }
+    .btn-reset-settings { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); color: #cbd5e1; padding: 8px 14px; border-radius: 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+
+    .survey-subtitle { font-size: 0.85rem; color: var(--text-muted); line-height: 1.75; text-align: right; }
+    .star-rating-zone { background: rgba(11, 13, 18, 0.74); border: 1px solid rgba(245, 185, 66, 0.22); border-radius: 20px; padding: 16px 12px 12px; text-align: center; }
+    .stars-row { display: flex; justify-content: center; gap: 10px; direction: ltr; }
+    .star-btn { background: none; border: none; cursor: pointer; padding: 4px; }
+    .star-btn svg { width: 42px; height: 42px; fill: rgba(156, 163, 175, 0.22); stroke: rgba(156, 163, 175, 0.42); stroke-width: 1.4; }
+    .star-btn.lit svg { fill: url(#starGoldGrad); stroke: #fff6c4; filter: drop-shadow(0 0 14px rgba(245, 185, 66, 0.8)); }
+    .rating-mood-label { margin-top: 8px; font-size: 0.84rem; font-weight: 700; color: var(--gold-light); min-height: 22px; }
+    .survey-textarea { width: 100%; min-height: 104px; resize: none; padding: 12px 14px; border-radius: 16px; border: 1px solid rgba(245, 185, 66, 0.28); background: rgba(11, 13, 18, 0.88); color: #fff; font-size: 0.88rem; line-height: 1.75; outline: none; }
+    .survey-action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .btn-pill-gold { min-width: 138px; padding: 11px 24px; border-radius: 999px; border: 1px solid var(--gold-bright); background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 55%, var(--gold-deep) 100%); color: #160f05; font-family: var(--font-display); font-size: 1.22rem; cursor: pointer; }
+    .social-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(20, 184, 166, 0.4); color: #e5e7eb; font-size: 0.8rem; font-weight: 700; direction: ltr; }
+    .social-pill-dot { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--turquoise), #0284c7); display: grid; place-items: center; font-size: 11px; color: #fff; }
+    .reviews-section-head { display: flex; align-items: flex-end; justify-content: space-between; border-top: 1px solid rgba(245, 185, 66, 0.2); padding-top: 12px; }
+    .reviews-heading { font-family: var(--font-display); font-size: 1.45rem; color: var(--gold-light); }
+    .reviews-stats { font-size: 0.78rem; color: var(--text-muted); background: rgba(245, 185, 66, 0.08); border: 1px solid rgba(245, 185, 66, 0.25); padding: 4px 12px; border-radius: 999px; }
+    .reviews-list { display: flex; flex-direction: column; gap: 10px; max-height: 240px; overflow-y: auto; }
+    .review-card { background: linear-gradient(155deg, rgba(33, 38, 49, 0.88), rgba(18, 21, 28, 0.95)); border: 1px solid rgba(245, 185, 66, 0.2); border-radius: 16px; padding: 12px 14px; text-align: right; }
+    .review-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .review-author { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.9rem; color: #f8fafc; }
+    .review-avatar-badge { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--gold), var(--turquoise)); color: #0b0d11; font-weight: 900; font-size: 0.76rem; display: grid; place-items: center; }
+    .review-stars { color: var(--gold); font-size: 0.9rem; letter-spacing: 2px; direction: ltr; }
+    .review-body { font-size: 0.84rem; color: #d1d5db; line-height: 1.72; }
+    .support-info-card { background: rgba(20, 184, 166, 0.08); border: 1px solid rgba(20, 184, 166, 0.3); border-radius: 16px; padding: 11px 13px; font-size: 0.8rem; color: #d1d5db; line-height: 1.75; text-align: right; }
+    .btn-upload-file { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: rgba(34, 39, 51, 0.9); border: 1px solid rgba(245, 185, 66, 0.4); color: var(--gold-light); font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+    .attached-file-chip { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(11, 14, 20, 0.92); border: 1px solid rgba(20, 184, 166, 0.44); border-radius: 14px; padding: 8px 13px; font-size: 0.8rem; color: var(--turquoise-bright); }
+    .attached-file-remove { background: rgba(239, 68, 68, 0.18); border: none; color: #fca5a5; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; }
+    .ticket-badge { font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; font-weight: 700; background: rgba(245, 185, 66, 0.14); border: 1px solid rgba(245, 185, 66, 0.42); color: var(--gold-light); }
+
+    /* داستان */
+    #stage-story { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 20px 18px 26px; overflow: hidden; background: #080a0f; }
+    #story-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+    #story-haji-overlay { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(0.92); z-index: 3; opacity: 0; transition: opacity 0.9s, transform 1.2s; pointer-events: none; }
+    #story-haji-overlay.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #story-logo-overlay { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.85); z-index: 3; opacity: 0; text-align: center; transition: opacity 1.1s, transform 1.4s; pointer-events: none; }
+    #story-logo-overlay.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .story-top-hud { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 200px; pointer-events: none; }
+    .story-progress-track { width: 100%; height: 5px; background: rgba(255, 255, 255, 0.16); border-radius: 999px; overflow: hidden; border: 1px solid rgba(245, 185, 66, 0.3); }
+    .story-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--turquoise), var(--gold-bright)); transition: width 0.12s linear; }
+    .story-time-label { font-size: 0.74rem; color: var(--gold-light); background: rgba(11, 13, 18, 0.8); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(245, 185, 66, 0.32); direction: ltr; }
+    .story-dialogue-wrap { position: relative; z-index: 15; width: 100%; max-width: 520px; }
+  </style>
 </head>
 <body>
 
-  <!-- گرادیان طلایی ستاره‌های نظرسنجی -->
-  <svg width="0" height="0" style="position:absolute">
-    <defs>
-      <linearGradient id="starGoldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#fff8cc" />
-        <stop offset="48%" stop-color="#f5b942" />
-        <stop offset="100%" stop-color="#b45309" />
-      </linearGradient>
-    </defs>
-  </svg>
-
-  <!-- پس‌زمینه زنده -->
+  <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="starGoldGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff8cc" /><stop offset="48%" stop-color="#f5b942" /><stop offset="100%" stop-color="#b45309" /></linearGradient></defs></svg>
   <canvas id="ambient-bg-canvas"></canvas>
 
-  <!-- بنر هشدار WebView -->
-  <div id="webview-banner" class="webview-banner hidden">
-    ⚠️ برای اجرای کامل و ورود با گوگل، از سه‌نقطه بالا گزینه «باز کردن در کروم (Open in Chrome)» را بزنید.
-  </div>
+  <div id="webview-banner" class="webview-banner hidden">⚠️ برای اجرای کامل و ورود با گوگل، از سه‌نقطه بالا گزینه «باز کردن در کروم (Open in Chrome)» را بزنید.</div>
+  <div id="audio-loading-toast" class="audio-loading-toast hidden"><span class="spinner-dot"></span><span>در حال آماده‌سازی صدا...</span></div>
 
-  <!-- نشانگر لود صدا در اینترنت ضعیف -->
-  <div id="audio-loading-toast" class="audio-loading-toast hidden">
-    <span class="spinner-dot"></span>
-    <span>در حال آماده‌سازی صدا...</span>
-  </div>
-
-  <!-- فایل‌های صوتی -->
   <audio id="bgm-audio" src="bgm.mp3" loop preload="auto"></audio>
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
   <audio id="story-audio" src="story.mp3" preload="auto"></audio>
 
-  <!-- دکمه بازگشت شناور (دکمه صدا حذف شده) -->
-  <div class="floating-top-right">
-    <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
-  </div>
+  <div class="floating-top-right"><button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button></div>
 
-  <!-- =========================================
-       مرحله ۱: صفحه آغازین سینمایی
-       ========================================= -->
+  <!-- مرحله ۱: صفحه اول -->
   <div id="stage-intro">
     <div class="intro-shamsa-wrap">
       <div class="intro-shamsa-glow"></div>
@@ -67,17 +450,11 @@
     </div>
     <h1 class="intro-logo">آبادینو</h1>
     <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
-    <div class="gold-line-wrap">
-      <div class="gold-line"></div>
-      <div class="gold-diamond"></div>
-      <div class="gold-line"></div>
-    </div>
+    <div class="gold-line-wrap"><div class="gold-line"></div><div class="gold-diamond"></div><div class="gold-line"></div></div>
     <p class="tap-hint">برای آغاز سفر لمس کنید</p>
   </div>
 
-  <!-- =========================================
-       مرحله ۲: صحنه حاج کریم
-       ========================================= -->
+  <!-- مرحله ۲: حاج کریم -->
   <div id="stage-haji" class="hidden">
     <div class="haji-hero-visual">
       <div class="haji-glow-ring">
@@ -88,18 +465,13 @@
       <button id="btn-skip-haji" class="skip-pill">رد کردن</button>
       <div id="haji-dialogue-box" class="dialogue-box">
         <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
-        <div class="dialogue-content">
-          <div class="dialogue-speaker">حاج کریم</div>
-          <div id="haji-subtitle" class="dialogue-text"></div>
-        </div>
+        <div class="dialogue-content"><div class="dialogue-speaker">حاج کریم</div><div id="haji-subtitle" class="dialogue-text"></div></div>
       </div>
       <button id="btn-go-register" class="btn btn-gold shimmer-btn hidden" style="margin-top: 12px;">ورود به سرزمین آبادینو 🏡</button>
     </div>
   </div>
 
-  <!-- =========================================
-       مرحله ۳: ورود با گوگل
-       ========================================= -->
+  <!-- مرحله ۳: ورود گوگل -->
   <div id="card-auth" class="floating-screen hidden">
     <div class="modern-form-wrap granite-surface">
       <h2 class="section-title">ورود به آبادینو</h2>
@@ -117,9 +489,7 @@
     </div>
   </div>
 
-  <!-- =========================================
-       مرحله ۴: منوی اصلی
-       ========================================= -->
+  <!-- مرحله ۴: منوی اصلی -->
   <div id="stage-menu" class="hidden">
     <div class="menu-arch granite-surface">
       <svg class="menu-crown-svg" viewBox="0 0 100 100" fill="none">
@@ -143,51 +513,56 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۰.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۱.۰</div>
   </div>
 
-  <!-- =========================================
-       مرحله ۵: نقشه واقعی ایران و سرزمین آبادینو
-       ========================================= -->
+  <!-- مرحله ۵: نقشه دقیق جغرافیایی ایران (آفلاین و فوری) -->
   <div id="stage-world" class="hidden">
-    <div class="world-map-shell">
-      <div id="iran-leaflet-map"></div>
-
-      <!-- نوار وضعیت بالای نقشه -->
-      <div class="map-top-hud">
-        <div class="map-hud-pill">
-          <span class="map-hud-dot"></span>
-          <span id="map-hud-count">۰ آبادی فعال در ایران</span>
+    <div id="iran-map-viewport" class="world-map-shell">
+      <div id="iran-map-transform">
+        <div class="iran-svg-wrap">
+          <svg id="iran-geo-svg" viewBox="0 0 600 540" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="iranLandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f2dfa8" />
+                <stop offset="52%" stop-color="#dfbf7b" />
+                <stop offset="100%" stop-color="#c3974c" />
+              </linearGradient>
+              <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#19526e" />
+                <stop offset="100%" stop-color="#0c2c42" />
+              </linearGradient>
+              <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
+                <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.65" />
+              </filter>
+            </defs>
+            <g id="geo-sea-layer"></g>
+            <g id="geo-land-layer"></g>
+            <g id="geo-silk-layer"></g>
+          </svg>
+          <div id="map-markers-layer" class="map-markers-layer"></div>
         </div>
       </div>
 
-      <!-- دکمه‌های کنترل سمت چپ نقشه -->
+      <div class="map-top-hud">
+        <div class="map-hud-pill"><span class="map-hud-dot"></span><span id="map-hud-count">۰ آبادی فعال در ایران</span></div>
+      </div>
       <div class="map-controls-left">
         <button id="btn-map-zoom-in" class="map-ctrl-btn" title="بزرگنمایی">+</button>
         <button id="btn-map-zoom-out" class="map-ctrl-btn" title="کوچک‌نمایی">−</button>
         <button id="btn-map-reset" class="map-ctrl-btn" title="نمای کل ایران">🗺️</button>
         <button id="btn-map-gps" class="map-ctrl-btn gps-btn hidden" title="موقعیت آبادی من">⌖</button>
       </div>
-
-      <!-- راهنمای خط راه ابریشم -->
-      <div class="map-legend-pill">
-        <span class="legend-silk-line"></span>
-        <span>مسیر تاریخی راه ابریشم</span>
-      </div>
+      <div class="map-legend-pill"><span class="legend-silk-line"></span><span>مسیر تاریخی راه ابریشم</span></div>
     </div>
 
-    <!-- بخش اسکرولی زیر نقشه -->
     <div class="world-content-sheet">
-      <!-- کارت ۱: وقتی کاربر هنوز آبادی نساخته -->
       <div id="world-no-abadi-card" class="world-card granite-surface">
         <h2 class="world-card-title">سرزمین آنلاین آبادینو</h2>
-        <p class="world-card-sub">
-          در هر شهری از ایران آبادی خودت را بنیان بگذار. جایگاهت روی نقشه واقعی ایران ثبت می‌شود و می‌توانی با کدخداهای دیگر پیمان ببندی، دادوستد کنی و آبادیت را به اوج برسانی.
-        </p>
+        <p class="world-card-sub">در هر شهری از ایران آبادی خودت را بنیان بگذار. جایگاهت روی نقشه دقیق ایران ثبت می‌شود و می‌توانی با کدخداهای دیگر پیمان ببندی و دادوستد کنی.</p>
         <button id="btn-open-found-modal" class="btn btn-gold shimmer-btn">بنیان یک آبادی در ایران 🏡</button>
       </div>
 
-      <!-- کارت ۲: وقتی کاربر آبادی دارد (بدون ویدیوی سینمایی) -->
       <div id="world-my-abadi-card" class="world-card granite-surface hidden">
         <div class="world-card-header">
           <h2 id="my-abadi-title" class="world-card-title" style="margin:0;">آبادی ...</h2>
@@ -197,18 +572,15 @@
           <div><span>موقعیت دقیق</span><strong id="my-abadi-loc">...</strong></div>
           <div><span>فاصله تا راه ابریشم</span><strong id="my-abadi-silk">...</strong></div>
           <div><span>کدخدا</span><strong id="my-abadi-mayor">...</strong></div>
-          <div><span>وضعیت</span><strong id="my-abadi-date">فعال و در حال رشد</strong></div>
+          <div><span>وضعیت</span><strong>فعال و در حال رشد</strong></div>
         </div>
         <button id="btn-enter-my-village" class="btn btn-gold shimmer-btn" style="margin-bottom: 10px;">ورود به آبادی 🏰</button>
         <button id="btn-rename-abadi" class="btn btn-outline">✏️ تغییر نام آبادی</button>
       </div>
 
-      <!-- کارت دعوت از دوستان -->
       <div class="world-card granite-surface">
         <h3 class="world-card-title" style="font-size:1.38rem;">🎟️ دعوت از دوستان</h3>
-        <p class="world-card-sub" style="margin-bottom:4px;">
-          کد دعوت اختصاصی تو — هر دوستی با این کد آبادی بسازد، به تو و او هر کدام ۱٬۰۰۰ سکه هدیه می‌رسد:
-        </p>
+        <p class="world-card-sub" style="margin-bottom:4px;">کد دعوت اختصاصی تو — هر دوستی با این کد آبادی بسازد، به تو و او هر کدام ۱٬۰۰۰ سکه هدیه می‌رسد:</p>
         <div id="my-invite-code" class="invite-code-box">AB7X9K</div>
         <div class="row-2">
           <button id="btn-copy-invite" class="btn btn-outline">📋 کپی کد</button>
@@ -217,7 +589,6 @@
         <div id="invite-status" class="status-msg"></div>
       </div>
 
-      <!-- فهرست و جستجوی آبادی‌های واقعی -->
       <div class="world-card granite-surface">
         <div class="world-card-header">
           <h3 class="world-card-title" style="font-size:1.45rem; margin:0;">آبادی‌های ایران</h3>
@@ -230,7 +601,6 @@
         <div id="world-abadi-list" class="abadi-list"></div>
       </div>
     </div>
-
     <button id="btn-world-back" class="world-back-pill">← بازگشت به منو</button>
   </div>
 
@@ -238,42 +608,17 @@
   <div id="modal-found-abadi" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
       <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">🏡</div>
-          <h2 class="panel-title">بنیان آبادی</h2>
-        </div>
+        <div class="panel-title-wrap"><div class="panel-icon-badge">🏡</div><h2 class="panel-title">بنیان آبادی</h2></div>
         <button id="btn-close-found" class="panel-close-btn">✕</button>
       </div>
-
-      <div class="form-group" style="margin-bottom:0;">
-        <label for="input-username">نام کدخدا</label>
-        <input type="text" id="input-username" class="glass-input" placeholder="مثلاً: علی رافعی" maxlength="25" />
-      </div>
-
-      <div class="form-group" style="margin-bottom:0;">
-        <label for="input-abadi">نام آبادی</label>
-        <input type="text" id="input-abadi" class="glass-input" placeholder="مثلاً: سبزآباد، خداداد..." maxlength="25" />
-      </div>
-
+      <div class="form-group" style="margin-bottom:0;"><label for="input-username">نام کدخدا</label><input type="text" id="input-username" class="glass-input" placeholder="مثلاً: علی رافعی" maxlength="25" /></div>
+      <div class="form-group" style="margin-bottom:0;"><label for="input-abadi">نام آبادی</label><input type="text" id="input-abadi" class="glass-input" placeholder="مثلاً: سبزآباد..." maxlength="25" /></div>
       <div class="row-2">
-        <div class="form-group" style="margin-bottom:0;">
-          <label for="select-province">استان</label>
-          <select id="select-province" class="glass-input"><option value="">انتخاب استان...</option></select>
-        </div>
-        <div class="form-group" style="margin-bottom:0;">
-          <label for="select-city">شهرستان / شهر</label>
-          <select id="select-city" class="glass-input" disabled><option value="">ابتدا استان...</option></select>
-        </div>
+        <div class="form-group" style="margin-bottom:0;"><label for="select-province">استان</label><select id="select-province" class="glass-input"><option value="">انتخاب استان...</option></select></div>
+        <div class="form-group" style="margin-bottom:0;"><label for="select-city">شهرستان / شهر</label><select id="select-city" class="glass-input" disabled><option value="">ابتدا استان...</option></select></div>
       </div>
-
-      <!-- اطلاعات هوشمند استان و شهر انتخابی -->
       <div id="province-intel-box" class="province-intel-box hidden"></div>
-
-      <div class="form-group" style="margin-bottom:0;">
-        <label for="input-referral">کد دعوت دوست (اختیاری)</label>
-        <input type="text" id="input-referral" class="glass-input" placeholder="اگر کد دعوت داری وارد کن" maxlength="12" />
-      </div>
-
+      <div class="form-group" style="margin-bottom:0;"><label for="input-referral">کد دعوت دوست (اختیاری)</label><input type="text" id="input-referral" class="glass-input" placeholder="اگر کد دعوت داری وارد کن" maxlength="12" /></div>
       <div class="row-2" style="margin-top:4px;">
         <button id="btn-cancel-found" class="btn btn-outline">بازگشت</button>
         <button id="btn-save-abadi" class="btn btn-gold shimmer-btn">بنیان بگذار ✨</button>
@@ -282,7 +627,7 @@
     </div>
   </div>
 
-  <!-- صفحه انیمیشن «در حال بنیان‌گذاری...» -->
+  <!-- صفحه انیمیشن بنیان‌گذاری -->
   <div id="stage-founding" class="hidden">
     <div class="founding-ring"><span>💧</span></div>
     <h2 id="founding-title" class="founding-title">در حال بنیان‌گذاری...</h2>
@@ -291,27 +636,21 @@
     <p id="founding-fact" class="founding-fact"></p>
   </div>
 
-  <!-- پنجره تب‌بندی‌شده «مشاهده آبادی» -->
+  <!-- پنجره مشاهده آبادی -->
   <div id="modal-inspect-abadi" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
       <div class="panel-header">
         <div class="panel-title-wrap">
           <div class="panel-icon-badge">🏛️</div>
-          <div>
-            <h2 id="inspect-name" class="panel-title" style="font-size:1.72rem;">آبادی</h2>
-            <div id="inspect-sub" style="font-size:0.76rem; color:var(--text-muted);">کدخدا: ...</div>
-          </div>
+          <div><h2 id="inspect-name" class="panel-title" style="font-size:1.72rem;">آبادی</h2><div id="inspect-sub" style="font-size:0.76rem; color:var(--text-muted);">کدخدا: ...</div></div>
         </div>
         <button id="btn-close-inspect" class="panel-close-btn">✕</button>
       </div>
-
       <div class="inspect-tabs">
         <button class="inspect-tab-btn active" data-tab="info">مشخصات و میراث</button>
         <button class="inspect-tab-btn" data-tab="diplomacy">تعامل و پیمان</button>
         <button class="inspect-tab-btn" data-tab="report">گزارش</button>
       </div>
-
-      <!-- تب ۱: مشخصات -->
       <div id="inspect-tab-info">
         <div class="inspect-stat-grid" style="margin-bottom:10px;">
           <div class="inspect-stat-item"><span>رتبه در ایران</span><strong id="ins-rank">۱</strong></div>
@@ -325,86 +664,49 @@
           <button id="btn-visit-abadi" class="btn btn-gold shimmer-btn">👁️ دیدن آبادی</button>
         </div>
       </div>
-
-      <!-- تب ۲: تعامل و پیمان -->
       <div id="inspect-tab-diplomacy" class="hidden">
         <div style="font-size:0.82rem; color:var(--gold-light); font-weight:700; margin-bottom:6px; text-align:right;">✉️ ارسال پیام کوتاه</div>
         <div id="inspect-quick-msgs"></div>
         <div style="font-size:0.82rem; color:var(--gold-light); font-weight:700; margin:10px 0 6px; text-align:right;">📜 پیمان‌های همکاری</div>
         <div id="inspect-pacts-list"></div>
       </div>
-
-      <!-- تب ۳: گزارش -->
       <div id="inspect-tab-report" class="hidden">
         <p class="survey-subtitle" style="margin-bottom:8px;">اگر نام آبادی یا رفتار این کدخدا نامناسب است، با توضیح دقیق گزارش بده:</p>
         <textarea id="inspect-report-text" class="survey-textarea" maxlength="250" placeholder="توضیح دقیق تخلف (حداقل ۱۰ حرف)..."></textarea>
         <button id="btn-send-report" class="btn btn-outline" style="margin-top:10px; border-color:rgba(239,68,68,0.5); color:#fca5a5;">🚩 ثبت گزارش تخلف</button>
       </div>
-
       <div id="inspect-status" class="status-msg" style="margin-top:0;"></div>
     </div>
   </div>
 
-  <!-- =========================================
-       بخش تنظیمات (بدون تغییر زبان و بدون رمز عبور)
-       ========================================= -->
+  <!-- تنظیمات -->
   <div id="stage-settings" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">⚙️</div>
-          <h2 class="panel-title">تنظیمات</h2>
-        </div>
-        <button id="btn-close-settings" class="panel-close-btn">✕</button>
-      </div>
-
+      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">⚙️</div><h2 class="panel-title">تنظیمات</h2></div><button id="btn-close-settings" class="panel-close-btn">✕</button></div>
       <div class="setting-row"><span class="setting-label">صدای کل</span><div class="slider-wrap"><input type="range" id="range-master" class="gold-range" min="0" max="100" value="85" /><span id="val-master" class="range-val">85%</span></div></div>
       <div class="setting-row"><span class="setting-label">موسیقی</span><div class="slider-wrap"><input type="range" id="range-music" class="gold-range" min="0" max="100" value="70" /><span id="val-music" class="range-val">70%</span></div></div>
       <div class="setting-row"><span class="setting-label">افکت‌ها</span><div class="slider-wrap"><input type="range" id="range-sfx" class="gold-range" min="0" max="100" value="80" /><span id="val-sfx" class="range-val">80%</span></div></div>
       <div class="setting-row"><span class="setting-label">صدای راوی</span><div class="slider-wrap"><input type="range" id="range-narrator" class="gold-range" min="0" max="100" value="100" /><span id="val-narrator" class="range-val">100%</span></div></div>
-
       <div class="settings-divider"></div>
-
       <div class="setting-row"><span class="setting-label">بی‌صدا</span><button id="toggle-mute" class="toggle-switch"></button></div>
       <div class="setting-row"><div><div class="setting-label">شب و روز واقعی</div><div class="setting-sub">تغییر نور آسمان بازی مطابق ساعت گوشی</div></div><button id="toggle-daynight" class="toggle-switch"></button></div>
       <div class="setting-row"><span class="setting-label">زیرنویس</span><button id="toggle-subtitles" class="toggle-switch on"></button></div>
       <div class="setting-row"><div><div class="setting-label">سایه‌ها (گرافیک بالا)</div><div class="setting-sub">خاموش کردن برای اجرای روان‌تر</div></div><button id="toggle-gfx" class="toggle-switch on"></button></div>
       <div class="setting-row"><div><div class="setting-label">لرزش لمسی (ویبره)</div><div class="setting-sub">بازخورد لرزشی ظریف هنگام لمس دکمه‌ها</div></div><button id="toggle-haptics" class="toggle-switch on"></button></div>
-
       <div class="settings-divider"></div>
-
-      <div class="setting-row">
-        <span class="setting-label">نام نمایشی</span>
-        <div class="name-edit-row">
-          <input type="text" id="input-display-name" maxlength="25" placeholder="نام کدخدا..." />
-          <button id="btn-save-display-name" class="btn-mini-save">ثبت</button>
-        </div>
-      </div>
-
+      <div class="setting-row"><span class="setting-label">نام نمایشی</span><div class="name-edit-row"><input type="text" id="input-display-name" maxlength="25" placeholder="نام کدخدا..." /><button id="btn-save-display-name" class="btn-mini-save">ثبت</button></div></div>
       <div id="settings-status" class="status-msg" style="margin-top:0;"></div>
-
-      <div class="settings-footer-row">
-        <button id="btn-reset-settings" class="btn-reset-settings">↺ بازنشانی به پیش‌فرض</button>
-        <div class="social-pill" style="padding: 6px 12px;"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div>
-      </div>
+      <div class="settings-footer-row"><button id="btn-reset-settings" class="btn-reset-settings">↺ بازنشانی</button><div class="social-pill" style="padding: 6px 12px;"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div></div>
     </div>
   </div>
 
-  <!-- =========================================
-       بخش نظرسنجی آبادینو
-       ========================================= -->
+  <!-- نظرسنجی -->
   <div id="stage-survey" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">⭐</div>
-          <h2 class="panel-title">نظرسنجی آبادینو</h2>
-        </div>
-        <button id="btn-close-survey" class="panel-close-btn">✕</button>
-      </div>
-      <p class="survey-subtitle">از ۱ تا ۵ به بازی امتیاز بده. اگر نظر، انتقاد یا پیشنهادی داری بنویس تا آبادینو را با هم بهتر بسازیم.</p>
+      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">⭐</div><h2 class="panel-title">نظرسنجی آبادینو</h2></div><button id="btn-close-survey" class="panel-close-btn">✕</button></div>
+      <p class="survey-subtitle">از ۱ تا ۵ به بازی امتیاز بده و نظرت را بنویس:</p>
       <div class="star-rating-zone">
-        <div class="stars-row" id="survey-stars-row">
+        <div class="stars-row">
           <button class="star-btn" data-val="1"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
           <button class="star-btn" data-val="2"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
           <button class="star-btn" data-val="3"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
@@ -414,502 +716,554 @@
         <div id="rating-mood-label" class="rating-mood-label">امتیاز خود را انتخاب کنید ✨</div>
       </div>
       <textarea id="survey-comment" class="survey-textarea" maxlength="280" placeholder="نظر، انتقاد یا پیشنهادت را بنویس (اختیاری)..."></textarea>
-      <div class="survey-action-row">
-        <div class="social-pill"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div>
-        <button id="btn-submit-survey" class="btn-pill-gold shimmer-btn">ثبت نظر</button>
-      </div>
+      <div class="survey-action-row"><div class="social-pill"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div><button id="btn-submit-survey" class="btn-pill-gold shimmer-btn">ثبت نظر</button></div>
       <div id="survey-status" class="status-msg" style="margin-top:0;"></div>
-      <div class="reviews-section-head">
-        <h3 class="reviews-heading">نظر بازیکن‌ها</h3>
-        <div id="reviews-stats" class="reviews-stats">میانگین: <strong>۵.۰</strong> از ۵ | <strong>۰</strong> رأی</div>
-      </div>
+      <div class="reviews-section-head"><h3 class="reviews-heading">نظر بازیکن‌ها</h3><div id="reviews-stats" class="reviews-stats">میانگین: <strong>۵.۰</strong> از ۵</div></div>
       <div id="reviews-list" class="reviews-list"></div>
     </div>
   </div>
 
-  <!-- =========================================
-       بخش پشتیبانی آبادینو
-       ========================================= -->
+  <!-- پشتیبانی -->
   <div id="stage-support" class="modal-stage hidden">
     <div class="panel-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">🛟</div>
-          <h2 class="panel-title">پشتیبانی آبادینو</h2>
-        </div>
-        <button id="btn-close-support" class="panel-close-btn">✕</button>
-      </div>
-      <div class="support-info-card">
-        هر سوال، مشکل یا پیشنهادی داری مستقیم بنویس؛ تیم آبادینو پیامت را بررسی می‌کند و همین‌جا پاسخ می‌دهد.
-        <br /><strong>اطلاعات فنی بازی (نسخه و دستگاه)</strong> به‌صورت خودکار پیوست می‌شود.
-      </div>
-      <div class="form-group" style="margin-bottom:0;">
-        <label for="support-subject">موضوع</label>
-        <input type="text" id="support-subject" class="glass-input" maxlength="60" placeholder="موضوع پیام خود را بنویسید..." />
-      </div>
-      <div class="form-group" style="margin-bottom:0;">
-        <label for="support-message">شرح پیام</label>
-        <textarea id="support-message" class="survey-textarea" maxlength="500" placeholder="توضیحات، مشکل یا پیشنهادت را با جزئیات بنویس..."></textarea>
-      </div>
+      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">🛟</div><h2 class="panel-title">پشتیبانی آبادینو</h2></div><button id="btn-close-support" class="panel-close-btn">✕</button></div>
+      <div class="support-info-card">هر سوال، مشکل یا پیشنهادی داری مستقیم بنویس؛ <strong>اطلاعات فنی بازی</strong> به‌صورت خودکار پیوست می‌شود.</div>
+      <div class="form-group" style="margin-bottom:0;"><label for="support-subject">موضوع</label><input type="text" id="support-subject" class="glass-input" maxlength="60" placeholder="موضوع پیام..." /></div>
+      <div class="form-group" style="margin-bottom:0;"><label for="support-message">شرح پیام</label><textarea id="support-message" class="survey-textarea" maxlength="500" placeholder="توضیحاتت را بنویس..."></textarea></div>
       <input type="file" id="support-file-input" class="hidden" accept="image/*,.pdf,.txt,.zip" />
-      <div id="support-file-chip" class="attached-file-chip hidden">
-        <span id="support-file-name">📎 فایل پیوست‌شده</span>
-        <button id="btn-remove-file" class="attached-file-remove" title="حذف فایل">✕</button>
-      </div>
-      <div class="survey-action-row">
-        <button id="btn-upload-file" class="btn-upload-file" type="button">📎 آپلود فایل</button>
-        <button id="btn-send-support" class="btn-pill-gold shimmer-btn" type="button">ارسال پیام</button>
-      </div>
+      <div id="support-file-chip" class="attached-file-chip hidden"><span id="support-file-name">📎 فایل</span><button id="btn-remove-file" class="attached-file-remove">✕</button></div>
+      <div class="survey-action-row"><button id="btn-upload-file" class="btn-upload-file" type="button">📎 آپلود فایل</button><button id="btn-send-support" class="btn-pill-gold shimmer-btn" type="button">ارسال پیام</button></div>
       <div id="support-status" class="status-msg" style="margin-top:0;"></div>
-      <div class="reviews-section-head">
-        <h3 class="reviews-heading">پیام‌های شما</h3>
-        <div class="social-pill" style="padding:4px 12px;font-size:0.76rem;"><span class="social-pill-dot" style="width:18px;height:18px;">✦</span><span>@abadino.game</span></div>
-      </div>
-      <div id="support-tickets-list" class="reviews-list" style="max-height:210px;"></div>
+      <div class="reviews-section-head"><h3 class="reviews-heading">پیام‌های شما</h3><div class="social-pill" style="padding:4px 12px;font-size:0.76rem;"><span class="social-pill-dot" style="width:18px;height:18px;">✦</span><span>@abadino.game</span></div></div>
+      <div id="support-tickets-list" class="reviews-list" style="max-height:200px;"></div>
     </div>
   </div>
 
-  <!-- =========================================
-       بخش داستان (۶ پرده روی Canvas)
-       ========================================= -->
+  <!-- داستان -->
   <div id="stage-story" class="hidden">
     <canvas id="story-canvas"></canvas>
     <div class="story-top-hud">
       <div class="story-progress-track"><div id="story-progress-fill" class="story-progress-fill"></div></div>
       <div id="story-time-label" class="story-time-label">00:00 / 00:00</div>
     </div>
-    <div id="story-haji-overlay">
-      <div class="haji-glow-ring" style="width: 170px; height: 170px;">
-        <img src="haji.png" alt="حاج کریم" onerror="this.style.display='none'" />
-      </div>
-    </div>
-    <div id="story-logo-overlay">
-      <h1 class="intro-logo" style="font-size: 4.2rem; margin-bottom: 4px;">آبادینو</h1>
-      <p style="color: #fff6c4; font-size: 0.98rem;">آغاز یک تمدن تازه</p>
-    </div>
+    <div id="story-haji-overlay"><div class="haji-glow-ring" style="width: 170px; height: 170px;"><img src="haji.png" alt="حاج کریم" onerror="this.style.display='none'" /></div></div>
+    <div id="story-logo-overlay"><h1 class="intro-logo" style="font-size: 4.2rem; margin-bottom: 4px;">آبادینو</h1><p style="color: #fff6c4; font-size: 0.98rem;">آغاز یک تمدن تازه</p></div>
     <div class="story-dialogue-wrap">
       <button id="btn-skip-story" class="skip-pill">رد کردن</button>
       <div id="story-dialogue-box" class="dialogue-box">
         <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
-        <div class="dialogue-content">
-          <div class="dialogue-speaker">حاج کریم</div>
-          <div id="story-subtitle" class="dialogue-text"></div>
-        </div>
+        <div class="dialogue-content"><div class="dialogue-speaker">حاج کریم</div><div id="story-subtitle" class="dialogue-text"></div></div>
       </div>
     </div>
   </div>
 
-  <!-- اسکریپت‌های ماژولار آبادینو -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=10"></script>
-  <script src="story.js?v=10"></script>
-  <script src="map.js?v=10"></script>
+  <!-- فقط فایل data.js که خودت ساختی -->
+  <script src="data.js?v=12"></script>
 
   <script>
-    // =========================================================
-    // ۱. تنظیمات کاربر (ذخیره در localStorage) و ابزارک‌ها
-    // =========================================================
-    const DEFAULT_SETTINGS = {
-      masterVol: 85,
-      musicVol: 70,
-      sfxVol: 80,
-      narratorVol: 100,
-      muted: false,
-      realDayNight: false,
-      subtitles: true,
-      highGraphics: true,
-      haptics: true
-    };
-
+    // ۱. تنظیمات و ابزارک‌ها
+    const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
     let settings = { ...DEFAULT_SETTINGS };
-    try {
-      const saved = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      if (saved) settings = { ...DEFAULT_SETTINGS, ...saved };
-    } catch (e) {}
-
+    try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s) settings = { ...DEFAULT_SETTINGS, ...s }; } catch (e) {}
     const saveSettings = () => { try { localStorage.setItem("abadino_settings_v2", JSON.stringify(settings)); } catch (e) {} };
     const vibrateTap = (ms = 12) => { if (settings.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
     const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
     const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     const showStatus = (el, msg, err = false) => { el.textContent = msg; el.className = "status-msg " + (err ? "status-error" : "status-info"); };
 
-    if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) {
-      document.getElementById("webview-banner").classList.remove("hidden");
-    }
+    if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) document.getElementById("webview-banner").classList.remove("hidden");
 
-    // راه‌اندازی پس‌زمینه زنده از story.js
-    if (window.ABADINO_VISUALS) {
-      window.ABADINO_VISUALS.initAmbientBackground(() => settings);
-    }
+    // ۲. پس‌زمینه زنده (گنبد، خانه‌ها، فانوس‌ها، ستاره‌ها و شب و روز واقعی)
+    (function initAmbient() {
+      const canvas = document.getElementById("ambient-bg-canvas"), ctx = canvas.getContext("2d");
+      let w, h, stars = [], motes = [], lanterns = [];
+      function resize() {
+        w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight;
+        stars = Array.from({ length: 85 }, () => ({ x: Math.random() * w, y: Math.random() * h * 0.6, r: Math.random() * 1.7 + 0.4, phase: Math.random() * 6.28, speed: Math.random() * 0.02 + 0.008 }));
+        motes = Array.from({ length: 44 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2 + 0.6, vy: -(Math.random() * 0.35 + 0.12), vx: (Math.random() - 0.5) * 0.24, a: Math.random() * 0.58 + 0.22 }));
+        lanterns = [0.12, 0.26, 0.42, 0.58, 0.74, 0.88].map(p => ({ x: w * p, y: h * 0.81, phase: Math.random() * 6.28 }));
+      }
+      window.addEventListener("resize", resize); resize();
+      function draw(t) {
+        const time = t * 0.001, hr = new Date().getHours();
+        const pal = !settings.realDayNight ? { top: "#090b10", mid: "#131823", low: "#1f2532", bot: "#0b0d11", s: 1, g: "rgba(245,185,66,0.2)" }
+          : (hr >= 6 && hr < 16) ? { top: "#1d3a5c", mid: "#396d8c", low: "#c9a679", bot: "#161920", s: 0.05, g: "rgba(255,236,179,0.34)" }
+          : (hr >= 16 && hr < 19) ? { top: "#1e1b2e", mid: "#6d28d9", low: "#d97706", bot: "#13161d", s: 0.42, g: "rgba(251,146,60,0.32)" }
+          : { top: "#07090e", mid: "#101622", low: "#19202c", bot: "#080a0f", s: 1, g: "rgba(245,185,66,0.22)" };
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, pal.top); sky.addColorStop(0.45, pal.mid); sky.addColorStop(0.76, pal.low); sky.addColorStop(1, pal.bot);
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+        const hg = ctx.createRadialGradient(w * 0.5, h * 0.74, 10, w * 0.5, h * 0.74, Math.max(w, h) * 0.68);
+        hg.addColorStop(0, pal.g); hg.addColorStop(0.45, "rgba(20,184,166,0.09)"); hg.addColorStop(1, "transparent");
+        ctx.fillStyle = hg; ctx.fillRect(0, 0, w, h);
+        if (pal.s > 0.08) for (const s of stars) { ctx.fillStyle = `rgba(255,248,220,${(0.3 + 0.7 * Math.abs(Math.sin(time * s.speed * 40 + s.phase))) * pal.s})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill(); }
+        ctx.fillStyle = "#11141c"; ctx.beginPath(); ctx.moveTo(0, h * 0.76); ctx.quadraticCurveTo(w * 0.22, h * 0.59, w * 0.46, h * 0.72); ctx.quadraticCurveTo(w * 0.74, h * 0.57, w, h * 0.74); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+        const by = h * 0.84, cx = w * 0.5;
+        ctx.fillStyle = "#0a0c11"; ctx.fillRect(0, by, w, h - by);
+        ctx.fillStyle = "rgba(20,184,166,0.24)"; ctx.beginPath(); ctx.arc(cx, by - 22, 48, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#11303a"; ctx.beginPath(); ctx.arc(cx, by - 18, 40, Math.PI, 0); ctx.fill();
+        ctx.strokeStyle = "rgba(245,185,66,0.5)"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = "#0d1017"; ctx.fillRect(cx - 114, by - 50, 36, 50); ctx.fillRect(cx + 78, by - 58, 34, 58); ctx.fillRect(w * 0.11, by - 40, 54, 40); ctx.fillRect(w * 0.78, by - 44, 58, 44);
+        if (settings.highGraphics) {
+          for (const l of lanterns) { const g = 0.62 + 0.38 * Math.sin(time * 2.2 + l.phase), r = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, 28); r.addColorStop(0, `rgba(255,226,138,${0.86 * g})`); r.addColorStop(1, "transparent"); ctx.fillStyle = r; ctx.beginPath(); ctx.arc(l.x, l.y, 28, 0, 6.28); ctx.fill(); }
+          for (const m of motes) { m.y += m.vy; m.x += m.vx + Math.sin(time + m.y * 0.01) * 0.16; if (m.y < -10) { m.y = h + 10; m.x = Math.random() * w; } ctx.fillStyle = `rgba(253,230,138,${m.a})`; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.28); ctx.fill(); }
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
 
-    // =========================================================
-    // ۲. سیستم صوتی + پیش‌بارگذاری story.mp3 در حافظه رم (Blob)
-    // =========================================================
-    const bgmAudio = document.getElementById("bgm-audio");
-    const narratorAudio = document.getElementById("narrator-audio");
-    const storyAudio = document.getElementById("story-audio");
-    const audioLoadingToast = document.getElementById("audio-loading-toast");
-
+    // ۳. سیستم صوتی + پیش‌بارگذاری story.mp3 در رم
+    const bgmAudio = document.getElementById("bgm-audio"), narratorAudio = document.getElementById("narrator-audio"), storyAudio = document.getElementById("story-audio"), audioLoadingToast = document.getElementById("audio-loading-toast");
     let sfxCtx = null, isDucking = false, volumeFadeTimer = null, storyBlobLoaded = false, activePlayToken = 0;
 
     async function preloadStoryToMemory() {
       if (storyBlobLoaded) return;
-      try {
-        const res = await fetch("story.mp3");
-        if (!res.ok) return;
-        storyAudio.src = URL.createObjectURL(await res.blob());
-        storyAudio.load();
-        storyBlobLoaded = true;
-      } catch (e) {}
+      try { const res = await fetch("story.mp3"); if (!res.ok) return; storyAudio.src = URL.createObjectURL(await res.blob()); storyAudio.load(); storyBlobLoaded = true; } catch (e) {}
     }
-
     const getEffectiveMusicVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.musicVol / 100) * (isDucking ? 0.24 : 1)));
     const getEffectiveNarratorVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.narratorVol / 100)));
     const getEffectiveSfxVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.sfxVol / 100)));
-
     function rampBgmVolume(target) {
       clearInterval(volumeFadeTimer);
-      volumeFadeTimer = setInterval(() => {
-        const d = target - bgmAudio.volume;
-        if (Math.abs(d) < 0.02) { bgmAudio.volume = target; clearInterval(volumeFadeTimer); }
-        else bgmAudio.volume = Math.max(0, Math.min(1, bgmAudio.volume + d * 0.25));
-      }, 45);
+      volumeFadeTimer = setInterval(() => { const d = target - bgmAudio.volume; if (Math.abs(d) < 0.02) { bgmAudio.volume = target; clearInterval(volumeFadeTimer); } else bgmAudio.volume = Math.max(0, Math.min(1, bgmAudio.volume + d * 0.25)); }, 45);
     }
-
-    function syncAllVolumes() {
-      rampBgmVolume(getEffectiveMusicVol());
-      narratorAudio.volume = storyAudio.volume = getEffectiveNarratorVol();
-    }
-
-    function startBgm() {
-      bgmAudio.volume = getEffectiveMusicVol();
-      bgmAudio.play().catch(() => {});
-      syncAllVolumes();
-    }
-
-    function duckMusic(speaking) {
-      isDucking = speaking;
-      rampBgmVolume(getEffectiveMusicVol());
-    }
-
+    function syncAllVolumes() { rampBgmVolume(getEffectiveMusicVol()); narratorAudio.volume = storyAudio.volume = getEffectiveNarratorVol(); }
+    function startBgm() { bgmAudio.volume = getEffectiveMusicVol(); bgmAudio.play().catch(() => {}); syncAllVolumes(); }
+    function duckMusic(s) { isDucking = s; rampBgmVolume(getEffectiveMusicVol()); }
     function playUiChime(freq = 587.33, baseVol = 0.14) {
-      vibrateTap(10);
-      const v = baseVol * getEffectiveSfxVol();
-      if (v <= 0.002) return;
+      vibrateTap(10); const v = baseVol * getEffectiveSfxVol(); if (v <= 0.002) return;
       try {
         if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (sfxCtx.state === "suspended") sfxCtx.resume();
         const now = sfxCtx.currentTime, o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
-        o.type = "sine"; o.frequency.setValueAtTime(freq, now);
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(v, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-        o.connect(g); g.connect(sfxCtx.destination);
-        o.start(now); o.stop(now + 0.3);
+        o.type = "sine"; o.frequency.setValueAtTime(freq, now); g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(v, now + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+        o.connect(g); g.connect(sfxCtx.destination); o.start(now); o.stop(now + 0.3);
       } catch (e) {}
     }
-
     function safePlayAudio(audioEl) {
-      const token = ++activePlayToken;
-      audioEl.volume = getEffectiveNarratorVol();
-      audioEl.currentTime = 0;
-      const tryPlay = () => {
-        if (token !== activePlayToken) return;
-        audioLoadingToast.classList.add("hidden");
-        audioEl.play().catch(() => {});
-      };
+      const token = ++activePlayToken; audioEl.volume = getEffectiveNarratorVol(); audioEl.currentTime = 0;
+      const tryPlay = () => { if (token !== activePlayToken) return; audioLoadingToast.classList.add("hidden"); audioEl.play().catch(() => {}); };
       if (audioEl.readyState >= 3) return tryPlay();
       audioLoadingToast.classList.remove("hidden");
       let done = false;
-      const finish = () => {
-        if (done || token !== activePlayToken) return;
-        done = true;
-        audioEl.removeEventListener("canplay", finish);
-        audioEl.removeEventListener("canplaythrough", finish);
-        tryPlay();
-      };
+      const finish = () => { if (done || token !== activePlayToken) return; done = true; audioEl.removeEventListener("canplay", finish); tryPlay(); };
       audioEl.addEventListener("canplay", finish);
-      audioEl.addEventListener("canplaythrough", finish);
       if (audioEl.readyState === 0) audioEl.load();
-      setTimeout(finish, 4200);
+      setTimeout(finish, 4000);
     }
 
-    // =========================================================
-    // ۳. مدیریت صفحات، حاج کریم و داستان
-    // =========================================================
-    const screens = {
-      intro: document.getElementById("stage-intro"),
-      haji: document.getElementById("stage-haji"),
-      auth: document.getElementById("card-auth"),
-      menu: document.getElementById("stage-menu"),
-      world: document.getElementById("stage-world"),
-      story: document.getElementById("stage-story"),
-      survey: document.getElementById("stage-survey"),
-      settings: document.getElementById("stage-settings"),
-      support: document.getElementById("stage-support")
-    };
-    const globalBackBtn = document.getElementById("global-back-btn");
-    const storyEngine = window.ABADINO_VISUALS ? window.ABADINO_VISUALS.createStoryEngine(storyAudio) : null;
+    // ۴. موتور انیمیشن ۶ پرده داستان
+    const storyCanvas = document.getElementById("story-canvas"), sCtx = storyCanvas.getContext("2d");
+    const storyHajiOverlay = document.getElementById("story-haji-overlay"), storyLogoOverlay = document.getElementById("story-logo-overlay"), storySubtitle = document.getElementById("story-subtitle"), storyProgressFill = document.getElementById("story-progress-fill"), storyTimeLabel = document.getElementById("story-time-label");
+    const STORY_TEXTS = [
+      "یکی بود، یکی نبود... زیر همین آسمونِ پُرستاره، یه سرزمینِ خاموش بود و یه پیرمرد که هنوز بوی نونِ تازه و صدای کاروان‌هاش رو یادش مونده.",
+      "من حاج کریم‌ام؛ ریش‌سفیدِ قدیمیِ این دیار. سال‌ها اینجا پر از برکت بود؛ باغ‌های پُربار، بازارچه‌های شلوغ و مردمی که دست‌به‌دستِ هم، آبادی رو سرپا نگه می‌داشتن.",
+      "اما کم‌کم همه‌چیز عوض شد... هر کی فقط به فکرِ سودِ خودش افتاد. رفاقت و همکاری یادشون رفت و هر کدوم بیشتر از حقش از آب و خاکِ مشترک برداشت.",
+      "زمین خسته شد، بازارها سوت‌وکور موندن و مردم یکی‌یکی کوچ کردن... تا اینکه از اون همه شکوه، فقط همین سکوت و دشتِ خالی موند.",
+      "ولی گوش کن... هنوز توی دلِ این خاک، یه ریشه‌ی زنده نفس می‌کشه. این سرزمین هنوز منتظرِ یه کدخدای باهوش و باهمته.",
+      "دستای من دیگه مثل قدیم توان نداره، اما تو جوونی. بسم‌الله بگو و خشتِ اول رو بذار... فقط یادت باشه: آبادی با تدبیر و انصاف زنده می‌مونه. خب، آماده‌ای؟ بریم آبادینو رو از نو بسازیم!"
+    ];
+    const STORY_WEIGHTS = STORY_TEXTS.map(t => t.length + 18), TOTAL_WEIGHT = STORY_WEIGHTS.reduce((a, b) => a + b, 0);
+    const STORY_THRESHOLDS = STORY_WEIGHTS.map((acc => w => (acc += w) / TOTAL_WEIGHT)(0));
+    const formatMMSS = s => (!isFinite(s) || s < 0) ? "00:00" : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    let storyAnimActive = false, activeStorySceneIdx = 0, lastRenderedStoryIdx = -1, sceneStartTime = 0, storyParticles = [];
 
-    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [];
+    function resizeStory() {
+      storyCanvas.width = window.innerWidth; storyCanvas.height = window.innerHeight;
+      storyParticles = Array.from({ length: 68 }, () => ({ x: Math.random() * storyCanvas.width, y: Math.random() * storyCanvas.height, r: Math.random() * 2.2 + 0.6, vx: Math.random() * 1.4 + 0.4, phase: Math.random() * 6.28 }));
+    }
+    window.addEventListener("resize", resizeStory); resizeStory();
+    function drawVillager(x, y, t, ph, happy = true) {
+      const b = happy ? Math.abs(Math.sin(t * 4.5 + ph)) * 5 : Math.sin(t * 2 + ph) * 2;
+      sCtx.beginPath(); sCtx.arc(x, y - 36 - b, 7.5, 0, 6.28); sCtx.fill(); sCtx.fillRect(x - 7, y - 27 - b, 14, 24);
+      if (happy) { sCtx.strokeStyle = sCtx.fillStyle; sCtx.lineWidth = 3; sCtx.beginPath(); sCtx.moveTo(x - 6, y - 22 - b); sCtx.lineTo(x - 14, y - 32 - b + Math.sin(t * 6 + ph) * 4); sCtx.moveTo(x + 6, y - 22 - b); sCtx.lineTo(x + 14, y - 32 - b + Math.cos(t * 6 + ph) * 4); sCtx.stroke(); }
+    }
+    function applyStoryScene(idx) {
+      if (idx === lastRenderedStoryIdx) return;
+      lastRenderedStoryIdx = idx; activeStorySceneIdx = idx; sceneStartTime = performance.now();
+      storySubtitle.textContent = STORY_TEXTS[idx];
+      storyHajiOverlay.classList.toggle("show", idx === 1); storyLogoOverlay.classList.toggle("show", idx === 5);
+    }
+    function drawStoryFrame(now) {
+      if (!storyAnimActive) return;
+      const w = storyCanvas.width, h = storyCanvas.height, t = now * 0.001, st = (now - sceneStartTime) * 0.001;
+      sCtx.clearRect(0, 0, w, h);
+      if (activeStorySceneIdx === 0) {
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#050814"); g.addColorStop(0.55, "#111c33"); g.addColorStop(1, "#080b12"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        for (const p of storyParticles) { sCtx.fillStyle = `rgba(255,250,230,${0.3 + 0.7 * Math.abs(Math.sin(t * 1.8 + p.phase))})`; sCtx.beginPath(); sCtx.arc(p.x, p.y * 0.6, p.r * 0.85, 0, 6.28); sCtx.fill(); }
+        sCtx.fillStyle = "#fef3c7"; sCtx.beginPath(); sCtx.arc(w * 0.78, h * 0.2, 18, 0, 6.28); sCtx.fill();
+        sCtx.fillStyle = "#0b101d"; sCtx.beginPath(); sCtx.moveTo(0, h * 0.7); sCtx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.65, h * 0.72); sCtx.quadraticCurveTo(w * 0.85, h * 0.77, w, h * 0.68); sCtx.lineTo(w, h); sCtx.lineTo(0, h); sCtx.fill();
+      } else if (activeStorySceneIdx === 1) {
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#1c3b57"); g.addColorStop(0.45, "#d97706"); g.addColorStop(0.72, "#fde68a"); g.addColorStop(1, "#14261c"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        const gy = h * 0.7; sCtx.fillStyle = "#164e33"; sCtx.fillRect(0, gy, w, h - gy);
+        [0.14, 0.28, 0.74, 0.88].forEach((pos, i) => { const tx = w * pos; sCtx.fillStyle = "#451a03"; sCtx.fillRect(tx - 4, gy - 42, 8, 42); sCtx.fillStyle = "#10b981"; sCtx.beginPath(); sCtx.arc(tx + Math.sin(t * 2 + i) * 3, gy - 54, 24, 0, 6.28); sCtx.fill(); });
+        sCtx.fillStyle = "rgba(56,189,248,0.8)"; sCtx.fillRect(0, gy + 18, w, 16);
+        sCtx.fillStyle = "#1e1b18"; [0.2, 0.36, 0.5, 0.64, 0.8].forEach((pos, i) => drawVillager(w * pos + Math.sin(t * 1.4 + i) * 14, gy + 12, t, i, true));
+      } else if (activeStorySceneIdx === 2) {
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#7c2d12"); g.addColorStop(0.45, "#ea580c"); g.addColorStop(1, "#120c08"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        const gy = h * 0.72; sCtx.fillStyle = "#1a0f08"; sCtx.fillRect(0, gy, w, h - gy);
+        sCtx.fillStyle = "#120a05"; [0.2, 0.4, 0.6, 0.8].forEach((p, i) => drawVillager(w * p, gy + 4, t, i, false));
+      } else if (activeStorySceneIdx === 3) {
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#3f3830"); g.addColorStop(0.55, "#786855"); g.addColorStop(1, "#18120c"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        const gy = h * 0.72; sCtx.fillStyle = "#16100a"; sCtx.fillRect(0, gy, w, h - gy);
+        sCtx.fillStyle = "#221810"; [0.1, 0.35, 0.6].forEach((p, i) => drawVillager((w * p + st * 22) % (w + 60) - 30, gy + 4, t, i, false));
+        sCtx.fillStyle = "rgba(214,195,165,0.48)"; for (const p of storyParticles) { p.x += p.vx * 4; if (p.x > w) p.x = 0; sCtx.fillRect(p.x, p.y, 18, 1.5); }
+      } else if (activeStorySceneIdx === 4) {
+        const g = sCtx.createRadialGradient(w * 0.5, h * 0.48, 10, w * 0.5, h * 0.48, Math.max(w, h) * 0.65); g.addColorStop(0, "#0f3d3e"); g.addColorStop(1, "#090b0f"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 3; i++) { const r = ((t * 48 + i * 55) % 165) + 20; sCtx.strokeStyle = `rgba(45,212,191,${Math.max(0, 1 - r / 185) * 0.65})`; sCtx.lineWidth = 2; sCtx.beginPath(); sCtx.arc(w * 0.5, h * 0.46, r, 0, 6.28); sCtx.stroke(); }
+      } else {
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#1e3a5f"); g.addColorStop(0.45, "#f59e0b"); g.addColorStop(0.75, "#fde68a"); g.addColorStop(1, "#0c0a08"); sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
+        const by = h * (0.82 - Math.min(1, st * 0.45) * 0.08); sCtx.fillStyle = "#100c08"; sCtx.fillRect(0, by, w, h - by);
+      }
+      const cur = storyAudio.currentTime || 0, dur = (storyAudio.duration && isFinite(storyAudio.duration)) ? storyAudio.duration : 0;
+      storyTimeLabel.textContent = `${formatMMSS(cur)} / ${formatMMSS(dur)}`;
+      if (dur > 0) { const p = Math.min(1, cur / dur); storyProgressFill.style.width = `${(p * 100).toFixed(1)}%`; const idx = STORY_THRESHOLDS.findIndex(th => p < th); applyStoryScene(idx === -1 ? 5 : idx); }
+      requestAnimationFrame(drawStoryFrame);
+    }
+
+    // ۵. موتور نقشه دقیق جغرافیایی ایران (تبدیل مستقیم طول و عرض واقعی به مختصات نقشه)
+    const GEO_MIN_LNG = 43.5, GEO_MAX_LNG = 63.8, GEO_MIN_LAT = 24.5, GEO_MAX_LAT = 40.2;
+    const latLngToXY = (lat, lng) => [((lng - GEO_MIN_LNG) / (GEO_MAX_LNG - GEO_MIN_LNG)) * 600, ((GEO_MAX_LAT - lat) / (GEO_MAX_LAT - GEO_MIN_LAT)) * 540];
+    const ptsToPath = (pts, close = true) => pts.map(([la, ln], i) => { const [x, y] = latLngToXY(la, ln); return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`; }).join(" ") + (close ? " Z" : "");
+
+    const IRAN_BORDER = [[39.38,44.38],[39.65,44.80],[38.90,45.65],[38.95,46.50],[39.45,47.40],[39.65,48.00],[39.40,48.35],[38.43,48.87],[37.47,49.46],[37.14,50.28],[36.92,50.64],[36.65,51.42],[36.70,52.65],[36.85,53.95],[37.35,53.95],[37.45,54.80],[38.10,56.20],[37.90,57.50],[37.45,59.10],[36.54,61.15],[35.25,61.10],[34.10,60.55],[32.80,60.85],[31.40,60.90],[30.90,61.75],[29.85,60.88],[29.00,61.50],[27.35,62.80],[26.20,61.80],[25.15,61.50],[25.29,60.64],[25.64,57.77],[27.18,56.28],[26.55,54.88],[27.20,53.03],[27.83,51.93],[28.92,50.82],[30.05,50.15],[30.35,49.00],[29.95,48.55],[30.50,48.00],[32.00,47.70],[33.12,46.16],[34.51,45.57],[35.50,46.10],[36.15,45.47],[37.15,44.80],[38.20,44.40]];
+    const CASPIAN_SEA = [[40.2,48.5],[40.2,54.1],[37.35,53.95],[36.85,53.95],[36.70,52.65],[36.65,51.42],[36.92,50.64],[37.47,49.46],[38.43,48.87]];
+    const PERSIAN_GULF = [[29.95,48.55],[30.35,49.00],[30.05,50.15],[28.92,50.82],[27.83,51.93],[27.20,53.03],[26.55,54.88],[27.18,56.28],[25.64,57.77],[25.29,60.64],[25.15,61.50],[24.5,61.5],[24.5,48.0]];
+
+    document.getElementById("geo-sea-layer").innerHTML = `<path d="${ptsToPath(CASPIAN_SEA)}" fill="url(#seaGrad)" opacity="0.86"/><path d="${ptsToPath(PERSIAN_GULF)}" fill="url(#seaGrad)" opacity="0.86"/>`;
+    document.getElementById("geo-land-layer").innerHTML = `<path filter="url(#landShadow)" d="${ptsToPath(IRAN_BORDER)}" fill="url(#iranLandGrad)" stroke="#b45309" stroke-width="2.4"/>`;
+    if (window.ABADINO_DATA && window.ABADINO_DATA.SILK_ROAD_COORDS) {
+      document.getElementById("geo-silk-layer").innerHTML = `<path d="${ptsToPath(window.ABADINO_DATA.SILK_ROAD_COORDS, false)}" stroke="#92400e" stroke-width="2.4" stroke-dasharray="6 5" opacity="0.78"/>`;
+    }
+
+    const mapViewport = document.getElementById("iran-map-viewport"), mapTransform = document.getElementById("iran-map-transform"), mapMarkersLayer = document.getElementById("map-markers-layer"), btnMapGps = document.getElementById("btn-map-gps");
+    let mapScale = 1.0, mapTx = 0, mapTy = 0, isDragging = false, dragStartX = 0, dragStartY = 0, pinchStartDist = 0, pinchStartScale = 1;
+
+    function applyMapTransform() {
+      mapScale = Math.max(0.85, Math.min(4.2, mapScale));
+      const maxPan = 220 * mapScale;
+      mapTx = Math.max(-maxPan, Math.min(maxPan, mapTx));
+      mapTy = Math.max(-maxPan, Math.min(maxPan, mapTy));
+      mapTransform.style.transform = `translate(${mapTx}px, ${mapTy}px) scale(${mapScale})`;
+      renderMapMarkers();
+    }
+    function focusOnLatLng(lat, lng, zoom = 2.6) {
+      mapScale = zoom;
+      const [sx, sy] = latLngToXY(lat, lng);
+      const px = (sx / 600) * 390, py = (sy / 540) * 350;
+      mapTx = (195 - px) * mapScale;
+      mapTy = (175 - py) * mapScale;
+      applyMapTransform();
+    }
+    document.getElementById("btn-map-zoom-in").addEventListener("click", () => { playUiChime(622, 0.08); mapScale += 0.45; applyMapTransform(); });
+    document.getElementById("btn-map-zoom-out").addEventListener("click", () => { playUiChime(440, 0.08); mapScale -= 0.45; applyMapTransform(); });
+    document.getElementById("btn-map-reset").addEventListener("click", () => { playUiChime(523, 0.09); mapScale = 1; mapTx = 0; mapTy = 0; applyMapTransform(); });
+
+    mapViewport.addEventListener("mousedown", e => { isDragging = true; dragStartX = e.clientX - mapTx; dragStartY = e.clientY - mapTy; mapTransform.classList.add("dragging"); });
+    window.addEventListener("mousemove", e => { if (!isDragging) return; mapTx = e.clientX - dragStartX; mapTy = e.clientY - dragStartY; applyMapTransform(); });
+    window.addEventListener("mouseup", () => { isDragging = false; mapTransform.classList.remove("dragging"); });
+    mapViewport.addEventListener("wheel", e => { e.preventDefault(); mapScale += e.deltaY < 0 ? 0.22 : -0.22; applyMapTransform(); }, { passive: false });
+    mapViewport.addEventListener("touchstart", e => {
+      mapTransform.classList.add("dragging");
+      if (e.touches.length === 1) { isDragging = true; dragStartX = e.touches[0].clientX - mapTx; dragStartY = e.touches[0].clientY - mapTy; }
+      else if (e.touches.length === 2) { isDragging = false; pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pinchStartScale = mapScale; }
+    }, { passive: true });
+    mapViewport.addEventListener("touchmove", e => {
+      if (e.touches.length === 1 && isDragging) { mapTx = e.touches[0].clientX - dragStartX; mapTy = e.touches[0].clientY - dragStartY; applyMapTransform(); }
+      else if (e.touches.length === 2 && pinchStartDist > 0) { mapScale = pinchStartScale * (Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) / pinchStartDist); applyMapTransform(); }
+    }, { passive: true });
+    mapViewport.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; mapTransform.classList.remove("dragging"); });
+
+    // ۶. مدیریت صفحات، حاج کریم، تنظیمات، نظرسنجی، پشتیبانی و Firebase
+    const screens = { intro: document.getElementById("stage-intro"), haji: document.getElementById("stage-haji"), auth: document.getElementById("card-auth"), menu: document.getElementById("stage-menu"), world: document.getElementById("stage-world"), story: document.getElementById("stage-story"), survey: document.getElementById("stage-survey"), settings: document.getElementById("stage-settings"), support: document.getElementById("stage-support") };
+    const globalBackBtn = document.getElementById("global-back-btn");
+    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], inspectedAbadi = null;
 
     function showScreen(name) {
       currentScreen = name;
       Object.values(screens).forEach(el => el.classList.add("hidden"));
       globalBackBtn.classList.toggle("hidden", ["intro", "menu", "world", "survey", "settings", "support"].includes(name));
-      if (name !== "story" && storyEngine) storyEngine.stop();
+      if (name !== "story") storyAnimActive = false;
       if (screens[name]) screens[name].classList.remove("hidden");
     }
-
     globalBackBtn.addEventListener("click", () => {
-      playUiChime(440, 0.09);
-      activePlayToken++;
-      audioLoadingToast.classList.add("hidden");
-      narratorAudio.pause();
-      storyAudio.pause();
-      duckMusic(false);
-      if (currentScreen === "haji") showScreen("intro");
-      else if (currentScreen === "auth") startHajiScene();
-      else showScreen("menu");
+      playUiChime(440, 0.09); activePlayToken++; audioLoadingToast.classList.add("hidden");
+      narratorAudio.pause(); storyAudio.pause(); duckMusic(false);
+      if (currentScreen === "haji") showScreen("intro"); else if (currentScreen === "auth") startHajiScene(); else showScreen("menu");
     });
 
-    // صحنه حاج کریم
     const HAJI_SEGMENTS = [
       { text: "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.", end: 0.24 },
       { text: "اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.", end: 0.46 },
       { text: "از یک چشمه‌ی زلال در دلِ این خاک، می‌توانی باغ‌ها برویانی، کاروان‌ها به راه بیندازی، و تمدنی بنا کنی که نامش در تاریخ بماند.", end: 0.80 },
       { text: "اگر آماده‌ای تا سرزمینِ خودت را از نو بسازی... قدم پیش بگذار!", end: 1.0 }
     ];
-    const hajiSubtitle = document.getElementById("haji-subtitle");
-    const btnGoRegister = document.getElementById("btn-go-register");
-    const btnSkipHaji = document.getElementById("btn-skip-haji");
-
+    const hajiSubtitle = document.getElementById("haji-subtitle"), btnGoRegister = document.getElementById("btn-go-register"), btnSkipHaji = document.getElementById("btn-skip-haji");
     function startHajiScene() {
-      showScreen("haji");
-      btnGoRegister.classList.add("hidden");
-      btnSkipHaji.classList.remove("hidden");
-      let lastIdx = -1;
-      hajiSubtitle.textContent = HAJI_SEGMENTS[0].text;
-      narratorAudio.ontimeupdate = () => {
-        if (!narratorAudio.duration || !isFinite(narratorAudio.duration)) return;
-        const p = narratorAudio.currentTime / narratorAudio.duration;
-        const idx = HAJI_SEGMENTS.findIndex(s => p < s.end);
-        const safe = idx === -1 ? 3 : idx;
-        if (safe !== lastIdx) { lastIdx = safe; hajiSubtitle.textContent = HAJI_SEGMENTS[safe].text; }
-      };
-      narratorAudio.onended = () => {
-        duckMusic(false);
-        btnGoRegister.classList.remove("hidden");
-        btnSkipHaji.classList.add("hidden");
-      };
-      duckMusic(true);
-      safePlayAudio(narratorAudio);
+      showScreen("haji"); btnGoRegister.classList.add("hidden"); btnSkipHaji.classList.remove("hidden");
+      let lastIdx = -1; hajiSubtitle.textContent = HAJI_SEGMENTS[0].text;
+      narratorAudio.ontimeupdate = () => { if (!narratorAudio.duration || !isFinite(narratorAudio.duration)) return; const p = narratorAudio.currentTime / narratorAudio.duration; const idx = HAJI_SEGMENTS.findIndex(s => p < s.end); const safe = idx === -1 ? 3 : idx; if (safe !== lastIdx) { lastIdx = safe; hajiSubtitle.textContent = HAJI_SEGMENTS[safe].text; } };
+      narratorAudio.onended = () => { duckMusic(false); btnGoRegister.classList.remove("hidden"); btnSkipHaji.classList.add("hidden"); };
+      duckMusic(true); safePlayAudio(narratorAudio);
     }
+    screens.intro.addEventListener("click", () => { passedIntro = true; playUiChime(523, 0.12); preloadStoryToMemory(); startBgm(); startHajiScene(); });
 
-    screens.intro.addEventListener("click", () => {
-      passedIntro = true;
-      playUiChime(523.25, 0.12);
-      preloadStoryToMemory();
-      startBgm();
-      startHajiScene();
-    });
-
-    // بخش داستان
     document.getElementById("btn-open-story").addEventListener("click", async () => {
-      playUiChime(587.33, 0.11);
-      showScreen("story");
-      duckMusic(true);
-      storyAudio.onended = () => { if (storyEngine) storyEngine.stop(); duckMusic(false); showScreen("menu"); };
-      if (storyEngine) storyEngine.start();
+      playUiChime(587, 0.11); showScreen("story"); lastRenderedStoryIdx = -1; applyStoryScene(0);
+      storyAnimActive = true; duckMusic(true); storyAudio.onended = () => { storyAnimActive = false; duckMusic(false); showScreen("menu"); };
+      requestAnimationFrame(drawStoryFrame);
       if (!storyBlobLoaded) { audioLoadingToast.classList.remove("hidden"); await preloadStoryToMemory(); }
       safePlayAudio(storyAudio);
     });
+    document.getElementById("btn-skip-story").addEventListener("click", () => { playUiChime(440, 0.09); activePlayToken++; audioLoadingToast.classList.add("hidden"); storyAnimActive = false; storyAudio.pause(); duckMusic(false); showScreen("menu"); });
 
-    document.getElementById("btn-skip-story").addEventListener("click", () => {
-      playUiChime(440, 0.09);
-      activePlayToken++;
-      audioLoadingToast.classList.add("hidden");
-      if (storyEngine) storyEngine.stop();
-      storyAudio.pause();
-      duckMusic(false);
-      showScreen("menu");
+    // رندر نشانگرهای نقشه (صفر آبادی فیک + مختصات دقیق شهر از data.js)
+    function renderMapMarkers() {
+      mapMarkersLayer.innerHTML = "";
+      if (!allWorldAbadis.length || !window.ABADINO_DATA) return;
+      const { PROVINCES, getCityCoords } = window.ABADINO_DATA;
+
+      if (mapScale < 1.65) {
+        const byProv = {};
+        allWorldAbadis.forEach(a => { if (!PROVINCES[a.province]) return; (byProv[a.province] = byProv[a.province] || []).push(a); });
+        Object.entries(byProv).forEach(([provName, list]) => {
+          const [lat, lng] = PROVINCES[provName].center;
+          const [sx, sy] = latLngToXY(lat, lng);
+          const hasMine = !!(currentUser && list.some(x => x.uid === currentUser.uid));
+          const el = document.createElement("div");
+          el.className = "map-cluster" + (hasMine ? " has-mine" : "");
+          const size = Math.min(50, 28 + list.length * 4);
+          el.style.width = el.style.height = `${size}px`; el.style.fontSize = `${Math.max(13, size * 0.44)}px`;
+          el.style.left = `${(sx / 600) * 100}%`; el.style.top = `${(sy / 540) * 100}%`;
+          el.textContent = toFa(list.length);
+          el.addEventListener("click", e => {
+            e.stopPropagation(); playUiChime(587, 0.1);
+            if (list.length === 1) { const [cLat, cLng] = getCityCoords(list[0].province, list[0].city); focusOnLatLng(cLat, cLng, 2.7); openInspectModal(list[0]); }
+            else focusOnLatLng(lat, lng, 2.4);
+          });
+          mapMarkersLayer.appendChild(el);
+        });
+      } else {
+        allWorldAbadis.forEach(ab => {
+          const [lat, lng] = getCityCoords(ab.province, ab.city);
+          const [sx, sy] = latLngToXY(lat, lng);
+          const isMine = !!(currentUser && ab.uid === currentUser.uid);
+          const el = document.createElement("div");
+          el.className = "map-pin" + (isMine ? " is-mine" : "");
+          el.style.left = `${(sx / 600) * 100}%`; el.style.top = `${(sy / 540) * 100}%`;
+          el.innerHTML = `<span>${isMine ? "👑" : "🏡"}</span><span>${esc(ab.abadiName)}</span>`;
+          el.addEventListener("click", e => { e.stopPropagation(); playUiChime(622, 0.1); openInspectModal(ab); });
+          mapMarkersLayer.appendChild(el);
+        });
+      }
+    }
+
+    const getInviteCode = () => ((currentUser && currentUser.uid ? currentUser.uid : "ABADINO").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 6) || "AB7X9K").padEnd(6, "7");
+    function renderWorldUI() {
+      document.getElementById("my-invite-code").textContent = getInviteCode();
+      const hasAbadi = !!(currentPlayerData && currentPlayerData.abadiName);
+      document.getElementById("world-no-abadi-card").classList.toggle("hidden", hasAbadi);
+      document.getElementById("world-my-abadi-card").classList.toggle("hidden", !hasAbadi);
+      btnMapGps.classList.toggle("hidden", !hasAbadi);
+      document.getElementById("map-hud-count").textContent = `${toFa(allWorldAbadis.length)} آبادی فعال در ایران`;
+      document.getElementById("total-abadis-count").textContent = `${toFa(allWorldAbadis.length)} آبادی`;
+      if (hasAbadi && window.ABADINO_DATA) {
+        const [lat, lng] = window.ABADINO_DATA.getCityCoords(currentPlayerData.province, currentPlayerData.city);
+        const silk = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+        document.getElementById("my-abadi-title").textContent = currentPlayerData.abadiName;
+        document.getElementById("my-abadi-loc").textContent = `${currentPlayerData.city} • ${currentPlayerData.province}`;
+        document.getElementById("my-abadi-silk").textContent = `${toFa(silk)} کیلومتر`;
+        document.getElementById("my-abadi-mayor").textContent = currentPlayerData.username;
+        const myIdx = allWorldAbadis.findIndex(x => currentUser && x.uid === currentUser.uid);
+        document.getElementById("my-abadi-rank-badge").textContent = `رتبه ${toFa(myIdx >= 0 ? myIdx + 1 : 1)} از ${toFa(Math.max(1, allWorldAbadis.length))}`;
+      }
+      renderDirectory(document.getElementById("input-search-abadi").value);
+      renderMapMarkers();
+    }
+    function renderDirectory(q = "") {
+      const listEl = document.getElementById("world-abadi-list"), term = q.trim().toLowerCase();
+      if (!allWorldAbadis.length) { listEl.innerHTML = `<div class="empty-state-box">هنوز هیچ آبادی در سرزمین آبادینو بنیان‌گذاری نشده است.<br/>اولین کدخدایی باش که خشت اول را روی نقشه ایران می‌گذارد! ✨</div>`; return; }
+      const filtered = allWorldAbadis.filter(a => !term || (a.abadiName || "").toLowerCase().includes(term) || (a.username || "").toLowerCase().includes(term) || (a.province || "").toLowerCase().includes(term) || (a.city || "").toLowerCase().includes(term));
+      if (!filtered.length) { listEl.innerHTML = `<div class="empty-state-box">آبادی با این مشخصات پیدا نشد.</div>`; return; }
+      listEl.innerHTML = filtered.map((a, i) => {
+        const isMine = !!(currentUser && a.uid === currentUser.uid), rep = (a.endorsedBy && a.endorsedBy.length) || 0;
+        return `<div class="abadi-row ${isMine ? "mine" : ""}" data-uid="${esc(a.uid)}"><div><span class="abadi-row-rank">${toFa(i + 1)}.</span><span class="abadi-row-name">${esc(a.abadiName)} ${isMine ? "👑" : ""}</span></div><div class="abadi-row-loc">${esc(a.username)} • ${esc(a.city)} ${rep > 0 ? `• 🏅${toFa(rep)}` : ""}</div></div>`;
+      }).join("");
+      listEl.querySelectorAll(".abadi-row").forEach(r => r.addEventListener("click", () => {
+        const ab = allWorldAbadis.find(x => x.uid === r.dataset.uid); if (!ab) return;
+        playUiChime(587, 0.1);
+        const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
+        focusOnLatLng(lat, lng, 2.8); openInspectModal(ab);
+      }));
+    }
+
+    // پر کردن استان‌ها و شهرها از data.js
+    const selectProv = document.getElementById("select-province"), selectCity = document.getElementById("select-city"), provinceIntelBox = document.getElementById("province-intel-box");
+    if (window.ABADINO_DATA) {
+      Object.keys(window.ABADINO_DATA.PROVINCES).sort((a, b) => a.localeCompare(b, "fa")).forEach(p => { const o = document.createElement("option"); o.value = o.textContent = p; selectProv.appendChild(o); });
+      document.getElementById("inspect-quick-msgs").innerHTML = window.ABADINO_DATA.QUICK_MESSAGES.map(m => `<button class="quick-msg-btn" data-msg="${esc(m)}">${esc(m)}</button>`).join("");
+      document.getElementById("inspect-pacts-list").innerHTML = window.ABADINO_DATA.DIPLOMACY_PACTS.map(p => `<div class="pact-row"><div><h4>${p.icon} ${p.title}</h4><p>${p.desc}</p></div><button class="pact-btn" data-pact="${p.title}">پیشنهاد</button></div>`).join("");
+    }
+    function updateProvIntel(p, c) {
+      if (!p || !window.ABADINO_DATA) { provinceIntelBox.classList.add("hidden"); return; }
+      const prov = window.ABADINO_DATA.PROVINCES[p], [lat, lng] = window.ABADINO_DATA.getCityCoords(p, c), silk = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+      provinceIntelBox.innerHTML = `<div class="province-intel-top"><strong>🏔️ اقلیم: ${prov.terrain}</strong><span>✦ فاصله ${c || "استان"} تا راه ابریشم: ${toFa(silk)} کیلومتر</span></div><div><b>صنایع دستی:</b> ${prov.crafts}</div><div><b>سوغات:</b> ${prov.souvenirs}</div><div><b>آثار تاریخی:</b> ${prov.landmarks}</div><div><b>محصولات:</b> ${prov.products}</div>`;
+      provinceIntelBox.classList.remove("hidden");
+    }
+    selectProv.addEventListener("change", () => {
+      const p = selectProv.value; selectCity.innerHTML = "";
+      if (!p) { selectCity.disabled = true; selectCity.innerHTML = '<option value="">ابتدا استان...</option>'; updateProvIntel("", ""); return; }
+      selectCity.disabled = false; selectCity.innerHTML = '<option value="">انتخاب شهر...</option>';
+      Object.keys(window.ABADINO_DATA.PROVINCES[p].cities).sort((a, b) => a.localeCompare(b, "fa")).forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; selectCity.appendChild(o); });
+      updateProvIntel(p, "");
+    });
+    selectCity.addEventListener("change", () => { if (selectProv.value) updateProvIntel(selectProv.value, selectCity.value); });
+
+    btnMapGps.addEventListener("click", () => { if (!currentPlayerData) return; playUiChime(659, 0.11); const [lat, lng] = window.ABADINO_DATA.getCityCoords(currentPlayerData.province, currentPlayerData.city); focusOnLatLng(lat, lng, 2.8); });
+    document.getElementById("btn-world-back").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+    document.getElementById("input-search-abadi").addEventListener("input", e => renderDirectory(e.target.value));
+    document.getElementById("btn-open-found-modal").addEventListener("click", () => { playUiChime(587, 0.11); const u = document.getElementById("input-username"); if (currentUser && currentUser.displayName && !u.value) u.value = currentUser.displayName; document.getElementById("setup-status").className = "status-msg"; document.getElementById("btn-save-abadi").disabled = false; document.getElementById("modal-found-abadi").classList.remove("hidden"); });
+    const closeFound = () => document.getElementById("modal-found-abadi").classList.add("hidden");
+    document.getElementById("btn-close-found").addEventListener("click", closeFound); document.getElementById("btn-cancel-found").addEventListener("click", closeFound);
+
+    function runFoundingAnim(name, onDone) {
+      const st = document.getElementById("stage-founding"), fill = document.getElementById("founding-bar-fill"), pct = document.getElementById("founding-pct");
+      document.getElementById("founding-title").textContent = `در حال بنیان‌گذاری «${name}»...`;
+      const facts = (window.ABADINO_DATA && window.ABADINO_DATA.FOUNDING_FACTS) || ["قنات‌ها آب را بی‌نیاز از برق به دشت می‌رساندند."];
+      document.getElementById("founding-fact").textContent = facts[Math.floor(Math.random() * facts.length)];
+      st.classList.remove("hidden"); let p = 0;
+      const t = setInterval(() => { p += Math.floor(Math.random() * 14) + 9; if (p >= 100) { fill.style.width = "100%"; pct.textContent = "۱۰۰٪"; clearInterval(t); setTimeout(() => { st.classList.add("hidden"); if (onDone) onDone(); }, 400); } else { fill.style.width = `${p}%`; pct.textContent = `${toFa(p)}٪`; } }, 150);
+    }
+
+    document.getElementById("btn-save-abadi").addEventListener("click", async () => {
+      if (!currentUser || !fbDb) return;
+      const username = document.getElementById("input-username").value.trim(), abadiName = document.getElementById("input-abadi").value.trim(), province = selectProv.value, city = selectCity.value, referralCode = document.getElementById("input-referral").value.trim(), st = document.getElementById("setup-status");
+      if (username.length < 2 || abadiName.length < 2 || !province || !city) return showStatus(st, "لطفاً نام کدخدا، نام آبادی، استان و شهر را کامل وارد کنید.", true);
+      const btn = document.getElementById("btn-save-abadi"); btn.disabled = true; showStatus(st, "در حال ثبت سند رسمی آبادی...", false);
+      const data = { uid: currentUser.uid, email: currentUser.email, username, abadiName, province, city, referralCode: referralCode || null, endorsedBy: [], size: "روستای نوپا", mood: "شاد", createdAtMs: Date.now() };
+      try {
+        await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), data);
+        currentPlayerData = data; menuUsername.textContent = username; closeFound(); playUiChime(659, 0.14);
+        await loadAllWorldAbadis();
+        runFoundingAnim(abadiName, () => { renderWorldUI(); const [lat, lng] = window.ABADINO_DATA.getCityCoords(province, city); focusOnLatLng(lat, lng, 2.8); });
+      } catch (e) { showStatus(st, "خطا در ذخیره اطلاعات!", true); btn.disabled = false; }
     });
 
-    // =========================================================
-    // ۴. تنظیمات، نظرسنجی و پشتیبانی
-    // =========================================================
-    const hajiDialogueBox = document.getElementById("haji-dialogue-box");
-    const storyDialogueBox = document.getElementById("story-dialogue-box");
-    const rangeMaster = document.getElementById("range-master"), valMaster = document.getElementById("val-master");
-    const rangeMusic = document.getElementById("range-music"), valMusic = document.getElementById("val-music");
-    const rangeSfx = document.getElementById("range-sfx"), valSfx = document.getElementById("val-sfx");
-    const rangeNarrator = document.getElementById("range-narrator"), valNarrator = document.getElementById("val-narrator");
-    const toggleMute = document.getElementById("toggle-mute"), toggleDayNight = document.getElementById("toggle-daynight"), toggleSubtitles = document.getElementById("toggle-subtitles"), toggleGfx = document.getElementById("toggle-gfx"), toggleHaptics = document.getElementById("toggle-haptics");
-    const inputDisplayName = document.getElementById("input-display-name"), settingsStatus = document.getElementById("settings-status"), menuUsername = document.getElementById("menu-username");
+    document.getElementById("btn-enter-my-village").addEventListener("click", () => { playUiChime(659, 0.13); alert(`خوش آمدی کدخدا ${currentPlayerData.username}!\nآبادی «${currentPlayerData.abadiName}» در ${currentPlayerData.city} آماده است. در قدم بعدی ساخت‌وساز داخل آبادی را اضافه می‌کنیم!`); });
+    document.getElementById("btn-rename-abadi").addEventListener("click", async () => {
+      if (!currentPlayerData) return; const n = prompt("نام جدید آبادی:", currentPlayerData.abadiName); if (!n || n.trim().length < 2) return;
+      currentPlayerData.abadiName = n.trim();
+      if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { abadiName: currentPlayerData.abadiName }, { merge: true }); } catch (e) {}
+      await loadAllWorldAbadis(); renderWorldUI();
+    });
 
-    function updateSliderVisual(el, valEl, val) { el.value = val; el.style.setProperty("--val", `${val}%`); valEl.textContent = `${val}%`; }
+    const inviteStatus = document.getElementById("invite-status");
+    document.getElementById("btn-copy-invite").addEventListener("click", async () => { playUiChime(587, 0.1); try { await navigator.clipboard.writeText(getInviteCode()); showStatus(inviteStatus, "کد دعوت کپی شد ✓", false); } catch (e) { showStatus(inviteStatus, getInviteCode(), false); } });
+    document.getElementById("btn-share-invite").addEventListener("click", async () => {
+      playUiChime(659, 0.11); const text = `بیا توی بازی ایرانی آبادینو آبادی خودت رو بساز! با کد دعوت من (${getInviteCode()}) هر دو ۱٬۰۰۰ سکه هدیه می‌گیریم:\nhttps://jabbar68jhj.github.io/abadino/`;
+      if (navigator.share) { try { await navigator.share({ title: "دعوت به آبادینو", text }); return; } catch (e) {} }
+      try { await navigator.clipboard.writeText(text); showStatus(inviteStatus, "متن دعوت کپی شد ✓", false); } catch (e) {}
+    });
+
+    // مشاهده آبادی دیگران + نشان اعتبار محدود
+    const inspectStatus = document.getElementById("inspect-status");
+    function switchInspectTab(tab) { document.querySelectorAll(".inspect-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab)); ["info", "diplomacy", "report"].forEach(t => document.getElementById(`inspect-tab-${t}`).classList.toggle("hidden", t !== tab)); }
+    document.querySelectorAll(".inspect-tab-btn").forEach(b => b.addEventListener("click", () => switchInspectTab(b.dataset.tab)));
+    document.getElementById("btn-close-inspect").addEventListener("click", () => document.getElementById("modal-inspect-abadi").classList.add("hidden"));
+
+    function openInspectModal(ab) {
+      inspectedAbadi = ab;
+      const prov = window.ABADINO_DATA.PROVINCES[ab.province] || { landmarks: "-", crafts: "-", products: "-" }, [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city), silk = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
+      const endorsed = Array.isArray(ab.endorsedBy) ? ab.endorsedBy : [], isMine = !!(currentUser && ab.uid === currentUser.uid), already = !!(currentUser && endorsed.includes(currentUser.uid));
+      document.getElementById("inspect-name").textContent = ab.abadiName;
+      document.getElementById("inspect-sub").textContent = `کدخدا: ${ab.username} • ${ab.city} (${ab.province})`;
+      document.getElementById("ins-rank").textContent = `${toFa(allWorldAbadis.findIndex(x => x.uid === ab.uid) + 1)} از ${toFa(allWorldAbadis.length)}`;
+      document.getElementById("ins-reputation").textContent = `${toFa(endorsed.length)} نشان`;
+      document.getElementById("ins-mood").textContent = `${ab.size || "روستای نوپا"} • ${ab.mood || "شاد"}`;
+      document.getElementById("ins-silk").textContent = `${toFa(silk)} کیلومتر`;
+      document.getElementById("ins-heritage-box").innerHTML = `<div><b>آثار تاریخی:</b> ${prov.landmarks}</div><div><b>صنایع دستی:</b> ${prov.crafts}</div><div><b>محصولات:</b> ${prov.products}</div>`;
+      const btnE = document.getElementById("btn-give-endorse");
+      if (isMine) { btnE.textContent = "👑 آبادی خودت"; btnE.disabled = true; } else if (already) { btnE.textContent = "🏅 نشان ثبت شد ✓"; btnE.disabled = true; } else { btnE.textContent = "🏅 اهدای نشان اعتبار"; btnE.disabled = false; }
+      inspectStatus.className = "status-msg"; switchInspectTab("info"); document.getElementById("modal-inspect-abadi").classList.remove("hidden");
+    }
+    document.getElementById("btn-give-endorse").addEventListener("click", async () => {
+      if (!inspectedAbadi || !currentUser || !fbDb) return;
+      const list = Array.isArray(inspectedAbadi.endorsedBy) ? [...inspectedAbadi.endorsedBy] : [];
+      if (list.includes(currentUser.uid)) return;
+      list.push(currentUser.uid); inspectedAbadi.endorsedBy = list;
+      try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, inspectedAbadi.uid), { endorsedBy: list }, { merge: true }); } catch (e) {}
+      document.getElementById("ins-reputation").textContent = `${toFa(list.length)} نشان`;
+      const btnE = document.getElementById("btn-give-endorse"); btnE.textContent = "🏅 نشان ثبت شد ✓"; btnE.disabled = true;
+      playUiChime(659, 0.13); showStatus(inspectStatus, `نشان اعتبار برای «${inspectedAbadi.abadiName}» ثبت شد 🏅`, false);
+    });
+    document.getElementById("btn-visit-abadi").addEventListener("click", () => showStatus(inspectStatus, "نمای داخل آبادی در مرحله ساخت‌وساز فعال می‌شود ✨", false));
+    document.getElementById("inspect-quick-msgs").addEventListener("click", e => { if (e.target.dataset.msg) { playUiChime(587, 0.1); showStatus(inspectStatus, `پیام ارسال شد ✓`, false); } });
+    document.getElementById("inspect-pacts-list").addEventListener("click", e => { if (e.target.dataset.pact) { playUiChime(659, 0.11); showStatus(inspectStatus, `پیشنهاد ${e.target.dataset.pact} ارسال شد ✓`, false); } });
+    document.getElementById("btn-send-report").addEventListener("click", () => { const el = document.getElementById("inspect-report-text"); if (el.value.trim().length < 10) return showStatus(inspectStatus, "حداقل ۱۰ حرف توضیح بنویسید.", true); el.value = ""; showStatus(inspectStatus, "گزارش ثبت شد ✓", false); });
+
+    // تنظیمات، نظرسنجی، پشتیبانی
+    const hajiDialogueBox = document.getElementById("haji-dialogue-box"), storyDialogueBox = document.getElementById("story-dialogue-box"), menuUsername = document.getElementById("menu-username"), settingsStatus = document.getElementById("settings-status");
+    const rangeMaster = document.getElementById("range-master"), valMaster = document.getElementById("val-master"), rangeMusic = document.getElementById("range-music"), valMusic = document.getElementById("val-music"), rangeSfx = document.getElementById("range-sfx"), valSfx = document.getElementById("val-sfx"), rangeNarrator = document.getElementById("range-narrator"), valNarrator = document.getElementById("val-narrator");
+    const toggleMute = document.getElementById("toggle-mute"), toggleDayNight = document.getElementById("toggle-daynight"), toggleSubtitles = document.getElementById("toggle-subtitles"), toggleGfx = document.getElementById("toggle-gfx"), toggleHaptics = document.getElementById("toggle-haptics");
     function syncSettingsUI() {
-      updateSliderVisual(rangeMaster, valMaster, settings.masterVol);
-      updateSliderVisual(rangeMusic, valMusic, settings.musicVol);
-      updateSliderVisual(rangeSfx, valSfx, settings.sfxVol);
-      updateSliderVisual(rangeNarrator, valNarrator, settings.narratorVol);
-      toggleMute.classList.toggle("on", settings.muted);
-      toggleDayNight.classList.toggle("on", settings.realDayNight);
-      toggleSubtitles.classList.toggle("on", settings.subtitles);
-      toggleGfx.classList.toggle("on", settings.highGraphics);
-      toggleHaptics.classList.toggle("on", settings.haptics);
+      [[rangeMaster, valMaster, settings.masterVol], [rangeMusic, valMusic, settings.musicVol], [rangeSfx, valSfx, settings.sfxVol], [rangeNarrator, valNarrator, settings.narratorVol]].forEach(([el, v, val]) => { el.value = val; el.style.setProperty("--val", `${val}%`); v.textContent = `${val}%`; });
+      toggleMute.classList.toggle("on", settings.muted); toggleDayNight.classList.toggle("on", settings.realDayNight); toggleSubtitles.classList.toggle("on", settings.subtitles); toggleGfx.classList.toggle("on", settings.highGraphics); toggleHaptics.classList.toggle("on", settings.haptics);
       hajiDialogueBox.style.opacity = storyDialogueBox.style.opacity = settings.subtitles ? "1" : "0";
-      document.body.classList.toggle("low-gfx", !settings.highGraphics);
-      syncAllVolumes();
+      document.body.classList.toggle("low-gfx", !settings.highGraphics); syncAllVolumes();
     }
     syncSettingsUI();
+    [[rangeMaster, "masterVol"], [rangeMusic, "musicVol"], [rangeSfx, "sfxVol"], [rangeNarrator, "narratorVol"]].forEach(([el, k]) => el.addEventListener("input", () => { settings[k] = Number(el.value); if (settings[k] > 0 && settings.muted) settings.muted = false; saveSettings(); syncSettingsUI(); }));
+    [[toggleMute, "muted"], [toggleDayNight, "realDayNight"], [toggleSubtitles, "subtitles"], [toggleGfx, "highGraphics"], [toggleHaptics, "haptics"]].forEach(([b, k]) => b.addEventListener("click", () => { settings[k] = !settings[k]; saveSettings(); playUiChime(settings[k] ? 622 : 440, 0.1); syncSettingsUI(); }));
+    document.getElementById("btn-open-settings").addEventListener("click", () => { playUiChime(587, 0.1); settingsStatus.className = "status-msg"; document.getElementById("input-display-name").value = (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || ""; showScreen("settings"); });
+    document.getElementById("btn-close-settings").addEventListener("click", () => showScreen("menu"));
+    document.getElementById("btn-save-display-name").addEventListener("click", async () => { const n = document.getElementById("input-display-name").value.trim(); if (n.length < 2) return showStatus(settingsStatus, "حداقل ۲ حرف وارد کنید.", true); menuUsername.textContent = n; if (currentPlayerData) currentPlayerData.username = n; if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { username: n }, { merge: true }); } catch (e) {} showStatus(settingsStatus, "نام نمایشی تغییر کرد ✓", false); });
+    document.getElementById("btn-reset-settings").addEventListener("click", () => { settings = { ...DEFAULT_SETTINGS }; saveSettings(); syncSettingsUI(); showStatus(settingsStatus, "بازنشانی شد ✓", false); });
 
-    [[rangeMaster, valMaster, "masterVol"], [rangeMusic, valMusic, "musicVol"], [rangeSfx, valSfx, "sfxVol"], [rangeNarrator, valNarrator, "narratorVol"]].forEach(([el, v, k]) => {
-      el.addEventListener("input", () => { settings[k] = Number(el.value); if (settings[k] > 0 && settings.muted) settings.muted = false; saveSettings(); syncSettingsUI(); });
-    });
-    [[toggleMute, "muted"], [toggleDayNight, "realDayNight"], [toggleSubtitles, "subtitles"], [toggleGfx, "highGraphics"], [toggleHaptics, "haptics"]].forEach(([btn, k]) => {
-      btn.addEventListener("click", () => { settings[k] = !settings[k]; saveSettings(); playUiChime(settings[k] ? 622 : 440, 0.1); syncSettingsUI(); });
-    });
-
-    document.getElementById("btn-open-settings").addEventListener("click", () => {
-      playUiChime(587, 0.1);
-      settingsStatus.className = "status-msg";
-      inputDisplayName.value = (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "";
-      showScreen("settings");
-    });
-    document.getElementById("btn-close-settings").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
-    document.getElementById("btn-save-display-name").addEventListener("click", async () => {
-      const n = inputDisplayName.value.trim();
-      if (n.length < 2) return showStatus(settingsStatus, "نام نمایشی باید حداقل ۲ حرف باشد.", true);
-      menuUsername.textContent = n;
-      if (currentPlayerData) currentPlayerData.username = n;
-      if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { username: n }, { merge: true }); } catch (e) {}
-      playUiChime(659, 0.12);
-      showStatus(settingsStatus, "نام نمایشی با موفقیت تغییر کرد ✓", false);
-    });
-    document.getElementById("btn-reset-settings").addEventListener("click", () => {
-      settings = { ...DEFAULT_SETTINGS }; saveSettings(); playUiChime(523, 0.11); syncSettingsUI();
-      showStatus(settingsStatus, "تنظیمات به حالت پیش‌فرض بازگشت ✓", false);
-    });
-
-    // نظرسنجی
-    const starBtns = Array.from(document.querySelectorAll(".star-btn"));
-    const ratingMoodLabel = document.getElementById("rating-mood-label");
-    const surveyComment = document.getElementById("survey-comment");
-    const surveyStatus = document.getElementById("survey-status");
-    const reviewsListEl = document.getElementById("reviews-list");
-    const reviewsStatsEl = document.getElementById("reviews-stats");
-    let selectedRating = 0, localReviewsCache = [];
-
-    const RATING_MOODS = ["", "نیاز به بهبود جدی دارد 🛠️", "معمولی بود، جای پیشرفت دارد 🌤️", "خوب و سرگرم‌کننده بود 👍", "عالی و خیلی جذاب بود! 🌟", "شاهکار و بی‌نظیر بود! 👑✨"];
-    const paintStars = c => starBtns.forEach(b => b.classList.toggle("lit", Number(b.dataset.val) <= c));
-    starBtns.forEach(b => {
-      const v = Number(b.dataset.val);
-      b.addEventListener("mouseenter", () => paintStars(v));
-      b.addEventListener("mouseleave", () => paintStars(selectedRating));
-      b.addEventListener("click", () => { selectedRating = v; paintStars(v); ratingMoodLabel.textContent = RATING_MOODS[v]; playUiChime(392 + v * 52, 0.12); });
-    });
-
+    let selectedRating = 0, localReviewsCache = [], localTicketsCache = [], selectedSupportFile = null;
+    const starBtns = Array.from(document.querySelectorAll(".star-btn")), surveyStatus = document.getElementById("survey-status");
+    starBtns.forEach(b => b.addEventListener("click", () => { selectedRating = Number(b.dataset.val); starBtns.forEach(x => x.classList.toggle("lit", Number(x.dataset.val) <= selectedRating)); document.getElementById("rating-mood-label").textContent = ["", "نیاز به بهبود", "معمولی", "خوب 👍", "عالی 🌟", "شاهکار 👑"][selectedRating]; playUiChime(400 + selectedRating * 50, 0.12); }));
     async function loadReviewsFromDb() {
-      if (fbDb && fbMods.getDocs) {
-        try {
-          const snap = await fbMods.getDocs(fbMods.collection(fbDb, REVIEWS_COL));
-          localReviewsCache = [];
-          snap.forEach(d => localReviewsCache.push(d.data()));
-          localReviewsCache.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        } catch (e) {}
-      }
+      if (fbDb && fbMods.getDocs) { try { const snap = await fbMods.getDocs(fbMods.collection(fbDb, REVIEWS_COL)); localReviewsCache = []; snap.forEach(d => localReviewsCache.push(d.data())); localReviewsCache.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)); } catch (e) {} }
       const avg = localReviewsCache.length ? (localReviewsCache.reduce((a, r) => a + (Number(r.rating) || 5), 0) / localReviewsCache.length).toFixed(1) : "5.0";
-      reviewsStatsEl.innerHTML = `میانگین: <strong>${toFa(avg)}</strong> از ۵ | <strong>${toFa(localReviewsCache.length)}</strong> رأی`;
-      reviewsListEl.innerHTML = localReviewsCache.length
-        ? localReviewsCache.map(r => `<div class="review-card"><div class="review-card-top"><div class="review-author"><span class="review-avatar-badge">${esc((r.authorName || "ک")[0])}</span><span>${esc(r.authorName || "کدخدا")}</span></div><div class="review-stars">${"★".repeat(r.rating || 5)}${"☆".repeat(5 - (r.rating || 5))}</div></div><div class="review-body">${r.comment ? esc(r.comment) : '<span style="color:#64748b;font-style:italic;">امتیاز بدون متن ثبت شده است.</span>'}</div></div>`).join("")
-        : `<div class="empty-state-box">اولین نفری باش که به آبادینو امتیاز می‌دهد! ✨</div>`;
+      document.getElementById("reviews-stats").innerHTML = `میانگین: <strong>${toFa(avg)}</strong> از ۵ | <strong>${toFa(localReviewsCache.length)}</strong> رأی`;
+      document.getElementById("reviews-list").innerHTML = localReviewsCache.length ? localReviewsCache.map(r => `<div class="review-card"><div class="review-card-top"><div class="review-author"><span class="review-avatar-badge">${esc((r.authorName || "ک")[0])}</span><span>${esc(r.authorName || "کدخدا")}</span></div><div class="review-stars">${"★".repeat(r.rating || 5)}</div></div><div class="review-body">${esc(r.comment || "امتیاز ثبت شد")}</div></div>`).join("") : `<div class="empty-state-box">اولین نفری باش که امتیاز می‌دهد! ✨</div>`;
     }
-
     document.getElementById("btn-open-survey").addEventListener("click", () => { playUiChime(587, 0.1); surveyStatus.className = "status-msg"; showScreen("survey"); loadReviewsFromDb(); });
-    document.getElementById("btn-close-survey").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+    document.getElementById("btn-close-survey").addEventListener("click", () => showScreen("menu"));
     document.getElementById("btn-submit-survey").addEventListener("click", async () => {
-      if (selectedRating < 1) return showStatus(surveyStatus, "لطفاً اول از ۱ تا ۵ ستاره انتخاب کن ⭐", true);
-      const rev = { uid: currentUser ? currentUser.uid : "g_" + Date.now(), authorName: (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "کدخدا", rating: selectedRating, comment: surveyComment.value.trim(), createdAtMs: Date.now() };
+      if (selectedRating < 1) return showStatus(surveyStatus, "ابتدا ستاره انتخاب کن ⭐", true);
+      const rev = { uid: currentUser ? currentUser.uid : "g_" + Date.now(), authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", rating: selectedRating, comment: document.getElementById("survey-comment").value.trim(), createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, REVIEWS_COL, currentUser.uid), rev); } catch (e) {}
-      localReviewsCache = [rev, ...localReviewsCache.filter(r => r.uid !== rev.uid)];
-      surveyComment.value = "";
-      playUiChime(659, 0.13);
-      loadReviewsFromDb();
-      showStatus(surveyStatus, "نظرت با موفقیت ثبت شد! ممنون از همراهیت 💛", false);
+      localReviewsCache = [rev, ...localReviewsCache.filter(r => r.uid !== rev.uid)]; document.getElementById("survey-comment").value = ""; loadReviewsFromDb(); showStatus(surveyStatus, "نظرت ثبت شد 💛", false);
     });
 
-    // پشتیبانی
-    const supportSubject = document.getElementById("support-subject"), supportMessage = document.getElementById("support-message"), supportFileInput = document.getElementById("support-file-input"), supportFileChip = document.getElementById("support-file-chip"), supportFileName = document.getElementById("support-file-name"), supportStatus = document.getElementById("support-status"), supportTicketsList = document.getElementById("support-tickets-list");
-    let localTicketsCache = [], selectedSupportFile = null;
-
+    const supportFileInput = document.getElementById("support-file-input"), supportStatus = document.getElementById("support-status");
     document.getElementById("btn-open-support").addEventListener("click", () => { playUiChime(587, 0.1); supportStatus.className = "status-msg"; showScreen("support"); loadTicketsFromDb(); });
-    document.getElementById("btn-close-support").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
-    document.getElementById("btn-upload-file").addEventListener("click", () => { playUiChime(523, 0.09); supportFileInput.click(); });
-    supportFileInput.addEventListener("change", () => {
-      const f = supportFileInput.files && supportFileInput.files[0];
-      if (!f) return;
-      selectedSupportFile = f;
-      supportFileName.textContent = `📎 ${f.name} (${toFa(Math.max(1, Math.round(f.size / 1024)))} کیلوبایت)`;
-      supportFileChip.classList.remove("hidden");
-    });
-    document.getElementById("btn-remove-file").addEventListener("click", () => { selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden"); });
-
+    document.getElementById("btn-close-support").addEventListener("click", () => showScreen("menu"));
+    document.getElementById("btn-upload-file").addEventListener("click", () => supportFileInput.click());
+    supportFileInput.addEventListener("change", () => { const f = supportFileInput.files[0]; if (!f) return; selectedSupportFile = f; document.getElementById("support-file-name").textContent = `📎 ${f.name}`; document.getElementById("support-file-chip").classList.remove("hidden"); });
+    document.getElementById("btn-remove-file").addEventListener("click", () => { selectedSupportFile = null; supportFileInput.value = ""; document.getElementById("support-file-chip").classList.add("hidden"); });
     async function loadTicketsFromDb() {
-      if (fbDb && fbMods.getDocs && currentUser) {
-        try {
-          const snap = await fbMods.getDocs(fbMods.collection(fbDb, SUPPORT_COL));
-          localTicketsCache = [];
-          snap.forEach(d => { if (d.data().uid === currentUser.uid) localTicketsCache.push(d.data()); });
-          localTicketsCache.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        } catch (e) {}
-      }
-      supportTicketsList.innerHTML = localTicketsCache.length
-        ? localTicketsCache.map(t => `<div class="review-card"><div class="review-card-top"><div class="review-author" style="color:var(--gold-light);">${esc(t.subject)}</div><span class="ticket-badge">${esc(t.status || "در انتظار بررسی")}</span></div><div class="review-body">${esc(t.message)}</div>${t.fileName ? `<div style="margin-top:6px;font-size:0.75rem;color:var(--turquoise-bright);">📎 پیوست: ${esc(t.fileName)}</div>` : ""}</div>`).join("")
-        : `<div class="empty-state-box">هنوز پیامی برای پشتیبانی ارسال نکرده‌اید.</div>`;
+      if (fbDb && fbMods.getDocs && currentUser) { try { const snap = await fbMods.getDocs(fbMods.collection(fbDb, SUPPORT_COL)); localTicketsCache = []; snap.forEach(d => { if (d.data().uid === currentUser.uid) localTicketsCache.push(d.data()); }); } catch (e) {} }
+      document.getElementById("support-tickets-list").innerHTML = localTicketsCache.length ? localTicketsCache.map(t => `<div class="review-card"><div class="review-card-top"><div class="review-author" style="color:var(--gold-light);">${esc(t.subject)}</div><span class="ticket-badge">در انتظار بررسی</span></div><div class="review-body">${esc(t.message)}</div></div>`).join("") : `<div class="empty-state-box">هنوز پیامی ارسال نکرده‌اید.</div>`;
     }
-
     document.getElementById("btn-send-support").addEventListener("click", async () => {
-      const s = supportSubject.value.trim(), m = supportMessage.value.trim();
-      if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
-      if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.0.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const s = document.getElementById("support-subject").value.trim(), m = document.getElementById("support-message").value.trim();
+      if (s.length < 2 || m.length < 5) return showStatus(supportStatus, "موضوع و شرح پیام را کامل بنویسید.", true);
+      const tk = { uid: currentUser ? currentUser.uid : "guest", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
-      localTicketsCache = [tk, ...localTicketsCache];
-      supportSubject.value = supportMessage.value = "";
-      selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
-      playUiChime(659, 0.13);
-      loadTicketsFromDb();
-      showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
+      localTicketsCache = [tk, ...localTicketsCache]; document.getElementById("support-subject").value = document.getElementById("support-message").value = ""; selectedSupportFile = null; document.getElementById("support-file-chip").classList.add("hidden"); loadTicketsFromDb(); showStatus(supportStatus, "پیام ارسال شد ✓", false);
     });
 
-    // =========================================================
-    // ۵. اتصال Firebase (دیتابیس کاملاً تمیز و بدون آبادی فیک)
-    // =========================================================
+    // ۷. Firebase (کلکسیون‌های کاملاً تمیز v8)
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
-    const PLAYERS_COL = "players_v8";
-    const REVIEWS_COL = "reviews_v8";
-    const SUPPORT_COL = "support_v8";
-    const INTERACTIONS_COL = "interactions_v8";
-    const REPORTS_COL = "reports_v8";
-
+    const PLAYERS_COL = "players_v8", REVIEWS_COL = "reviews_v8", SUPPORT_COL = "support_v8";
     async function loadAllWorldAbadis() {
       const list = [];
-      if (fbDb && fbMods.getDocs) {
-        try {
-          const snap = await fbMods.getDocs(fbMods.collection(fbDb, PLAYERS_COL));
-          snap.forEach(d => {
-            const data = d.data();
-            if (data && data.abadiName) list.push(data);
-          });
-          // مرتب‌سازی بر اساس تعداد نشان اعتبار و سپس زمان ساخت
-          list.sort((a, b) => ((b.endorsedBy?.length || 0) - (a.endorsedBy?.length || 0)) || ((a.createdAtMs || 0) - (b.createdAtMs || 0)));
-        } catch (e) {}
-      }
-      allWorldAbadis = list;
-      return list;
+      if (fbDb && fbMods.getDocs) { try { const snap = await fbMods.getDocs(fbMods.collection(fbDb, PLAYERS_COL)); snap.forEach(d => { if (d.data() && d.data().abadiName) list.push(d.data()); }); } catch (e) {} }
+      allWorldAbadis = list; return list;
     }
-
     async function initFirebase() {
       try {
         const [appMod, authMod, dbMod] = await Promise.all([
@@ -917,29 +1271,11 @@
           import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
           import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
         ]);
-        const app = appMod.initializeApp({
-          apiKey: "AIzaSyBElP3rnhWdOo90BQGadmKbL8LNARPgcoE",
-          authDomain: "abadino-61020.firebaseapp.com",
-          projectId: "abadino-61020",
-          storageBucket: "abadino-61020.firebasestorage.app",
-          messagingSenderId: "858421828579",
-          appId: "1:858421828579:web:7d81f8afded6d81977ded6"
-        });
-        fbAuth = authMod.getAuth(app);
-        fbDb = dbMod.getFirestore(app);
-        fbProvider = new authMod.GoogleAuthProvider();
-        fbMods = { ...authMod, ...dbMod };
-
+        const app = appMod.initializeApp({ apiKey: "AIzaSyBElP3rnhWdOo90BQGadmKbL8LNARPgcoE", authDomain: "abadino-61020.firebaseapp.com", projectId: "abadino-61020", storageBucket: "abadino-61020.firebasestorage.app", messagingSenderId: "858421828579", appId: "1:858421828579:web:7d81f8afded6d81977ded6" });
+        fbAuth = authMod.getAuth(app); fbDb = dbMod.getFirestore(app); fbProvider = new authMod.GoogleAuthProvider(); fbMods = { ...authMod, ...dbMod };
         authMod.onAuthStateChanged(fbAuth, async (user) => {
-          currentUser = user;
-          if (!passedIntro) return;
-          if (!user) {
-            currentPlayerData = null;
-            document.getElementById("btn-google-login").disabled = false;
-            document.getElementById("auth-status").className = "status-msg";
-            showScreen("auth");
-            return;
-          }
+          currentUser = user; if (!passedIntro) return;
+          if (!user) { currentPlayerData = null; document.getElementById("btn-google-login").disabled = false; showScreen("auth"); return; }
           await loadUserAndOpenMenu(user);
         });
       } catch (e) {}
@@ -947,151 +1283,24 @@
     initFirebase();
 
     async function loadUserAndOpenMenu(user) {
-      try {
-        const snap = await fbMods.getDoc(fbMods.doc(fbDb, PLAYERS_COL, user.uid));
-        currentPlayerData = snap.exists() ? snap.data() : null;
-        menuUsername.textContent = (currentPlayerData && currentPlayerData.username) || user.displayName || "کدخدا";
-      } catch (e) {
-        menuUsername.textContent = user.displayName || "کدخدا";
-      }
+      try { const snap = await fbMods.getDoc(fbMods.doc(fbDb, PLAYERS_COL, user.uid)); currentPlayerData = snap.exists() ? snap.data() : null; menuUsername.textContent = (currentPlayerData && currentPlayerData.username) || user.displayName || "کدخدا"; }
+      catch (e) { menuUsername.textContent = user.displayName || "کدخدا"; }
       showScreen("menu");
     }
+    async function proceedAfterHaji() { playUiChime(523, 0.1); activePlayToken++; audioLoadingToast.classList.add("hidden"); narratorAudio.pause(); duckMusic(false); if (currentUser) await loadUserAndOpenMenu(currentUser); else showScreen("auth"); }
+    btnGoRegister.addEventListener("click", proceedAfterHaji); btnSkipHaji.addEventListener("click", proceedAfterHaji);
 
-    async function proceedAfterHaji() {
-      playUiChime(523, 0.1);
-      activePlayToken++;
-      audioLoadingToast.classList.add("hidden");
-      narratorAudio.pause();
-      duckMusic(false);
-      if (currentUser) await loadUserAndOpenMenu(currentUser);
-      else showScreen("auth");
-    }
-    btnGoRegister.addEventListener("click", proceedAfterHaji);
-    btnSkipHaji.addEventListener("click", proceedAfterHaji);
-
-    const btnGoogleLogin = document.getElementById("btn-google-login");
-    const authStatus = document.getElementById("auth-status");
-    btnGoogleLogin.addEventListener("click", async () => {
-      playUiChime(523, 0.1);
-      if (!fbAuth) { showStatus(authStatus, "در حال اتصال به سرور گوگل...", true); await initFirebase(); return; }
-      btnGoogleLogin.disabled = true;
-      showStatus(authStatus, "در حال اتصال به حساب گوگل...", false);
+    document.getElementById("btn-google-login").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-google-login"), st = document.getElementById("auth-status");
+      playUiChime(523, 0.1); if (!fbAuth) { showStatus(st, "در حال اتصال به سرور گوگل...", true); await initFirebase(); return; }
+      btn.disabled = true; showStatus(st, "در حال اتصال به حساب گوگل...", false);
       try { await fbMods.signInWithPopup(fbAuth, fbProvider); }
-      catch (err) {
-        showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. لطفاً در کروم باز کنید و فیلترشکن را بررسی کنید.", true);
-        btnGoogleLogin.disabled = false;
-      }
+      catch (err) { showStatus(st, err.code === "auth/popup-closed-by-user" ? "پنجره ورود بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btn.disabled = false; }
     });
 
-    // =========================================================
-    // ۶. اتصال ماژول نقشه واقعی ایران (map.js)
-    // =========================================================
-    if (window.ABADINO_MAP) {
-      window.ABADINO_MAP.init({
-        getCurrentUser: () => currentUser,
-        getCurrentPlayer: () => currentPlayerData,
-        toFa,
-        esc,
-        playChime: playUiChime,
-        showStatus,
-        onBackToMenu: () => showScreen("menu"),
-        onSaveAbadi: async ({ username, abadiName, province, city, referralCode }) => {
-          if (!currentUser || !fbDb) return false;
-          const data = {
-            uid: currentUser.uid,
-            email: currentUser.email,
-            username,
-            abadiName,
-            province,
-            city,
-            referralCode,
-            endorsedBy: [],
-            size: "روستای نوپا",
-            mood: "شاد",
-            createdAtMs: Date.now()
-          };
-          try {
-            await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), data);
-            currentPlayerData = data;
-            menuUsername.textContent = username;
-            const updated = await loadAllWorldAbadis();
-            window.ABADINO_MAP.setAbadis(updated);
-            return true;
-          } catch (e) { return false; }
-        },
-        onRenameAbadi: async (newName) => {
-          if (!currentUser || !fbDb || !currentPlayerData) return;
-          currentPlayerData.abadiName = newName;
-          try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { abadiName: newName }, { merge: true }); } catch (e) {}
-          const updated = await loadAllWorldAbadis();
-          window.ABADINO_MAP.setAbadis(updated);
-        },
-        onEndorseAbadi: async (targetUid) => {
-          if (!currentUser || !fbDb || targetUid === currentUser.uid) return null;
-          const target = allWorldAbadis.find(x => x.uid === targetUid);
-          if (!target) return null;
-          const list = Array.isArray(target.endorsedBy) ? [...target.endorsedBy] : [];
-          if (list.includes(currentUser.uid)) return list.length;
-          list.push(currentUser.uid);
-          target.endorsedBy = list;
-          try {
-            await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, targetUid), { endorsedBy: list }, { merge: true });
-            return list.length;
-          } catch (e) { return null; }
-        },
-        onSendInteraction: async (targetUid, type, content) => {
-          if (!currentUser || !fbDb) return;
-          try {
-            await fbMods.setDoc(fbMods.doc(fbDb, INTERACTIONS_COL, `${currentUser.uid}_${Date.now()}`), {
-              fromUid: currentUser.uid,
-              fromName: (currentPlayerData && currentPlayerData.username) || "کدخدا",
-              toUid: targetUid,
-              type,
-              content,
-              createdAtMs: Date.now()
-            });
-          } catch (e) {}
-        },
-        onReportAbadi: async (targetUid, reason) => {
-          if (!currentUser || !fbDb) return;
-          try {
-            await fbMods.setDoc(fbMods.doc(fbDb, REPORTS_COL, `${currentUser.uid}_${Date.now()}`), {
-              reporterUid: currentUser.uid,
-              targetUid,
-              reason,
-              createdAtMs: Date.now()
-            });
-          } catch (e) {}
-        },
-        onEnterVillage: () => {
-          alert(`خوش آمدی کدخدا ${currentPlayerData.username}!\nسرزمین «${currentPlayerData.abadiName}» در ${currentPlayerData.city} آماده است. در قدم بعدی فایل village.js (ساخت‌وساز داخل آبادی) را همین‌جا وصل می‌کنیم!`);
-        }
-      });
-    }
-
-    document.getElementById("btn-enter-land").addEventListener("click", async () => {
-      playUiChime(659, 0.12);
-      showScreen("world");
-      const list = await loadAllWorldAbadis();
-      if (window.ABADINO_MAP) window.ABADINO_MAP.open(list);
-    });
-
-    document.getElementById("btn-logout-menu").addEventListener("click", async () => {
-      playUiChime(440, 0.09);
-      if (fbAuth) await fbMods.signOut(fbAuth);
-      showScreen("auth");
-    });
-
-    document.getElementById("btn-reset-test").addEventListener("click", async () => {
-      if (!currentUser || !fbDb) return;
-      try {
-        await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid));
-        currentPlayerData = null;
-        alert("اکانت تست شما با موفقیت پاک شد!");
-      } catch (e) {
-        alert("خطا در پاک کردن اکانت تست.");
-      }
-    });
+    document.getElementById("btn-enter-land").addEventListener("click", async () => { playUiChime(659, 0.12); showScreen("world"); await loadAllWorldAbadis(); renderWorldUI(); });
+    document.getElementById("btn-logout-menu").addEventListener("click", async () => { playUiChime(440, 0.09); if (fbAuth) await fbMods.signOut(fbAuth); showScreen("auth"); });
+    document.getElementById("btn-reset-test").addEventListener("click", async () => { if (!currentUser || !fbDb) return; try { await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid)); currentPlayerData = null; alert("اکانت تست شما پاک شد!"); } catch (e) {} });
   </script>
 </body>
 </html>
