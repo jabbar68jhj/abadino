@@ -11,7 +11,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
 
@@ -59,7 +59,7 @@
     <p class="tap-hint">برای آغاز سفر لمس کنید</p>
   </div>
 
-  <!-- مرحله ۲: حاج کریم (فقط بار اول) -->
+  <!-- مرحله ۲: حاج کریم (فقط برای کاربران ثبت‌نام‌نشده) -->
   <div id="stage-haji" class="hidden">
     <div class="haji-hero-visual">
       <div class="haji-glow-ring">
@@ -118,7 +118,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۶.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۷.۰</div>
   </div>
 
   <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
@@ -387,11 +387,10 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=19"></script>
-  <script src="story.js?v=19"></script>
-  <script src="map.js?v=19"></script>
+  <script src="data.js?v=20"></script>
+  <script src="story.js?v=20"></script>
+  <script src="map.js?v=20"></script>
   <script>
-    // بارگذاری بدون کشِ village.js برای اطمینان از اجرای آخرین نسخه
     const vScript = document.createElement("script");
     vScript.src = "village.js?t=" + Date.now();
     document.body.appendChild(vScript);
@@ -485,7 +484,7 @@
     };
     const globalBackBtn = document.getElementById("global-back-btn");
     const storyEngine = window.ABADINO_VISUALS ? window.ABADINO_VISUALS.createStoryEngine(storyAudio) : null;
-    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], villageInited = false;
+    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], villageInited = false, authResolved = false;
 
     function showScreen(name) {
       currentScreen = name;
@@ -524,22 +523,17 @@
       duckMusic(true); safePlayAudio(narratorAudio);
     }
 
-    // صفحه اول: فقط بار اول ویس و صحنه حاج کریم پخش شود؛ دفعات بعد مستقیم برود به منو/ورود
+    // صفحه اول: اگر قبلاً با گوگل ثبت‌نام و ورود کرده باشد، مستقیم به منو می‌رود؛ وگرنه صحنه حاج کریم و سپس ورود گوگل
     screens.intro.addEventListener("click", async () => {
       passedIntro = true;
       playUiChime(523.25, 0.12);
       preloadStoryToMemory();
       startBgm();
 
-      let seenHaji = false;
-      try { seenHaji = localStorage.getItem("abadino_seen_haji_v1") === "1"; } catch (e) {}
-
-      if (!seenHaji) {
-        try { localStorage.setItem("abadino_seen_haji_v1", "1"); } catch (e) {}
-        startHajiScene();
+      if (currentUser) {
+        await loadUserAndOpenMenu(currentUser);
       } else {
-        if (currentUser) await loadUserAndOpenMenu(currentUser);
-        else showScreen("auth");
+        startHajiScene();
       }
     });
 
@@ -648,7 +642,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.6.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.7.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -688,8 +682,19 @@
         });
         fbAuth = authMod.getAuth(app); fbDb = dbMod.getFirestore(app); fbProvider = new authMod.GoogleAuthProvider(); fbMods = { ...authMod, ...dbMod };
         authMod.onAuthStateChanged(fbAuth, async (user) => {
-          currentUser = user; if (!passedIntro) return;
-          if (!user) { currentPlayerData = null; document.getElementById("btn-google-login").disabled = false; document.getElementById("auth-status").className = "status-msg"; showScreen("auth"); return; }
+          currentUser = user;
+          authResolved = true;
+          if (!passedIntro) return;
+          if (!user) {
+            currentPlayerData = null;
+            document.getElementById("btn-google-login").disabled = false;
+            document.getElementById("auth-status").className = "status-msg";
+            if (currentScreen !== "haji") showScreen("auth");
+            return;
+          }
+          // اگر کاربر لاگین شده بود و روی حاج کریم یا auth بود، مستقیم برود به منو
+          narratorAudio.pause();
+          duckMusic(false);
           await loadUserAndOpenMenu(user);
         });
       } catch (e) {}
@@ -718,6 +723,7 @@
       if (!villageInited && window.ABADINO_VILLAGE) {
         window.ABADINO_VILLAGE.init({
           playChime: playUiChime,
+          toFa,
           onBackToWorld: () => showScreen("world")
         });
         villageInited = true;
@@ -801,8 +807,11 @@
         },
         onEnterVillage: () => {
           ensureVillageReady();
-          showScreen("village");
-          if (window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.open(currentPlayerData);
+          if (window.ABADINO_VILLAGE) {
+            window.ABADINO_VILLAGE.openWithClouds(currentPlayerData, allWorldAbadis, () => {
+              showScreen("village");
+            });
+          }
         }
       });
     }
