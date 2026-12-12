@@ -12,15 +12,24 @@
     :root {
       --font-display: 'Lalezar', 'Vazirmatn', sans-serif;
       --font-body: 'Vazirmatn', system-ui, -apple-system, Tahoma, sans-serif;
-      --gold-bright: #fff6c4;
+
+      /* پالت گرانیتی لوکس + طلایی + فیروزه‌ای */
+      --granite-950: #0e1014;
+      --granite-900: #161920;
+      --granite-850: #1c2028;
+      --granite-800: #242933;
+      --granite-700: #323946;
+      --granite-highlight: rgba(255, 255, 255, 0.07);
+
+      --gold-bright: #fff5c0;
       --gold-light: #fde68a;
       --gold: #f5b942;
       --gold-deep: #b45309;
       --turquoise: #14b8a6;
       --turquoise-glow: rgba(20, 184, 166, 0.35);
-      --lapis-deep: #050914;
-      --text-main: #f8fafc;
-      --text-muted: #cbd5e1;
+
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
     }
 
     * {
@@ -36,74 +45,105 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: var(--lapis-deep);
+      background-color: var(--granite-950);
       color: var(--text-main);
     }
 
-    /* الگوی گره‌چینی ایرانی برای کارت‌ها و پنل‌ها */
-    .girih-pattern {
-      background-image: url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f5b942' stroke-opacity='0.06' stroke-width='1'%3E%3Cpath d='M36 0L46 26L72 36L46 46L36 72L26 46L0 36L26 26Z'/%3E%3Ccircle cx='36' cy='36' r='10'/%3E%3C/g%3E%3C/svg%3E");
+    /* حالت گرافیک پایین (حذف سایه‌های سنگین و بلور برای گوشی‌های ضعیف‌تر) */
+    body.low-gfx .dialogue-box,
+    body.low-gfx .modern-form-wrap,
+    body.low-gfx .survey-shell,
+    body.low-gfx .settings-shell,
+    body.low-gfx .circle-btn {
+      backdrop-filter: none !important;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65) !important;
+    }
+    body.low-gfx .shimmer-btn::after { display: none !important; }
+
+    /* بافت سنگ گرانیت + گره‌چینی ظریف ایرانی */
+    .granite-surface {
+      background-color: var(--granite-900);
+      background-image:
+        radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
+        radial-gradient(circle at 85% 100%, rgba(20, 184, 166, 0.08) 0%, transparent 45%),
+        url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f5b942' stroke-opacity='0.055' stroke-width='1'%3E%3Cpath d='M36 0L46 26L72 36L46 46L36 72L26 46L0 36L26 26Z'/%3E%3Ccircle cx='36' cy='36' r='9'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(165deg, rgba(36, 41, 51, 0.94) 0%, rgba(20, 23, 30, 0.97) 55%, rgba(14, 16, 20, 0.99) 100%);
     }
 
-    /* افکت درخشش متحرک روی دکمه‌های طلایی */
     .shimmer-btn { position: relative; overflow: hidden; }
     .shimmer-btn::after {
       content: "";
       position: absolute;
       top: 0; left: -120%;
       width: 60%; height: 100%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent);
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
       transform: skewX(-22deg);
-      animation: shimmerSweep 3.8s infinite;
+      animation: shimmerSweep 4s infinite;
       pointer-events: none;
     }
     @keyframes shimmerSweep {
       0% { left: -120%; }
-      35%, 100% { left: 160%; }
+      34%, 100% { left: 160%; }
     }
 
     #ambient-bg-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-      display: block;
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block;
     }
 
     .webview-banner {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      z-index: 999;
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999;
       background: linear-gradient(90deg, #92400e, #d97706);
-      color: #fff;
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-align: center;
-      padding: 8px 12px;
+      color: #fff; font-size: 0.78rem; font-weight: 700; text-align: center; padding: 8px 12px;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
     }
+
+    /* نشانگر ظریف لود شدن صدا در نت کند */
+    .audio-loading-toast {
+      position: fixed;
+      bottom: 144px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 150;
+      background: rgba(22, 25, 32, 0.92);
+      border: 1px solid rgba(245, 185, 66, 0.5);
+      color: var(--gold-light);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+    .spinner-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      border: 2px solid var(--gold); border-top-color: transparent;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     .floating-top-left { position: fixed; top: 18px; left: 18px; z-index: 120; display: flex; gap: 8px; }
     .floating-top-right { position: fixed; top: 18px; right: 18px; z-index: 120; display: flex; gap: 8px; }
 
     .circle-btn {
       width: 44px; height: 44px; border-radius: 50%;
-      background: rgba(10, 18, 34, 0.74);
+      background: rgba(24, 28, 36, 0.78);
       backdrop-filter: blur(12px);
-      border: 1px solid rgba(245, 185, 66, 0.48);
+      border: 1px solid rgba(245, 185, 66, 0.45);
       color: var(--gold-light);
       display: grid; place-items: center;
       cursor: pointer; font-size: 18px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
       transition: all 0.25s ease;
     }
-    .circle-btn:hover { border-color: var(--gold-bright); background: rgba(245, 185, 66, 0.2); transform: scale(1.06); }
+    .circle-btn:hover { border-color: var(--gold-bright); background: rgba(245, 185, 66, 0.18); transform: scale(1.06); }
     .circle-btn.active { border-color: var(--turquoise); color: #5eead4; box-shadow: 0 0 18px var(--turquoise-glow); }
 
     .hidden { display: none !important; }
 
-    /* مرحله ۱: صفحه اول سینمایی */
+    /* =========================================
+       مرحله ۱: صفحه اول سینمایی
+       ========================================= */
     #stage-intro {
       position: fixed; inset: 0; z-index: 20;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -111,16 +151,8 @@
       animation: fadeIn 0.9s ease;
     }
     .intro-shamsa-wrap { position: relative; width: 76px; height: 76px; margin-bottom: 10px; display: grid; place-items: center; }
-    .intro-shamsa-glow {
-      position: absolute; inset: -14px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(245, 185, 66, 0.35), transparent 70%);
-      filter: blur(8px);
-    }
-    .intro-shamsa {
-      width: 68px; height: 68px;
-      filter: drop-shadow(0 0 20px rgba(245, 185, 66, 0.65));
-      animation: slowSpin 42s linear infinite;
-    }
+    .intro-shamsa-glow { position: absolute; inset: -14px; border-radius: 50%; background: radial-gradient(circle, rgba(245, 185, 66, 0.32), transparent 70%); filter: blur(8px); }
+    .intro-shamsa { width: 68px; height: 68px; filter: drop-shadow(0 0 20px rgba(245, 185, 66, 0.65)); animation: slowSpin 42s linear infinite; }
     @keyframes slowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
     .intro-logo {
@@ -131,72 +163,72 @@
       filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.95));
       margin-bottom: 6px;
     }
-    .intro-tagline { font-size: 1.06rem; color: #e2e8f0; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95); margin-bottom: 24px; font-weight: 500; }
+    .intro-tagline { font-size: 1.06rem; color: #e5e7eb; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95); margin-bottom: 24px; font-weight: 500; }
     .gold-line-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; width: 250px; margin-bottom: 58px; }
     .gold-line { flex: 1; height: 1.5px; background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.95), transparent); }
     .gold-diamond { width: 10px; height: 10px; background: var(--turquoise); border: 1.5px solid var(--gold-bright); transform: rotate(45deg); box-shadow: 0 0 16px var(--turquoise); }
     .tap-hint {
       font-size: 1rem; color: var(--gold-bright); letter-spacing: 0.4px;
-      padding: 9px 24px; border-radius: 999px;
-      background: rgba(10, 18, 34, 0.48); border: 1px solid rgba(245, 185, 66, 0.3);
+      padding: 10px 26px; border-radius: 999px;
+      background: rgba(22, 25, 32, 0.62); border: 1px solid rgba(245, 185, 66, 0.38);
       backdrop-filter: blur(8px); animation: softPulse 2.3s infinite ease-in-out;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
     }
-    @keyframes softPulse { 0%, 100% { opacity: 0.55; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+    @keyframes softPulse { 0%, 100% { opacity: 0.58; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
     @keyframes fadeIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
 
-    /* مرحله ۲: صحنه حاج کریم */
+    /* =========================================
+       مرحله ۲: صحنه حاج کریم
+       ========================================= */
     #stage-haji {
       position: fixed; inset: 0; z-index: 20;
       display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-      background: linear-gradient(180deg, rgba(5, 9, 20, 0.22) 0%, rgba(5, 9, 20, 0.85) 70%, rgba(4, 7, 15, 0.98) 100%);
+      background: linear-gradient(180deg, rgba(14, 16, 20, 0.25) 0%, rgba(14, 16, 20, 0.86) 70%, rgba(10, 12, 16, 0.98) 100%);
       padding: 20px 18px 28px; animation: fadeIn 0.6s ease;
     }
     .haji-hero-visual { flex: 1; display: flex; align-items: center; justify-content: center; padding-top: 20px; }
     .haji-glow-ring {
       width: 226px; height: 226px; border-radius: 50%; padding: 5px;
       background: conic-gradient(from 0deg, var(--gold-bright), var(--gold), var(--turquoise), var(--gold-deep), var(--gold-bright));
-      box-shadow: 0 0 75px rgba(245, 185, 66, 0.42), 0 24px 55px rgba(0, 0, 0, 0.88);
+      box-shadow: 0 0 75px rgba(245, 185, 66, 0.38), 0 24px 55px rgba(0, 0, 0, 0.88);
       animation: floatGentle 4.5s ease-in-out infinite;
     }
     @keyframes floatGentle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-    .haji-glow-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #1a1f2c; border: 3px solid #08101f; }
+    .haji-glow-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #1c2028; border: 3px solid var(--granite-950); }
 
     .dialogue-panel { width: 100%; max-width: 520px; position: relative; }
     .skip-pill {
       position: absolute; top: -46px; left: 0;
-      background: rgba(11, 20, 38, 0.86); backdrop-filter: blur(10px);
+      background: rgba(24, 28, 36, 0.88); backdrop-filter: blur(10px);
       border: 1px solid rgba(245, 185, 66, 0.52); color: var(--gold-light);
       padding: 7px 20px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
     }
-    .skip-pill:hover { border-color: var(--gold-bright); background: rgba(245, 185, 66, 0.22); }
+    .skip-pill:hover { border-color: var(--gold-bright); background: rgba(245, 185, 66, 0.2); }
 
     .dialogue-box {
-      background: linear-gradient(160deg, rgba(14, 26, 48, 0.94), rgba(6, 11, 22, 0.97));
-      backdrop-filter: blur(18px); border: 1px solid rgba(245, 185, 66, 0.48);
+      background: linear-gradient(160deg, rgba(32, 37, 46, 0.94), rgba(18, 21, 27, 0.97));
+      backdrop-filter: blur(18px); border: 1px solid rgba(245, 185, 66, 0.45);
       border-radius: 22px; padding: 16px 18px;
       display: flex; align-items: center; gap: 14px; min-height: 110px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.84), inset 0 1px 0 var(--granite-highlight);
     }
-    .dialogue-avatar { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 1.5px solid var(--gold); flex-shrink: 0; background: #1e293b; }
+    .dialogue-avatar { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 1.5px solid var(--gold); flex-shrink: 0; background: var(--granite-800); }
     .dialogue-content { flex: 1; text-align: right; }
     .dialogue-speaker { font-family: var(--font-display); font-size: 1.12rem; color: var(--gold); margin-bottom: 3px; }
-    .dialogue-text { font-size: 0.94rem; line-height: 1.82; color: #f8fafc; min-height: 50px; transition: opacity 0.28s ease; }
+    .dialogue-text { font-size: 0.94rem; line-height: 1.82; color: #f3f4f6; min-height: 50px; transition: opacity 0.28s ease; }
 
     /* صفحات شناور */
     .floating-screen {
       position: fixed; inset: 0; z-index: 20;
       display: flex; align-items: center; justify-content: center;
       padding: 72px 20px 24px; overflow-y: auto;
-      background: radial-gradient(circle at center, rgba(11, 20, 38, 0.74) 0%, rgba(5, 9, 18, 0.96) 100%);
+      background: radial-gradient(circle at center, rgba(22, 25, 32, 0.72) 0%, rgba(10, 12, 16, 0.96) 100%);
       animation: fadeIn 0.45s ease;
     }
     .modern-form-wrap {
       width: 100%; max-width: 420px; text-align: center;
-      background-color: rgba(10, 18, 34, 0.9);
       border: 1px solid rgba(245, 185, 66, 0.36); border-radius: 26px; padding: 28px 22px;
       backdrop-filter: blur(18px);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--granite-highlight);
     }
     .section-title {
       font-family: var(--font-display); font-size: 2.35rem; font-weight: 400;
@@ -208,10 +240,10 @@
     .form-group label { display: block; font-size: 0.8rem; color: var(--gold-light); margin-bottom: 5px; font-weight: 700; }
     .glass-input {
       width: 100%; padding: 12px 14px; border-radius: 14px;
-      border: 1px solid rgba(245, 185, 66, 0.34); background: rgba(8, 15, 28, 0.86);
+      border: 1px solid rgba(245, 185, 66, 0.3); background: rgba(14, 17, 22, 0.88);
       color: #fff; font-size: 0.92rem; outline: none; transition: all 0.22s;
     }
-    .glass-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 18px rgba(245, 185, 66, 0.28); }
+    .glass-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 16px rgba(245, 185, 66, 0.26); }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
     .btn {
@@ -222,7 +254,7 @@
     }
     .btn-gold {
       background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 52%, #b45309 100%);
-      color: #160f05; box-shadow: 0 10px 28px rgba(245, 185, 66, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      color: #160f05; box-shadow: 0 10px 28px rgba(245, 185, 66, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
     }
     .btn-gold:hover { transform: translateY(-2px); filter: brightness(1.06); }
     .btn-google { background: #ffffff; color: #1e293b; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
@@ -233,30 +265,27 @@
     .status-error { display: block; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
     .status-info { display: block; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
 
-    .deed-box { background: rgba(8, 15, 28, 0.86); border: 1px solid rgba(245, 185, 66, 0.42); border-radius: 16px; padding: 16px; margin: 14px 0 20px; text-align: right; }
+    .deed-box { background: rgba(14, 17, 22, 0.88); border: 1px solid rgba(245, 185, 66, 0.38); border-radius: 16px; padding: 16px; margin: 14px 0 20px; text-align: right; }
     .deed-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed rgba(245, 185, 66, 0.22); font-size: 0.9rem; }
     .deed-row:last-child { border-bottom: none; }
     .deed-row span { color: var(--text-muted); }
     .deed-row strong { color: var(--gold-light); }
 
-    /* منوی اصلی */
+    /* =========================================
+       مرحله ۴: منوی اصلی گرانیتی و طلایی آبادینو
+       ========================================= */
     #stage-menu {
       position: fixed; inset: 0; z-index: 20;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 58px 18px 24px; animation: fadeIn 0.55s ease;
     }
     .menu-arch {
-      width: 100%; max-width: 386px; background-color: #091224;
-      background-image:
-        radial-gradient(circle at 50% 14%, rgba(20, 184, 166, 0.2) 0%, transparent 52%),
-        radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.18) 0%, transparent 45%),
-        url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f5b942' stroke-opacity='0.06' stroke-width='1'%3E%3Cpath d='M36 0L46 26L72 36L46 46L36 72L26 46L0 36L26 26Z'/%3E%3Ccircle cx='36' cy='36' r='10'/%3E%3C/g%3E%3C/svg%3E"),
-        linear-gradient(180deg, rgba(13, 25, 48, 0.96) 0%, rgba(6, 11, 22, 0.98) 100%);
+      width: 100%; max-width: 386px;
       border: 2px solid var(--gold); border-radius: 196px 196px 26px 26px;
       padding: 56px 24px 24px; text-align: center; position: relative;
-      box-shadow: 0 34px 85px rgba(0, 0, 0, 0.92), 0 0 48px rgba(245, 185, 66, 0.2), inset 0 0 50px rgba(20, 184, 166, 0.1);
+      box-shadow: 0 34px 85px rgba(0, 0, 0, 0.92), 0 0 46px rgba(245, 185, 66, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
-    .menu-arch::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(245, 185, 66, 0.34); border-radius: 188px 188px 18px 18px; pointer-events: none; }
+    .menu-arch::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(245, 185, 66, 0.32); border-radius: 188px 188px 18px 18px; pointer-events: none; }
     .menu-crown-svg { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 38px; height: 38px; filter: drop-shadow(0 0 12px rgba(245, 185, 66, 0.8)); }
     .menu-logo {
       font-family: var(--font-display); font-size: 3.6rem; font-weight: 400; line-height: 1.05;
@@ -268,61 +297,172 @@
     .menu-primary-btn {
       width: 100%; padding: 15px 18px; margin: 10px 0 22px; border-radius: 16px;
       border: 1.5px solid var(--gold-bright);
-      background: linear-gradient(135deg, rgba(245, 185, 66, 0.42), rgba(20, 184, 166, 0.25));
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.42), rgba(20, 184, 166, 0.22));
       color: var(--gold-bright); font-family: var(--font-display); font-size: 1.48rem; cursor: pointer;
-      box-shadow: 0 12px 32px rgba(245, 185, 66, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      box-shadow: 0 12px 32px rgba(245, 185, 66, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       transition: all 0.24s ease;
     }
-    .menu-primary-btn:hover { background: linear-gradient(135deg, rgba(245, 185, 66, 0.56), rgba(20, 184, 166, 0.35)); transform: translateY(-3px); }
+    .menu-primary-btn:hover { background: linear-gradient(135deg, rgba(245, 185, 66, 0.56), rgba(20, 184, 166, 0.32)); transform: translateY(-3px); }
 
     .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-bottom: 20px; }
     .menu-item-btn {
       background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px; padding: 11px 8px; color: #f1f5f9; font-size: 0.94rem; font-weight: 700; cursor: pointer; transition: all 0.22s ease;
+      border-radius: 14px; padding: 11px 8px; color: #f3f4f6; font-size: 0.94rem; font-weight: 700; cursor: pointer; transition: all 0.22s ease;
     }
     .menu-item-btn.active-item {
-      border-color: rgba(20, 184, 166, 0.62);
-      background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(245, 185, 66, 0.12));
-      color: var(--gold-bright); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      border-color: rgba(245, 185, 66, 0.38);
+      background: linear-gradient(145deg, rgba(48, 55, 68, 0.72), rgba(26, 30, 38, 0.85));
+      color: var(--gold-bright); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255,255,255,0.08);
     }
-    .menu-item-btn.active-item:hover { background: linear-gradient(135deg, rgba(20, 184, 166, 0.3), rgba(245, 185, 66, 0.24)); border-color: var(--gold-bright); transform: translateY(-2px); }
-    .menu-item-btn.inactive-item { color: rgba(203, 213, 225, 0.42); cursor: default; }
+    .menu-item-btn.active-item:hover { background: linear-gradient(145deg, rgba(245, 185, 66, 0.22), rgba(20, 184, 166, 0.18)); border-color: var(--gold-bright); transform: translateY(-2px); }
+    .menu-item-btn.inactive-item { color: rgba(156, 163, 175, 0.45); cursor: default; }
 
-    .user-pill { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(245, 185, 66, 0.34); border-radius: 999px; padding: 8px 18px; font-size: 0.82rem; }
+    .user-pill { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(245, 185, 66, 0.32); border-radius: 999px; padding: 8px 18px; font-size: 0.82rem; }
     .user-pill-name { color: var(--gold-light); font-weight: 800; }
-    .user-pill-sep { color: rgba(255, 255, 255, 0.25); }
+    .user-pill-sep { color: rgba(255, 255, 255, 0.22); }
     .user-pill-logout { background: none; border: none; color: #cbd5e1; font-size: 0.8rem; cursor: pointer; font-weight: 600; }
     .user-pill-logout:hover { color: #fca5a5; }
     .reset-test-btn { margin-top: 10px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; cursor: pointer; }
-    .arch-base { width: 100%; max-width: 408px; height: 13px; background: linear-gradient(90deg, #784212, var(--gold-bright), var(--gold), #784212); border-radius: 5px; margin-top: -2px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82); }
-    .version-badge { position: fixed; bottom: 16px; left: 18px; background: rgba(10, 18, 34, 0.84); border: 1px solid rgba(245, 185, 66, 0.34); padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--gold-light); backdrop-filter: blur(8px); }
+    .arch-base { width: 100%; max-width: 408px; height: 13px; background: linear-gradient(90deg, #784212, var(--gold-bright), var(--gold), #784212); border-radius: 5px; margin-top: -2px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.84); }
+    .version-badge { position: fixed; bottom: 16px; left: 18px; background: rgba(22, 25, 32, 0.86); border: 1px solid rgba(245, 185, 66, 0.34); padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--gold-light); backdrop-filter: blur(8px); }
 
-    /* بخش نظرسنجی آبادینو */
+    /* =========================================
+       بخش فاخر «تنظیمات آبادینو» (تم گرانیتی)
+       ========================================= */
+    #stage-settings {
+      position: fixed; inset: 0; z-index: 36;
+      display: flex; justify-content: center; padding: 16px 14px 28px; overflow-y: auto;
+      background: radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.12) 0%, transparent 45%), rgba(10, 12, 16, 0.92);
+      backdrop-filter: blur(12px); animation: fadeIn 0.35s ease;
+    }
+    .settings-shell {
+      width: 100%; max-width: 470px; margin: auto;
+      border: 1.5px solid rgba(245, 185, 66, 0.36); border-radius: 28px;
+      padding: 22px 20px 24px;
+      box-shadow: 0 30px 85px rgba(0, 0, 0, 0.92), inset 0 1px 0 var(--granite-highlight);
+      display: flex; flex-direction: column; gap: 15px;
+    }
+
+    .panel-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .panel-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .panel-icon-badge {
+      width: 36px; height: 36px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.22), rgba(50, 57, 70, 0.7));
+      border: 1px solid rgba(245, 185, 66, 0.5); display: grid; place-items: center; font-size: 18px;
+    }
+    .panel-title {
+      font-family: var(--font-display); font-size: 2rem; font-weight: 400;
+      background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 45%, var(--gold) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.1;
+    }
+    .panel-close-btn {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1; font-size: 18px; cursor: pointer; display: grid; place-items: center; transition: all 0.2s;
+    }
+    .panel-close-btn:hover { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.5); color: #fff; }
+
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 4px 2px;
+    }
+    .setting-label { font-size: 0.92rem; font-weight: 700; color: #e5e7eb; flex-shrink: 0; }
+    .setting-sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* دکمه انتخاب زبان */
+    .lang-segment {
+      display: inline-flex; background: rgba(12, 14, 19, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; padding: 3px;
+    }
+    .lang-opt {
+      border: none; background: transparent; color: var(--text-muted);
+      padding: 6px 16px; border-radius: 999px; font-size: 0.84rem; font-weight: 700; cursor: pointer; transition: all 0.22s;
+    }
+    .lang-opt.active {
+      background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+      color: #160f05; box-shadow: 0 3px 12px rgba(245, 185, 66, 0.35);
+    }
+
+    /* اسلایدر طلایی گرانیتی */
+    .slider-wrap { flex: 1; display: flex; align-items: center; gap: 10px; max-width: 245px; }
+    .gold-range {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px;
+      background: linear-gradient(90deg, var(--gold) 0%, var(--gold) var(--val, 70%), rgba(255,255,255,0.14) var(--val, 70%), rgba(255,255,255,0.14) 100%);
+      outline: none; cursor: pointer;
+    }
+    .gold-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, var(--gold-bright) 45%, var(--gold) 100%);
+      border: 2px solid #161920; box-shadow: 0 0 12px rgba(245, 185, 66, 0.75); cursor: pointer;
+    }
+    .range-val { font-size: 0.76rem; color: var(--gold-light); min-width: 32px; text-align: left; direction: ltr; }
+
+    /* سوییچ تاگل گرانیتی */
+    .toggle-switch {
+      position: relative; width: 52px; height: 28px; border-radius: 999px;
+      background: rgba(55, 62, 74, 0.85); border: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: pointer; transition: all 0.25s ease; flex-shrink: 0;
+    }
+    .toggle-switch::after {
+      content: ""; position: absolute; top: 3px; right: 3px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #cbd5e1; transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .toggle-switch.on {
+      background: linear-gradient(90deg, rgba(245, 185, 66, 0.55), rgba(20, 184, 166, 0.55));
+      border-color: var(--gold);
+    }
+    .toggle-switch.on::after {
+      right: 27px; background: var(--gold-bright); box-shadow: 0 0 12px rgba(245, 185, 66, 0.85);
+    }
+
+    .settings-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.22), transparent); margin: 2px 0; }
+
+    .name-edit-row { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 265px; }
+    .name-edit-row input {
+      flex: 1; padding: 9px 12px; border-radius: 12px;
+      border: 1px solid rgba(245, 185, 66, 0.34); background: rgba(12, 14, 19, 0.9);
+      color: #fff; font-size: 0.88rem; outline: none;
+    }
+    .name-edit-row input:focus { border-color: var(--gold-bright); }
+    .btn-mini-save {
+      padding: 9px 16px; border-radius: 12px;
+      border: 1px solid rgba(245, 185, 66, 0.55);
+      background: linear-gradient(180deg, rgba(245, 185, 66, 0.24), rgba(180, 83, 9, 0.24));
+      color: var(--gold-bright); font-size: 0.84rem; font-weight: 800; cursor: pointer;
+    }
+    .btn-mini-save:hover { background: var(--gold); color: #160f05; }
+
+    .settings-footer-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 6px;
+    }
+    .btn-reset-settings {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1; padding: 8px 14px; border-radius: 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-reset-settings:hover { border-color: var(--gold); color: var(--gold-light); }
+
+    /* بخش نظرسنجی آبادینو (تم گرانیتی) */
     #stage-survey {
       position: fixed; inset: 0; z-index: 35;
       display: flex; justify-content: center; padding: 16px 14px 24px; overflow-y: auto;
-      background: radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.14) 0%, transparent 45%), radial-gradient(circle at 50% 100%, rgba(20, 184, 166, 0.12) 0%, transparent 48%), rgba(6, 11, 22, 0.94);
+      background: radial-gradient(circle at 50% 0%, rgba(245, 185, 66, 0.12) 0%, transparent 45%), rgba(10, 12, 16, 0.93);
       backdrop-filter: blur(12px); animation: fadeIn 0.4s ease;
     }
     .survey-shell {
       width: 100%; max-width: 470px; min-height: calc(100vh - 40px); margin: 0 auto;
-      background-color: rgba(10, 18, 34, 0.92); border: 1.5px solid rgba(245, 185, 66, 0.35);
-      border-radius: 28px; padding: 22px 20px 28px;
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      border: 1.5px solid rgba(245, 185, 66, 0.36); border-radius: 28px; padding: 22px 20px 28px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.92), inset 0 1px 0 var(--granite-highlight);
       display: flex; flex-direction: column; gap: 16px;
     }
-    .survey-header { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }
-    .survey-title-wrap { display: flex; align-items: center; gap: 10px; }
-    .survey-star-badge { width: 36px; height: 36px; border-radius: 12px; background: linear-gradient(135deg, rgba(245, 185, 66, 0.25), rgba(20, 184, 166, 0.2)); border: 1px solid rgba(245, 185, 66, 0.55); display: grid; place-items: center; box-shadow: 0 0 18px rgba(245, 185, 66, 0.3); }
-    .survey-title { font-family: var(--font-display); font-size: 2rem; font-weight: 400; background: linear-gradient(180deg, #ffffff 0%, var(--gold-bright) 42%, var(--gold) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.1; }
-    .survey-close-btn { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); color: #cbd5e1; font-size: 18px; cursor: pointer; display: grid; place-items: center; }
-    .survey-close-btn:hover { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fff; }
     .survey-subtitle { font-size: 0.86rem; color: var(--text-muted); line-height: 1.75; text-align: right; }
 
-    .star-rating-zone { background: rgba(6, 12, 24, 0.65); border: 1px solid rgba(245, 185, 66, 0.2); border-radius: 20px; padding: 16px 12px 12px; text-align: center; }
+    .star-rating-zone { background: rgba(12, 14, 19, 0.72); border: 1px solid rgba(245, 185, 66, 0.22); border-radius: 20px; padding: 16px 12px 12px; text-align: center; }
     .stars-row { display: flex; justify-content: center; align-items: center; gap: 10px; direction: ltr; }
     .star-btn { background: none; border: none; cursor: pointer; padding: 4px; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
-    .star-btn svg { width: 42px; height: 42px; fill: rgba(148, 163, 184, 0.24); stroke: rgba(148, 163, 184, 0.45); stroke-width: 1.4; transition: all 0.25s ease; }
+    .star-btn svg { width: 42px; height: 42px; fill: rgba(156, 163, 175, 0.22); stroke: rgba(156, 163, 175, 0.42); stroke-width: 1.4; transition: all 0.25s ease; }
     .star-btn:hover { transform: scale(1.22) rotate(-6deg); }
     .star-btn.lit svg { fill: url(#starGoldGrad); stroke: #fff6c4; filter: drop-shadow(0 0 14px rgba(245, 185, 66, 0.8)); }
     .star-btn.pop { animation: starPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1); }
@@ -331,7 +471,7 @@
 
     .survey-textarea {
       width: 100%; min-height: 112px; resize: none; padding: 14px 16px; border-radius: 18px;
-      border: 1px solid rgba(245, 185, 66, 0.28); background: rgba(7, 13, 25, 0.82);
+      border: 1px solid rgba(245, 185, 66, 0.28); background: rgba(12, 14, 19, 0.85);
       color: #fff; font-size: 0.9rem; line-height: 1.75; outline: none;
     }
     .survey-textarea:focus { border-color: var(--gold); box-shadow: 0 0 20px rgba(245, 185, 66, 0.2); }
@@ -340,9 +480,9 @@
       min-width: 142px; padding: 12px 26px; border-radius: 999px; border: 1px solid var(--gold-bright);
       background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 55%, #b45309 100%);
       color: #160f05; font-family: var(--font-display); font-size: 1.25rem; cursor: pointer;
-      box-shadow: 0 10px 26px rgba(245, 185, 66, 0.4);
+      box-shadow: 0 10px 26px rgba(245, 185, 66, 0.38);
     }
-    .social-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(20, 184, 166, 0.4); color: #e2e8f0; font-size: 0.82rem; font-weight: 700; direction: ltr; }
+    .social-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(20, 184, 166, 0.4); color: #e5e7eb; font-size: 0.82rem; font-weight: 700; direction: ltr; }
     .social-pill-dot { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--turquoise), #0284c7); display: grid; place-items: center; font-size: 12px; color: #fff; }
 
     .reviews-section-head { display: flex; align-items: flex-end; justify-content: space-between; border-top: 1px solid rgba(245, 185, 66, 0.2); padding-top: 14px; }
@@ -350,15 +490,15 @@
     .reviews-stats { font-size: 0.8rem; color: var(--text-muted); background: rgba(245, 185, 66, 0.08); border: 1px solid rgba(245, 185, 66, 0.25); padding: 4px 12px; border-radius: 999px; }
     .reviews-stats strong { color: var(--gold-bright); }
     .reviews-list { display: flex; flex-direction: column; gap: 12px; max-height: 310px; overflow-y: auto; padding-left: 4px; }
-    .review-card { background: linear-gradient(155deg, rgba(16, 28, 52, 0.85), rgba(8, 15, 29, 0.92)); border: 1px solid rgba(245, 185, 66, 0.22); border-radius: 18px; padding: 14px 16px; text-align: right; }
+    .review-card { background: linear-gradient(155deg, rgba(34, 39, 49, 0.88), rgba(19, 22, 29, 0.94)); border: 1px solid rgba(245, 185, 66, 0.2); border-radius: 18px; padding: 14px 16px; text-align: right; }
     .review-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .review-author { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.92rem; color: #f8fafc; }
-    .review-avatar-badge { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--gold), var(--turquoise)); color: #091224; font-weight: 900; font-size: 0.78rem; display: grid; place-items: center; }
+    .review-avatar-badge { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--gold), var(--turquoise)); color: #0e1014; font-weight: 900; font-size: 0.78rem; display: grid; place-items: center; }
     .review-stars { color: var(--gold); font-size: 0.92rem; letter-spacing: 2px; direction: ltr; }
-    .review-body { font-size: 0.86rem; color: #cbd5e1; line-height: 1.75; }
+    .review-body { font-size: 0.86rem; color: #d1d5db; line-height: 1.75; }
 
     /* بخش داستان */
-    #stage-story { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 20px 18px 26px; overflow: hidden; background: #040710; }
+    #stage-story { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 20px 18px 26px; overflow: hidden; background: #090b0f; }
     #story-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
     #story-haji-overlay { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) scale(0.92); z-index: 3; opacity: 0; transition: opacity 0.9s ease, transform 1.2s ease; pointer-events: none; }
     #story-haji-overlay.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -367,7 +507,7 @@
     .story-top-hud { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 196px; pointer-events: none; }
     .story-progress-track { width: 100%; height: 5px; background: rgba(255, 255, 255, 0.16); border-radius: 999px; overflow: hidden; border: 1px solid rgba(245, 185, 66, 0.3); }
     .story-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--turquoise), var(--gold-bright)); transition: width 0.12s linear; }
-    .story-time-label { font-size: 0.74rem; color: var(--gold-light); background: rgba(6, 11, 22, 0.75); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(245, 185, 66, 0.32); direction: ltr; }
+    .story-time-label { font-size: 0.74rem; color: var(--gold-light); background: rgba(14, 16, 20, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(245, 185, 66, 0.32); direction: ltr; }
     .story-dialogue-wrap { position: relative; z-index: 15; width: 100%; max-width: 520px; }
   </style>
 </head>
@@ -389,6 +529,13 @@
     ⚠️ برای اجرای کامل و ورود با گوگل، از سه‌نقطه بالا گزینه «باز کردن در کروم (Open in Chrome)» را بزنید.
   </div>
 
+  <div id="audio-loading-toast" class="audio-loading-toast hidden">
+    <span class="spinner-dot"></span>
+    <span>در حال آماده‌سازی صدا...</span>
+  </div>
+
+  <!-- فایل‌های صوتی با پیش‌بارگذاری کامل -->
+  <audio id="bgm-audio" src="bgm.mp3" loop preload="auto"></audio>
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
   <audio id="story-audio" src="story.wav" preload="auto"></audio>
 
@@ -404,22 +551,22 @@
         <circle cx="50" cy="50" r="14" fill="#14b8a6" stroke="#fff6c4" stroke-width="2.2"/>
       </svg>
     </div>
-    <h1 class="intro-logo">آبادینو</h1>
-    <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
+    <h1 class="intro-logo" data-i18n="brand">آبادینو</h1>
+    <p class="intro-tagline" data-i18n="tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
     <div class="gold-line-wrap"><div class="gold-line"></div><div class="gold-diamond"></div><div class="gold-line"></div></div>
-    <p class="tap-hint">برای آغاز سفر لمس کنید</p>
+    <p class="tap-hint" data-i18n="tapStart">برای آغاز سفر لمس کنید</p>
   </div>
 
   <!-- مرحله ۲ -->
   <div id="stage-haji" class="hidden">
     <div class="haji-hero-visual">
       <div class="haji-glow-ring">
-        <img src="haji.png" alt="حاج کریم" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%231e293b%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
+        <img src="haji.png" alt="حاج کریم" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%231c2028%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
       </div>
     </div>
     <div class="dialogue-panel">
       <button id="btn-skip-haji" class="skip-pill">رد کردن</button>
-      <div class="dialogue-box">
+      <div id="haji-dialogue-box" class="dialogue-box">
         <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
         <div class="dialogue-content">
           <div class="dialogue-speaker">حاج کریم</div>
@@ -432,7 +579,7 @@
 
   <!-- مرحله ۳ -->
   <div id="card-auth" class="floating-screen hidden">
-    <div class="modern-form-wrap girih-pattern">
+    <div class="modern-form-wrap granite-surface">
       <h2 class="section-title">ورود به آبادینو</h2>
       <p class="section-desc">برای امنیت بازی و ذخیره دائمی آبادی شما، با حساب گوگل وارد شوید:</p>
       <button id="btn-google-login" class="btn btn-google">
@@ -450,34 +597,34 @@
 
   <!-- مرحله ۴: منوی اصلی -->
   <div id="stage-menu" class="hidden">
-    <div class="menu-arch">
+    <div class="menu-arch granite-surface">
       <svg class="menu-crown-svg" viewBox="0 0 100 100" fill="none">
         <polygon points="50,6 60,34 90,26 70,50 90,74 60,66 50,94 40,66 10,74 30,50 10,26 40,34" fill="#f5b942" opacity="0.92"/>
         <circle cx="50" cy="50" r="12" fill="#14b8a6" stroke="#fff6c4" stroke-width="3"/>
       </svg>
-      <h1 class="menu-logo">آبادینو</h1>
-      <p class="menu-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
-      <button id="btn-enter-land" class="menu-primary-btn shimmer-btn">ورود به سرزمین</button>
+      <h1 class="menu-logo" data-i18n="brand">آبادینو</h1>
+      <p class="menu-tagline" data-i18n="tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
+      <button id="btn-enter-land" class="menu-primary-btn shimmer-btn" data-i18n="enterLand">ورود به سرزمین</button>
       <div class="menu-grid">
-        <button id="btn-open-story" class="menu-item-btn active-item">داستان</button>
-        <button class="menu-item-btn inactive-item" disabled>تنظیمات</button>
-        <button id="btn-open-survey" class="menu-item-btn active-item">نظرسنجی</button>
-        <button class="menu-item-btn inactive-item" disabled>پشتیبانی</button>
+        <button id="btn-open-story" class="menu-item-btn active-item" data-i18n="story">داستان</button>
+        <button id="btn-open-settings" class="menu-item-btn active-item" data-i18n="settings">تنظیمات</button>
+        <button id="btn-open-survey" class="menu-item-btn active-item" data-i18n="survey">نظرسنجی</button>
+        <button class="menu-item-btn inactive-item" disabled data-i18n="support">پشتیبانی</button>
       </div>
       <div class="user-pill">
         <span id="menu-username" class="user-pill-name">کدخدا</span>
         <span class="user-pill-sep">|</span>
-        <button id="btn-logout-menu" class="user-pill-logout">خروج از حساب</button>
+        <button id="btn-logout-menu" class="user-pill-logout" data-i18n="logout">خروج از حساب</button>
       </div>
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۱.۰.۰</div>
+    <div class="version-badge">✨ نسخه ۱.۱.۰</div>
   </div>
 
   <!-- فرم تأسیس آبادی -->
   <div id="card-setup" class="floating-screen hidden">
-    <div class="modern-form-wrap girih-pattern">
+    <div class="modern-form-wrap granite-surface">
       <h2 class="section-title" style="font-size: 2rem;">تأسیس آبادی جدید</h2>
       <p class="section-desc" style="margin-bottom: 14px;">مشخصات آبادی خود را ثبت کنید تا وارد سرزمین شوید:</p>
       <div class="form-group"><label for="input-username">نام کدخدا (نام کاربری شما)</label><input type="text" id="input-username" class="glass-input" placeholder="مثلاً: علی رافعی" maxlength="25" /></div>
@@ -494,7 +641,7 @@
 
   <!-- سند آبادی -->
   <div id="card-land" class="floating-screen hidden">
-    <div class="modern-form-wrap girih-pattern">
+    <div class="modern-form-wrap granite-surface">
       <h2 id="land-abadi-name" class="section-title">آبادی ...</h2>
       <p class="section-desc" style="margin-bottom: 10px;">سند آبادی شما با موفقیت ثبت شده است</p>
       <div class="deed-box">
@@ -506,17 +653,129 @@
     </div>
   </div>
 
+  <!-- بخش تنظیمات آبادینو (گرانیتی + امکانات کامل) -->
+  <div id="stage-settings" class="hidden">
+    <div class="settings-shell granite-surface">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <div class="panel-icon-badge">⚙️</div>
+          <h2 class="panel-title" data-i18n="settingsTitle">تنظیمات</h2>
+        </div>
+        <button id="btn-close-settings" class="panel-close-btn" title="بستن">✕</button>
+      </div>
+
+      <!-- زبان -->
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="langLabel">زبان</span>
+        <div class="lang-segment">
+          <button id="lang-fa" class="lang-opt active">فارسی</button>
+          <button id="lang-en" class="lang-opt">English</button>
+        </div>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <!-- اسلایدرهای صدا -->
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="masterVol">صدای کل</span>
+        <div class="slider-wrap">
+          <input type="range" id="range-master" class="gold-range" min="0" max="100" value="85" />
+          <span id="val-master" class="range-val">85%</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="musicVol">موسیقی</span>
+        <div class="slider-wrap">
+          <input type="range" id="range-music" class="gold-range" min="0" max="100" value="70" />
+          <span id="val-music" class="range-val">70%</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="sfxVol">افکت‌ها</span>
+        <div class="slider-wrap">
+          <input type="range" id="range-sfx" class="gold-range" min="0" max="100" value="80" />
+          <span id="val-sfx" class="range-val">80%</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="narratorVol">صدای راوی</span>
+        <div class="slider-wrap">
+          <input type="range" id="range-narrator" class="gold-range" min="0" max="100" value="100" />
+          <span id="val-narrator" class="range-val">100%</span>
+        </div>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <!-- سوییچ‌ها -->
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="muteLabel">بی‌صدا</span>
+        <button id="toggle-mute" class="toggle-switch" aria-label="بی‌صدا"></button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" data-i18n="dayNightLabel">شب و روز واقعی</div>
+          <div class="setting-sub">تغییر نور آسمان بازی مطابق ساعت گوشی</div>
+        </div>
+        <button id="toggle-daynight" class="toggle-switch" aria-label="شب و روز واقعی"></button>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="subtitlesLabel">زیرنویس</span>
+        <button id="toggle-subtitles" class="toggle-switch on" aria-label="زیرنویس"></button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" data-i18n="gfxLabel">سایه‌ها (گرافیک بالا)</div>
+          <div class="setting-sub">خاموش کردن برای اجرای روان‌تر روی گوشی‌های ضعیف</div>
+        </div>
+        <button id="toggle-gfx" class="toggle-switch on" aria-label="گرافیک بالا"></button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" data-i18n="hapticsLabel">لرزش لمسی (ویبره)</div>
+          <div class="setting-sub">بازخورد لرزشی ظریف هنگام لمس دکمه‌ها</div>
+        </div>
+        <button id="toggle-haptics" class="toggle-switch on" aria-label="لرزش لمسی"></button>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <!-- نام نمایشی -->
+      <div class="setting-row">
+        <span class="setting-label" data-i18n="displayNameLabel">نام نمایشی</span>
+        <div class="name-edit-row">
+          <input type="text" id="input-display-name" maxlength="25" placeholder="نام کدخدا..." />
+          <button id="btn-save-display-name" class="btn-mini-save">ثبت</button>
+        </div>
+      </div>
+
+      <div id="settings-status" class="status-msg" style="margin-top:0;"></div>
+
+      <div class="settings-footer-row">
+        <button id="btn-reset-settings" class="btn-reset-settings">↺ بازنشانی به پیش‌فرض</button>
+        <div class="social-pill" style="padding: 6px 12px;"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div>
+      </div>
+    </div>
+  </div>
+
   <!-- بخش نظرسنجی آبادینو -->
   <div id="stage-survey" class="hidden">
-    <div class="survey-shell girih-pattern">
-      <div class="survey-header">
-        <div class="survey-title-wrap">
-          <div class="survey-star-badge">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="url(#starGoldGrad)"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+    <div class="survey-shell granite-surface">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <div class="panel-icon-badge">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="url(#starGoldGrad)"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
           </div>
-          <h2 class="survey-title">نظرسنجی آبادینو</h2>
+          <h2 class="panel-title">نظرسنجی آبادینو</h2>
         </div>
-        <button id="btn-close-survey" class="survey-close-btn" title="بستن">✕</button>
+        <button id="btn-close-survey" class="panel-close-btn" title="بستن">✕</button>
       </div>
       <p class="survey-subtitle">از ۱ تا ۵ به بازی امتیاز بده. اگر نظر، انتقاد یا پیشنهادی داری بنویس تا آبادینو را با هم بهتر و جذاب‌تر بسازیم.</p>
       <div class="star-rating-zone">
@@ -556,7 +815,7 @@
     <div id="story-logo-overlay"><h1 class="intro-logo" style="font-size: 4.2rem; margin-bottom: 4px;">آبادینو</h1><p style="color: #fff6c4; font-size: 0.98rem;">آغاز یک تمدن تازه</p></div>
     <div class="story-dialogue-wrap">
       <button id="btn-skip-story" class="skip-pill">رد کردن</button>
-      <div class="dialogue-box">
+      <div id="story-dialogue-box" class="dialogue-box">
         <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
         <div class="dialogue-content">
           <div class="dialogue-speaker">حاج کریم</div>
@@ -567,11 +826,108 @@
   </div>
 
   <script>
-    // ۱. پس‌زمینه زنده و سینمایی
+    // =========================================================
+    // ۱. مدیریت تنظیمات کاربر (ذخیره خودکار در localStorage)
+    // =========================================================
+    const DEFAULT_SETTINGS = {
+      lang: "fa",
+      masterVol: 85,
+      musicVol: 70,
+      sfxVol: 80,
+      narratorVol: 100,
+      muted: false,
+      realDayNight: false,
+      subtitles: true,
+      highGraphics: true,
+      haptics: true
+    };
+
+    let settings = { ...DEFAULT_SETTINGS };
+    try {
+      const saved = JSON.parse(localStorage.getItem("abadino_settings_v1") || "null");
+      if (saved) settings = { ...DEFAULT_SETTINGS, ...saved };
+    } catch (e) {}
+
+    function saveSettings() {
+      try { localStorage.setItem("abadino_settings_v1", JSON.stringify(settings)); } catch (e) {}
+    }
+
+    function vibrateTap(ms = 14) {
+      if (settings.haptics && navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch (e) {}
+      }
+    }
+
+    // ترجمه کلیدهای اصلی برای سوییچ فارسی / English
+    const I18N = {
+      fa: {
+        brand: "آبادینو",
+        tagline: "از یک خشتِ نخست تا یک تمدنِ ماندگار",
+        tapStart: "برای آغاز سفر لمس کنید",
+        enterLand: "ورود به سرزمین",
+        story: "داستان",
+        settings: "تنظیمات",
+        survey: "نظرسنجی",
+        support: "پشتیبانی",
+        logout: "خروج از حساب",
+        settingsTitle: "تنظیمات",
+        langLabel: "زبان",
+        masterVol: "صدای کل",
+        musicVol: "موسیقی",
+        sfxVol: "افکت‌ها",
+        narratorVol: "صدای راوی",
+        muteLabel: "بی‌صدا",
+        dayNightLabel: "شب و روز واقعی",
+        subtitlesLabel: "زیرنویس",
+        gfxLabel: "سایه‌ها (گرافیک بالا)",
+        hapticsLabel: "لرزش لمسی (ویبره)",
+        displayNameLabel: "نام نمایشی"
+      },
+      en: {
+        brand: "Abadino",
+        tagline: "From a single brick to a lasting civilization",
+        tapStart: "Tap anywhere to begin",
+        enterLand: "Enter Land",
+        story: "Story",
+        settings: "Settings",
+        survey: "Survey",
+        support: "Support",
+        logout: "Sign Out",
+        settingsTitle: "Settings",
+        langLabel: "Language",
+        masterVol: "Master Volume",
+        musicVol: "Music",
+        sfxVol: "SFX",
+        narratorVol: "Narrator",
+        muteLabel: "Mute All",
+        dayNightLabel: "Real Day & Night",
+        subtitlesLabel: "Subtitles",
+        gfxLabel: "Shadows (High GFX)",
+        hapticsLabel: "Haptic Feedback",
+        displayNameLabel: "Display Name"
+      }
+    };
+
+    function applyLanguage() {
+      const dict = I18N[settings.lang] || I18N.fa;
+      document.documentElement.lang = settings.lang;
+      document.documentElement.dir = settings.lang === "en" ? "ltr" : "rtl";
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (dict[k]) el.textContent = dict[k];
+      });
+      document.getElementById("lang-fa").classList.toggle("active", settings.lang === "fa");
+      document.getElementById("lang-en").classList.toggle("active", settings.lang === "en");
+    }
+
+    // =========================================================
+    // ۲. پس‌زمینه زنده (با پشتیبانی از «شب و روز واقعی» و «گرافیک بالا»)
+    // =========================================================
     (function initAmbientBackground() {
       const canvas = document.getElementById("ambient-bg-canvas");
       const ctx = canvas.getContext("2d");
       let w, h, stars = [], motes = [], lanterns = [];
+
       function resize() {
         w = canvas.width = window.innerWidth;
         h = canvas.height = window.innerHeight;
@@ -581,39 +937,67 @@
       }
       window.addEventListener("resize", resize);
       resize();
+
+      function getSkyPalette() {
+        if (!settings.realDayNight) {
+          return { top: "#0b0d12", mid: "#151a24", low: "#212733", bot: "#0c0e13", starAlpha: 1, glow: "rgba(245, 185, 66, 0.2)" };
+        }
+        const hr = new Date().getHours();
+        if (hr >= 6 && hr < 16) {
+          // روز روشن گرانیتی-فیروزه‌ای
+          return { top: "#1e3a5f", mid: "#3b6e8c", low: "#c9a679", bot: "#181b20", starAlpha: 0.05, glow: "rgba(255, 236, 179, 0.35)" };
+        } else if (hr >= 16 && hr < 19) {
+          // غروب طلایی
+          return { top: "#1e1b2e", mid: "#7c3aed", low: "#d97706", bot: "#14161c", starAlpha: 0.4, glow: "rgba(251, 146, 60, 0.32)" };
+        }
+        // شب آرام
+        return { top: "#07090e", mid: "#111622", low: "#1a202c", bot: "#090b0f", starAlpha: 1, glow: "rgba(245, 185, 66, 0.22)" };
+      }
+
       function draw(t) {
         const time = t * 0.001;
+        const pal = getSkyPalette();
         const sky = ctx.createLinearGradient(0, 0, 0, h);
-        sky.addColorStop(0, "#040814"); sky.addColorStop(0.45, "#0c1a35"); sky.addColorStop(0.75, "#19293e"); sky.addColorStop(1, "#080d18");
+        sky.addColorStop(0, pal.top); sky.addColorStop(0.45, pal.mid); sky.addColorStop(0.76, pal.low); sky.addColorStop(1, pal.bot);
         ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+
         const hg = ctx.createRadialGradient(w * 0.5, h * 0.74, 10, w * 0.5, h * 0.74, Math.max(w, h) * 0.68);
-        hg.addColorStop(0, "rgba(245, 185, 66, 0.24)"); hg.addColorStop(0.45, "rgba(20, 184, 166, 0.11)"); hg.addColorStop(1, "transparent");
+        hg.addColorStop(0, pal.glow); hg.addColorStop(0.45, "rgba(20, 184, 166, 0.09)"); hg.addColorStop(1, "transparent");
         ctx.fillStyle = hg; ctx.fillRect(0, 0, w, h);
-        for (const s of stars) {
-          ctx.fillStyle = `rgba(255, 248, 220, ${0.3 + 0.7 * Math.abs(Math.sin(time * s.speed * 40 + s.phase))})`;
-          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+
+        if (pal.starAlpha > 0.08) {
+          for (const s of stars) {
+            ctx.fillStyle = `rgba(255, 248, 220, ${(0.3 + 0.7 * Math.abs(Math.sin(time * s.speed * 40 + s.phase))) * pal.starAlpha})`;
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+          }
         }
-        ctx.fillStyle = "#091224";
+
+        ctx.fillStyle = "#12151c";
         ctx.beginPath(); ctx.moveTo(0, h * 0.76); ctx.quadraticCurveTo(w * 0.22, h * 0.59, w * 0.46, h * 0.72); ctx.quadraticCurveTo(w * 0.74, h * 0.57, w, h * 0.74); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+
         const baseY = h * 0.84;
-        ctx.fillStyle = "#070d19"; ctx.fillRect(0, baseY, w, h - baseY);
+        ctx.fillStyle = "#0b0d12"; ctx.fillRect(0, baseY, w, h - baseY);
         const cx = w * 0.5;
-        ctx.fillStyle = "rgba(20, 184, 166, 0.28)"; ctx.beginPath(); ctx.arc(cx, baseY - 22, 48, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = "#0d2e3a"; ctx.beginPath(); ctx.arc(cx, baseY - 18, 40, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "rgba(20, 184, 166, 0.25)"; ctx.beginPath(); ctx.arc(cx, baseY - 22, 48, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#12323c"; ctx.beginPath(); ctx.arc(cx, baseY - 18, 40, Math.PI, 0); ctx.fill();
         ctx.strokeStyle = "rgba(245, 185, 66, 0.5)"; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = "#0a1120";
+
+        ctx.fillStyle = "#0e1118";
         ctx.fillRect(cx - 114, baseY - 50, 36, 50); ctx.fillRect(cx + 78, baseY - 58, 34, 58); ctx.fillRect(w * 0.11, baseY - 40, 54, 40); ctx.fillRect(w * 0.78, baseY - 44, 58, 44);
-        for (const l of lanterns) {
-          const glow = 0.62 + 0.38 * Math.sin(time * 2.2 + l.phase);
-          const rad = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, 28);
-          rad.addColorStop(0, `rgba(255, 226, 138, ${0.88 * glow})`); rad.addColorStop(0.42, `rgba(245, 158, 11, ${0.36 * glow})`); rad.addColorStop(1, "transparent");
-          ctx.fillStyle = rad; ctx.beginPath(); ctx.arc(l.x, l.y, 28, 0, Math.PI * 2); ctx.fill();
-        }
-        for (const m of motes) {
-          m.y += m.vy; m.x += m.vx + Math.sin(time + m.y * 0.01) * 0.16;
-          if (m.y < -10) { m.y = h + 10; m.x = Math.random() * w; }
-          if (m.x < -10) m.x = w + 10; if (m.x > w + 10) m.x = -10;
-          ctx.fillStyle = `rgba(253, 230, 138, ${m.a})`; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+
+        if (settings.highGraphics) {
+          for (const l of lanterns) {
+            const glow = 0.62 + 0.38 * Math.sin(time * 2.2 + l.phase);
+            const rad = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, 28);
+            rad.addColorStop(0, `rgba(255, 226, 138, ${0.86 * glow})`); rad.addColorStop(0.42, `rgba(245, 158, 11, ${0.34 * glow})`); rad.addColorStop(1, "transparent");
+            ctx.fillStyle = rad; ctx.beginPath(); ctx.arc(l.x, l.y, 28, 0, Math.PI * 2); ctx.fill();
+          }
+          for (const m of motes) {
+            m.y += m.vy; m.x += m.vx + Math.sin(time + m.y * 0.01) * 0.16;
+            if (m.y < -10) { m.y = h + 10; m.x = Math.random() * w; }
+            if (m.x < -10) m.x = w + 10; if (m.x > w + 10) m.x = -10;
+            ctx.fillStyle = `rgba(253, 230, 138, ${m.a})`; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+          }
         }
         requestAnimationFrame(draw);
       }
@@ -624,79 +1008,156 @@
       document.getElementById("webview-banner").classList.remove("hidden");
     }
 
-    // ۲. موتور موسیقی اتمسفریک همایون + افکت‌های صوتی UI
-    let audioCtx = null, masterMusicGain = null, delayNode = null, droneOsc1 = null, droneOsc2 = null;
-    let musicPlaying = false, musicTimer = null, melodyStep = 0;
-    const HOMAYOUN_SCALE = [293.66, 311.13, 369.99, 392.00, 440.00, 466.16, 523.25, 587.33];
-    const MELODY_PATTERN = [0, 2, 3, 4, 3, 2, 1, 0, 4, 5, 4, 3, 2, 1, 0, 2, 4, 7, 5, 4, 3, 2, 0];
+    // =========================================================
+    // ۳. سیستم صوتی پیشرفته (bgm.mp3 + انتظار هوشمند لود صدا + ولوم مجزا)
+    // =========================================================
+    const bgmAudio = document.getElementById("bgm-audio");
+    const narratorAudio = document.getElementById("narrator-audio");
+    const storyAudio = document.getElementById("story-audio");
+    const audioLoadingToast = document.getElementById("audio-loading-toast");
+    const btnMusic = document.getElementById("btn-music");
 
-    function initMusicEngine() {
-      if (audioCtx) return;
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      masterMusicGain = audioCtx.createGain(); masterMusicGain.gain.value = 0.42;
-      const mf = audioCtx.createBiquadFilter(); mf.type = "lowpass"; mf.frequency.value = 1800;
-      delayNode = audioCtx.createDelay(1.0); delayNode.delayTime.value = 0.42;
-      const fb = audioCtx.createGain(); fb.gain.value = 0.36;
-      const df = audioCtx.createBiquadFilter(); df.type = "lowpass"; df.frequency.value = 1100;
-      delayNode.connect(df); df.connect(fb); fb.connect(delayNode); df.connect(mf);
-      masterMusicGain.connect(mf); masterMusicGain.connect(delayNode); mf.connect(audioCtx.destination);
+    let sfxCtx = null;
+    let musicUserActive = false;
+    let isDucking = false;
+    let volumeFadeTimer = null;
+
+    function getEffectiveMusicVol() {
+      if (settings.muted || !musicUserActive) return 0;
+      const base = (settings.masterVol / 100) * (settings.musicVol / 100);
+      return Math.max(0, Math.min(1, isDucking ? base * 0.25 : base));
     }
 
-    function playUiChime(freq = 587.33, vol = 0.12) {
+    function getEffectiveNarratorVol() {
+      if (settings.muted) return 0;
+      return Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.narratorVol / 100)));
+    }
+
+    function getEffectiveSfxVol() {
+      if (settings.muted) return 0;
+      return Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.sfxVol / 100)));
+    }
+
+    function rampBgmVolume(targetVol) {
+      clearInterval(volumeFadeTimer);
+      volumeFadeTimer = setInterval(() => {
+        const diff = targetVol - bgmAudio.volume;
+        if (Math.abs(diff) < 0.02) {
+          bgmAudio.volume = targetVol;
+          clearInterval(volumeFadeTimer);
+        } else {
+          bgmAudio.volume = Math.max(0, Math.min(1, bgmAudio.volume + diff * 0.25));
+        }
+      }, 45);
+    }
+
+    function syncAllVolumes() {
+      const mVol = getEffectiveMusicVol();
+      rampBgmVolume(mVol);
+      const nVol = getEffectiveNarratorVol();
+      narratorAudio.volume = nVol;
+      storyAudio.volume = nVol;
+
+      const isOn = !settings.muted && musicUserActive && settings.musicVol > 0 && settings.masterVol > 0;
+      btnMusic.classList.toggle("active", isOn);
+      btnMusic.textContent = isOn ? "🔊" : "🔇";
+    }
+
+    function startBgm() {
+      musicUserActive = true;
+      bgmAudio.volume = getEffectiveMusicVol();
+      bgmAudio.play().catch(() => {});
+      syncAllVolumes();
+    }
+
+    function toggleBgmBtn() {
+      vibrateTap(12);
+      if (settings.muted) {
+        settings.muted = false;
+        musicUserActive = true;
+        saveSettings();
+        syncSettingsUI();
+        bgmAudio.play().catch(() => {});
+      } else {
+        musicUserActive = !musicUserActive;
+        if (musicUserActive) bgmAudio.play().catch(() => {});
+        else bgmAudio.pause();
+      }
+      syncAllVolumes();
+    }
+    btnMusic.addEventListener("click", toggleBgmBtn);
+
+    function duckMusic(speaking) {
+      isDucking = speaking;
+      rampBgmVolume(getEffectiveMusicVol());
+    }
+
+    function playUiChime(freq = 587.33, baseVol = 0.14) {
+      vibrateTap(10);
+      const v = baseVol * getEffectiveSfxVol();
+      if (v <= 0.002) return;
       try {
-        initMusicEngine();
-        if (audioCtx.state === "suspended") audioCtx.resume();
-        const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (sfxCtx.state === "suspended") sfxCtx.resume();
+        const now = sfxCtx.currentTime, osc = sfxCtx.createOscillator(), g = sfxCtx.createGain();
         osc.type = "sine"; osc.frequency.setValueAtTime(freq, now); osc.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.16);
-        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(vol, now + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
-        osc.connect(g); g.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.35);
+        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(v, now + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+        osc.connect(g); g.connect(sfxCtx.destination); osc.start(now); osc.stop(now + 0.32);
       } catch (e) {}
     }
 
-    function playPersianPluck(freq, duration = 2.6, vol = 0.22) {
-      if (!audioCtx || !musicPlaying) return;
-      const now = audioCtx.currentTime, o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
-      o1.type = "triangle"; o2.type = "sine"; o1.frequency.setValueAtTime(freq, now); o2.frequency.setValueAtTime(freq * 2, now);
-      f.type = "lowpass"; f.frequency.setValueAtTime(2200, now); f.frequency.exponentialRampToValueAtTime(380, now + duration);
-      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(vol, now + 0.035); g.gain.exponentialRampToValueAtTime(0.0008, now + duration);
-      o1.connect(f); o2.connect(f); f.connect(g); g.connect(masterMusicGain);
-      o1.start(now); o2.start(now); o1.stop(now + duration + 0.05); o2.stop(now + duration + 0.05);
+    // تابع هوشمند رفع مشکل دیر لود شدن صداها (بدون نیاز به عقب رفتن)
+    let activePlayToken = 0;
+    function safePlayAudio(audioEl, onStarted) {
+      const token = ++activePlayToken;
+      audioEl.volume = getEffectiveNarratorVol();
+      audioEl.currentTime = 0;
+
+      const tryPlay = () => {
+        if (token !== activePlayToken) return;
+        audioLoadingToast.classList.add("hidden");
+        const p = audioEl.play();
+        if (p && p.then) {
+          p.then(() => { if (token === activePlayToken && onStarted) onStarted(); })
+           .catch(() => { if (token === activePlayToken && onStarted) onStarted(); });
+        } else if (onStarted) {
+          onStarted();
+        }
+      };
+
+      if (audioEl.readyState >= 3) {
+        tryPlay();
+        return;
+      }
+
+      // هنوز کامل بافر نشده -> نمایش نشانگر ظریف و انتظار تا آماده شدن
+      audioLoadingToast.classList.remove("hidden");
+      let done = false;
+      const finish = () => {
+        if (done || token !== activePlayToken) return;
+        done = true;
+        audioEl.removeEventListener("canplay", finish);
+        audioEl.removeEventListener("canplaythrough", finish);
+        audioEl.removeEventListener("error", finish);
+        tryPlay();
+      };
+      audioEl.addEventListener("canplay", finish);
+      audioEl.addEventListener("canplaythrough", finish);
+      audioEl.addEventListener("error", finish);
+      if (audioEl.readyState === 0) audioEl.load();
+      setTimeout(finish, 4500); // حداکثر انتظار ایمن
     }
 
-    function startMusic() {
-      initMusicEngine();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      if (musicPlaying) return;
-      musicPlaying = true; btnMusic.classList.add("active"); btnMusic.textContent = "🔊";
-      const now = audioCtx.currentTime, dg = audioCtx.createGain();
-      dg.gain.setValueAtTime(0.001, now); dg.gain.linearRampToValueAtTime(0.085, now + 2.0); dg.connect(masterMusicGain);
-      droneOsc1 = audioCtx.createOscillator(); droneOsc2 = audioCtx.createOscillator();
-      droneOsc1.type = "sine"; droneOsc2.type = "triangle"; droneOsc1.frequency.value = 146.83; droneOsc2.frequency.value = 220.00;
-      droneOsc1.connect(dg); droneOsc2.connect(dg); droneOsc1.start(now); droneOsc2.start(now);
-      (function schedule() {
-        if (!musicPlaying) return;
-        const freq = HOMAYOUN_SCALE[MELODY_PATTERN[melodyStep % MELODY_PATTERN.length]];
-        const end = (melodyStep % 4 === 3);
-        playPersianPluck(freq, end ? 3.2 : 1.9, end ? 0.24 : 0.18);
-        melodyStep++;
-        musicTimer = setTimeout(schedule, end ? 1850 : 850 + Math.random() * 450);
-      })();
+    // پیش‌بارگذاری نرم فایل‌ها پس از اولین لمس
+    function warmUpAudioFiles() {
+      [bgmAudio, narratorAudio, storyAudio].forEach(a => {
+        if (a.readyState === 0) { try { a.load(); } catch (e) {} }
+      });
     }
 
-    function stopMusic() {
-      musicPlaying = false; clearTimeout(musicTimer);
-      if (droneOsc1) { try { droneOsc1.stop(); droneOsc2.stop(); } catch (e) {} droneOsc1 = droneOsc2 = null; }
-      btnMusic.classList.remove("active"); btnMusic.textContent = "🔇";
-    }
-
-    function duckMusic(isSpeaking) {
-      if (!audioCtx || !masterMusicGain) return;
-      const now = audioCtx.currentTime;
-      masterMusicGain.gain.cancelScheduledValues(now);
-      masterMusicGain.gain.linearRampToValueAtTime(isSpeaking ? 0.14 : 0.42, now + 0.5);
-    }
-
-    // ۳. موتور انیمیشن ۶ پرده داستان
+    // =========================================================
+    // ۴. موتور انیمیشن ۶ پرده داستان
+    // =========================================================
     const storyCanvas = document.getElementById("story-canvas"), sCtx = storyCanvas.getContext("2d");
     const storyHajiOverlay = document.getElementById("story-haji-overlay"), storyLogoOverlay = document.getElementById("story-logo-overlay");
     let storyAnimActive = false, activeStorySceneIdx = 0, sceneStartTime = 0, storyParticles = [];
@@ -713,7 +1174,7 @@
       sCtx.clearRect(0, 0, w, h);
 
       if (activeStorySceneIdx === 0) {
-        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#040814"); g.addColorStop(0.55, "#0d1b36"); g.addColorStop(1, "#05070d");
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#07090e"); g.addColorStop(0.55, "#141c2e"); g.addColorStop(1, "#090b0f");
         sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
         for (const p of storyParticles) { sCtx.fillStyle = `rgba(255,250,230,${0.3 + 0.7 * Math.abs(Math.sin(t * 1.8 + p.phase))})`; sCtx.beginPath(); sCtx.arc(p.x, p.y * 0.62, p.r * 0.85, 0, Math.PI * 2); sCtx.fill(); }
         const sx = ((t * 140) % (w + 300)) - 150, sy = h * 0.16 + sx * 0.18;
@@ -722,13 +1183,13 @@
         const mx = w * 0.78, my = h * 0.2, mg = sCtx.createRadialGradient(mx, my, 10, mx, my, 75); mg.addColorStop(0, "rgba(253,230,138,0.35)"); mg.addColorStop(1, "transparent");
         sCtx.fillStyle = mg; sCtx.beginPath(); sCtx.arc(mx, my, 75, 0, Math.PI * 2); sCtx.fill();
         sCtx.fillStyle = "#fef3c7"; sCtx.beginPath(); sCtx.arc(mx, my, 18, 0, Math.PI * 2); sCtx.fill();
-        sCtx.fillStyle = "#080e1c"; sCtx.beginPath(); sCtx.moveTo(0, h * 0.7); sCtx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.65, h * 0.72); sCtx.quadraticCurveTo(w * 0.85, h * 0.77, w, h * 0.68); sCtx.lineTo(w, h); sCtx.lineTo(0, h); sCtx.fill();
+        sCtx.fillStyle = "#0e1118"; sCtx.beginPath(); sCtx.moveTo(0, h * 0.7); sCtx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.65, h * 0.72); sCtx.quadraticCurveTo(w * 0.85, h * 0.77, w, h * 0.68); sCtx.lineTo(w, h); sCtx.lineTo(0, h); sCtx.fill();
       } else if (activeStorySceneIdx === 1) {
-        const g = sCtx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.42, Math.max(w, h) * 0.7); g.addColorStop(0, "#4a2c11"); g.addColorStop(0.45, "#1b120a"); g.addColorStop(1, "#070606");
+        const g = sCtx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.42, Math.max(w, h) * 0.7); g.addColorStop(0, "#4a2c11"); g.addColorStop(0.45, "#1b1612"); g.addColorStop(1, "#0b0c10");
         sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
         for (const p of storyParticles) { p.y += p.vy * 1.4; if (p.y < 0) p.y = h; sCtx.fillStyle = `rgba(251,191,36,${0.35 + 0.5 * Math.sin(t * 2 + p.phase)})`; sCtx.beginPath(); sCtx.arc(p.x + Math.sin(t + p.phase) * 14, p.y, p.r, 0, Math.PI * 2); sCtx.fill(); }
       } else if (activeStorySceneIdx === 2) {
-        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#7c2d12"); g.addColorStop(0.42, "#d97706"); g.addColorStop(0.7, "#451a03"); g.addColorStop(1, "#120905");
+        const g = sCtx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#7c2d12"); g.addColorStop(0.42, "#d97706"); g.addColorStop(0.7, "#451a03"); g.addColorStop(1, "#120c08");
         sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
         const sg = sCtx.createRadialGradient(w * 0.5, h * 0.34, 15, w * 0.5, h * 0.34, 165); sg.addColorStop(0, "#fef3c7"); sg.addColorStop(0.4, "rgba(251,146,60,0.5)"); sg.addColorStop(1, "transparent");
         sCtx.fillStyle = sg; sCtx.beginPath(); sCtx.arc(w * 0.5, h * 0.34, 165, 0, Math.PI * 2); sCtx.fill();
@@ -743,7 +1204,7 @@
         sCtx.fillStyle = "rgba(214,195,165,0.45)";
         for (const p of storyParticles) { p.x += p.vx * 3.8; if (p.x > w) p.x = 0; sCtx.fillRect(p.x, p.y, 16, 1.5); }
       } else if (activeStorySceneIdx === 4) {
-        const g = sCtx.createRadialGradient(w * 0.5, h * 0.48, 10, w * 0.5, h * 0.48, Math.max(w, h) * 0.65); g.addColorStop(0, "#0f3d3e"); g.addColorStop(0.4, "#081c24"); g.addColorStop(1, "#04070d");
+        const g = sCtx.createRadialGradient(w * 0.5, h * 0.48, 10, w * 0.5, h * 0.48, Math.max(w, h) * 0.65); g.addColorStop(0, "#0f3d3e"); g.addColorStop(0.4, "#0d1b22"); g.addColorStop(1, "#090b0f");
         sCtx.fillStyle = g; sCtx.fillRect(0, 0, w, h);
         const cx = w * 0.5, cy = h * 0.46;
         for (let i = 0; i < 3; i++) { const r = ((t * 48 + i * 55) % 165) + 20; sCtx.strokeStyle = `rgba(45,212,191,${Math.max(0, 1 - r / 185) * 0.65})`; sCtx.lineWidth = 2; sCtx.beginPath(); sCtx.arc(cx, cy, r, 0, Math.PI * 2); sCtx.stroke(); }
@@ -765,7 +1226,9 @@
       requestAnimationFrame(drawStoryFrame);
     }
 
-    // ۴. استان‌ها و شهرهای ایران
+    // =========================================================
+    // ۵. استان‌ها و المان‌های رابط کاربری
+    // =========================================================
     const IRAN_DATA = {
       "آذربایجان شرقی": ["تبریز", "مراغه", "مرند", "اهر", "میانه", "بناب", "سراب", "آذرشهر", "عجب‌شیر", "ملکان", "شبستر", "بستان‌آباد", "هشترود", "جلفا", "اسکو", "کلیبر", "هریس", "ورزقان", "سهند"],
       "آذربایجان غربی": ["ارومیه", "خوی", "بوکان", "مهاباد", "میاندوآب", "سلماس", "پیرانشهر", "نقده", "تکاب", "ماکو", "سردشت", "شاهین‌دژ", "اشنویه", "شوط", "چالدران", "پلدشت"],
@@ -800,33 +1263,145 @@
       "یزد": ["یزد", "میبد", "اردکان", "حمیدیا", "بافق", "مهریز", "ابرکوه", "اشکذر", "تفت", "زارچ"]
     };
 
-    const stageIntro = document.getElementById("stage-intro"), stageHaji = document.getElementById("stage-haji"), cardAuth = document.getElementById("card-auth"), stageMenu = document.getElementById("stage-menu"), cardSetup = document.getElementById("card-setup"), cardLand = document.getElementById("card-land"), stageStory = document.getElementById("stage-story"), stageSurvey = document.getElementById("stage-survey");
-    const globalBackBtn = document.getElementById("global-back-btn"), btnMusic = document.getElementById("btn-music"), narratorAudio = document.getElementById("narrator-audio"), storyAudio = document.getElementById("story-audio");
-    const hajiSubtitle = document.getElementById("haji-subtitle"), btnGoRegister = document.getElementById("btn-go-register"), btnSkipHaji = document.getElementById("btn-skip-haji"), btnGoogleLogin = document.getElementById("btn-google-login"), authStatus = document.getElementById("auth-status");
-    const menuUsername = document.getElementById("menu-username"), btnEnterLand = document.getElementById("btn-enter-land"), btnOpenStory = document.getElementById("btn-open-story"), btnOpenSurvey = document.getElementById("btn-open-survey"), btnLogoutMenu = document.getElementById("btn-logout-menu"), btnResetTest = document.getElementById("btn-reset-test");
+    const stageIntro = document.getElementById("stage-intro"), stageHaji = document.getElementById("stage-haji"), cardAuth = document.getElementById("card-auth"), stageMenu = document.getElementById("stage-menu"), cardSetup = document.getElementById("card-setup"), cardLand = document.getElementById("card-land"), stageStory = document.getElementById("stage-story"), stageSurvey = document.getElementById("stage-survey"), stageSettings = document.getElementById("stage-settings");
+    const globalBackBtn = document.getElementById("global-back-btn");
+    const hajiSubtitle = document.getElementById("haji-subtitle"), hajiDialogueBox = document.getElementById("haji-dialogue-box"), storyDialogueBox = document.getElementById("story-dialogue-box");
+    const btnGoRegister = document.getElementById("btn-go-register"), btnSkipHaji = document.getElementById("btn-skip-haji"), btnGoogleLogin = document.getElementById("btn-google-login"), authStatus = document.getElementById("auth-status");
+    const menuUsername = document.getElementById("menu-username"), btnEnterLand = document.getElementById("btn-enter-land"), btnOpenStory = document.getElementById("btn-open-story"), btnOpenSettings = document.getElementById("btn-open-settings"), btnOpenSurvey = document.getElementById("btn-open-survey"), btnLogoutMenu = document.getElementById("btn-logout-menu"), btnResetTest = document.getElementById("btn-reset-test");
     const inputUsername = document.getElementById("input-username"), inputAbadi = document.getElementById("input-abadi"), selectProvince = document.getElementById("select-province"), selectCity = document.getElementById("select-city"), inputReferral = document.getElementById("input-referral"), btnSaveAbadi = document.getElementById("btn-save-abadi"), setupStatus = document.getElementById("setup-status");
     const btnSkipStory = document.getElementById("btn-skip-story"), storySubtitle = document.getElementById("story-subtitle"), storyProgressFill = document.getElementById("story-progress-fill"), storyTimeLabel = document.getElementById("story-time-label");
     const btnCloseSurvey = document.getElementById("btn-close-survey"), starBtns = Array.from(document.querySelectorAll(".star-btn")), ratingMoodLabel = document.getElementById("rating-mood-label"), surveyComment = document.getElementById("survey-comment"), btnSubmitSurvey = document.getElementById("btn-submit-survey"), surveyStatus = document.getElementById("survey-status"), reviewsListEl = document.getElementById("reviews-list"), reviewsStatsEl = document.getElementById("reviews-stats");
 
+    // المان‌های تنظیمات
+    const btnCloseSettings = document.getElementById("btn-close-settings");
+    const rangeMaster = document.getElementById("range-master"), valMaster = document.getElementById("val-master");
+    const rangeMusic = document.getElementById("range-music"), valMusic = document.getElementById("val-music");
+    const rangeSfx = document.getElementById("range-sfx"), valSfx = document.getElementById("val-sfx");
+    const rangeNarrator = document.getElementById("range-narrator"), valNarrator = document.getElementById("val-narrator");
+    const toggleMute = document.getElementById("toggle-mute"), toggleDayNight = document.getElementById("toggle-daynight"), toggleSubtitles = document.getElementById("toggle-subtitles"), toggleGfx = document.getElementById("toggle-gfx"), toggleHaptics = document.getElementById("toggle-haptics");
+    const inputDisplayName = document.getElementById("input-display-name"), btnSaveDisplayName = document.getElementById("btn-save-display-name"), settingsStatus = document.getElementById("settings-status"), btnResetSettings = document.getElementById("btn-reset-settings");
+
     let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, selectedRating = 0;
 
-    btnMusic.addEventListener("click", () => musicPlaying ? stopMusic() : startMusic());
+    function updateSliderVisual(el, valEl, val) {
+      el.value = val;
+      el.style.setProperty("--val", `${val}%`);
+      valEl.textContent = `${val}%`;
+    }
+
+    function applySubtitlesVisibility() {
+      hajiDialogueBox.style.opacity = settings.subtitles ? "1" : "0";
+      storyDialogueBox.style.opacity = settings.subtitles ? "1" : "0";
+    }
+
+    function applyGraphicsMode() {
+      document.body.classList.toggle("low-gfx", !settings.highGraphics);
+    }
+
+    function syncSettingsUI() {
+      updateSliderVisual(rangeMaster, valMaster, settings.masterVol);
+      updateSliderVisual(rangeMusic, valMusic, settings.musicVol);
+      updateSliderVisual(rangeSfx, valSfx, settings.sfxVol);
+      updateSliderVisual(rangeNarrator, valNarrator, settings.narratorVol);
+      toggleMute.classList.toggle("on", settings.muted);
+      toggleDayNight.classList.toggle("on", settings.realDayNight);
+      toggleSubtitles.classList.toggle("on", settings.subtitles);
+      toggleGfx.classList.toggle("on", settings.highGraphics);
+      toggleHaptics.classList.toggle("on", settings.haptics);
+      applyLanguage();
+      applySubtitlesVisibility();
+      applyGraphicsMode();
+      syncAllVolumes();
+    }
+    syncSettingsUI();
+
+    // رویدادهای تنظیمات
+    document.getElementById("lang-fa").addEventListener("click", () => { settings.lang = "fa"; saveSettings(); playUiChime(523.25); syncSettingsUI(); });
+    document.getElementById("lang-en").addEventListener("click", () => { settings.lang = "en"; saveSettings(); playUiChime(587.33); syncSettingsUI(); });
+
+    function bindRange(el, valEl, key) {
+      el.addEventListener("input", () => {
+        settings[key] = Number(el.value);
+        if (settings[key] > 0 && settings.muted) settings.muted = false;
+        saveSettings();
+        syncSettingsUI();
+      });
+    }
+    bindRange(rangeMaster, valMaster, "masterVol");
+    bindRange(rangeMusic, valMusic, "musicVol");
+    bindRange(rangeSfx, valSfx, "sfxVol");
+    bindRange(rangeNarrator, valNarrator, "narratorVol");
+
+    function bindToggle(btn, key) {
+      btn.addEventListener("click", () => {
+        settings[key] = !settings[key];
+        saveSettings();
+        playUiChime(settings[key] ? 622 : 440, 0.11);
+        syncSettingsUI();
+      });
+    }
+    bindToggle(toggleMute, "muted");
+    bindToggle(toggleDayNight, "realDayNight");
+    bindToggle(toggleSubtitles, "subtitles");
+    bindToggle(toggleGfx, "highGraphics");
+    bindToggle(toggleHaptics, "haptics");
+
+    btnOpenSettings.addEventListener("click", () => {
+      playUiChime(587.33, 0.11);
+      settingsStatus.className = "status-msg";
+      inputDisplayName.value = (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "";
+      showScreen("settings");
+    });
+
+    btnCloseSettings.addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
+
+    btnSaveDisplayName.addEventListener("click", async () => {
+      const newName = inputDisplayName.value.trim();
+      if (newName.length < 2) return showStatus(settingsStatus, "نام نمایشی باید حداقل ۲ حرف باشد.", true);
+      btnSaveDisplayName.disabled = true;
+      showStatus(settingsStatus, "در حال ذخیره نام جدید...", false);
+      try {
+        menuUsername.textContent = newName;
+        if (currentPlayerData) currentPlayerData.username = newName;
+        if (fbDb && fbMods.setDoc && currentUser) {
+          await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { username: newName }, { merge: true });
+        }
+        playUiChime(659.25, 0.13);
+        showStatus(settingsStatus, "نام نمایشی با موفقیت تغییر کرد ✓", false);
+      } catch (e) {
+        showStatus(settingsStatus, "خطا در ذخیره نام نمایشی!", true);
+      } finally {
+        btnSaveDisplayName.disabled = false;
+      }
+    });
+
+    btnResetSettings.addEventListener("click", () => {
+      settings = { ...DEFAULT_SETTINGS };
+      saveSettings();
+      playUiChime(523.25, 0.12);
+      syncSettingsUI();
+      showStatus(settingsStatus, "تنظیمات به حالت پیش‌فرض بازگشت ✓", false);
+    });
 
     function showScreen(name) {
       currentScreen = name;
-      [stageIntro, stageHaji, cardAuth, stageMenu, cardSetup, cardLand, stageStory, stageSurvey].forEach(el => el.classList.add("hidden"));
-      globalBackBtn.classList.toggle("hidden", name === "intro" || name === "menu" || name === "survey");
+      [stageIntro, stageHaji, cardAuth, stageMenu, cardSetup, cardLand, stageStory, stageSurvey, stageSettings].forEach(el => el.classList.add("hidden"));
+      globalBackBtn.classList.toggle("hidden", ["intro", "menu", "survey", "settings"].includes(name));
       if (name !== "story") storyAnimActive = false;
-      ({ intro: stageIntro, haji: stageHaji, auth: cardAuth, menu: stageMenu, setup: cardSetup, land: cardLand, story: stageStory, survey: stageSurvey }[name])?.classList.remove("hidden");
+      ({ intro: stageIntro, haji: stageHaji, auth: cardAuth, menu: stageMenu, setup: cardSetup, land: cardLand, story: stageStory, survey: stageSurvey, settings: stageSettings }[name])?.classList.remove("hidden");
     }
 
     globalBackBtn.addEventListener("click", () => {
-      playUiChime(440, 0.09); narratorAudio.pause(); storyAudio.pause(); duckMusic(false);
+      playUiChime(440, 0.09);
+      activePlayToken++;
+      audioLoadingToast.classList.add("hidden");
+      narratorAudio.pause(); storyAudio.pause(); duckMusic(false);
       if (currentScreen === "haji") showScreen("intro");
       else if (currentScreen === "auth") startHajiScene();
       else showScreen("menu");
     });
 
+    // صحنه حاج کریم
     const HAJI_INTRO_SEGMENTS = [
       { text: "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.", end: 0.24 },
       { text: "اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.", end: 0.46 },
@@ -845,12 +1420,19 @@
         if (safe !== lastIdx) { lastIdx = safe; hajiSubtitle.textContent = HAJI_INTRO_SEGMENTS[safe].text; }
       };
       narratorAudio.onended = () => { duckMusic(false); btnGoRegister.classList.remove("hidden"); btnSkipHaji.classList.add("hidden"); };
-      duckMusic(true); narratorAudio.currentTime = 0; narratorAudio.play().catch(() => {});
+      duckMusic(true);
+      safePlayAudio(narratorAudio);
     }
 
-    stageIntro.addEventListener("click", () => { passedIntro = true; playUiChime(523.25, 0.12); startMusic(); startHajiScene(); });
+    stageIntro.addEventListener("click", () => {
+      passedIntro = true;
+      playUiChime(523.25, 0.12);
+      warmUpAudioFiles();
+      startBgm();
+      startHajiScene();
+    });
 
-    // ۵. بخش داستان
+    // بخش داستان
     const STORY_TEXTS = [
       "یکی بود، یکی نبود... زیر همین آسمونِ پُرستاره، یه سرزمینِ خاموش بود و یه پیرمرد که هنوز بوی نونِ تازه و صدای کاروان‌هاش رو یادش مونده.",
       "من حاج کریم‌ام؛ ریش‌سفیدِ قدیمیِ این دیار. سال‌ها اینجا پر از برکت بود؛ باغ‌های پُربار، بازارچه‌های شلوغ و مردمی که دست‌به‌دستِ هم، آبادی رو سرپا نگه می‌داشتن.",
@@ -887,11 +1469,15 @@
       playUiChime(587.33, 0.11); showScreen("story"); lastRenderedStoryIdx = -1; applyStoryScene(0);
       storyProgressFill.style.width = "0%"; storyAnimActive = true; duckMusic(true);
       storyAudio.onended = () => { storyAnimActive = false; duckMusic(false); showScreen("menu"); };
-      storyAudio.currentTime = 0; storyAudio.play().catch(() => {}); requestAnimationFrame(drawStoryFrame);
+      requestAnimationFrame(drawStoryFrame);
+      safePlayAudio(storyAudio);
     });
-    btnSkipStory.addEventListener("click", () => { playUiChime(440, 0.09); storyAnimActive = false; storyAudio.pause(); duckMusic(false); showScreen("menu"); });
+    btnSkipStory.addEventListener("click", () => {
+      playUiChime(440, 0.09); activePlayToken++; audioLoadingToast.classList.add("hidden");
+      storyAnimActive = false; storyAudio.pause(); duckMusic(false); showScreen("menu");
+    });
 
-    // ۶. بخش نظرسنجی
+    // بخش نظرسنجی
     const RATING_MOODS = { 1: "نیاز به بهبود جدی دارد 🛠️", 2: "معمولی بود، جای پیشرفت دارد 🌤️", 3: "خوب و سرگرم‌کننده بود 👍", 4: "عالی و خیلی جذاب بود! 🌟", 5: "شاهکار و بی‌نظیر بود! 👑✨" };
     const STAR_NOTES = [392.00, 440.00, 493.88, 587.33, 659.25];
     function paintStars(c) { starBtns.forEach(b => b.classList.toggle("lit", Number(b.dataset.val) <= c)); }
@@ -943,7 +1529,7 @@
       } catch (e) { showStatus(surveyStatus, "خطا در ثبت نظر!", true); } finally { btnSubmitSurvey.disabled = false; }
     });
 
-    // ۷. استان‌ها و Firebase
+    // استان‌ها و Firebase (کلکسیون جدید players_v6 و reviews_v6)
     Object.keys(IRAN_DATA).sort((a, b) => a.localeCompare(b, 'fa')).forEach(p => { const o = document.createElement("option"); o.value = o.textContent = p; selectProvince.appendChild(o); });
     selectProvince.addEventListener("change", () => {
       const p = selectProvince.value; selectCity.innerHTML = "";
@@ -956,7 +1542,7 @@
     document.getElementById("btn-back-to-menu").addEventListener("click", () => { playUiChime(440, 0.09); showScreen("menu"); });
 
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
-    const PLAYERS_COL = "players_v5", REVIEWS_COL = "reviews_v5";
+    const PLAYERS_COL = "players_v6", REVIEWS_COL = "reviews_v6";
 
     async function initFirebase() {
       try {
@@ -985,7 +1571,11 @@
       showScreen("menu");
     }
 
-    async function proceedAfterHaji() { playUiChime(523.25, 0.1); narratorAudio.pause(); duckMusic(false); if (currentUser) await loadUserAndOpenMenu(currentUser); else showScreen("auth"); }
+    async function proceedAfterHaji() {
+      playUiChime(523.25, 0.1); activePlayToken++; audioLoadingToast.classList.add("hidden");
+      narratorAudio.pause(); duckMusic(false);
+      if (currentUser) await loadUserAndOpenMenu(currentUser); else showScreen("auth");
+    }
     btnGoRegister.addEventListener("click", proceedAfterHaji); btnSkipHaji.addEventListener("click", proceedAfterHaji);
 
     btnGoogleLogin.addEventListener("click", async () => {
