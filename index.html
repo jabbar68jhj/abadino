@@ -118,7 +118,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۴.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۵.۰</div>
   </div>
 
   <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
@@ -362,10 +362,35 @@
     </div>
   </div>
 
+  <!-- مرحله ۶: زمین بی‌نهایت و خرابه‌های داخل آبادی -->
+  <div id="stage-village" class="hidden" style="position:fixed;inset:0;z-index:35;background:#0b0d11;overflow:hidden;">
+    <canvas id="village-canvas" style="display:block;width:100%;height:100%;touch-action:none;cursor:grab;"></canvas>
+
+    <div style="position:fixed;top:14px;right:14px;z-index:45;display:flex;gap:8px;align-items:center;">
+      <button id="btn-village-back" class="circle-btn" title="بازگشت به نقشه">→</button>
+      <div class="map-hud-pill"><span class="map-hud-dot"></span><span id="village-hud-title">آبادی</span></div>
+    </div>
+
+    <div style="position:fixed;left:14px;bottom:18px;z-index:45;display:flex;flex-direction:column;gap:8px;">
+      <button id="btn-village-zoom-in" class="map-ctrl-btn" title="بزرگنمایی">+</button>
+      <button id="btn-village-zoom-out" class="map-ctrl-btn" title="کوچک‌نمایی">−</button>
+      <button id="btn-village-center" class="map-ctrl-btn" title="بازگشت به مرکز آبادی">⌖</button>
+    </div>
+
+    <div id="village-ruin-card" class="world-card granite-surface hidden" style="position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:50;width:calc(100% - 92px);max-width:390px;">
+      <div class="world-card-header">
+        <h3 id="ruin-card-title" class="world-card-title" style="font-size:1.25rem;margin:0;">خرابه</h3>
+        <button id="btn-close-ruin-card" class="panel-close-btn">✕</button>
+      </div>
+      <p id="ruin-card-desc" class="world-card-sub" style="margin-bottom:0;"></p>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=16"></script>
-  <script src="story.js?v=16"></script>
-  <script src="map.js?v=16"></script>
+  <script src="data.js?v=17"></script>
+  <script src="story.js?v=17"></script>
+  <script src="map.js?v=17"></script>
+  <script src="village.js?v=17"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
@@ -377,7 +402,6 @@
     const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     const showStatus = (el, msg, err = false) => { el.textContent = msg; el.className = "status-msg " + (err ? "status-error" : "status-info"); };
 
-    // باز و بسته شدن نرم و آهسته پنجره‌ها
     function openModalSmooth(modalEl) {
       if (!modalEl) return;
       modalEl.classList.remove("closing");
@@ -461,7 +485,8 @@
     function showScreen(name) {
       currentScreen = name;
       Object.values(screens).forEach(el => { el.classList.add("hidden"); el.classList.remove("closing"); });
-      globalBackBtn.classList.toggle("hidden", ["intro", "menu", "world", "survey", "settings", "support"].includes(name));
+      if (name !== "village" && window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.close();
+      globalBackBtn.classList.toggle("hidden", ["intro", "menu", "world", "survey", "settings", "support", "village"].includes(name));
       if (name !== "story" && storyEngine) storyEngine.stop();
       if (screens[name]) screens[name].classList.remove("hidden");
     }
@@ -509,7 +534,6 @@
       if (storyEngine) storyEngine.stop(); storyAudio.pause(); duckMusic(false); showScreen("menu");
     });
 
-    // تنظیمات
     const hajiDialogueBox = document.getElementById("haji-dialogue-box"), storyDialogueBox = document.getElementById("story-dialogue-box");
     const rangeMaster = document.getElementById("range-master"), valMaster = document.getElementById("val-master");
     const rangeMusic = document.getElementById("range-music"), valMusic = document.getElementById("val-music");
@@ -553,7 +577,6 @@
       showStatus(settingsStatus, "تنظیمات به حالت پیش‌فرض بازگشت ✓", false);
     });
 
-    // نظرسنجی
     const starBtns = Array.from(document.querySelectorAll(".star-btn")), ratingMoodLabel = document.getElementById("rating-mood-label"), surveyComment = document.getElementById("survey-comment"), surveyStatus = document.getElementById("survey-status"), reviewsListEl = document.getElementById("reviews-list"), reviewsStatsEl = document.getElementById("reviews-stats");
     let selectedRating = 0, localReviewsCache = [];
     const RATING_MOODS = ["", "نیاز به بهبود جدی دارد 🛠️", "معمولی بود، جای پیشرفت دارد 🌤️", "خوب و سرگرم‌کننده بود 👍", "عالی و خیلی جذاب بود! 🌟", "شاهکار و بی‌نظیر بود! 👑✨"];
@@ -582,7 +605,6 @@
       playUiChime(659, 0.13); loadReviewsFromDb(); showStatus(surveyStatus, "نظرت با موفقیت ثبت شد! ممنون از همراهیت 💛", false);
     });
 
-    // پشتیبانی
     const supportSubject = document.getElementById("support-subject"), supportMessage = document.getElementById("support-message"), supportFileInput = document.getElementById("support-file-input"), supportFileChip = document.getElementById("support-file-chip"), supportFileName = document.getElementById("support-file-name"), supportStatus = document.getElementById("support-status"), supportTicketsList = document.getElementById("support-tickets-list");
     let localTicketsCache = [], selectedSupportFile = null;
     document.getElementById("btn-open-support").addEventListener("click", () => { playUiChime(587, 0.1); supportStatus.className = "status-msg"; openModalSmooth(screens.support); loadTicketsFromDb(); });
@@ -604,13 +626,12 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.4.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.5.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
     });
 
-    // Firebase + خروج دو مرحله‌ای
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
     const PLAYERS_COL = "players_v8", REVIEWS_COL = "reviews_v8", SUPPORT_COL = "support_v8", CHATS_COL = "chats_v8", REPORTS_COL = "reports_v8";
     const localChatsCache = {};
@@ -670,6 +691,13 @@
       try { await fbMods.signInWithPopup(fbAuth, fbProvider); }
       catch (err) { showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btnGoogleLogin.disabled = false; }
     });
+
+    if (window.ABADINO_VILLAGE) {
+      window.ABADINO_VILLAGE.init({
+        playChime: playUiChime,
+        onBackToWorld: () => showScreen("world")
+      });
+    }
 
     if (window.ABADINO_MAP) {
       window.ABADINO_MAP.init({
@@ -747,7 +775,8 @@
           try { await fbMods.setDoc(fbMods.doc(fbDb, REPORTS_COL, `${currentUser.uid}_${Date.now()}`), { reporterUid: currentUser.uid, targetUid, reason, createdAtMs: Date.now() }); } catch (e) {}
         },
         onEnterVillage: () => {
-          alert(`خوش آمدی کدخدا ${currentPlayerData.username}!\nسرزمین «${currentPlayerData.abadiName}» در ${currentPlayerData.city} آماده است. در قدم بعدی ساخت‌وساز داخل آبادی را همین‌جا وصل می‌کنیم!`);
+          showScreen("village");
+          if (window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.open(currentPlayerData);
         }
       });
     }
@@ -758,7 +787,6 @@
       if (window.ABADINO_MAP) window.ABADINO_MAP.open(list);
     });
 
-    // پنجره تأیید خروج از حساب
     const logoutModal = document.getElementById("modal-confirm-logout");
     document.getElementById("btn-logout-menu").addEventListener("click", () => {
       playUiChime(493.88, 0.1);
