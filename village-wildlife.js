@@ -1,8 +1,7 @@
 /* =========================================================
-   آبادینو | ماژول مستقل حیات‌وحش، ماهی‌ها و پرندگان (village-wildlife.js)
-   - هماهنگ‌شده با نقشه ۱۰ × ۱۰ کیلومتر (۱۰۰٬۰۰۰ × ۱۰۰٬۰۰۰ واحد)
-   - طراحی دقیق اسب، آهو، کل و بز کوهی، پرندگان، پروانه‌ها و ۴ گونه ماهی
-   - سیستم LOD و Distance Culling برای حفظ نرخ فریم بالا
+   آبادینو | ماژول مستقل حیات‌وحش، حیوانات اهلی و وحشی (village-wildlife.js)
+   - هماهنگ با نقشه ۱۰ × ۱۰ کیلومتر
+   - شامل: اسب، آهو، کل و بز، گوسفند، گاو، شتر، شیر، یوزپلنگ/پلنگ، ۴ گونه ماهی، پرنده و پروانه
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -42,10 +41,20 @@ window.ABADINO_WILDLIFE = (() => {
 
     const maxRiverX = valleyHalf - 2500;
     const minValleyZ = valleyCenterZ - valleyHalf + 1800;
-    const maxValleyZ = valleyCenterZ + valleyHalf - 4200;
+    const maxValleyZ = valleyCenterZ + valleyHalf - 4600;
+
+    function pickOutsideHabitable() {
+      let x = (Math.random() - 0.5) * (valleyHalf * 1.84);
+      let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
+      if (squareDistFromCenter(x, z) < habitableHalfSize + 700) {
+        if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1200);
+        else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1200);
+      }
+      return { x, z };
+    }
 
     // =====================================================
-    // ۱. ۱۲۰ ماهی در ۴ گونه واقعی در تمام طول رودخانه شمال
+    // ۱. ۱۲۰ ماهی در ۴ گونه واقعی داخل رودخانه شمال
     // =====================================================
     const fishBaseGeo = new THREE.SphereGeometry(1.5, 16, 12);
     const fishFinGeo = new THREE.ConeGeometry(0.92, 2.05, 6);
@@ -160,7 +169,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۲. اسب‌های آناتومیک و باجزئیات بالا
+    // ۲. اسب‌های آناتومیک (۹۰ رأس)
     // =====================================================
     const horseTorsoCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 6.75, -3.55),
@@ -362,13 +371,9 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
     }
 
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 90; i++) {
       const hObj = createRealisticHorse(horseCoatMats[i % horseCoatMats.length]);
-      let x = (Math.random() - 0.5) * (valleyHalf * 1.84);
-      let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 600) {
-        x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1000);
-      }
+      const { x, z } = pickOutsideHabitable();
       hObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(hObj.mesh);
       wildlifeList.push({
@@ -389,7 +394,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۳. آهو و کل و بز کوهی واقعی
+    // ۳. آهو (۸۵ رأس) و کل و بز کوهی (۷۰ رأس)
     // =====================================================
     const hTorsoGeo = new THREE.CylinderGeometry(1.42, 1.5, 5.2, 12);
     const hCapGeo = new THREE.SphereGeometry(1.46, 12, 10);
@@ -516,13 +521,9 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
     }
 
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 85; i++) {
       const a = createRealisticHornedAnimal(gazelleBodyMat, gazelleBellyMat, 1.52, false);
-      let x = (Math.random() - 0.5) * (valleyHalf * 1.84);
-      let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 600) {
-        z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 950);
-      }
+      const { x, z } = pickOutsideHabitable();
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(a.mesh);
       wildlifeList.push({
@@ -542,7 +543,7 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    for (let i = 0; i < 52; i++) {
+    for (let i = 0; i < 70; i++) {
       const a = createRealisticHornedAnimal(ibexBodyMat, ibexBellyMat, 1.62, true);
       const x = (Math.random() - 0.5) * (valleyHalf * 1.88);
       const northRange = i % 2 === 0;
@@ -569,13 +570,405 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۴. پرندگان و عقاب‌ها
+    // ۴. حیوانات اهلی بیشتر: گوسفند (۷۵ رأس)، گاو (۵۵ رأس)، شتر (۴۵ رأس)
+    // =====================================================
+    const sheepWoolMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.95 });
+    const sheepFaceMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.78 });
+    const sheepBodyGeo = new THREE.SphereGeometry(1.75, 12, 10);
+    const sheepHeadGeo = new THREE.SphereGeometry(0.78, 10, 8);
+    const sheepLegGeo = new THREE.CylinderGeometry(0.22, 0.18, 2.2, 8);
+
+    function createRealisticSheep() {
+      const g = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      g.add(bodyPivot);
+
+      const wool = new THREE.Mesh(sheepBodyGeo, sheepWoolMat);
+      wool.scale.set(0.95, 0.92, 1.38);
+      wool.position.set(0, 3.1, 0);
+      wool.castShadow = true;
+      bodyPivot.add(wool);
+
+      const neckGroup = new THREE.Group();
+      neckGroup.position.set(0, 3.3, 2.1);
+      const head = new THREE.Mesh(sheepHeadGeo, sheepFaceMat);
+      head.scale.set(0.85, 0.85, 1.25);
+      head.position.set(0, 0.25, 0.65);
+      neckGroup.add(head);
+      [-0.58, 0.58].forEach(ex => {
+        const ear = new THREE.Mesh(hEarGeo, sheepFaceMat);
+        ear.scale.setScalar(0.55);
+        ear.position.set(ex, 0.4, 0.35);
+        ear.rotation.z = -Math.sign(ex) * 1.1;
+        neckGroup.add(ear);
+      });
+      bodyPivot.add(neckGroup);
+
+      const legs = [];
+      [[-0.75, 1.35, 0], [0.75, 1.35, 1.57], [-0.75, -1.35, 3.14], [0.75, -1.35, 4.71]].forEach(([lx, lz, phaseOffset]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, 2.4, lz);
+        const leg = new THREE.Mesh(sheepLegGeo, sheepFaceMat);
+        leg.position.y = -1.1;
+        pivot.add(leg);
+        bodyPivot.add(pivot);
+        legs.push({ pivot, lowerGroup: null, phaseOffset });
+      });
+
+      g.scale.setScalar(1.38);
+      return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
+    }
+
+    for (let i = 0; i < 75; i++) {
+      const sObj = createRealisticSheep();
+      const { x, z } = pickOutsideHabitable();
+      sObj.mesh.position.set(x, getTerrainHeight(x, z), z);
+      rootGroup.add(sObj.mesh);
+      wildlifeList.push({
+        type: "valley_animal",
+        species: "sheep",
+        mesh: sObj.mesh,
+        bodyPivot: sObj.bodyPivot,
+        neckGroup: sObj.neckGroup,
+        legs: sObj.legs,
+        tailPivot: null,
+        homeX: x,
+        homeZ: z,
+        angle: Math.random() * 6,
+        speed: 9 + Math.random() * 5,
+        radius: 260,
+        phase: Math.random() * 10
+      });
+    }
+
+    const cowMats = [
+      new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 0.70 }),
+      new THREE.MeshStandardMaterial({ color: 0xeae4d8, roughness: 0.72 })
+    ];
+    const cowBodyGeo = new THREE.CylinderGeometry(1.95, 2.05, 5.4, 12);
+    const cowLegGeo = new THREE.CylinderGeometry(0.42, 0.28, 3.8, 8);
+
+    function createRealisticCow(mat) {
+      const g = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      g.add(bodyPivot);
+
+      const torso = new THREE.Mesh(cowBodyGeo, mat);
+      torso.rotation.x = Math.PI * 0.5;
+      torso.position.set(0, 5.2, 0);
+      torso.castShadow = true;
+      bodyPivot.add(torso);
+
+      const capF = new THREE.Mesh(horseCapGeo, mat);
+      capF.position.set(0, 5.2, 2.6);
+      const capB = new THREE.Mesh(horseCapGeo, mat);
+      capB.position.set(0, 5.2, -2.6);
+      bodyPivot.add(capF, capB);
+
+      const neckGroup = new THREE.Group();
+      neckGroup.position.set(0, 5.6, 3.6);
+      const head = new THREE.Mesh(horseJawGeo, mat);
+      head.scale.set(1.15, 1.05, 1.65);
+      head.position.set(0, 0.35, 1.2);
+      neckGroup.add(head);
+      [-0.75, 0.75].forEach(hx => {
+        const horn = new THREE.Mesh(hEarGeo, hornMat);
+        horn.scale.set(0.7, 0.9, 0.7);
+        horn.position.set(hx, 1.15, 0.6);
+        horn.rotation.z = -Math.sign(hx) * 0.75;
+        neckGroup.add(horn);
+      });
+      bodyPivot.add(neckGroup);
+
+      const legs = [];
+      [[-1.15, 2.2, 0], [1.15, 2.2, 1.57], [-1.15, -2.2, 3.14], [1.15, -2.2, 4.71]].forEach(([lx, lz, phaseOffset]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, 4.2, lz);
+        const leg = new THREE.Mesh(cowLegGeo, mat);
+        leg.position.y = -1.9;
+        const hoof = new THREE.Mesh(horseHoofGeo, hoofMat);
+        hoof.position.y = -3.9;
+        pivot.add(leg, hoof);
+        bodyPivot.add(pivot);
+        legs.push({ pivot, lowerGroup: null, phaseOffset });
+      });
+
+      g.scale.setScalar(1.65);
+      return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
+    }
+
+    for (let i = 0; i < 55; i++) {
+      const cObj = createRealisticCow(cowMats[i % cowMats.length]);
+      const { x, z } = pickOutsideHabitable();
+      cObj.mesh.position.set(x, getTerrainHeight(x, z), z);
+      rootGroup.add(cObj.mesh);
+      wildlifeList.push({
+        type: "valley_animal",
+        species: "cow",
+        mesh: cObj.mesh,
+        bodyPivot: cObj.bodyPivot,
+        neckGroup: cObj.neckGroup,
+        legs: cObj.legs,
+        tailPivot: null,
+        homeX: x,
+        homeZ: z,
+        angle: Math.random() * 6,
+        speed: 10 + Math.random() * 5,
+        radius: 300,
+        phase: Math.random() * 10
+      });
+    }
+
+    // شتر ایرانی (۴۵ رأس)
+    const camelMat = new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.78 });
+    const camelHumpGeo = new THREE.SphereGeometry(1.7, 10, 10);
+    const camelNeckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 7.2, 2.8),
+      new THREE.Vector3(0, 6.4, 4.8),
+      new THREE.Vector3(0, 9.8, 6.2)
+    ]);
+    const camelNeckGeo = new THREE.TubeGeometry(camelNeckCurve, 12, 0.88, 10, false);
+
+    function createRealisticCamel() {
+      const g = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      g.add(bodyPivot);
+
+      const torso = new THREE.Mesh(horseTorsoGeo, camelMat);
+      torso.scale.set(0.82, 1.02, 1.0);
+      torso.castShadow = true;
+      bodyPivot.add(torso);
+
+      const hump = new THREE.Mesh(camelHumpGeo, camelMat);
+      hump.scale.set(0.85, 1.25, 1.35);
+      hump.position.set(0, 8.9, -0.2);
+      hump.castShadow = true;
+      bodyPivot.add(hump);
+
+      const neckGroup = new THREE.Group();
+      neckGroup.position.set(0, 7.2, 2.8);
+      const neckMesh = new THREE.Mesh(camelNeckGeo, camelMat);
+      neckMesh.position.set(0, -7.2, -2.8);
+      neckGroup.add(neckMesh);
+
+      const head = new THREE.Mesh(horseJawGeo, camelMat);
+      head.scale.set(0.75, 0.8, 1.65);
+      head.position.set(0, 2.8, 4.2);
+      neckGroup.add(head);
+      bodyPivot.add(neckGroup);
+
+      const legs = [];
+      [[-1.05, 2.9, 0], [1.05, 2.9, 1.57], [-1.05, -3.1, 3.14], [1.05, -3.1, 4.71]].forEach(([lx, lz, phaseOffset]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, 6.2, lz);
+        const upper = new THREE.Mesh(horseFrontUpperGeo, camelMat);
+        upper.scale.set(0.82, 1.15, 0.82);
+        upper.position.y = -1.6;
+        const lower = new THREE.Mesh(horseCannonGeo, camelMat);
+        lower.scale.set(0.85, 1.15, 0.85);
+        lower.position.y = -4.6;
+        pivot.add(upper, lower);
+        bodyPivot.add(pivot);
+        legs.push({ pivot, lowerGroup: null, phaseOffset });
+      });
+
+      g.scale.setScalar(1.92);
+      return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
+    }
+
+    for (let i = 0; i < 45; i++) {
+      const cmObj = createRealisticCamel();
+      const { x, z } = pickOutsideHabitable();
+      cmObj.mesh.position.set(x, getTerrainHeight(x, z), z);
+      rootGroup.add(cmObj.mesh);
+      wildlifeList.push({
+        type: "valley_animal",
+        species: "camel",
+        mesh: cmObj.mesh,
+        bodyPivot: cmObj.bodyPivot,
+        neckGroup: cmObj.neckGroup,
+        legs: cmObj.legs,
+        tailPivot: null,
+        homeX: x,
+        homeZ: z,
+        angle: Math.random() * 6,
+        speed: 14 + Math.random() * 7,
+        radius: 520,
+        phase: Math.random() * 10
+      });
+    }
+
+    // =====================================================
+    // ۵. حیوانات وحشی واقعی: شیر ایرانی (۳۸ رأس) و یوزپلنگ/پلنگ خال‌دار (۴۲ رأس)
+    // =====================================================
+    const lionBodyMat = new THREE.MeshStandardMaterial({ color: 0xc99648, roughness: 0.72 });
+    const lionManeMat = new THREE.MeshStandardMaterial({ color: 0x4f2c12, roughness: 0.92 });
+    const cheetahBodyMat = new THREE.MeshStandardMaterial({ color: 0xdca84e, roughness: 0.68 });
+    const spotMat = new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 0.85 });
+
+    const catTorsoGeo = new THREE.CylinderGeometry(1.32, 1.42, 5.4, 12);
+    const catCapGeo = new THREE.SphereGeometry(1.36, 12, 10);
+    const catHeadGeo = new THREE.SphereGeometry(1.08, 12, 10);
+    const catManeGeo = new THREE.DodecahedronGeometry(1.72, 1);
+    const catLegGeo = new THREE.CylinderGeometry(0.42, 0.28, 3.6, 8);
+    const catTailGeo = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, -0.6, -1.6),
+        new THREE.Vector3(0, -0.2, -3.2)
+      ]),
+      10,
+      0.16,
+      6,
+      false
+    );
+    const catSpotGeo = new THREE.SphereGeometry(0.24, 6, 6);
+
+    function createBigCat(isLion) {
+      const g = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      g.add(bodyPivot);
+
+      const mat = isLion ? lionBodyMat : cheetahBodyMat;
+      const torso = new THREE.Mesh(catTorsoGeo, mat);
+      torso.rotation.x = Math.PI * 0.5;
+      torso.scale.set(isLion ? 0.96 : 0.76, 1.0, isLion ? 0.95 : 0.82);
+      torso.position.set(0, 4.1, 0);
+      torso.castShadow = true;
+      bodyPivot.add(torso);
+
+      const capF = new THREE.Mesh(catCapGeo, mat);
+      capF.scale.set(isLion ? 0.96 : 0.76, 0.9, 1.0);
+      capF.position.set(0, 4.15, 2.5);
+      const capB = new THREE.Mesh(catCapGeo, mat);
+      capB.scale.set(isLion ? 0.92 : 0.74, 0.9, 1.0);
+      capB.position.set(0, 4.1, -2.5);
+      bodyPivot.add(capF, capB);
+
+      if (!isLion) {
+        for (let s = 0; s < 14; s++) {
+          [-1, 1].forEach(side => {
+            const sp = new THREE.Mesh(catSpotGeo, spotMat);
+            sp.scale.set(0.4, 0.9, 0.9);
+            sp.position.set(side * 1.02, 3.7 + (s % 3) * 0.45, -2.1 + s * 0.32);
+            bodyPivot.add(sp);
+          });
+        }
+      }
+
+      const neckGroup = new THREE.Group();
+      neckGroup.position.set(0, 4.5, 3.1);
+      bodyPivot.add(neckGroup);
+
+      if (isLion) {
+        const mane = new THREE.Mesh(catManeGeo, lionManeMat);
+        mane.scale.set(0.95, 1.05, 0.95);
+        mane.position.set(0, 0.2, 0.55);
+        mane.castShadow = true;
+        neckGroup.add(mane);
+      }
+
+      const head = new THREE.Mesh(catHeadGeo, mat);
+      head.scale.set(isLion ? 0.95 : 0.78, isLion ? 0.92 : 0.76, 1.15);
+      head.position.set(0, 0.25, 1.25);
+      neckGroup.add(head);
+
+      const snout = new THREE.Mesh(horseMuzzleGeo, muzzleDarkMat);
+      snout.scale.set(0.9, 0.8, 1.1);
+      snout.position.set(0, 0.05, 2.25);
+      neckGroup.add(snout);
+
+      [-0.55, 0.55].forEach(ex => {
+        const eye = new THREE.Mesh(hEyeGeo, darkEyeMat);
+        eye.position.set(ex, 0.48, 1.9);
+        neckGroup.add(eye);
+        const ear = new THREE.Mesh(hEarGeo, mat);
+        ear.scale.set(0.65, 0.45, 0.65);
+        ear.position.set(ex * 1.05, 1.02, 0.95);
+        neckGroup.add(ear);
+      });
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 4.35, -3.55);
+      tailPivot.add(new THREE.Mesh(catTailGeo, mat));
+      if (isLion) {
+        const tuft = new THREE.Mesh(catSpotGeo, lionManeMat);
+        tuft.scale.set(1.6, 1.6, 2.4);
+        tuft.position.set(0, -0.2, -3.35);
+        tailPivot.add(tuft);
+      }
+      bodyPivot.add(tailPivot);
+
+      const legs = [];
+      [[-0.92, 2.35, 0], [0.92, 2.35, 1.57], [-0.92, -2.4, 3.14], [0.92, -2.4, 4.71]].forEach(([lx, lz, phaseOffset]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, 3.6, lz);
+        const leg = new THREE.Mesh(catLegGeo, mat);
+        leg.scale.set(isLion ? 1.05 : 0.78, 1.0, isLion ? 1.05 : 0.78);
+        leg.position.y = -1.8;
+        leg.castShadow = true;
+        pivot.add(leg);
+        bodyPivot.add(pivot);
+        legs.push({ pivot, lowerGroup: null, phaseOffset });
+      });
+
+      g.scale.setScalar(isLion ? 1.62 : 1.48);
+      return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
+    }
+
+    for (let i = 0; i < 38; i++) {
+      const lObj = createBigCat(true);
+      const { x, z } = pickOutsideHabitable();
+      lObj.mesh.position.set(x, getTerrainHeight(x, z), z);
+      rootGroup.add(lObj.mesh);
+      wildlifeList.push({
+        type: "valley_animal",
+        species: "lion",
+        mesh: lObj.mesh,
+        bodyPivot: lObj.bodyPivot,
+        neckGroup: lObj.neckGroup,
+        legs: lObj.legs,
+        tailPivot: lObj.tailPivot,
+        homeX: x,
+        homeZ: z,
+        angle: Math.random() * 6,
+        speed: 17 + Math.random() * 10,
+        radius: 480,
+        phase: Math.random() * 10
+      });
+    }
+
+    for (let i = 0; i < 42; i++) {
+      const chObj = createBigCat(false);
+      const { x, z } = pickOutsideHabitable();
+      chObj.mesh.position.set(x, getTerrainHeight(x, z), z);
+      rootGroup.add(chObj.mesh);
+      wildlifeList.push({
+        type: "valley_animal",
+        species: "cheetah",
+        mesh: chObj.mesh,
+        bodyPivot: chObj.bodyPivot,
+        neckGroup: chObj.neckGroup,
+        legs: chObj.legs,
+        tailPivot: chObj.tailPivot,
+        homeX: x,
+        homeZ: z,
+        angle: Math.random() * 6,
+        speed: 30 + Math.random() * 16,
+        radius: 620,
+        phase: Math.random() * 10
+      });
+    }
+
+    // =====================================================
+    // ۶. پرندگان و عقاب‌ها (۸۰ قطعه)
     // =====================================================
     const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
     const birdBodyGeo = new THREE.SphereGeometry(1.7, 10, 8);
     const wingGeo = new THREE.BoxGeometry(11, 0.32, 3.8);
     wingGeo.translate(5.5, 0, 0);
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 80; i++) {
       const bGrp = new THREE.Group();
       const body = new THREE.Mesh(birdBodyGeo, birdMat);
       body.scale.set(0.8, 0.7, 2.4);
@@ -613,12 +1006,12 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۵. پروانه‌های رنگارنگ
+    // ۷. پروانه‌های رنگارنگ (۸۰ عدد)
     // =====================================================
     const bfMats = [0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
     const bfWingGeo = new THREE.PlaneGeometry(3.4, 2.6);
     bfWingGeo.translate(1.7, 0, 0);
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; i < 80; i++) {
       const bfGrp = new THREE.Group();
       const bfMat = bfMats[i % bfMats.length];
       const lw = new THREE.Mesh(bfWingGeo, bfMat);
@@ -630,7 +1023,7 @@ window.ABADINO_WILDLIFE = (() => {
       const bx = (Math.random() - 0.5) * (valleyHalf * 1.75);
       const bz = nearRiver
         ? (riverCenterZ(bx) + (Math.random() - 0.5) * 260)
-        : (valleyCenterZ + valleyHalf - 2200 + Math.random() * 1400);
+        : (valleyCenterZ + valleyHalf - 2800 + Math.random() * 2000);
       const by = getTerrainHeight(bx, bz) + 12 + Math.random() * 20;
       bfGrp.position.set(bx, by, bz);
       rootGroup.add(bfGrp);
