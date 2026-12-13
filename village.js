@@ -1,8 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - هماهنگ با رشته‌کوه شمال، رودخانه ساحلی بزرگ جنوب و مقیاس ۱۰×۱۰ کیلومتر
-   - ژست زوم و زاویه دو انگشتی کاملاً مستقل بدون تداخل
-   - آماده‌سازی گسترش مرحله‌به‌مرحله زمین با addExpandedZone
+   - محدودیت حرکت دوربین روی زمین آزادشده (فعلاً ۱۰×۱۰ کیلومتر) + آماده‌سازی گسترش چپ/راست
+   - رفع کامل مشکل پخش صدای آب رودخانه (river.mp3) هنگام نزدیک شدن به رود
+   - مه افق ملایم برای محو شدن طبیعی زمین بی‌نهایت در آسمان
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -22,7 +22,12 @@ window.ABADINO_VILLAGE = (() => {
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
-  let expandedZones = [];
+
+  // محدوده آزادشده برای دید دوربین (فعلاً ۱۰×۱۰ کیلومتر؛ با ارتقای مرکز آبادی به چپ یا راست باز می‌شود)
+  let unlockedMinX = -50000;
+  let unlockedMaxX = 50000;
+  const PAN_MIN_Z = -48000;
+  const PAN_MAX_Z = 54000;
 
   let targetX = 0;
   let targetZ = 0;
@@ -34,11 +39,6 @@ window.ABADINO_VILLAGE = (() => {
   let userPitchOffset = 0;
   let targetPitchOffset = 0;
   let lastCamNear = 3;
-
-  const PAN_MIN_X = -75000;
-  const PAN_MAX_X = 75000;
-  const PAN_MIN_Z = -70000;
-  const PAN_MAX_Z = 70000;
 
   let isDragging = false;
   let dragStartX = 0;
@@ -58,6 +58,7 @@ window.ABADINO_VILLAGE = (() => {
   let villageBuildings = [];
   let currentRainIntensity = 0;
 
+  // صدای محیطی شب/روز و صدای اختصاصی رودخانه (river.mp3)
   let ambCtx = null;
   let ambMasterGain = null;
   let ambWindGain = null;
@@ -65,6 +66,8 @@ window.ABADINO_VILLAGE = (() => {
   let ambTimer = 0;
   let ambRunning = false;
   let bgmWasPlaying = false;
+  let riverAudio = null;
+  let riverAudioUnlocked = false;
 
   let cloudCanvas = null;
   let cloudCtx = null;
@@ -88,6 +91,11 @@ window.ABADINO_VILLAGE = (() => {
     return t ? t.riverCenterZ(x) : 50000;
   }
 
+  function riverHalfWidthSafe(x) {
+    const t = getTerrain();
+    return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100;
+  }
+
   function squareDistSafe(x, z) {
     const t = getTerrain();
     return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z));
@@ -96,23 +104,17 @@ window.ABADINO_VILLAGE = (() => {
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
     if (t && t.isPointBuildable(x, z, habitableHalfSize)) return true;
-    for (let i = 0; i < expandedZones.length; i++) {
-      const zn = expandedZones[i];
-      const half = zn.halfSize || 5000;
-      if (Math.abs(x - zn.x) <= half - 80 && Math.abs(z - zn.z) <= half - 80) return true;
-    }
-    return false;
+    return x >= unlockedMinX + 500 && x <= unlockedMaxX - 500 && z >= -42000 && z <= 46000;
   }
 
   function getDynamicMaxCamDist() {
-    const t = getTerrain();
-    const halfSpan = (t ? t.VALLEY_HALF : 50000) + 12000;
+    const halfSpan = Math.max(50000, (unlockedMaxX - unlockedMinX) * 0.5) + 8000;
     const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
     const vFovRad = (46 * Math.PI) / 180;
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
-    return Math.min(360000, Math.max(155000, Math.max(distV, distH) * 1.06));
+    return Math.min(340000, Math.max(150000, Math.max(distV, distH) * 1.04));
   }
 
   function pauseMenuBgm() {
@@ -143,7 +145,57 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
+  function ensureRiverAudio() {
+    if (!riverAudio) {
+      riverAudio = new Audio("river.mp3");
+      riverAudio.loop = true;
+      riverAudio.preload = "auto";
+      riverAudio.volume = 0;
+    }
+    if (!riverAudioUnlocked) {
+      riverAudio.play().then(() => {
+        riverAudioUnlocked = true;
+      }).catch(() => {});
+    }
+  }
+
+  function stopRiverAudio() {
+    if (riverAudio) {
+      try {
+        riverAudio.pause();
+        riverAudio.currentTime = 0;
+        riverAudio.volume = 0;
+      } catch (e) {}
+    }
+    riverAudioUnlocked = false;
+  }
+
+  function updateRiverAudio(dt) {
+    if (!riverAudio) return;
+    const volScale = getAmbientVolumeScale();
+    const rz = riverCenterZSafe(targetX);
+    const rw = riverHalfWidthSafe(targetX);
+    const distToWaterEdge = Math.max(0, Math.abs(targetZ - rz) - rw);
+
+    let targetVol = 0;
+    if (distToWaterEdge < 3200 && camDist < 8500 && volScale > 0.001) {
+      const horizFactor = 1 - Math.min(1, distToWaterEdge / 3200);
+      const zoomFactor = 1 - Math.min(1, Math.max(0, (camDist - 400) / 8100));
+      targetVol = Math.max(0, Math.min(0.65, horizFactor * zoomFactor * volScale * 0.75));
+    }
+
+    if (targetVol > 0.005 && riverAudio.paused) {
+      riverAudio.play().catch(() => {});
+    }
+    const nextVol = riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 4.5);
+    riverAudio.volume = Math.max(0, Math.min(1, nextVol));
+    if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) {
+      riverAudio.pause();
+    }
+  }
+
   function ensureAmbientAudio() {
+    ensureRiverAudio();
     if (ambRunning) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -188,6 +240,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function stopAmbientAudio() {
     ambRunning = false;
+    stopRiverAudio();
     if (ambCtx) {
       try { ambCtx.close(); } catch (e) {}
       ambCtx = null;
@@ -236,6 +289,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function updateAmbientAudio(dt) {
+    updateRiverAudio(dt);
     if (!ambRunning || !ambCtx || !ambMasterGain) return;
     const vol = getAmbientVolumeScale();
     const now = new Date();
@@ -305,7 +359,7 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       targetX = 0;
       targetZ = riverCenterZSafe(0);
-      targetCamDist = 2600;
+      targetCamDist = 2200;
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
@@ -357,8 +411,10 @@ window.ABADINO_VILLAGE = (() => {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd8b472);
+    // مه بسیار ملایم فقط در افق دوردست برای محو شدن طبیعی زمین بی‌نهایت
+    scene.fog = new THREE.FogExp2(0xd8b472, 0.0000018);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 720000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
     hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.8);
     scene.add(hemiLight);
@@ -380,7 +436,7 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(lightningLight);
 
     if (t) {
-      t.buildScene(THREE, scene, renderer, habitableHalfSize, expandedZones);
+      t.buildScene(THREE, scene, renderer, habitableHalfSize);
     }
 
     if (window.ABADINO_WILDLIFE) {
@@ -491,7 +547,7 @@ window.ABADINO_VILLAGE = (() => {
     if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.18) {
       lastCamNear = desiredNear;
       camera.near = desiredNear;
-      camera.far = Math.max(280000, camDist * 5.2);
+      camera.far = Math.max(380000, camDist * 6.0);
       camera.updateProjectionMatrix();
     }
 
@@ -549,7 +605,7 @@ window.ABADINO_VILLAGE = (() => {
           targetZ,
           camDist,
           minCamDist: MIN_CAM_DIST,
-          riverZAtX: riverCenterZSafe(targetX),
+          riverZAtX: 9999999,
           rainIntensity: currentRainIntensity,
           buildings: villageBuildings
         });
@@ -598,7 +654,7 @@ window.ABADINO_VILLAGE = (() => {
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
       const panSpeed = camDist * 0.0016;
-      targetX = Math.max(PAN_MIN_X, Math.min(PAN_MAX_X, targetX - dx * panSpeed));
+      targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
       targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
@@ -640,7 +696,7 @@ window.ABADINO_VILLAGE = (() => {
         const dx = e.touches[0].clientX - dragStartX;
         const dy = e.touches[0].clientY - dragStartY;
         const panSpeed = camDist * 0.00175;
-        targetX = Math.max(PAN_MIN_X, Math.min(PAN_MAX_X, targetX - dx * panSpeed));
+        targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
         targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
         dragStartX = e.touches[0].clientX;
         dragStartY = e.touches[0].clientY;
@@ -743,9 +799,7 @@ window.ABADINO_VILLAGE = (() => {
       return habitableHalfSize;
     },
     setHabitableHalfSize(r) {
-      const t = getTerrain();
-      const maxHalf = (t ? t.VALLEY_HALF : 50000) - 3000;
-      habitableHalfSize = Math.max(2000, Math.min(maxHalf, Number(r) || 4500));
+      habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500));
     },
     getHabitableRadius() {
       return habitableHalfSize;
@@ -753,17 +807,10 @@ window.ABADINO_VILLAGE = (() => {
     setHabitableRadius(r) {
       this.setHabitableHalfSize(r);
     },
-    addExpandedZone(x, z, halfSize = 5000) {
-      expandedZones.push({ x: Number(x) || 0, z: Number(z) || 0, halfSize: Number(halfSize) || 5000 });
-      if (isSceneBuilt && scene && renderer && window.THREE && window.ABADINO_TERRAIN) {
-        // بازسازی زمین با قطعات جدید بدون از دست رفتن صحنه
-        while (scene.children.length > 0) scene.remove(scene.children[0]);
-        isSceneBuilt = false;
-        buildScene(window.THREE);
-      }
-    },
-    setExpandedZones(list) {
-      expandedZones = Array.isArray(list) ? list.slice() : [];
+    // برای گسترش آینده به سمت چپ یا راست پس از ارتقای مرکز آبادی
+    expandTerritory(side, amount = 25000) {
+      if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount);
+      else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount);
     },
     isPointBuildable: isPointBuildableSafe,
     registerBuilding(id, type, x, z) {
