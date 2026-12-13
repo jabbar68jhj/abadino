@@ -1,8 +1,7 @@
 /* =========================================================
    آبادینو | ماژول آدم‌ها، کارگران، نگهبانان و کاروان‌های جاده (village-citizens.js)
-   - مدل‌های پرجزئیات و قابل استفاده مجدد برای آینده (روستایی‌ها و کارگران آبادی)
-   - کاروان‌های کوچک و بزرگ با فاصله زمانی طبیعی در دو جهت چپ و راست جاده
-   - سوارکاران اسب و شتر، کارگران گاری‌کش با چرخ‌های چرخان، نگهبانان با شمشیر و سپر
+   - اصلاح دید و مقیاس کاروان‌ها برای مشاهده واضح روی جاده
+   - کاروان‌های کوچک و بزرگ در دو لاین رفت و برگشت جاده
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
@@ -13,7 +12,6 @@ window.ABADINO_CITIZENS = (() => {
   let terrainHeightFn = () => 2.5;
   let shared = null;
 
-  // ساخت یک‌باره‌ی هندسه‌ها و متریال‌های مشترک برای گرافیک بالا و اجرای روان در موبایل
   function initSharedAssets(THREE) {
     if (shared) return shared;
 
@@ -21,13 +19,13 @@ window.ABADINO_CITIZENS = (() => {
       c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 })
     );
     const robeColors = [
-      0x1d4e56, // فیروزه‌ای تیره
-      0x8c2d2d, // عنابی
-      0xc28b2c, // زعفرانی
-      0x2c3e66, // لاجوردی
-      0xd8ccb8, // کرم کتانی
-      0x3b5e3c, // سبز یشمی
-      0x6b3a2e  // قهوه‌ای گرم
+      0x1d4e56,
+      0x8c2d2d,
+      0xc28b2c,
+      0x2c3e66,
+      0xd8ccb8,
+      0x3b5e3c,
+      0x6b3a2e
     ].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82 }));
 
     const turbanColors = [0xf5efe0, 0xe8d5b5, 0x1e5c63, 0x9e3428, 0xd4a23a].map(
@@ -69,7 +67,6 @@ window.ABADINO_CITIZENS = (() => {
         camelDarkMat, horseCoats, hoofMat
       },
       geos: {
-        // هندسه انسان
         torso: new THREE.CylinderGeometry(1.55, 1.85, 5.2, 10),
         skirt: new THREE.CylinderGeometry(1.85, 2.25, 3.6, 10),
         chestArmor: new THREE.CylinderGeometry(1.7, 1.55, 3.4, 10),
@@ -93,7 +90,6 @@ window.ABADINO_CITIZENS = (() => {
         shieldBoss: new THREE.SphereGeometry(0.42, 8, 6),
         staff: new THREE.CylinderGeometry(0.14, 0.16, 11.5, 6),
 
-        // هندسه گاری چوبی
         cartBed: new THREE.BoxGeometry(8.5, 0.7, 13.5),
         cartSideRail: new THREE.BoxGeometry(0.45, 2.2, 13.5),
         cartFrontRail: new THREE.BoxGeometry(8.5, 2.2, 0.45),
@@ -106,7 +102,6 @@ window.ABADINO_CITIZENS = (() => {
         amphora: new THREE.CylinderGeometry(0.55, 1.15, 3.0, 10),
         carpetRoll: new THREE.CylinderGeometry(0.85, 0.85, 6.2, 10),
 
-        // هندسه اسب و شتر
         animalBody: new THREE.CylinderGeometry(2.15, 2.25, 7.6, 12),
         animalCap: new THREE.SphereGeometry(2.2, 12, 10),
         camelHump: new THREE.SphereGeometry(2.1, 10, 10),
@@ -125,10 +120,6 @@ window.ABADINO_CITIZENS = (() => {
     return shared;
   }
 
-  /* =========================================================
-     سازنده انسان با جزئیات بالا (قابل استفاده برای کاروان و روستایی‌ها)
-     role: "merchant" | "worker" | "guard" | "rider"
-     ========================================================= */
   function createDetailedHuman(THREE, role = "merchant") {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -143,7 +134,6 @@ window.ABADINO_CITIZENS = (() => {
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    // پاها
     const leftLeg = new THREE.Group();
     leftLeg.position.set(-0.78, 6.2, 0);
     const rightLeg = new THREE.Group();
@@ -161,7 +151,6 @@ window.ABADINO_CITIZENS = (() => {
       bodyPivot.add(leg);
     });
 
-    // تنه و قبای ایرانی
     const torso = new THREE.Mesh(geos.torso, robeMat);
     torso.position.y = 9.0;
     torso.castShadow = true;
@@ -187,7 +176,6 @@ window.ABADINO_CITIZENS = (() => {
       bodyPivot.add(cape);
     }
 
-    // سر، ریش و عمامه یا کلاه‌خود نگهبان
     const headGroup = new THREE.Group();
     headGroup.position.y = 12.6;
     const head = new THREE.Mesh(geos.head, skinMat);
@@ -217,7 +205,6 @@ window.ABADINO_CITIZENS = (() => {
     }
     bodyPivot.add(headGroup);
 
-    // دست‌ها
     const leftArm = new THREE.Group();
     leftArm.position.set(-2.0, 10.9, 0);
     const rightArm = new THREE.Group();
@@ -235,9 +222,7 @@ window.ABADINO_CITIZENS = (() => {
       bodyPivot.add(arm);
     });
 
-    // تجهیزات بر اساس نقش
     if (role === "guard") {
-      // شمشیر خمیده ایرانی در دست راست
       const swordGroup = new THREE.Group();
       swordGroup.position.set(0, -5.0, 0.6);
       swordGroup.rotation.x = 0.95;
@@ -247,7 +232,6 @@ window.ABADINO_CITIZENS = (() => {
       swordGroup.add(blade, guard);
       rightArm.add(swordGroup);
 
-      // سپر گرد فلزی با حاشیه طلایی روی دست چپ
       const shield = new THREE.Mesh(geos.shield, mats.guardArmorMat);
       shield.rotation.z = Math.PI * 0.5;
       shield.position.set(-0.55, -3.5, 0.45);
@@ -260,11 +244,9 @@ window.ABADINO_CITIZENS = (() => {
       staff.rotation.x = 0.15;
       rightArm.add(staff);
     } else if (role === "worker") {
-      // دست‌های کارگر آماده گرفتن دسته‌های گاری
       leftArm.rotation.x = 0.55;
       rightArm.rotation.x = 0.55;
     } else if (role === "rider") {
-      // حالت نشسته برای سوارکار
       leftLeg.rotation.x = -0.95;
       leftLeg.rotation.z = -0.42;
       rightLeg.rotation.x = -0.95;
@@ -277,9 +259,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, leftLeg, rightLeg, leftArm, rightArm, role };
   }
 
-  /* =========================================================
-     سازنده اسب زین‌شده با سوارکار
-     ========================================================= */
   function createDetailedHorseWithRider(THREE, hasRider = true, isGuardRider = false) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -301,7 +280,6 @@ window.ABADINO_CITIZENS = (() => {
     backCap.position.set(0, 8.4, -3.6);
     bodyPivot.add(frontCap, backCap);
 
-    // گردن و سر
     const neck = new THREE.Mesh(geos.horseNeck, coat.body);
     neck.position.set(0, 11.4, 5.2);
     neck.rotation.x = 0.55;
@@ -319,7 +297,6 @@ window.ABADINO_CITIZENS = (() => {
       bodyPivot.add(ear);
     });
 
-    // زین و قالیچه
     const blanket = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
     blanket.scale.set(1.25, 0.45, 1.35);
     blanket.position.set(0, 10.6, 0);
@@ -327,7 +304,6 @@ window.ABADINO_CITIZENS = (() => {
     saddle.position.set(0, 11.0, 0);
     bodyPivot.add(blanket, saddle);
 
-    // پاها
     const legs = [];
     [[-1.3, 3.4, 0], [1.3, 3.4, 1.57], [-1.3, -3.4, 3.14], [1.3, -3.4, 4.71]].forEach(([lx, lz, phase]) => {
       const pivot = new THREE.Group();
@@ -359,9 +335,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, legs, type: "horse" };
   }
 
-  /* =========================================================
-     سازنده شتر کاروانی با قالیچه، بار ادویه/ابریشم و سوارکار
-     ========================================================= */
   function createDetailedCamel(THREE, hasRider = true, hasCargo = true) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -385,7 +358,6 @@ window.ABADINO_CITIZENS = (() => {
     hump.position.set(0, 12.2, -0.2);
     bodyPivot.add(fCap, bCap, hump);
 
-    // گردن خمیده و سر شتر
     const neck = new THREE.Mesh(geos.camelNeck, mats.camelMat);
     neck.position.set(0, 11.8, 5.6);
     neck.rotation.x = 0.42;
@@ -397,13 +369,11 @@ window.ABADINO_CITIZENS = (() => {
     head.rotation.x = 0.12;
     bodyPivot.add(head);
 
-    // قالیچه رنگارنگ ایرانی روی کوهان
     const carpet = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
     carpet.scale.set(1.5, 0.5, 1.7);
     carpet.position.set(0, 12.6, -0.1);
     bodyPivot.add(carpet);
 
-    // بارهای دوطرفه (خورجین، صندوقچه و رول فرش)
     if (hasCargo) {
       [-2.8, 2.8].forEach(sideX => {
         const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat);
@@ -417,7 +387,6 @@ window.ABADINO_CITIZENS = (() => {
         bodyPivot.add(roll);
       });
 
-      // فانوس آویزان برای جلوه شبانه
       const lantern = new THREE.Mesh(geos.lantern, mats.lanternGlowMat);
       lantern.position.set(0, 9.2, 5.5);
       bodyPivot.add(lantern);
@@ -448,21 +417,16 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, legs, type: "camel" };
   }
 
-  /* =========================================================
-     سازنده گاری چوبی پر از بار + کارگر گاری‌کش با چرخ‌های چرخان
-     ========================================================= */
   function createWorkerWithCart(THREE) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
 
     const group = new THREE.Group();
 
-    // کارگر جلوی گاری
     const worker = createDetailedHuman(THREE, "worker");
     worker.mesh.position.set(0, 0, 11.2);
     group.add(worker.mesh);
 
-    // بدنه گاری
     const cart = new THREE.Group();
     cart.position.set(0, 3.5, 0);
 
@@ -481,7 +445,6 @@ window.ABADINO_CITIZENS = (() => {
       cart.add(rail);
     });
 
-    // دسته‌های چوبی گاری تا دست کارگر
     [-2.1, 2.1].forEach(hx => {
       const handle = new THREE.Mesh(geos.cartHandle, mats.darkWoodMat);
       handle.rotation.x = Math.PI * 0.5;
@@ -489,7 +452,6 @@ window.ABADINO_CITIZENS = (() => {
       cart.add(handle);
     });
 
-    // بار داخل گاری (بشکه، گونی گندم و کوزه‌های سفالی)
     const barrel1 = new THREE.Mesh(geos.barrel, mats.darkWoodMat);
     barrel1.position.set(-2.0, 2.0, -2.5);
     const barrel2 = new THREE.Mesh(geos.barrel, mats.darkWoodMat);
@@ -501,7 +463,6 @@ window.ABADINO_CITIZENS = (() => {
     amphora.position.set(-1.8, 1.9, 3.2);
     cart.add(barrel1, barrel2, sack1, amphora);
 
-    // چرخ‌های پره‌دار چرخان
     const wheels = [];
     [-4.7, 4.7].forEach(wx => {
       const wGroup = new THREE.Group();
@@ -525,16 +486,13 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: group, worker, wheels, type: "cart" };
   }
 
-  /* =========================================================
-     ساخت یک کاروان کامل (کوچک یا بزرگ) در جهت چپ یا راست جاده
-     ========================================================= */
   function spawnCaravan(THREE, startX, dir = 1, size = "large") {
     const caravanGroup = new THREE.Group();
-    const laneZ = dir > 0 ? -115 : 115;
+    const laneZ = dir > 0 ? -125 : 125;
     const units = [];
 
-    // جهت حرکت کاروان (+X => rotation.y = Math.PI/2, -X => -Math.PI/2)
     caravanGroup.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    caravanGroup.scale.setScalar(1.65);
 
     let zCursor = 0;
     const addUnit = (unitObj, xOff = 0, zGap = 28) => {
@@ -544,10 +502,8 @@ window.ABADINO_CITIZENS = (() => {
       zCursor -= zGap;
     };
 
-    // ۱. پیش‌قراول: نگهبان سواره با شمشیر و سپر
     addUnit(createDetailedHorseWithRider(THREE, true, true), 0, 32);
 
-    // ۲. شترهای بارکش و سوارکاران
     const camelCount = size === "large" ? 4 : 2;
     for (let i = 0; i < camelCount; i++) {
       const hasRider = i % 2 === 0;
@@ -555,13 +511,11 @@ window.ABADINO_CITIZENS = (() => {
       addUnit(createDetailedCamel(THREE, hasRider, true), sideJitter, 34);
     }
 
-    // ۳. کارگران گاری‌کش
     const cartCount = size === "large" ? 2 : 1;
     for (let c = 0; c < cartCount; c++) {
       addUnit(createWorkerWithCart(THREE), c % 2 === 0 ? -14 : 14, 38);
     }
 
-    // ۴. بازرگان پیاده و نگهبانان پیاده در کنار و عقب کاروان
     addUnit(createDetailedHuman(THREE, "merchant"), 18, 20);
     addUnit(createDetailedHuman(THREE, "guard"), -22, 22);
     if (size === "large") {
@@ -579,7 +533,7 @@ window.ABADINO_CITIZENS = (() => {
       x: startX,
       z: laneZ,
       dir,
-      speed: size === "large" ? 32 : 40
+      speed: size === "large" ? 42 : 52
     });
   }
 
@@ -597,29 +551,27 @@ window.ABADINO_CITIZENS = (() => {
     scene.add(rootGroup);
     caravans = [];
 
-    // یک کاروان بزرگ از همان لحظه ورود نزدیک مرکز در جاده باشد تا در پس‌زمینه خوش‌آمدگویی حاج‌کریم دیده شود
-    spawnCaravan(THREE, -1800, 1, "large");
-    // یک کاروان کوچک در سمت دیگر با فاصله زیاد (نه پشت سر هم)
-    spawnCaravan(THREE, 19500, -1, "small");
-    spawnTimer = 28;
+    // سه کاروان در نقاط مختلف جاده تا در هر نقطه از جاده زوم کنی دیده شوند
+    spawnCaravan(THREE, -900, 1, "large");
+    spawnCaravan(THREE, 5800, -1, "small");
+    spawnCaravan(THREE, -8200, 1, "large");
+    spawnTimer = 26;
   }
 
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup || !threeRef) return;
     const { camDist = 5000 } = opts;
 
-    // در نمای خیلی دور از مدار، برای حفظ فریم‌ریت مخفی شوند
-    rootGroup.visible = camDist < 55000;
+    rootGroup.visible = camDist < 120000;
     if (!rootGroup.visible) return;
 
-    // تولید کاروان جدید با فاصله زمانی طبیعی (نه پشت سر هم)
     spawnTimer -= dt;
-    if (spawnTimer <= 0 && caravans.length < 3) {
+    if (spawnTimer <= 0 && caravans.length < 4) {
       const dir = Math.random() > 0.5 ? 1 : -1;
       const size = Math.random() > 0.45 ? "large" : "small";
-      const startX = dir > 0 ? -48000 : 48000;
+      const startX = dir > 0 ? -46000 : 46000;
       spawnCaravan(threeRef, startX, dir, size);
-      spawnTimer = 34 + Math.random() * 26;
+      spawnTimer = 32 + Math.random() * 24;
     }
 
     for (let i = caravans.length - 1; i >= 0; i--) {
@@ -628,14 +580,12 @@ window.ABADINO_CITIZENS = (() => {
       const groundY = terrainHeightFn(cv.x, cv.z);
       cv.group.position.set(cv.x, groundY, cv.z);
 
-      // حذف کاروان وقتی از انتهای جاده محو شد
       if (Math.abs(cv.x) > 52000) {
         rootGroup.remove(cv.group);
         caravans.splice(i, 1);
         continue;
       }
 
-      // انیمیشن راه رفتن آدم‌ها، حیوانات و چرخش چرخ گاری‌ها
       for (let u = 0; u < cv.units.length; u++) {
         const item = cv.units[u];
         const obj = item.obj;
@@ -660,7 +610,6 @@ window.ABADINO_CITIZENS = (() => {
             obj.worker.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.28;
           }
         } else if (obj.leftLeg && obj.rightLeg) {
-          // انسان پیاده (نگهبان یا بازرگان)
           obj.leftLeg.rotation.x = Math.sin(t) * 0.52;
           obj.rightLeg.rotation.x = -Math.sin(t) * 0.52;
           obj.leftArm.rotation.x = -Math.sin(t) * 0.38;
@@ -674,7 +623,6 @@ window.ABADINO_CITIZENS = (() => {
   return {
     buildAll,
     update,
-    // ذخیره سازنده‌های باکیفیت برای استفاده در مراحل بعدی ساخت روستایی‌ها و کارگران آبادی
     builders: {
       createDetailedHuman,
       createDetailedHorseWithRider,
@@ -683,4 +631,3 @@ window.ABADINO_CITIZENS = (() => {
     }
   };
 })();
-
