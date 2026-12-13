@@ -1,8 +1,9 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - کنترل زاویه دوربین با کشیدن همزمان دو انگشت به پایین/بالا + پینچ زوم
-   - محدودیت هوشمند دورنمایی تا دیده شدن کامل کل مربع نقشه از ۴ طرف
-   - قطع آهنگ بی‌کلام هنگام ورود به آبادی + صدای ملایم و طبیعی شب و روز
+   - جداسازی کامل ژست زوم دو انگشتی از ژست زاویه دوربین (قفل تشخیص ژست بدون تداخل)
+   - کشیدن همزمان دو انگشت به بالا => مایل‌تر شدن | به پایین => برگشت به حالت اصلی
+   - تنظیم پویا و هوشمند camera.near برای حذف کامل پرپر زدن (Z-fighting) در دورنمایی
+   - قطع آهنگ بی‌کلام هنگام ورود + صدای ملایم محیطی شب و روز
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -30,9 +31,10 @@ window.ABADINO_VILLAGE = (() => {
   let targetCamDist = 2400;
   const MIN_CAM_DIST = 26;
 
-  // آفست زاویه دوربین با کشیدن دو انگشت (۰ = زاویه اصلی بازی، منفی = افقی‌تر و هم‌سطح زمین‌تر)
+  // آفست زاویه دوربین (۰ = زاویه اصلی، منفی = مایل‌تر و هم‌سطح زمین‌تر)
   let userPitchOffset = 0;
   let targetPitchOffset = 0;
+  let lastCamNear = 3;
 
   const PAN_MIN_X = -58000;
   const PAN_MAX_X = 58000;
@@ -42,8 +44,13 @@ window.ABADINO_VILLAGE = (() => {
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
+
+  // متغیرهای قفل ژست دو انگشتی برای جلوگیری کامل از تداخل زوم و زاویه
+  let twoFingerMode = null; // null | "zoom" | "tilt"
   let pinchStartDist = 0;
   let pinchStartCamDist = 2400;
+  let twoFingerStartY0 = 0;
+  let twoFingerStartY1 = 0;
   let twoFingerPrevCenterY = 0;
 
   let lastShadowCamX = 999999;
@@ -53,7 +60,6 @@ window.ABADINO_VILLAGE = (() => {
   let villageBuildings = [];
   let currentRainIntensity = 0;
 
-  // سیستم صدای محیطی ملایم شب و روز (بدون نیاز به فایل اضافی)
   let ambCtx = null;
   let ambMasterGain = null;
   let ambWindGain = null;
@@ -94,7 +100,6 @@ window.ABADINO_VILLAGE = (() => {
     return t ? t.isPointBuildable(x, z, habitableHalfSize) : squareDistSafe(x, z) <= habitableHalfSize - 100;
   }
 
-  // محاسبه دقیق حداکثر دورنمایی تا کل مربع نقشه از هر ۴ طرف کامل در صفحه قرار بگیرد
   function getDynamicMaxCamDist() {
     const t = getTerrain();
     const halfSpan = (t ? t.VALLEY_HALF : 50000) + 6000;
@@ -106,9 +111,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(145000, Math.max(distV, distH) * 1.06));
   }
 
-  // =========================================================
-  // مدیریت قطع آهنگ بی‌کلام و پخش صدای ملایم محیط شب و روز
-  // =========================================================
   function pauseMenuBgm() {
     const bgm = document.getElementById("bgm-audio");
     if (bgm && !bgm.paused) {
@@ -149,7 +151,6 @@ window.ABADINO_VILLAGE = (() => {
       ambMasterGain.gain.value = 0.0001;
       ambMasterGain.connect(ambCtx.destination);
 
-      // نویز نرم برای نسیم ملایم روز و باد آرام شب
       const bufferSize = ambCtx.sampleRate * 2;
       const noiseBuf = ambCtx.createBuffer(1, bufferSize, ambCtx.sampleRate);
       const data = noiseBuf.getChannelData(0);
@@ -170,7 +171,7 @@ window.ABADINO_VILLAGE = (() => {
       ambWindFilter.frequency.value = 340;
 
       ambWindGain = ambCtx.createGain();
-      ambWindGain.gain.value = 0.06;
+      ambWindGain.gain.value = 0.055;
 
       noiseSrc.connect(ambWindFilter);
       ambWindFilter.connect(ambWindGain);
@@ -203,7 +204,7 @@ window.ABADINO_VILLAGE = (() => {
     osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, now + 0.08);
     osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.19);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.018 * vol, now + 0.03);
+    g.gain.linearRampToValueAtTime(0.016 * vol, now + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
     osc.connect(g);
     g.connect(ambMasterGain);
@@ -221,7 +222,7 @@ window.ABADINO_VILLAGE = (() => {
       osc.type = "sine";
       osc.frequency.setValueAtTime(4200 + Math.random() * 250, t0);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.011 * vol, t0 + 0.015);
+      g.gain.linearRampToValueAtTime(0.010 * vol, t0 + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
       osc.connect(g);
       g.connect(ambMasterGain);
@@ -237,8 +238,7 @@ window.ABADINO_VILLAGE = (() => {
     const hour = now.getHours() + now.getMinutes() / 60;
     const isNight = Math.sin(((hour - 6) / 12) * Math.PI) <= 0;
 
-    // صدای پس‌زمینه بسیار ملایم و آرام (زیاد بلند نیست)
-    const targetMaster = vol * 0.55;
+    const targetMaster = vol * 0.5;
     ambMasterGain.gain.value += (targetMaster - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
     if (ambWindFilter) {
       const targetFreq = isNight ? 240 : 420;
@@ -352,7 +352,7 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMappingExposure = 1.1;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd9b87a);
+    scene.background = new THREE.Color(0xd4aa60);
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 680000);
 
@@ -483,12 +483,20 @@ window.ABADINO_VILLAGE = (() => {
     camDist += (targetCamDist - camDist) * smooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
 
+    // تنظیم پویا و هوشمند near/far دوربین برای حذف کامل پرپر زدن (Z-fighting) در دورنمایی
+    const desiredNear = Math.max(3, Math.min(4000, camDist * 0.025));
+    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.18) {
+      lastCamNear = desiredNear;
+      camera.near = desiredNear;
+      camera.far = Math.max(260000, camDist * 5.2);
+      camera.updateProjectionMatrix();
+    }
+
     const desiredGroundY = Math.max(0, getTerrainHeightSafe(targetX, targetZ));
     currentLookY += (desiredGroundY - currentLookY) * smooth;
 
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
     const basePitch = 0.60 + zoomRatio * 0.68;
-    // اعمال تغییر زاویه دو انگشت با محدودیت امن (حداقل ۰.۱۴ رادیان تا دوربین زیر زمین نرود)
     const pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
 
     const camY = currentLookY + Math.sin(pitch) * camDist;
@@ -552,6 +560,7 @@ window.ABADINO_VILLAGE = (() => {
           valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
           valleyCenterZ: t ? t.VALLEY_CENTER_Z : 49500,
           valleyHalf: t ? t.VALLEY_HALF : 50000,
+          habitableHalfSize,
           villageBuiltRadius,
           getTerrainHeight: getTerrainHeightSafe,
           riverCenterZ: riverCenterZSafe,
@@ -606,16 +615,20 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       if (e.touches.length === 1) {
         isDragging = true;
+        twoFingerMode = null;
         dragStartX = e.touches[0].clientX;
         dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false;
+        twoFingerMode = null;
         pinchStartDist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
         pinchStartCamDist = targetCamDist;
-        twoFingerPrevCenterY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        twoFingerStartY0 = e.touches[0].clientY;
+        twoFingerStartY1 = e.touches[1].clientY;
+        twoFingerPrevCenterY = (twoFingerStartY0 + twoFingerStartY1) * 0.5;
       }
     }, { passive: true });
 
@@ -633,18 +646,44 @@ window.ABADINO_VILLAGE = (() => {
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
-        const maxDist = getDynamicMaxCamDist();
-        targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+        const y0 = e.touches[0].clientY;
+        const y1 = e.touches[1].clientY;
+        const centerY = (y0 + y1) * 0.5;
 
-        // کشیدن همزمان دو انگشت به پایین => مایل‌تر/افقی‌تر (کاهش pitch) | کشیدن به بالا => برگشت به حالت اصلی
-        const centerY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
-        const dyCenter = centerY - twoFingerPrevCenterY;
-        twoFingerPrevCenterY = centerY;
-        targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset - dyCenter * 0.0022));
+        // تشخیص و قفل کردن ژست: یا فقط زوم، یا فقط تغییر زاویه (هرگز با هم تداخل نمی‌کنند)
+        if (!twoFingerMode) {
+          const distDelta = Math.abs(dist - pinchStartDist);
+          const dy0 = y0 - twoFingerStartY0;
+          const dy1 = y1 - twoFingerStartY1;
+          const bothSameVert = (dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10;
+          const avgVert = Math.abs((dy0 + dy1) * 0.5);
+
+          if (bothSameVert && avgVert > distDelta * 1.45 && avgVert > 16) {
+            twoFingerMode = "tilt";
+            twoFingerPrevCenterY = centerY;
+          } else if (distDelta > 12) {
+            twoFingerMode = "zoom";
+          }
+        }
+
+        if (twoFingerMode === "zoom") {
+          const maxDist = getDynamicMaxCamDist();
+          targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+        } else if (twoFingerMode === "tilt") {
+          // کشیدن همزمان دو انگشت به بالا (dy < 0) => مایل‌تر و هم‌سطح زمین‌تر
+          // کشیدن همزمان دو انگشت به پایین (dy > 0) => برگشت به زاویه اصلی
+          const dyCenter = centerY - twoFingerPrevCenterY;
+          twoFingerPrevCenterY = centerY;
+          targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + dyCenter * 0.0024));
+        }
       }
     }, { passive: true });
 
-    canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
+    canvas.addEventListener("touchend", () => {
+      isDragging = false;
+      pinchStartDist = 0;
+      twoFingerMode = null;
+    });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
