@@ -1,9 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - جداسازی کامل ژست زوم دو انگشتی از ژست زاویه دوربین (قفل تشخیص ژست بدون تداخل)
-   - کشیدن همزمان دو انگشت به بالا => مایل‌تر شدن | به پایین => برگشت به حالت اصلی
-   - تنظیم پویا و هوشمند camera.near برای حذف کامل پرپر زدن (Z-fighting) در دورنمایی
-   - قطع آهنگ بی‌کلام هنگام ورود + صدای ملایم محیطی شب و روز
+   - هماهنگ با رشته‌کوه شمال، رودخانه ساحلی بزرگ جنوب و مقیاس ۱۰×۱۰ کیلومتر
+   - ژست زوم و زاویه دو انگشتی کاملاً مستقل بدون تداخل
+   - آماده‌سازی گسترش مرحله‌به‌مرحله زمین با addExpandedZone
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -23,30 +22,29 @@ window.ABADINO_VILLAGE = (() => {
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
+  let expandedZones = [];
 
   let targetX = 0;
-  let targetZ = 49500;
+  let targetZ = 0;
   let currentLookY = 0;
   let camDist = 2400;
   let targetCamDist = 2400;
   const MIN_CAM_DIST = 26;
 
-  // آفست زاویه دوربین (۰ = زاویه اصلی، منفی = مایل‌تر و هم‌سطح زمین‌تر)
   let userPitchOffset = 0;
   let targetPitchOffset = 0;
   let lastCamNear = 3;
 
-  const PAN_MIN_X = -58000;
-  const PAN_MAX_X = 58000;
-  const PAN_MIN_Z = -8000;
-  const PAN_MAX_Z = 108000;
+  const PAN_MIN_X = -75000;
+  const PAN_MAX_X = 75000;
+  const PAN_MIN_Z = -70000;
+  const PAN_MAX_Z = 70000;
 
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
 
-  // متغیرهای قفل ژست دو انگشتی برای جلوگیری کامل از تداخل زوم و زاویه
-  let twoFingerMode = null; // null | "zoom" | "tilt"
+  let twoFingerMode = null;
   let pinchStartDist = 0;
   let pinchStartCamDist = 2400;
   let twoFingerStartY0 = 0;
@@ -87,28 +85,34 @@ window.ABADINO_VILLAGE = (() => {
 
   function riverCenterZSafe(x) {
     const t = getTerrain();
-    return t ? t.riverCenterZ(x) : -180;
+    return t ? t.riverCenterZ(x) : 50000;
   }
 
   function squareDistSafe(x, z) {
     const t = getTerrain();
-    return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z - 49500));
+    return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z));
   }
 
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
-    return t ? t.isPointBuildable(x, z, habitableHalfSize) : squareDistSafe(x, z) <= habitableHalfSize - 100;
+    if (t && t.isPointBuildable(x, z, habitableHalfSize)) return true;
+    for (let i = 0; i < expandedZones.length; i++) {
+      const zn = expandedZones[i];
+      const half = zn.halfSize || 5000;
+      if (Math.abs(x - zn.x) <= half - 80 && Math.abs(z - zn.z) <= half - 80) return true;
+    }
+    return false;
   }
 
   function getDynamicMaxCamDist() {
     const t = getTerrain();
-    const halfSpan = (t ? t.VALLEY_HALF : 50000) + 6000;
+    const halfSpan = (t ? t.VALLEY_HALF : 50000) + 12000;
     const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
     const vFovRad = (46 * Math.PI) / 180;
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
-    return Math.min(340000, Math.max(145000, Math.max(distV, distH) * 1.06));
+    return Math.min(360000, Math.max(155000, Math.max(distV, distH) * 1.06));
   }
 
   function pauseMenuBgm() {
@@ -287,21 +291,21 @@ window.ABADINO_VILLAGE = (() => {
     const compassBtn = document.createElement("button");
     compassBtn.id = "village-north-compass";
     compassBtn.className = "map-ctrl-btn";
-    compassBtn.title = "جهت شمال و رودخانه";
+    compassBtn.title = "مشاهده رودخانه بزرگ و ساحل جنوب";
     compassBtn.style.cssText =
       "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;line-height:1;";
     compassBtn.innerHTML =
       '<svg width="11" height="11" viewBox="0 0 24 24">' +
       '<polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/>' +
       '</svg>' +
-      '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
+      '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">رود</span>';
 
     compassBtn.addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
       targetX = 0;
       targetZ = riverCenterZSafe(0);
-      targetCamDist = 520;
+      targetCamDist = 2600;
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
@@ -311,7 +315,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight) return;
-    const shouldCastShadow = camDist < 20000;
+    const shouldCastShadow = camDist < 22000;
     if (sunLight.castShadow !== shouldCastShadow) {
       sunLight.castShadow = shouldCastShadow;
     }
@@ -340,7 +344,7 @@ window.ABADINO_VILLAGE = (() => {
 
     const t = getTerrain();
     const centerX = t ? t.VALLEY_CENTER_X : 0;
-    const centerZ = t ? t.VALLEY_CENTER_Z : 49500;
+    const centerZ = t ? t.VALLEY_CENTER_Z : 0;
     const half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -352,9 +356,9 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMappingExposure = 1.1;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd4aa60);
+    scene.background = new THREE.Color(0xd8b472);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 680000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 720000);
 
     hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.8);
     scene.add(hemiLight);
@@ -376,7 +380,7 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(lightningLight);
 
     if (t) {
-      t.buildScene(THREE, scene, renderer, habitableHalfSize);
+      t.buildScene(THREE, scene, renderer, habitableHalfSize, expandedZones);
     }
 
     if (window.ABADINO_WILDLIFE) {
@@ -483,12 +487,11 @@ window.ABADINO_VILLAGE = (() => {
     camDist += (targetCamDist - camDist) * smooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
 
-    // تنظیم پویا و هوشمند near/far دوربین برای حذف کامل پرپر زدن (Z-fighting) در دورنمایی
     const desiredNear = Math.max(3, Math.min(4000, camDist * 0.025));
     if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.18) {
       lastCamNear = desiredNear;
       camera.near = desiredNear;
-      camera.far = Math.max(260000, camDist * 5.2);
+      camera.far = Math.max(280000, camDist * 5.2);
       camera.updateProjectionMatrix();
     }
 
@@ -558,7 +561,7 @@ window.ABADINO_VILLAGE = (() => {
           targetX,
           targetZ,
           valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
-          valleyCenterZ: t ? t.VALLEY_CENTER_Z : 49500,
+          valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0,
           valleyHalf: t ? t.VALLEY_HALF : 50000,
           habitableHalfSize,
           villageBuiltRadius,
@@ -650,7 +653,6 @@ window.ABADINO_VILLAGE = (() => {
         const y1 = e.touches[1].clientY;
         const centerY = (y0 + y1) * 0.5;
 
-        // تشخیص و قفل کردن ژست: یا فقط زوم، یا فقط تغییر زاویه (هرگز با هم تداخل نمی‌کنند)
         if (!twoFingerMode) {
           const distDelta = Math.abs(dist - pinchStartDist);
           const dy0 = y0 - twoFingerStartY0;
@@ -670,8 +672,6 @@ window.ABADINO_VILLAGE = (() => {
           const maxDist = getDynamicMaxCamDist();
           targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
         } else if (twoFingerMode === "tilt") {
-          // کشیدن همزمان دو انگشت به بالا (dy < 0) => مایل‌تر و هم‌سطح زمین‌تر
-          // کشیدن همزمان دو انگشت به پایین (dy > 0) => برگشت به زاویه اصلی
           const dyCenter = centerY - twoFingerPrevCenterY;
           twoFingerPrevCenterY = centerY;
           targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + dyCenter * 0.0024));
@@ -702,7 +702,7 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 49500;
+      targetZ = t ? t.VALLEY_CENTER_Z : 0;
       targetCamDist = 6500;
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
@@ -753,6 +753,18 @@ window.ABADINO_VILLAGE = (() => {
     setHabitableRadius(r) {
       this.setHabitableHalfSize(r);
     },
+    addExpandedZone(x, z, halfSize = 5000) {
+      expandedZones.push({ x: Number(x) || 0, z: Number(z) || 0, halfSize: Number(halfSize) || 5000 });
+      if (isSceneBuilt && scene && renderer && window.THREE && window.ABADINO_TERRAIN) {
+        // بازسازی زمین با قطعات جدید بدون از دست رفتن صحنه
+        while (scene.children.length > 0) scene.remove(scene.children[0]);
+        isSceneBuilt = false;
+        buildScene(window.THREE);
+      }
+    },
+    setExpandedZones(list) {
+      expandedZones = Array.isArray(list) ? list.slice() : [];
+    },
     isPointBuildable: isPointBuildableSafe,
     registerBuilding(id, type, x, z) {
       const idx = villageBuildings.findIndex(b => b.id === id);
@@ -776,7 +788,7 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 49500;
+      targetZ = t ? t.VALLEY_CENTER_Z : 0;
       currentLookY = 2;
       camDist = 3200;
       targetCamDist = 3200;
