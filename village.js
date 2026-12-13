@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اتصال به village-hud.js جهت نمایش خوش‌آمدگویی حاج‌کریم بلافاصله پس از کنار رفتن ابرها
+   - اتصال کامل به village-hud.js برای آماده‌سازی صوت و نمایش خوش‌آمدگویی حاج‌کریم
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -909,6 +909,9 @@ window.ABADINO_VILLAGE = (() => {
       playerData = data || {};
       pauseMenuBgm();
       ensureAmbientAudio();
+      if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture) {
+        window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture();
+      }
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
@@ -944,7 +947,6 @@ window.ABADINO_VILLAGE = (() => {
           } catch (e) {}
         },
         () => {
-          // بلافاصله بعد از کنار رفتن کامل ابرها، حاج‌کریم خوش‌آمد می‌گوید
           if (window.ABADINO_VILLAGE_HUD) {
             window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData);
           }
