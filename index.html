@@ -392,15 +392,12 @@
   <script src="map.js?v=21"></script>
   <script>
     const cacheBust = Date.now();
-    const aScript = document.createElement("script");
-    aScript.src = "village-audio.js?t=" + cacheBust;
-    aScript.async = false;
-    document.body.appendChild(aScript);
-
-    const vScript = document.createElement("script");
-    vScript.src = "village.js?t=" + cacheBust;
-    vScript.async = false;
-    document.body.appendChild(vScript);
+    ["village-audio.js", "village-wildlife.js", "village.js"].forEach(file => {
+      const s = document.createElement("script");
+      s.src = file + "?t=" + cacheBust;
+      s.async = false;
+      document.body.appendChild(s);
+    });
   </script>
 
   <script>
@@ -530,7 +527,6 @@
       duckMusic(true); safePlayAudio(narratorAudio);
     }
 
-    // صفحه اول: برای کاربر ثبت‌نام‌شده هرگز حتی یک لحظه هم حاج کریم و صوتش پخش نمی‌شود
     screens.intro.addEventListener("click", async () => {
       passedIntro = true;
       playUiChime(523.25, 0.12);
