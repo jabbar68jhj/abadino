@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور سه‌بعدی پرسرعت، شارپ و صیقلی (village.js)
-   - متصل به ماژول مستقل صداها (village-audio.js)
+   - متصل به ماژول صداها (village-audio.js) و حیات‌وحش (village-wildlife.js)
    - نرخ فریم بالا + وضوح پیکسل بالا (PixelRatio تا 2.5)
    - رفع زیرزمین رفتن رودخانه + مربع مرکزی صرفاً با تفاوت رنگ خاک
    ========================================================= */
@@ -19,7 +19,6 @@ window.ABADINO_VILLAGE = (() => {
   let waterMesh = null;
   let waterShimmerMesh = null;
   let streamMesh = null;
-  let wildlifeRootGroup = null;
   let detailPropsGroup = null;
   let sunLight = null;
   let hemiLight = null;
@@ -61,9 +60,6 @@ window.ABADINO_VILLAGE = (() => {
   let lastShadowCamZ = 999999;
   let lastShadowHalf = -1;
 
-  let wildlifeList = [];
-  let birdsList = [];
-  let butterfliesList = [];
   let firefliesPoints = null;
   let villageBuildings = [];
 
@@ -758,467 +754,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(detailPropsGroup);
   }
 
-  function buildWildlifeAndBirds(THREE) {
-    wildlifeRootGroup = new THREE.Group();
-    scene.add(wildlifeRootGroup);
-
-    wildlifeList = [];
-    birdsList = [];
-    butterfliesList = [];
-
-    const darkEyeMat = new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 0.1, metalness: 0.3 });
-    const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.38, metalness: 0.1 });
-    const muzzleDarkMat = new THREE.MeshStandardMaterial({ color: 0x261e1a, roughness: 0.52 });
-    const hornMat = new THREE.MeshStandardMaterial({ color: 0x26201b, roughness: 0.5 });
-
-    const fishBaseGeo = new THREE.SphereGeometry(1.5, 12, 10);
-    const fishFinGeo = new THREE.ConeGeometry(0.88, 1.95, 4);
-    const fishSpecies = [
-      { bodyMat: new THREE.MeshStandardMaterial({ color: 0x628570, roughness: 0.2, metalness: 0.5 }), bellyMat: new THREE.MeshStandardMaterial({ color: 0xdbe7df, roughness: 0.28 }), finMat: new THREE.MeshStandardMaterial({ color: 0xc26e17, roughness: 0.3, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), scale: [0.52, 0.82, 2.4] },
-      { bodyMat: new THREE.MeshStandardMaterial({ color: 0xe0911b, roughness: 0.2, metalness: 0.5 }), bellyMat: new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.28 }), finMat: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.3, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), scale: [0.68, 0.98, 2.2] },
-      { bodyMat: new THREE.MeshStandardMaterial({ color: 0x8fa0b2, roughness: 0.18, metalness: 0.55 }), bellyMat: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25 }), finMat: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), scale: [0.48, 0.78, 2.5] },
-      { bodyMat: new THREE.MeshStandardMaterial({ color: 0x726b44, roughness: 0.22, metalness: 0.45 }), bellyMat: new THREE.MeshStandardMaterial({ color: 0xe7e5d0, roughness: 0.28 }), finMat: new THREE.MeshStandardMaterial({ color: 0xd4a91a, roughness: 0.3, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), scale: [0.60, 0.88, 2.3] }
-    ];
-
-    for (let i = 0; i < 120; i++) {
-      const sp = fishSpecies[i % fishSpecies.length];
-      const fGrp = new THREE.Group();
-
-      const body = new THREE.Mesh(fishBaseGeo, sp.bodyMat);
-      body.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
-      fGrp.add(body);
-
-      const belly = new THREE.Mesh(fishBaseGeo, sp.bellyMat);
-      belly.scale.set(sp.scale[0] * 0.84, sp.scale[1] * 0.52, sp.scale[2] * 0.86);
-      belly.position.set(0, -0.42, 0.08);
-      fGrp.add(belly);
-
-      const dorsal = new THREE.Mesh(fishFinGeo, sp.finMat);
-      dorsal.scale.set(0.18, 1.0, 1.25);
-      dorsal.position.set(0, 1.35, -0.2);
-      dorsal.rotation.x = -0.55;
-      fGrp.add(dorsal);
-
-      [-1, 1].forEach(side => {
-        const pec = new THREE.Mesh(fishFinGeo, sp.finMat);
-        pec.scale.set(0.16, 0.8, 0.7);
-        pec.position.set(side * 0.88, -0.42, 0.8);
-        pec.rotation.z = side * 0.95;
-        pec.rotation.x = -0.5;
-        fGrp.add(pec);
-      });
-
-      const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 0, -sp.scale[2] * 1.38);
-      [-1, 1].forEach(up => {
-        const lobe = new THREE.Mesh(fishFinGeo, sp.finMat);
-        lobe.scale.set(0.14, 1.1, 0.8);
-        lobe.position.set(0, up * 0.48, -0.8);
-        lobe.rotation.x = up > 0 ? -1.15 : -2.0;
-        tailPivot.add(lobe);
-      });
-      fGrp.add(tailPivot);
-
-      const x = (Math.random() - 0.5) * 44000;
-      const z = riverCenterZ(x) + (Math.random() - 0.5) * 62;
-      fGrp.position.set(x, -6.5 + Math.random() * 2.0, z);
-      fGrp.scale.setScalar(1.3 + Math.random() * 0.6);
-      wildlifeRootGroup.add(fGrp);
-
-      wildlifeList.push({
-        type: "fish", mesh: fGrp, tailPivot,
-        speed: 14 + Math.random() * 18, dir: Math.random() > 0.5 ? 1 : -1, phase: Math.random() * 10
-      });
-    }
-
-    const horseTorsoCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 6.7, -3.5),
-      new THREE.Vector3(0, 6.45, -1.0),
-      new THREE.Vector3(0, 6.55, 1.6),
-      new THREE.Vector3(0, 7.0, 3.2)
-    ]);
-    const horseTorsoGeo = new THREE.TubeGeometry(horseTorsoCurve, 12, 2.05, 12, false);
-    const horseCapGeo = new THREE.SphereGeometry(2.02, 12, 10);
-
-    const horseNeckCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 7.45, 2.85),
-      new THREE.Vector3(0, 9.1, 4.35),
-      new THREE.Vector3(0, 10.65, 5.45)
-    ]);
-    const horseNeckGeo = new THREE.TubeGeometry(horseNeckCurve, 10, 1.24, 10, false);
-    const nPos = horseNeckGeo.attributes.position;
-    for (let i = 0; i < nPos.count; i++) {
-      const ny = nPos.getY(i);
-      const t = Math.max(0, Math.min(1, (ny - 7.4) / 3.4));
-      nPos.setX(i, nPos.getX(i) * (1.08 - t * 0.44) * 0.78);
-    }
-    horseNeckGeo.computeVertexNormals();
-
-    const horseManeTuftGeo = new THREE.ConeGeometry(0.24, 1.55, 5);
-    const horseJawGeo = new THREE.SphereGeometry(0.95, 10, 8);
-    const horseBridgeGeo = new THREE.CylinderGeometry(0.46, 0.84, 2.75, 10);
-    const horseMuzzleGeo = new THREE.SphereGeometry(0.48, 8, 8);
-    const horseEyeGeo = new THREE.SphereGeometry(0.16, 8, 8);
-    const horseEarGeo = new THREE.ConeGeometry(0.22, 1.05, 6);
-    const horseForelockGeo = new THREE.ConeGeometry(0.2, 1.1, 5);
-
-    const horseTailStrandGeos = [];
-    for (let s = 0; s < 7; s++) {
-      const angle = (s / 7) * Math.PI * 2;
-      const spread = s === 0 ? 0 : 0.22;
-      const len = 4.0 + (s % 3) * 0.55;
-      const tCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(Math.cos(angle) * spread * 0.7, -0.8, -0.65),
-        new THREE.Vector3(Math.cos(angle) * spread * 1.4, -len * 0.55, -0.95 - Math.sin(angle) * spread),
-        new THREE.Vector3(Math.cos(angle) * spread * 1.8, -len, -0.75 - Math.sin(angle) * spread * 1.2)
-      ]);
-      horseTailStrandGeos.push(new THREE.TubeGeometry(tCurve, 6, 0.15, 5, false));
-    }
-
-    const horseFrontUpperGeo = new THREE.CylinderGeometry(0.58, 0.36, 2.7, 8);
-    const horseBackUpperGeo = new THREE.CylinderGeometry(0.72, 0.36, 2.7, 8);
-    const horseKneeGeo = new THREE.SphereGeometry(0.35, 8, 6);
-    const horseCannonGeo = new THREE.CylinderGeometry(0.28, 0.22, 2.65, 8);
-    const horsePasternGeo = new THREE.CylinderGeometry(0.21, 0.25, 0.65, 6);
-    const horseHoofGeo = new THREE.CylinderGeometry(0.27, 0.4, 0.52, 8);
-
-    const horseCoatMats = [
-      { body: new THREE.MeshStandardMaterial({ color: 0x6b381e, roughness: 0.62 }), mane: new THREE.MeshStandardMaterial({ color: 0x160e0a, roughness: 0.9 }), sock: new THREE.MeshStandardMaterial({ color: 0x24160f, roughness: 0.76 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0xebe5da, roughness: 0.62 }), mane: new THREE.MeshStandardMaterial({ color: 0xc9c2b6, roughness: 0.9 }), sock: new THREE.MeshStandardMaterial({ color: 0xd4cec2, roughness: 0.76 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0x995224, roughness: 0.62 }), mane: new THREE.MeshStandardMaterial({ color: 0x3b1c0b, roughness: 0.9 }), sock: new THREE.MeshStandardMaterial({ color: 0x5c3016, roughness: 0.76 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0x241f1c, roughness: 0.58 }), mane: new THREE.MeshStandardMaterial({ color: 0x0e0c0b, roughness: 0.9 }), sock: new THREE.MeshStandardMaterial({ color: 0x161311, roughness: 0.76 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0x825738, roughness: 0.62 }), mane: new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.9 }), sock: new THREE.MeshStandardMaterial({ color: 0xe3dcd0, roughness: 0.76 }) }
-    ];
-
-    function createRealisticHorse(coat) {
-      const g = new THREE.Group();
-      const torsoTube = new THREE.Mesh(horseTorsoGeo, coat.body);
-      torsoTube.scale.set(0.86, 1.06, 1.0);
-      torsoTube.castShadow = true;
-      g.add(torsoTube);
-
-      const chestCap = new THREE.Mesh(horseCapGeo, coat.body);
-      chestCap.scale.set(0.84, 1.08, 1.05);
-      chestCap.position.set(0, 6.85, 3.15);
-      chestCap.castShadow = true;
-      g.add(chestCap);
-
-      const croupCap = new THREE.Mesh(horseCapGeo, coat.body);
-      croupCap.scale.set(0.86, 1.06, 1.15);
-      croupCap.position.set(0, 6.8, -3.45);
-      croupCap.castShadow = true;
-      g.add(croupCap);
-
-      const neckMesh = new THREE.Mesh(horseNeckGeo, coat.body);
-      neckMesh.castShadow = true;
-      g.add(neckMesh);
-
-      for (let m = 0; m < 8; m++) {
-        const pt = horseNeckCurve.getPoint(m / 7);
-        const maneStrand = new THREE.Mesh(horseManeTuftGeo, coat.mane);
-        maneStrand.position.set(0.32, pt.y + 0.35, pt.z - 0.55);
-        maneStrand.rotation.set(-0.35, 0, -0.55);
-        g.add(maneStrand);
-      }
-
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, 10.75, 5.65);
-      headGroup.rotation.x = 0.58;
-
-      const jaw = new THREE.Mesh(horseJawGeo, coat.body);
-      jaw.scale.set(0.76, 0.92, 1.05);
-      jaw.position.set(0, 0.05, 0.2);
-      headGroup.add(jaw);
-
-      const bridge = new THREE.Mesh(horseBridgeGeo, coat.body);
-      bridge.rotation.x = Math.PI * 0.5;
-      bridge.scale.set(0.78, 1.0, 0.95);
-      bridge.position.set(0, -0.05, 1.55);
-      bridge.castShadow = true;
-      headGroup.add(bridge);
-
-      const muzzle = new THREE.Mesh(horseMuzzleGeo, muzzleDarkMat);
-      muzzle.scale.set(0.84, 0.92, 1.0);
-      muzzle.position.set(0, -0.1, 2.95);
-      headGroup.add(muzzle);
-
-      [-0.58, 0.58].forEach(ex => {
-        const eye = new THREE.Mesh(horseEyeGeo, darkEyeMat);
-        eye.scale.set(0.65, 0.9, 1.15);
-        eye.position.set(ex, 0.34, 0.88);
-        headGroup.add(eye);
-
-        const ear = new THREE.Mesh(horseEarGeo, coat.body);
-        ear.position.set(ex * 0.78, 1.15, -0.15);
-        ear.rotation.set(-0.35, 0, -Math.sign(ex) * 0.18);
-        headGroup.add(ear);
-      });
-
-      const forelock = new THREE.Mesh(horseForelockGeo, coat.mane);
-      forelock.position.set(0, 0.95, 0.52);
-      forelock.rotation.x = 0.85;
-      headGroup.add(forelock);
-      g.add(headGroup);
-
-      const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 7.35, -5.25);
-      for (let s = 0; s < horseTailStrandGeos.length; s++) {
-        tailPivot.add(new THREE.Mesh(horseTailStrandGeos[s], coat.mane));
-      }
-      g.add(tailPivot);
-
-      const legs = [];
-      [[-1.12, 3.1, 0, true], [1.12, 3.1, Math.PI, true], [-1.12, -3.35, Math.PI, false], [1.12, -3.35, 0, false]].forEach(([lx, lz, phaseOffset, isFront]) => {
-        const pivot = new THREE.Group();
-        pivot.position.set(lx, 6.2, lz);
-
-        const upper = new THREE.Mesh(isFront ? horseFrontUpperGeo : horseBackUpperGeo, coat.body);
-        upper.position.set(0, -1.25, isFront ? 0 : -0.15);
-        upper.rotation.x = isFront ? 0.05 : -0.16;
-        upper.castShadow = true;
-        pivot.add(upper);
-
-        const knee = new THREE.Mesh(horseKneeGeo, coat.body);
-        knee.position.set(0, -2.6, isFront ? 0.06 : -0.36);
-        pivot.add(knee);
-
-        const cannon = new THREE.Mesh(horseCannonGeo, coat.sock);
-        cannon.position.set(0, -3.95, isFront ? 0.04 : -0.22);
-        cannon.rotation.x = isFront ? 0 : 0.1;
-        cannon.castShadow = true;
-        pivot.add(cannon);
-
-        const pastern = new THREE.Mesh(horsePasternGeo, coat.sock);
-        pastern.position.set(0, -5.45, isFront ? 0.16 : -0.02);
-        pastern.rotation.x = -0.35;
-        pivot.add(pastern);
-
-        const hoof = new THREE.Mesh(horseHoofGeo, hoofMat);
-        hoof.position.set(0, -5.92, isFront ? 0.28 : 0.1);
-        pivot.add(hoof);
-
-        g.add(pivot);
-        legs.push({ pivot, phaseOffset });
-      });
-
-      g.scale.setScalar(1.78);
-      return { mesh: g, legs, tailPivot };
-    }
-
-    for (let i = 0; i < 44; i++) {
-      const hObj = createRealisticHorse(horseCoatMats[i % horseCoatMats.length]);
-      let x = (Math.random() - 0.5) * 42000;
-      let z = 600 + Math.random() * 44000;
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 350) {
-        x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 600);
-      }
-      hObj.mesh.position.set(x, getTerrainHeight(x, z), z);
-      wildlifeRootGroup.add(hObj.mesh);
-      wildlifeList.push({
-        type: "valley_animal", mesh: hObj.mesh, legs: hObj.legs, tailPivot: hObj.tailPivot,
-        homeX: x, homeZ: z, angle: Math.random() * 6, speed: 22 + Math.random() * 14, radius: 420, phase: Math.random() * 10
-      });
-    }
-
-    const hTorsoGeo = new THREE.CylinderGeometry(1.42, 1.5, 5.2, 10);
-    const hCapGeo = new THREE.SphereGeometry(1.46, 10, 8);
-    const hBellyGeo = new THREE.CylinderGeometry(1.15, 1.2, 4.6, 8);
-    const hNeckGeo = new THREE.CylinderGeometry(0.58, 1.05, 3.4, 8);
-    const hSkullGeo = new THREE.SphereGeometry(0.76, 8, 8);
-    const hSnoutGeo = new THREE.CylinderGeometry(0.32, 0.62, 1.65, 8);
-    const hNoseGeo = new THREE.SphereGeometry(0.28, 6, 6);
-    const hEyeGeo = new THREE.SphereGeometry(0.13, 6, 6);
-    const hEarGeo = new THREE.ConeGeometry(0.22, 1.15, 6);
-    const hTailGeo = new THREE.ConeGeometry(0.24, 1.2, 6);
-    const hUpperLegGeo = new THREE.CylinderGeometry(0.38, 0.24, 2.5, 7);
-    const hLowerLegGeo = new THREE.CylinderGeometry(0.2, 0.16, 2.3, 7);
-    const hHoofGeo = new THREE.CylinderGeometry(0.16, 0.25, 0.4, 7);
-
-    const gazelleHornL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.2, 0.65, 0.1), new THREE.Vector3(-0.31, 2.0, -0.4), new THREE.Vector3(-0.25, 3.0, -0.15)]), 8, 0.11, 5, false);
-    const gazelleHornR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.2, 0.65, 0.1), new THREE.Vector3(0.31, 2.0, -0.4), new THREE.Vector3(0.25, 3.0, -0.15)]), 8, 0.11, 5, false);
-    const ibexHornL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.22, 0.65, 0.1), new THREE.Vector3(-0.42, 2.4, -0.8), new THREE.Vector3(-0.56, 3.1, -2.5), new THREE.Vector3(-0.58, 2.0, -3.6)]), 8, 0.16, 5, false);
-    const ibexHornR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.22, 0.65, 0.1), new THREE.Vector3(0.42, 2.4, -0.8), new THREE.Vector3(0.56, 3.1, -2.5), new THREE.Vector3(0.58, 2.0, -3.6)]), 8, 0.16, 5, false);
-
-    const gazelleBodyMat = new THREE.MeshStandardMaterial({ color: 0xc99652, roughness: 0.74 });
-    const gazelleBellyMat = new THREE.MeshStandardMaterial({ color: 0xf5ebd6, roughness: 0.82 });
-    const ibexBodyMat = new THREE.MeshStandardMaterial({ color: 0x857e75, roughness: 0.78 });
-    const ibexBellyMat = new THREE.MeshStandardMaterial({ color: 0xd4cec4, roughness: 0.85 });
-
-    function createRealisticHornedAnimal(mat, bellyMat, scale, isIbex) {
-      const g = new THREE.Group();
-      const torso = new THREE.Mesh(hTorsoGeo, mat);
-      torso.rotation.x = Math.PI * 0.5;
-      torso.scale.set(0.76, 1.0, 0.94);
-      torso.position.set(0, 5.3, 0);
-      torso.castShadow = true;
-      g.add(torso);
-
-      const frontCap = new THREE.Mesh(hCapGeo, mat);
-      frontCap.scale.set(0.76, 0.94, 0.95);
-      frontCap.position.set(0, 5.35, 2.45);
-      const backCap = new THREE.Mesh(hCapGeo, mat);
-      backCap.scale.set(0.76, 0.95, 1.0);
-      backCap.position.set(0, 5.32, -2.45);
-      g.add(frontCap, backCap);
-
-      const belly = new THREE.Mesh(hBellyGeo, bellyMat);
-      belly.rotation.x = Math.PI * 0.5;
-      belly.scale.set(0.72, 1, 0.55);
-      belly.position.set(0, 4.55, 0);
-      g.add(belly);
-
-      const neck = new THREE.Mesh(hNeckGeo, mat);
-      neck.position.set(0, 7.25, 3.15);
-      neck.rotation.x = 0.42;
-      g.add(neck);
-
-      const headGrp = new THREE.Group();
-      headGrp.position.set(0, 8.85, 4.1);
-      headGrp.rotation.x = 0.45;
-
-      const skull = new THREE.Mesh(hSkullGeo, mat);
-      skull.scale.set(0.78, 0.88, 1.05);
-      headGrp.add(skull);
-
-      const snout = new THREE.Mesh(hSnoutGeo, mat);
-      snout.rotation.x = Math.PI * 0.5;
-      snout.position.set(0, -0.08, 1.05);
-      headGrp.add(snout);
-
-      const nose = new THREE.Mesh(hNoseGeo, muzzleDarkMat);
-      nose.position.set(0, -0.1, 1.88);
-      headGrp.add(nose);
-
-      [-0.48, 0.48].forEach(ex => {
-        const eye = new THREE.Mesh(hEyeGeo, darkEyeMat);
-        eye.position.set(ex, 0.22, 0.55);
-        headGrp.add(eye);
-
-        const ear = new THREE.Mesh(hEarGeo, mat);
-        ear.position.set(ex * 1.1, 0.85, -0.2);
-        ear.rotation.z = -Math.sign(ex) * 0.42;
-        headGrp.add(ear);
-      });
-
-      headGrp.add(new THREE.Mesh(isIbex ? ibexHornL : gazelleHornL, hornMat));
-      headGrp.add(new THREE.Mesh(isIbex ? ibexHornR : gazelleHornR, hornMat));
-      g.add(headGrp);
-
-      const tail = new THREE.Mesh(hTailGeo, bellyMat);
-      tail.position.set(0, 5.4, -3.95);
-      tail.rotation.x = Math.PI - 0.35;
-      g.add(tail);
-
-      const legs = [];
-      [[-0.88, 2.35, 0], [0.88, 2.35, Math.PI], [-0.88, -2.45, Math.PI], [0.88, -2.45, 0]].forEach(([lx, lz, phaseOffset]) => {
-        const pivot = new THREE.Group();
-        pivot.position.set(lx, 5.1, lz);
-        const upper = new THREE.Mesh(hUpperLegGeo, mat);
-        upper.position.y = -1.25;
-        upper.castShadow = true;
-        const lower = new THREE.Mesh(hLowerLegGeo, mat);
-        lower.position.y = -3.65;
-        const hoof = new THREE.Mesh(hHoofGeo, hoofMat);
-        hoof.position.set(0, -4.95, 0.06);
-        pivot.add(upper, lower, hoof);
-        g.add(pivot);
-        legs.push({ pivot, phaseOffset });
-      });
-
-      g.scale.setScalar(scale);
-      return { mesh: g, legs };
-    }
-
-    for (let i = 0; i < 42; i++) {
-      const a = createRealisticHornedAnimal(gazelleBodyMat, gazelleBellyMat, 1.52, false);
-      let x = (Math.random() - 0.5) * 42000;
-      let z = 500 + Math.random() * 44000;
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 350) {
-        z += (z >= VALLEY_CENTER_Z ? 1 : -1) * (habitableHalfSize + 550);
-      }
-      a.mesh.position.set(x, getTerrainHeight(x, z), z);
-      wildlifeRootGroup.add(a.mesh);
-      wildlifeList.push({
-        type: "valley_animal", mesh: a.mesh, legs: a.legs,
-        homeX: x, homeZ: z, angle: Math.random() * 6, speed: 18 + Math.random() * 11, radius: 340, phase: Math.random() * 10
-      });
-    }
-
-    for (let i = 0; i < 36; i++) {
-      const a = createRealisticHornedAnimal(ibexBodyMat, ibexBellyMat, 1.62, true);
-      const x = (Math.random() - 0.5) * 44000;
-      const z = -680 - Math.random() * 2800;
-      a.mesh.position.set(x, getTerrainHeight(x, z), z);
-      wildlifeRootGroup.add(a.mesh);
-      wildlifeList.push({
-        type: "mountain_animal", mesh: a.mesh, legs: a.legs,
-        homeX: x, homeZ: z, angle: Math.random() * 6, speed: 11 + Math.random() * 8, radius: 260, phase: Math.random() * 10
-      });
-    }
-
-    const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
-    const birdBodyGeo = new THREE.SphereGeometry(1.7, 8, 6);
-    const wingGeo = new THREE.BoxGeometry(11, 0.35, 3.8);
-    wingGeo.translate(5.5, 0, 0);
-    for (let i = 0; i < 40; i++) {
-      const bGrp = new THREE.Group();
-      const body = new THREE.Mesh(birdBodyGeo, birdMat);
-      body.scale.set(0.8, 0.7, 2.4);
-      bGrp.add(body);
-
-      const leftWingPivot = new THREE.Group();
-      const lw = new THREE.Mesh(wingGeo, birdMat);
-      lw.scale.x = -1;
-      leftWingPivot.add(lw);
-
-      const rightWingPivot = new THREE.Group();
-      rightWingPivot.add(new THREE.Mesh(wingGeo, birdMat));
-
-      bGrp.add(leftWingPivot, rightWingPivot);
-      const bx = (Math.random() - 0.5) * 42000;
-      const bz = Math.random() * 44000;
-      const by = 520 + Math.random() * 1200;
-      bGrp.position.set(bx, by, bz);
-      bGrp.scale.setScalar(2.6 + Math.random() * 1.5);
-      wildlifeRootGroup.add(bGrp);
-
-      birdsList.push({
-        mesh: bGrp, leftWingPivot, rightWingPivot,
-        centerX: bx, centerZ: bz, alt: by,
-        radius: 850 + Math.random() * 1400,
-        angle: Math.random() * Math.PI * 2,
-        speed: 0.14 + Math.random() * 0.12,
-        flapSpeed: 5.5 + Math.random() * 3.5,
-        phase: Math.random() * 10
-      });
-    }
-
-    const bfMats = [0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
-    const bfWingGeo = new THREE.PlaneGeometry(3.4, 2.6);
-    bfWingGeo.translate(1.7, 0, 0);
-    for (let i = 0; i < 44; i++) {
-      const bfGrp = new THREE.Group();
-      const bfMat = bfMats[i % bfMats.length];
-      const lw = new THREE.Mesh(bfWingGeo, bfMat);
-      lw.scale.x = -1;
-      const rw = new THREE.Mesh(bfWingGeo, bfMat);
-      bfGrp.add(lw, rw);
-
-      const nearRiver = i % 2 === 0;
-      const bx = (Math.random() - 0.5) * 38000;
-      const bz = nearRiver ? (riverCenterZ(bx) + (Math.random() - 0.5) * 180) : (VALLEY_CENTER_Z + VALLEY_HALF - 900 + Math.random() * 800);
-      const by = getTerrainHeight(bx, bz) + 12 + Math.random() * 20;
-      bfGrp.position.set(bx, by, bz);
-      wildlifeRootGroup.add(bfGrp);
-
-      butterfliesList.push({
-        mesh: bfGrp, lw, rw, homeX: bx, homeZ: bz, baseY: by,
-        angle: Math.random() * 6, phase: Math.random() * 10
-      });
-    }
-  }
-
   function buildWeatherEffects(THREE) {
     const rainCount = 2200;
     const rainGeo = new THREE.BufferGeometry();
@@ -1612,99 +1147,22 @@ window.ABADINO_VILLAGE = (() => {
 
     buildSouthForestAndStreams(THREE, maxAniso);
     buildDesertDetails(THREE);
-    buildWildlifeAndBirds(THREE);
+
+    if (window.ABADINO_WILDLIFE) {
+      window.ABADINO_WILDLIFE.buildAll(THREE, {
+        scene,
+        valleyCenterX: VALLEY_CENTER_X,
+        valleyCenterZ: VALLEY_CENTER_Z,
+        valleyHalf: VALLEY_HALF,
+        habitableHalfSize,
+        getTerrainHeight,
+        riverCenterZ,
+        squareDistFromCenter
+      });
+    }
+
     buildWeatherEffects(THREE);
-
     isSceneBuilt = true;
-  }
-
-  function updateWildlifeAndBirds(dt, nowSec) {
-    const showWildlife = camDist < 11000;
-    if (wildlifeRootGroup) wildlifeRootGroup.visible = showWildlife;
-    if (detailPropsGroup) detailPropsGroup.visible = camDist < 26000;
-    if (!showWildlife) return;
-
-    const cullRange = Math.max(4200, camDist * 2.2);
-    const cullRangeSq = cullRange * cullRange;
-
-    for (let i = 0; i < wildlifeList.length; i++) {
-      const w = wildlifeList[i];
-      const dx = w.mesh.position.x - targetX;
-      const dz = w.mesh.position.z - targetZ;
-      const inRange = (dx * dx + dz * dz) < cullRangeSq;
-      w.mesh.visible = inRange;
-      if (!inRange) continue;
-
-      if (w.type === "fish") {
-        w.mesh.position.x += w.dir * w.speed * dt;
-        if (w.mesh.position.x > 22500) w.dir = -1;
-        if (w.mesh.position.x < -22500) w.dir = 1;
-        w.mesh.position.z = riverCenterZ(w.mesh.position.x) + Math.sin(nowSec * 1.4 + w.phase) * 24;
-        w.mesh.rotation.y = w.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        if (w.tailPivot) w.tailPivot.rotation.y = Math.sin(nowSec * 13 + w.phase) * 0.48;
-      } else {
-        if (w.type === "valley_animal" && villageBuiltRadius > 0) {
-          if (squareDistFromCenter(w.homeX, w.homeZ) < villageBuiltRadius + 600) {
-            w.homeZ = -900 - Math.random() * 1400;
-          }
-        }
-        w.angle += (w.speed / w.radius) * dt;
-        const nx = w.homeX + Math.cos(w.angle) * w.radius;
-        const nz = w.homeZ + Math.sin(w.angle) * w.radius;
-        const ny = getTerrainHeight(nx, nz);
-        w.mesh.rotation.y = Math.atan2(nx - w.mesh.position.x, nz - w.mesh.position.z);
-        w.mesh.position.set(nx, ny, nz);
-        if (w.legs) {
-          for (let l = 0; l < w.legs.length; l++) {
-            w.legs[l].pivot.rotation.x = Math.sin(nowSec * (w.speed * 0.36) + w.legs[l].phaseOffset) * 0.42;
-          }
-        }
-        if (w.tailPivot) {
-          w.tailPivot.rotation.z = Math.sin(nowSec * 3.4 + w.phase) * 0.16;
-          w.tailPivot.rotation.x = Math.sin(nowSec * 2.0 + w.phase) * 0.06;
-        }
-      }
-    }
-
-    for (let i = 0; i < birdsList.length; i++) {
-      const b = birdsList[i];
-      const dx = b.centerX - targetX;
-      const dz = b.centerZ - targetZ;
-      const inRange = (dx * dx + dz * dz) < cullRangeSq * 1.8;
-      b.mesh.visible = inRange;
-      if (!inRange) continue;
-
-      b.angle += b.speed * dt;
-      const nx = b.centerX + Math.cos(b.angle) * b.radius;
-      const nz = b.centerZ + Math.sin(b.angle) * b.radius;
-      const ny = b.alt + Math.sin(nowSec * 0.9 + b.phase) * 45;
-      b.mesh.rotation.y = Math.atan2(nx - b.mesh.position.x, nz - b.mesh.position.z);
-      b.mesh.position.set(nx, ny, nz);
-      const flap = Math.sin(nowSec * b.flapSpeed + b.phase) * 0.55;
-      b.leftWingPivot.rotation.z = -flap;
-      b.rightWingPivot.rotation.z = flap;
-    }
-
-    for (let i = 0; i < butterfliesList.length; i++) {
-      const bf = butterfliesList[i];
-      const dx = bf.homeX - targetX;
-      const dz = bf.homeZ - targetZ;
-      const inRange = (dx * dx + dz * dz) < 3500 * 3500;
-      bf.mesh.visible = inRange;
-      if (!inRange) continue;
-
-      bf.angle += dt * 0.9;
-      bf.mesh.position.set(
-        bf.homeX + Math.cos(bf.angle) * 52,
-        bf.baseY + Math.sin(nowSec * 4 + bf.phase) * 7,
-        bf.homeZ + Math.sin(bf.angle) * 52
-      );
-      const flap = Math.sin(nowSec * 16 + bf.phase) * 0.95;
-      bf.lw.rotation.y = flap;
-      bf.rw.rotation.y = -flap;
-    }
-
-    if (firefliesPoints) firefliesPoints.position.y = Math.sin(nowSec * 1.8) * 4.0;
   }
 
   function ensureCloudLayer() {
@@ -1812,7 +1270,24 @@ window.ABADINO_VILLAGE = (() => {
     if (renderer && scene && camera) {
       updateCamera(dt);
       updateTimeAndWeather(dt, nowSec);
-      updateWildlifeAndBirds(dt, nowSec);
+
+      if (detailPropsGroup) detailPropsGroup.visible = camDist < 26000;
+      if (firefliesPoints) firefliesPoints.position.y = Math.sin(nowSec * 1.8) * 4.0;
+
+      if (window.ABADINO_WILDLIFE) {
+        window.ABADINO_WILDLIFE.update(dt, nowSec, {
+          camDist,
+          targetX,
+          targetZ,
+          valleyCenterX: VALLEY_CENTER_X,
+          valleyCenterZ: VALLEY_CENTER_Z,
+          villageBuiltRadius,
+          getTerrainHeight,
+          riverCenterZ,
+          squareDistFromCenter
+        });
+      }
+
       if (window.ABADINO_AUDIO) {
         window.ABADINO_AUDIO.updateSpatial(dt, {
           targetX,
@@ -1824,6 +1299,7 @@ window.ABADINO_VILLAGE = (() => {
           buildings: villageBuildings
         });
       }
+
       if (waterMesh && waterMesh.material && waterMesh.material.map) {
         waterMesh.material.map.offset.x -= dt * 0.58;
       }
