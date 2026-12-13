@@ -39,6 +39,7 @@
   <audio id="bgm-audio" src="bgm.mp3" loop preload="auto"></audio>
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
   <audio id="story-audio" src="story.mp3" preload="auto"></audio>
+  <audio id="haji-welcome-audio" src="haji_welcome.mp3" preload="auto"></audio>
 
   <div class="floating-top-right">
     <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
@@ -59,7 +60,7 @@
     <p class="tap-hint">برای آغاز سفر لمس کنید</p>
   </div>
 
-  <!-- مرحله ۲: حاج کریم (فقط برای کاربران ثبت‌نام‌نشده) -->
+  <!-- مرحله ۲: حاج کریم -->
   <div id="stage-haji" class="hidden">
     <div class="haji-hero-visual">
       <div class="haji-glow-ring">
@@ -121,7 +122,7 @@
     <div class="version-badge">✨ نسخه ۲.۸.۰</div>
   </div>
 
-  <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
+  <!-- پنجره تأیید خروج از حساب -->
   <div id="modal-confirm-logout" class="modal-stage hidden">
     <div class="panel-shell confirm-shell granite-surface">
       <div class="panel-header">
@@ -141,7 +142,7 @@
     </div>
   </div>
 
-  <!-- مرحله ۵: نقشه واقعی ایران و سرزمین آبادینو -->
+  <!-- مرحله ۵: نقشه واقعی ایران -->
   <div id="stage-world" class="hidden">
     <div class="world-map-shell">
       <div id="iran-leaflet-map"></div>
@@ -402,10 +403,13 @@
       "village-hud.js",
       "village.js"
     ].forEach(file => {
-      const s = document.createElement("script");
-      s.src = file + "?t=" + cacheBust;
-      s.async = false;
-      document.body.appendChild(s);
+      try {
+        const s = document.createElement("script");
+        s.src = file + "?t=" + cacheBust;
+        s.async = false;
+        s.onerror = () => {};
+        document.body.appendChild(s);
+      } catch (e) {}
     });
   </script>
 
@@ -676,12 +680,18 @@
       const list = [];
       if (fbDb && fbMods.getDocs) {
         try {
-          const snap = await fbMods.getDocs(fbMods.collection(fbDb, PLAYERS_COL));
-          snap.forEach(d => { const data = d.data(); if (data && data.abadiName) list.push(data); });
-          list.sort((a, b) => ((b.endorsedBy?.length || 0) - (a.endorsedBy?.length || 0)) || ((a.createdAtMs || 0) - (b.createdAtMs || 0)));
+          const fetchPromise = fbMods.getDocs(fbMods.collection(fbDb, PLAYERS_COL)).then(snap => {
+            snap.forEach(d => { const data = d.data(); if (data && data.abadiName) list.push(data); });
+            list.sort((a, b) => ((b.endorsedBy?.length || 0) - (a.endorsedBy?.length || 0)) || ((a.createdAtMs || 0) - (b.createdAtMs || 0)));
+          });
+          await Promise.race([fetchPromise, new Promise(res => setTimeout(res, 1800))]);
         } catch (e) {}
       }
-      allWorldAbadis = list; return list;
+      if (list.length === 0 && currentPlayerData && currentPlayerData.abadiName) {
+        list.push(currentPlayerData);
+      }
+      allWorldAbadis = list;
+      return list;
     }
 
     async function initFirebase() {
@@ -838,7 +848,9 @@
     }
 
     document.getElementById("btn-enter-land").addEventListener("click", async () => {
-      playUiChime(659, 0.12); showScreen("world");
+      playUiChime(659, 0.12);
+      showScreen("world");
+      if (window.ABADINO_MAP) window.ABADINO_MAP.open(allWorldAbadis);
       const list = await loadAllWorldAbadis();
       if (window.ABADINO_MAP) window.ABADINO_MAP.open(list);
     });
@@ -860,15 +872,24 @@
       playUiChime(392, 0.12);
       closeModalSmooth(logoutModal, async () => {
         try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
-        if (fbAuth) await fbMods.signOut(fbAuth);
+        try { if (fbAuth && fbMods.signOut) await fbMods.signOut(fbAuth); } catch (e) {}
         showScreen("auth");
       });
     });
 
     document.getElementById("btn-reset-test").addEventListener("click", async () => {
-      if (!currentUser || !fbDb) return;
-      try { await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid)); currentPlayerData = null; alert("اکانت تست شما با موفقیت پاک شد!"); }
-      catch (e) { alert("خطا در پاک کردن اکانت تست."); }
+      try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
+      if (!currentUser || !fbDb) {
+        alert("اکانت تست از حافظه گوشی پاک شد.");
+        return;
+      }
+      try {
+        await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid));
+        currentPlayerData = null;
+        alert("اکانت تست شما با موفقیت پاک شد!");
+      } catch (e) {
+        alert("خطا در پاک کردن اکانت تست.");
+      }
     });
   </script>
 </body>
