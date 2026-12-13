@@ -1,9 +1,9 @@
 /* =========================================================
-   آبادینو | موتور سه‌بعدی فوق‌باکیفیت (۳ برابر وسعت + جزئیات ۵ برابری) (village.js)
-   - زمین ۴۸۰۰۰×۴۸۰۰۰ با بافت ۲۰۴۸px و سایه‌زنی پویا و شارپ در زوم نزدیک
-   - منطقه مرکزی مسطح و آماده ساخت‌وساز با مرز سنگی قابل گسترش
-   - اسب‌های پرجزئیات (سم، یال، دم مویی رشته‌ای)، آهو، کل و بز، و ۴ گونه ماهی
-   - سیستم صوتی کامل (۱۸ صدا) با قانون زوم اختصاصی ضدتداخل و اذان به افق شهر پس از ساخت مسجد
+   آبادینو | موتور سه‌بعدی روان و واقع‌گرایانه (village.js)
+   - رفع کامل لگ در دورنمایی حداکثری با سیستم LOD و بهینه‌سازی سایه
+   - آناتومی واقعی اسب، آهو، بز کوهی، سنگ‌های طبیعی و جریان آب دولایه رودخانه
+   - منطقه مرکزی قابل ساخت‌وساز به شکل مربع با مرز سنگی و قابل گسترش
+   - سیستم صوتی کامل (۱۸ صدا) با قانون زوم اختصاصی و اذان به افق شهر پس از ساخت مسجد
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -18,8 +18,11 @@ window.ABADINO_VILLAGE = (() => {
   let camera = null;
   let terrainMesh = null;
   let waterMesh = null;
+  let waterShimmerMesh = null;
   let streamMesh = null;
-  let habitableRingGroup = null;
+  let habitableSquareGroup = null;
+  let wildlifeRootGroup = null;
+  let detailPropsGroup = null;
   let sunLight = null;
   let hemiLight = null;
   let lightningLight = null;
@@ -28,18 +31,18 @@ window.ABADINO_VILLAGE = (() => {
   let dustPoints = null;
   let isSceneBuilt = false;
 
-  // ---- ابعاد جدید: ۳ برابر بزرگ‌تر (مربع داخلی ۴۸۰۰۰ در ۴۸۰۰۰) ----
+  // ---- ابعاد نقشه (مربع داخلی ۴۸۰۰۰ در ۴۸۰۰۰) ----
   const VALLEY_CENTER_X = 0;
   const VALLEY_CENTER_Z = 23700;
   const VALLEY_HALF = 24000;
   const TERRAIN_SIZE = 78000;
-  const TERRAIN_SEGS = 360;
+  const TERRAIN_SEGS = 280;
 
-  // منطقه مرکزی آماده ساخت‌وساز (قابل گسترش توسط بازیکن)
-  let habitableRadius = 2200;
+  // منطقه مرکزی آماده ساخت‌وساز به شکل مربع (نصف ضلع = ۲۲۰۰ => مربع ۴۴۰۰×۴۴۰۰)
+  let habitableHalfSize = 2200;
   let villageBuiltRadius = 0;
 
-  // دوربین: زوم خیلی نزدیک (26) تا دورنمایی کل دشت عظیم (115000)
+  // دوربین: زوم خیلی نزدیک (26) تا دورنمایی کامل (115000)
   let targetX = 0;
   let targetZ = VALLEY_CENTER_Z;
   let currentLookY = 0;
@@ -59,17 +62,21 @@ window.ABADINO_VILLAGE = (() => {
   let pinchStartDist = 0;
   let pinchStartCamDist = 1400;
 
+  // بهینه‌سازی سایه (جلوگیری از آپدیت سنگین در هر فریم)
+  let lastShadowCamX = 999999;
+  let lastShadowCamZ = 999999;
+  let lastShadowHalf = -1;
+
   // موجودیت‌های زنده متحرک
   let wildlifeList = [];
   let birdsList = [];
   let butterfliesList = [];
   let firefliesPoints = null;
 
-  // لیست بناهای ساخته‌شده در آبادی برای صدای اختصاصی و شرط مسجد
-  // ساختار هر آیتم: { id, type, x, z }
+  // لیست بناهای ساخته‌شده در آبادی: { id, type, x, z }
   let villageBuildings = [];
 
-  // وضعیت آب‌وهوا: 0 = صاف (طولانی)، 1 = ابری، 2 = بارانی، 3 = برفی
+  // وضعیت آب‌وهوا: 0 = صاف، 1 = ابری، 2 = بارانی، 3 = برفی
   let weatherState = 0;
   let weatherTimer = 270;
   let overcastFactor = 0;
@@ -78,10 +85,9 @@ window.ABADINO_VILLAGE = (() => {
   let lightningTimer = 5;
   let lightningFlash = 0;
 
-  // جویبارهای کوهستان جنوب (۸ جویبار باریک و آبی در عرض ۴۸۰۰۰ واحدی)
   const SOUTH_STREAMS_X = [-19800, -14200, -8600, -3100, 2900, 8400, 14100, 19600];
 
-  // مختصات جغرافیایی شهرها و استان‌های ایران برای محاسبه دقیق افق و اذان
+  // مختصات شهرها و استان‌های ایران برای محاسبه دقیق افق و اذان
   const IRAN_CITIES_COORDS = {
     "تهران": [35.6892, 51.3890], "مشهد": [36.2605, 59.6168], "خراسان رضوی": [36.2605, 59.6168],
     "اصفهان": [32.6546, 51.6680], "شیراز": [29.5918, 52.5837], "فارس": [29.5918, 52.5837],
@@ -132,7 +138,7 @@ window.ABADINO_VILLAGE = (() => {
   let lastRoosterDateKey = "";
   let playedAzanKeys = {};
 
-  // لایه ابرهای گذار هنگام ورود به آبادی
+  // لایه ابرهای گذار هنگام ورود
   let cloudCanvas = null;
   let cloudCtx = null;
   let cloudActive = false;
@@ -212,21 +218,24 @@ window.ABADINO_VILLAGE = (() => {
     return best;
   }
 
-  // بررسی اینکه آیا یک نقطه داخل محدوده مرکزی قابل ساخت‌وساز است یا خیر
+  // فاصله مربعی (Chebyshev) از مرکز آبادی
+  function squareDistFromCenter(x, z) {
+    return Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
+  }
+
+  // بررسی قرارگیری در مربع مرکزی آماده ساخت‌وساز
   function isPointBuildable(x, z) {
-    const d = Math.hypot(x - VALLEY_CENTER_X, z - VALLEY_CENTER_Z);
-    return d <= habitableRadius - 60;
+    return squareDistFromCenter(x, z) <= habitableHalfSize - 60;
   }
 
   function getTerrainHeight(x, z) {
-    // ناهمواری‌های طبیعی زمین بکر
     let h = (fbm(x * 0.00075, z * 0.00075, 4) - 0.5) * 28;
     h += (fbm(x * 0.0028, z * 0.0028, 2) - 0.5) * 7;
 
-    // مسطح‌سازی نرم و طبیعی منطقه مرکزی قابل ساخت‌وساز (برای قرارگیری تمیز سازه‌ها)
-    const distFromCenter = Math.hypot(x - VALLEY_CENTER_X, z - VALLEY_CENTER_Z);
-    const flatBlend = 1 - smoothstep(habitableRadius * 0.85, habitableRadius * 1.35, distFromCenter);
-    h = h * (1 - flatBlend * 0.92) + 2.0 * (flatBlend * 0.92);
+    // مسطح‌سازی نرم و دقیق برای مربع مرکزی قابل ساخت‌وساز
+    const sqDist = squareDistFromCenter(x, z);
+    const flatBlend = 1 - smoothstep(habitableHalfSize * 0.92, habitableHalfSize * 1.25, sqDist);
+    h = h * (1 - flatBlend * 0.94) + 2.0 * (flatBlend * 0.94);
 
     const northDist = (VALLEY_CENTER_Z - VALLEY_HALF) - z;
     const southDist = z - (VALLEY_CENTER_Z + VALLEY_HALF);
@@ -290,7 +299,7 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // ---- محاسبه نجومی دقیق اوقات شرعی (اذان صبح، ظهر، مغرب) به افق شهر بازیکن ----
+  // ---- محاسبه نجومی دقیق اوقات شرعی به افق شهر بازیکن ----
   function resolvePlayerLocation(data) {
     if (!data) return;
     if (typeof data.lat === "number" && typeof data.lon === "number") {
@@ -313,12 +322,12 @@ window.ABADINO_VILLAGE = (() => {
   function computePrayerMinutesForDate(date, lat, lon) {
     const startOfYear = new Date(date.getFullYear(), 0, 0);
     const dayOfYear = Math.floor((date - startOfYear) / 86400000);
-    const tzHours = -date.getTimezoneOffset() / 60; // معمولاً +3.5 در ایران
+    const tzHours = -date.getTimezoneOffset() / 60;
 
     const rad = Math.PI / 180;
     const deg = 180 / Math.PI;
     const B = (2 * Math.PI * (dayOfYear - 81)) / 365;
-    const eqTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // دقیقه
+    const eqTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
     const decl = 23.45 * Math.sin((2 * Math.PI * (284 + dayOfYear)) / 365) * rad;
     const latRad = lat * rad;
 
@@ -330,10 +339,8 @@ window.ABADINO_VILLAGE = (() => {
       return (Math.acos(cosH) * deg) / 15;
     }
 
-    // روش موسسه ژئوفیزیک تهران: صبح -17.7 درجه، مغرب -4.5 درجه
     const fajrH = hourAngleForElev(-17.7);
     const maghribH = hourAngleForElev(-4.5);
-
     const toMin = h => Math.round(h * 60);
     return {
       fajr: fajrH !== null ? toMin(dhuhrHours - fajrH) : 300,
@@ -402,7 +409,6 @@ window.ABADINO_VILLAGE = (() => {
   function updateSpatialAudio(dt) {
     if (!audioInitialized) return;
 
-    // ۱. صدای رودخانه فقط هنگام زوم بسیار نزدیک و اختصاصی روی رودخانه شمال
     if (riverSoundEl) {
       const distToRiverZ = Math.abs(targetZ - riverCenterZ(targetX));
       let targetVol = 0;
@@ -419,8 +425,6 @@ window.ABADINO_VILLAGE = (() => {
       }
     }
 
-    // ۲. قانون «زوم بسیار نزدیک و اختصاصی روی تک‌بنا» برای جلوگیری از قاطی شدن صداها
-    // فقط نزدیک‌ترین بنا در شعاع بسیار کوچک (فقط وقتی همان بنا در کادر دوربین است) مجاز به پخش صداست
     let activeType = null;
     let activeTargetVol = 0;
 
@@ -437,7 +441,6 @@ window.ABADINO_VILLAGE = (() => {
         }
       }
       if (closest && bestDist < 170) {
-        // اگر مسجد است و اذان در حال پخش است، صدای قرآن پخش نشود تا تداخل نکند
         if (!(closest.type === "mosque" && isAzanPlaying())) {
           const zf = Math.max(0, 1 - (camDist - MIN_CAM_DIST) / 314);
           const hf = Math.max(0, 1 - bestDist / 170);
@@ -469,7 +472,7 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  // حذف دکمه برگشت و نام آبادی + قطب‌نمای سه‌بعدی «شمال» کنار دکمه‌های زوم
+  // قطب‌نمای سه‌بعدی «شمال» کنار دکمه‌های زوم
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
     if (backBtn && backBtn.parentElement) {
@@ -498,16 +501,16 @@ window.ABADINO_VILLAGE = (() => {
       initEnvironmentAudio();
       targetX = 0;
       targetZ = -95;
-      targetCamDist = 380;
+      targetCamDist = 360;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
 
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
   }
 
-  // ---- بافت فوق‌باکیفیت ۲۰۴۸×۲۰۴۸ زمین با ریزجزئیات شن، سنگ‌ریزه و برجستگی واقعی ----
+  // ---- بافت طبیعی و فوق‌دقیق زمین ----
   function createUltraResDesertTextures(THREE, maxAniso) {
-    const size = 2048;
+    const size = 1024;
     const colorCanvas = document.createElement("canvas");
     colorCanvas.width = colorCanvas.height = size;
     const cg = colorCanvas.getContext("2d");
@@ -516,57 +519,57 @@ window.ABADINO_VILLAGE = (() => {
     bumpCanvas.width = bumpCanvas.height = size;
     const bg = bumpCanvas.getContext("2d");
 
-    cg.fillStyle = "#e2c384";
+    cg.fillStyle = "#e0c082";
     cg.fillRect(0, 0, size, size);
     bg.fillStyle = "#808080";
     bg.fillRect(0, 0, size, size);
 
-    // شیارهای ریز بادی روی خاک و شن
-    for (let y = 0; y < size; y += 12) {
-      const alpha = 0.04 + (y % 24 === 0 ? 0.04 : 0);
-      cg.strokeStyle = `rgba(155, 110, 44, ${alpha})`;
-      cg.lineWidth = 4;
+    // شیارهای طبیعی باد و بافت خاک
+    for (let y = 0; y < size; y += 8) {
+      const alpha = 0.035 + (y % 16 === 0 ? 0.035 : 0);
+      cg.strokeStyle = `rgba(148, 104, 42, ${alpha})`;
+      cg.lineWidth = 2.6;
       cg.beginPath();
-      for (let x = 0; x <= size; x += 32) {
-        const wy = y + Math.sin(x * 0.015 + y * 0.025) * 4.5;
+      for (let x = 0; x <= size; x += 24) {
+        const wy = y + Math.sin(x * 0.02 + y * 0.03) * 3.2;
         if (x === 0) cg.moveTo(x, wy); else cg.lineTo(x, wy);
       }
       cg.stroke();
 
-      bg.strokeStyle = "rgba(220, 220, 220, 0.28)";
-      bg.lineWidth = 4;
+      bg.strokeStyle = "rgba(212, 212, 212, 0.25)";
+      bg.lineWidth = 2.6;
       bg.beginPath();
-      for (let x = 0; x <= size; x += 32) {
-        const wy = y + Math.sin(x * 0.015 + y * 0.025) * 4.5;
+      for (let x = 0; x <= size; x += 24) {
+        const wy = y + Math.sin(x * 0.02 + y * 0.03) * 3.2;
         if (x === 0) bg.moveTo(x, wy); else bg.lineTo(x, wy);
       }
       bg.stroke();
     }
 
-    // دانه‌بندی ریز خاک و سنگ‌ریزه‌های واضح در زوم نزدیک
-    for (let i = 0; i < 110000; i++) {
+    // دانه‌بندی ریز خاک و سنگ‌ریزه
+    for (let i = 0; i < 48000; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
-      const r = 1 + Math.random() * 2.2;
+      const r = 1 + Math.random() * 1.8;
       const bright = Math.random() > 0.48;
-      cg.fillStyle = bright ? "rgba(255, 249, 230, 0.26)" : "rgba(118, 78, 28, 0.25)";
+      cg.fillStyle = bright ? "rgba(255, 248, 228, 0.22)" : "rgba(115, 76, 28, 0.22)";
       cg.fillRect(x, y, r, r);
-      bg.fillStyle = bright ? "rgba(242, 242, 242, 0.42)" : "rgba(50, 50, 50, 0.42)";
+      bg.fillStyle = bright ? "rgba(240, 240, 240, 0.38)" : "rgba(52, 52, 52, 0.38)";
       bg.fillRect(x, y, r, r);
     }
 
-    // سنگ‌ریزه‌های درشت‌تر طبیعی
-    for (let i = 0; i < 4200; i++) {
+    // سنگ‌ریزه‌های طبیعی پراکنده
+    for (let i = 0; i < 1600; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
-      const rx = 2.5 + Math.random() * 4.5;
-      const ry = 1.8 + Math.random() * 3.2;
-      cg.fillStyle = Math.random() > 0.5 ? "rgba(135, 112, 82, 0.35)" : "rgba(182, 160, 124, 0.35)";
+      const rx = 1.8 + Math.random() * 3.2;
+      const ry = 1.2 + Math.random() * 2.2;
+      cg.fillStyle = Math.random() > 0.5 ? "rgba(128, 106, 78, 0.34)" : "rgba(176, 154, 118, 0.34)";
       cg.beginPath();
       cg.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
       cg.fill();
 
-      bg.fillStyle = "rgba(250, 250, 250, 0.55)";
+      bg.fillStyle = "rgba(248, 248, 248, 0.52)";
       bg.beginPath();
       bg.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
       bg.fill();
@@ -574,58 +577,102 @@ window.ABADINO_VILLAGE = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(760, 760);
+    mapTex.repeat.set(780, 780);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(760, 760);
+    bumpTex.repeat.set(780, 780);
     bumpTex.anisotropy = maxAniso;
 
     return { mapTex, bumpTex };
   }
 
+  // ---- بافت دولایه طبیعی جریان آب رودخانه (عمق + موجک و کف لبه‌ها) ----
   function createWaterFlowTexture(THREE, maxAniso, repeatX = 480) {
     const c = document.createElement("canvas");
     c.width = 1024; c.height = 512;
     const g = c.getContext("2d");
+
+    // طیف عمق طبیعی: کناره‌ها کم‌عمق و فیروزه‌ای روشن، وسط عمیق و آبی-سبز
     const grad = g.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0, "rgba(72, 190, 218, 0.82)");
-    grad.addColorStop(0.2, "rgba(24, 138, 174, 0.90)");
-    grad.addColorStop(0.5, "rgba(12, 98, 132, 0.95)");
-    grad.addColorStop(0.8, "rgba(24, 138, 174, 0.90)");
-    grad.addColorStop(1, "rgba(72, 190, 218, 0.82)");
+    grad.addColorStop(0.0, "rgba(180, 232, 240, 0.55)");
+    grad.addColorStop(0.08, "rgba(62, 178, 198, 0.80)");
+    grad.addColorStop(0.28, "rgba(20, 124, 156, 0.90)");
+    grad.addColorStop(0.50, "rgba(11, 86, 118, 0.95)");
+    grad.addColorStop(0.72, "rgba(20, 124, 156, 0.90)");
+    grad.addColorStop(0.92, "rgba(62, 178, 198, 0.80)");
+    grad.addColorStop(1.0, "rgba(180, 232, 240, 0.55)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 1024, 512);
 
-    // موجک‌ها و کف‌های ظریف جریان آب
-    for (let i = 0; i < 380; i++) {
-      const x = Math.random() * 940;
-      const y = Math.random() * 500;
-      const len = 35 + Math.random() * 95;
-      g.fillStyle = Math.random() > 0.35 ? "rgba(210, 246, 255, 0.48)" : "rgba(255, 255, 255, 0.36)";
-      g.fillRect(x, y, len, 3.2);
+    // جریان‌های طولی نرم و طبیعی آب
+    for (let i = 0; i < 260; i++) {
+      const x = Math.random() * 900;
+      const y = 30 + Math.random() * 452;
+      const len = 60 + Math.random() * 140;
+      const w = 1.5 + Math.random() * 3.5;
+      g.fillStyle = Math.random() > 0.45 ? "rgba(170, 236, 250, 0.22)" : "rgba(8, 60, 88, 0.20)";
+      g.beginPath();
+      g.ellipse(x + len * 0.5, y, len * 0.5, w, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // کف ملایم کنار ساحل‌ها
+    for (let i = 0; i < 180; i++) {
+      const x = Math.random() * 1000;
+      const topSide = i % 2 === 0;
+      const y = topSide ? (6 + Math.random() * 32) : (474 + Math.random() * 32);
+      g.fillStyle = "rgba(235, 250, 255, 0.36)";
+      g.beginPath();
+      g.ellipse(x, y, 16 + Math.random() * 28, 2.2, 0, 0, Math.PI * 2);
+      g.fill();
     }
 
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, 1.5);
+    tex.repeat.set(repeatX, 1);
+    tex.anisotropy = maxAniso;
+    return tex;
+  }
+
+  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 340) {
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 512, 256);
+
+    for (let i = 0; i < 190; i++) {
+      const x = Math.random() * 460;
+      const y = 18 + Math.random() * 220;
+      const len = 24 + Math.random() * 64;
+      g.strokeStyle = "rgba(225, 248, 255, 0.30)";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + len * 0.5, y + (Math.random() - 0.5) * 8, x + len, y);
+      g.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, 1);
     tex.anisotropy = maxAniso;
     return tex;
   }
 
   function createFoliageTexture(THREE, baseHex, lightHex, darkHex) {
-    const size = 512;
+    const size = 256;
     const c = document.createElement("canvas");
     c.width = c.height = size;
     const g = c.getContext("2d");
     g.fillStyle = darkHex;
     g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 3600; i++) {
+    for (let i = 0; i < 1800; i++) {
       const lx = Math.random() * size;
       const ly = Math.random() * size;
-      const rx = 4.2 + Math.random() * 5.2;
-      const ry = 2.0 + Math.random() * 2.8;
+      const rx = 3.5 + Math.random() * 4.5;
+      const ry = 1.8 + Math.random() * 2.4;
       const ang = Math.random() * Math.PI;
       const rPick = Math.random();
       g.fillStyle = rPick > 0.62 ? lightHex : (rPick > 0.25 ? baseHex : darkHex);
@@ -641,6 +688,24 @@ window.ABADINO_VILLAGE = (() => {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(3, 3);
     return tex;
+  }
+
+  function createRockGeometry(THREE, radius) {
+    const geo = new THREE.IcosahedronGeometry(radius, 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const n1 = Math.sin(vx * 0.35 + vy * 0.27) * Math.cos(vz * 0.31 - vx * 0.21);
+      const n2 = Math.sin(vy * 0.72 + vz * 0.65) * 0.12;
+      const scale = 0.85 + n1 * 0.22 + n2;
+      // تخت کردن نسبی کف سنگ برای نشستن طبیعی روی زمین
+      const flatY = vy < -radius * 0.35 ? vy * 0.62 : vy * scale;
+      pos.setXYZ(i, vx * scale, flatY, vz * scale);
+    }
+    geo.computeVertexNormals();
+    return geo;
   }
 
   function createSnowflakeTexture(THREE) {
@@ -682,67 +747,85 @@ window.ABADINO_VILLAGE = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  // ---- ساخت نشانگر مرزی منطقه مرکزی آماده ساخت‌وساز (سنگ‌چین و ستونک‌های مرزی اصیل) ----
-  function buildHabitableBoundaryMarkers(THREE) {
-    if (habitableRingGroup) {
-      scene.remove(habitableRingGroup);
+  // ---- مرز مربعی منطقه مرکزی آماده ساخت‌وساز ----
+  function buildHabitableSquareMarkers(THREE) {
+    if (habitableSquareGroup) {
+      scene.remove(habitableSquareGroup);
     }
-    habitableRingGroup = new THREE.Group();
+    habitableSquareGroup = new THREE.Group();
 
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb09a78, roughness: 0.9 });
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.88 });
+    const h = habitableHalfSize;
+    const stoneGeo = createRockGeometry(THREE, 11);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xa38e6d, roughness: 0.94, flatShading: true });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x634022, roughness: 0.88 });
     const flagMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.6, side: THREE.DoubleSide });
+    const borderMat = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
 
-    const markerCount = 64;
-    for (let i = 0; i < markerCount; i++) {
-      const ang = (i / markerCount) * Math.PI * 2;
-      const mx = VALLEY_CENTER_X + Math.cos(ang) * habitableRadius;
-      const mz = VALLEY_CENTER_Z + Math.sin(ang) * habitableRadius;
-      const my = getTerrainHeight(mx, mz);
+    // ۴ ضلع مربع روی زمین (خط مرزی ظریف)
+    const borderWidth = 16;
+    const fullLen = h * 2 + borderWidth;
+    const horizGeo = new THREE.PlaneGeometry(fullLen, borderWidth);
+    horizGeo.rotateX(-Math.PI * 0.5);
+    const vertGeo = new THREE.PlaneGeometry(borderWidth, fullLen);
+    vertGeo.rotateX(-Math.PI * 0.5);
 
-      const cairn = new THREE.Mesh(new THREE.DodecahedronGeometry(12, 0), stoneMat);
-      cairn.scale.set(1.3, 0.65, 1.1);
-      cairn.position.set(mx, my + 4, mz);
-      cairn.castShadow = true;
-      cairn.receiveShadow = true;
-      habitableRingGroup.add(cairn);
+    const northLine = new THREE.Mesh(horizGeo, borderMat);
+    northLine.position.set(VALLEY_CENTER_X, 3.4, VALLEY_CENTER_Z - h);
+    const southLine = new THREE.Mesh(horizGeo, borderMat);
+    southLine.position.set(VALLEY_CENTER_X, 3.4, VALLEY_CENTER_Z + h);
+    const westLine = new THREE.Mesh(vertGeo, borderMat);
+    westLine.position.set(VALLEY_CENTER_X - h, 3.4, VALLEY_CENTER_Z);
+    const eastLine = new THREE.Mesh(vertGeo, borderMat);
+    eastLine.position.set(VALLEY_CENTER_X + h, 3.4, VALLEY_CENTER_Z);
+    habitableSquareGroup.add(northLine, southLine, westLine, eastLine);
 
-      // هر ۸ سنگ یک تیرک مرزی چوبی با پرچمک طلایی کوچک
-      if (i % 8 === 0) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.5, 42, 7), postMat);
-        post.position.set(mx, my + 22, mz);
-        post.castShadow = true;
-        habitableRingGroup.add(post);
+    // سنگ‌چین و تیرک‌های مرزی روی هر ۴ ضلع مربع
+    const stepsPerSide = 16;
+    for (let side = 0; side < 4; side++) {
+      for (let i = 0; i < stepsPerSide; i++) {
+        const t = -1 + (2 * i) / stepsPerSide;
+        let mx = VALLEY_CENTER_X;
+        let mz = VALLEY_CENTER_Z;
+        if (side === 0) { mx += t * h; mz -= h; }
+        else if (side === 1) { mx += h; mz += t * h; }
+        else if (side === 2) { mx -= t * h; mz += h; }
+        else { mx -= h; mz -= t * h; }
 
-        const flag = new THREE.Mesh(new THREE.PlaneGeometry(18, 10), flagMat);
-        flag.position.set(mx + 9, my + 37, mz);
-        habitableRingGroup.add(flag);
+        const my = getTerrainHeight(mx, mz);
+        const cairn = new THREE.Mesh(stoneGeo, stoneMat);
+        cairn.scale.set(1.2, 0.65, 1.0);
+        cairn.rotation.y = i * 1.1;
+        cairn.position.set(mx, my + 3.5, mz);
+        cairn.castShadow = true;
+        cairn.receiveShadow = true;
+        habitableSquareGroup.add(cairn);
+
+        // تیرک پرچم‌دار در ۴ گوشه و میانه هر ضلع
+        if (i === 0 || i === stepsPerSide / 2) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.6, 44, 7), postMat);
+          post.position.set(mx, my + 22, mz);
+          post.castShadow = true;
+          habitableSquareGroup.add(post);
+
+          const flag = new THREE.Mesh(new THREE.PlaneGeometry(18, 10), flagMat);
+          flag.position.set(mx + 9, my + 38, mz);
+          habitableSquareGroup.add(flag);
+        }
       }
     }
 
-    // حلقه ظریف خاکی-طلایی روی زمین برای تشخیص دقیق قلمرو ساخت‌وساز
-    const ringGeo = new THREE.RingGeometry(habitableRadius - 12, habitableRadius + 12, 128);
-    ringGeo.rotateX(-Math.PI * 0.5);
-    const ringMesh = new THREE.Mesh(
-      ringGeo,
-      new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
-    );
-    ringMesh.position.set(VALLEY_CENTER_X, 3.6, VALLEY_CENTER_Z);
-    habitableRingGroup.add(ringMesh);
-
-    scene.add(habitableRingGroup);
+    scene.add(habitableSquareGroup);
   }
 
   function buildSouthForestAndStreams(THREE, maxAniso) {
     const southEdgeZ = VALLEY_CENTER_Z + VALLEY_HALF;
 
-    // جویبارهای باریک و آبی در کوه‌های جنوب منتهی به جنگل
     const streamPositions = [];
     const streamUvs = [];
     SOUTH_STREAMS_X.forEach((baseX, sIdx) => {
       const zStart = southEdgeZ - 1700;
       const zEnd = southEdgeZ + 4400;
-      const steps = 80;
+      const steps = 70;
       for (let i = 0; i < steps; i++) {
         const t1 = i / steps;
         const t2 = (i + 1) / steps;
@@ -779,18 +862,17 @@ window.ABADINO_VILLAGE = (() => {
     );
     scene.add(streamMesh);
 
-    const trunkGeo = new THREE.CylinderGeometry(3.2, 6.8, 38, 8);
+    const trunkGeo = new THREE.CylinderGeometry(3.2, 6.8, 38, 7);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x593a20, roughness: 0.95 });
-    const canopyGeo = new THREE.IcosahedronGeometry(28, 2);
+    const canopyGeo = new THREE.IcosahedronGeometry(28, 1);
     const dummy = new THREE.Object3D();
 
-    const oakCount = 1500;
+    const oakCount = 1300;
     const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#376e26", "#589c3b", "#1e4214"), roughness: 0.82 });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     const oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    const oakC3 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    oakTrunks.castShadow = oakC1.castShadow = oakC2.castShadow = true;
+    oakTrunks.castShadow = oakC1.castShadow = true;
 
     for (let i = 0; i < oakCount; i++) {
       const tx = -VALLEY_HALF + 300 + Math.random() * (VALLEY_HALF * 2 - 600);
@@ -814,21 +896,15 @@ window.ABADINO_VILLAGE = (() => {
       dummy.scale.set(sc * 0.78, sc * 0.68, sc * 0.78);
       dummy.updateMatrix();
       oakC2.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx - Math.cos(rot) * 14 * sc, ty + 41 * sc, tz - Math.sin(rot) * 14 * sc);
-      dummy.scale.set(sc * 0.72, sc * 0.65, sc * 0.72);
-      dummy.updateMatrix();
-      oakC3.setMatrixAt(i, dummy.matrix);
     }
-    [oakTrunks, oakC1, oakC2, oakC3].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
+    [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
 
-    const cypressCount = 1300;
+    const cypressCount = 1100;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#265423", "#3d7a36", "#143312"), roughness: 0.84 });
     const cyTierGeo = new THREE.DodecahedronGeometry(20, 1);
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
     const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     const cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
-    const cyT3 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     cyTrunks.castShadow = cyT1.castShadow = true;
 
     for (let i = 0; i < cypressCount; i++) {
@@ -842,22 +918,17 @@ window.ABADINO_VILLAGE = (() => {
       dummy.updateMatrix();
       cyTrunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 44 * sc, tz);
-      dummy.scale.set(sc * 1.15, sc * 1.1, sc * 1.15);
+      dummy.position.set(tx, ty + 46 * sc, tz);
+      dummy.scale.set(sc * 1.15, sc * 1.2, sc * 1.15);
       dummy.updateMatrix();
       cyT1.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 66 * sc, tz);
-      dummy.scale.set(sc * 0.88, sc * 1.15, sc * 0.88);
+      dummy.position.set(tx, ty + 74 * sc, tz);
+      dummy.scale.set(sc * 0.72, sc * 1.25, sc * 0.72);
       dummy.updateMatrix();
       cyT2.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx, ty + 86 * sc, tz);
-      dummy.scale.set(sc * 0.56, sc * 1.1, sc * 0.56);
-      dummy.updateMatrix();
-      cyT3.setMatrixAt(i, dummy.matrix);
     }
-    [cyTrunks, cyT1, cyT2, cyT3].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
+    [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
 
     // محراب سنگی رازآلود و کرم‌های شب‌تاب در عمق جنگل جنوب
     const shrineX = -2400;
@@ -882,7 +953,7 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(shrineGrp);
 
     const ffGeo = new THREE.BufferGeometry();
-    const ffCount = 500;
+    const ffCount = 420;
     const ffPos = new Float32Array(ffCount * 3);
     for (let i = 0; i < ffCount; i++) {
       const fx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
@@ -906,26 +977,27 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function buildDesertDetails(THREE) {
+    detailPropsGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    // بوته‌ها و خارهای صحرایی فقط بیرون از محدوده صافِ ساخت‌وساز مرکزی
-    const scrubCount = 3200;
-    const bushes = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(4.5, 1), new THREE.MeshStandardMaterial({ color: 0x8a7640, roughness: 0.95 }), scrubCount);
-    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 9, 5), new THREE.MeshStandardMaterial({ color: 0x6e5e33, roughness: 0.95 }), scrubCount);
+    // بوته‌ها و خارهای صحرایی بیرون از مربع ساخت‌وساز
+    const scrubCount = 2400;
+    const bushes = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(4.2, 1), new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.96 }), scrubCount);
+    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 8.5, 5), new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.95 }), scrubCount);
     let placed = 0;
     for (let i = 0; i < scrubCount * 2 && placed < scrubCount; i++) {
       const bx = (Math.random() - 0.5) * (VALLEY_HALF * 1.94);
       const bz = 260 + Math.random() * (VALLEY_HALF * 1.88);
-      if (Math.hypot(bx - VALLEY_CENTER_X, bz - VALLEY_CENTER_Z) < habitableRadius + 80) continue;
+      if (squareDistFromCenter(bx, bz) < habitableHalfSize + 90) continue;
       const by = getTerrainHeight(bx, bz);
-      const sc = 0.7 + Math.random() * 1.35;
+      const sc = 0.7 + Math.random() * 1.3;
       dummy.position.set(bx, by + 1.8 * sc, bz);
       dummy.rotation.set(0, Math.random() * 6, 0);
       dummy.scale.set(sc * 1.25, sc * 0.65, sc);
       dummy.updateMatrix();
       bushes.setMatrixAt(placed, dummy.matrix);
 
-      dummy.position.set(bx + 2.5, by + 3.4 * sc, bz - 1.5);
+      dummy.position.set(bx + 2.4, by + 3.2 * sc, bz - 1.4);
       dummy.rotation.set(0.2, Math.random() * 6, -0.15);
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
@@ -934,11 +1006,11 @@ window.ABADINO_VILLAGE = (() => {
     }
     bushes.count = thorns.count = placed;
     bushes.instanceMatrix.needsUpdate = thorns.instanceMatrix.needsUpdate = true;
-    scene.add(bushes, thorns);
+    detailPropsGroup.add(bushes, thorns);
 
-    // نیزارهای پرپشت حاشیه رودخانه شمال
+    // نیزارهای حاشیه رودخانه شمال
     const reedCoords = [];
-    for (let x = -VALLEY_HALF + 300; x <= VALLEY_HALF - 300; x += 72) {
+    for (let x = -VALLEY_HALF + 300; x <= VALLEY_HALF - 300; x += 78) {
       const rz = riverCenterZ(x);
       const rw = riverHalfWidth(x);
       [-1, 1].forEach(side => {
@@ -961,13 +1033,13 @@ window.ABADINO_VILLAGE = (() => {
         reeds.setMatrixAt(idx, dummy.matrix);
       });
       reeds.instanceMatrix.needsUpdate = true;
-      scene.add(reeds);
+      detailPropsGroup.add(reeds);
     }
 
-    // صخره‌ها و تخته‌سنگ‌های پراکنده در دشت بکر و دامنه‌ها
-    const rockCount = 1100;
-    const rockGeo = new THREE.DodecahedronGeometry(12, 1);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x847461, roughness: 0.95 });
+    // صخره‌ها و تخته‌سنگ‌های طبیعی و لایه‌دار (شکل‌دهی‌شده با نویز)
+    const rockCount = 950;
+    const rockGeo = createRockGeometry(THREE, 12);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x82725f, roughness: 0.94, flatShading: true });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     let rPlaced = 0;
     for (let i = 0; i < rockCount * 2 && rPlaced < rockCount; i++) {
@@ -975,118 +1047,94 @@ window.ABADINO_VILLAGE = (() => {
       const rz = (i % 3 === 0)
         ? (-500 - Math.random() * 2800)
         : (350 + Math.random() * 46500);
-      if (Math.hypot(rx - VALLEY_CENTER_X, rz - VALLEY_CENTER_Z) < habitableRadius + 160) continue;
+      if (squareDistFromCenter(rx, rz) < habitableHalfSize + 180) continue;
       const ry = getTerrainHeight(rx, rz);
-      const sc = 0.8 + Math.random() * 2.4;
-      dummy.position.set(rx, ry + sc * 2.4, rz);
-      dummy.rotation.set(Math.random() * 3, Math.random() * 6, Math.random() * 3);
-      dummy.scale.set(sc * 1.35, sc * 0.72, sc);
+      const sc = 0.8 + Math.random() * 2.3;
+      dummy.position.set(rx, ry + sc * 2.2, rz);
+      dummy.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6, (Math.random() - 0.5) * 0.4);
+      dummy.scale.set(sc * (1.1 + Math.random() * 0.4), sc * (0.65 + Math.random() * 0.35), sc);
       dummy.updateMatrix();
       rocks.setMatrixAt(rPlaced, dummy.matrix);
       rPlaced++;
     }
     rocks.count = rPlaced;
     rocks.instanceMatrix.needsUpdate = true;
-    scene.add(rocks);
+    detailPropsGroup.add(rocks);
+
+    scene.add(detailPropsGroup);
   }
 
-  // ---- حیات‌وحش فوق‌دقیق: اسب‌های پرجزئیات (سم، یال و دم مویی رشته‌ای)، آهو، کل و بز و ۴ گونه ماهی ----
+  // ---- حیات‌وحش واقع‌گرایانه و آناتومیک (بدون چهره کارتونی) ----
   function buildWildlifeAndBirds(THREE) {
+    wildlifeRootGroup = new THREE.Group();
+    scene.add(wildlifeRootGroup);
+
     wildlifeList = [];
     birdsList = [];
     butterfliesList = [];
 
-    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const eyePupilMat = new THREE.MeshBasicMaterial({ color: 0x0f0f0f });
-    const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.35, metalness: 0.1 });
-    const noseMat = new THREE.MeshStandardMaterial({ color: 0x261d18, roughness: 0.45 });
+    const darkEyeMat = new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 0.12, metalness: 0.25 });
+    const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.38, metalness: 0.1 });
+    const muzzleDarkMat = new THREE.MeshStandardMaterial({ color: 0x261e1a, roughness: 0.55 });
 
     // ۱. ۱۲۰ ماهی در ۴ گونه واقعی داخل رودخانه شمال
     const fishSpecies = [
-      // قزل‌آلای خال‌قرمز
-      { name: "trout", body: 0x6b8e78, belly: 0xdbe7df, fin: 0xd97706, spot: 0xdc2626, scale: [0.58, 0.85, 2.35] },
-      // کپور طلایی
-      { name: "carp", body: 0xf59e0b, belly: 0xfef3c7, fin: 0xea580c, spot: 0xb45309, scale: [0.75, 1.05, 2.15] },
-      // ماهی سفید رودخانه‌ای
-      { name: "whitefish", body: 0x94a3b8, belly: 0xf1f5f9, fin: 0x38bdf8, spot: 0x64748b, scale: [0.52, 0.82, 2.45] },
-      // زردپر ایرانی
-      { name: "shirbot", body: 0x787148, belly: 0xe7e5d0, fin: 0xfacc15, spot: 0x4d492c, scale: [0.64, 0.92, 2.3] }
+      { body: 0x628570, belly: 0xdbe7df, fin: 0xc26e17, spot: 0xb91c1c, scale: [0.52, 0.82, 2.4] },
+      { body: 0xd98a18, belly: 0xfef3c7, fin: 0xc2410c, spot: 0x92400e, scale: [0.68, 0.98, 2.2] },
+      { body: 0x8fa0b2, belly: 0xf1f5f9, fin: 0x38bdf8, spot: 0x475569, scale: [0.48, 0.78, 2.5] },
+      { body: 0x726b44, belly: 0xe7e5d0, fin: 0xd4a91a, spot: 0x4d492c, scale: [0.60, 0.88, 2.3] }
     ];
-
-    const baseFishGeo = new THREE.SphereGeometry(1.6, 16, 12);
-    const finTriGeo = new THREE.ConeGeometry(0.95, 2.1, 4);
+    const baseFishGeo = new THREE.SphereGeometry(1.5, 14, 10);
+    const finTriGeo = new THREE.ConeGeometry(0.9, 2.0, 4);
 
     for (let i = 0; i < 120; i++) {
       const sp = fishSpecies[i % fishSpecies.length];
       const fGrp = new THREE.Group();
 
-      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.body, roughness: 0.18, metalness: 0.55 });
-      const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.25, metalness: 0.35 });
-      const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.3, metalness: 0.2, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
-      const spotMat = new THREE.MeshBasicMaterial({ color: sp.spot });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.body, roughness: 0.2, metalness: 0.5 });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.28, metalness: 0.3 });
+      const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.3, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
 
       const body = new THREE.Mesh(baseFishGeo, bodyMat);
       body.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
       fGrp.add(body);
 
-      // شکم روشن‌تر
       const belly = new THREE.Mesh(baseFishGeo, bellyMat);
-      belly.scale.set(sp.scale[0] * 0.86, sp.scale[1] * 0.55, sp.scale[2] * 0.88);
-      belly.position.set(0, -0.45, 0.1);
+      belly.scale.set(sp.scale[0] * 0.84, sp.scale[1] * 0.52, sp.scale[2] * 0.86);
+      belly.position.set(0, -0.42, 0.08);
       fGrp.add(belly);
 
-      // خال‌های رنگی روی بدنه (به‌ویژه در قزل‌آلا و کپور)
-      for (let s = 0; s < 4; s++) {
-        [-1, 1].forEach(side => {
-          const spot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 6), spotMat);
-          spot.position.set(side * sp.scale[0] * 1.48, 0.2 + (s % 2) * 0.35, -1.2 + s * 0.9);
-          fGrp.add(spot);
-        });
-      }
-
-      // باله پشتی
       const dorsal = new THREE.Mesh(finTriGeo, finMat);
-      dorsal.scale.set(0.2, 1.1, 1.3);
-      dorsal.position.set(0, 1.45, -0.2);
+      dorsal.scale.set(0.18, 1.0, 1.25);
+      dorsal.position.set(0, 1.35, -0.2);
       dorsal.rotation.x = -0.55;
       fGrp.add(dorsal);
 
-      // باله‌های سینه‌ای چپ و راست
       [-1, 1].forEach(side => {
         const pec = new THREE.Mesh(finTriGeo, finMat);
-        pec.scale.set(0.18, 0.85, 0.75);
-        pec.position.set(side * 0.95, -0.45, 0.85);
+        pec.scale.set(0.16, 0.8, 0.7);
+        pec.position.set(side * 0.88, -0.42, 0.8);
         pec.rotation.z = side * 0.95;
         pec.rotation.x = -0.5;
         fGrp.add(pec);
       });
 
-      // دم دوشاخه متحرک
       const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 0, -sp.scale[2] * 1.45);
+      tailPivot.position.set(0, 0, -sp.scale[2] * 1.38);
       [-1, 1].forEach(up => {
         const lobe = new THREE.Mesh(finTriGeo, finMat);
-        lobe.scale.set(0.16, 1.15, 0.85);
-        lobe.position.set(0, up * 0.52, -0.85);
+        lobe.scale.set(0.14, 1.1, 0.8);
+        lobe.position.set(0, up * 0.48, -0.8);
         lobe.rotation.x = up > 0 ? -1.15 : -2.0;
         tailPivot.add(lobe);
       });
       fGrp.add(tailPivot);
 
-      // چشم‌های واضح
-      [-0.72, 0.72].forEach(ex => {
-        const ew = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), eyeWhiteMat);
-        ew.position.set(ex, 0.35, 2.35);
-        const ep = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 8), eyePupilMat);
-        ep.position.set(ex * 1.12, 0.35, 2.52);
-        fGrp.add(ew, ep);
-      });
-
       const x = (Math.random() - 0.5) * 44000;
       const z = riverCenterZ(x) + (Math.random() - 0.5) * 58;
       fGrp.position.set(x, -7.2 + Math.random() * 2.2, z);
-      fGrp.scale.setScalar(1.35 + Math.random() * 0.65);
-      scene.add(fGrp);
+      fGrp.scale.setScalar(1.3 + Math.random() * 0.6);
+      wildlifeRootGroup.add(fGrp);
 
       wildlifeList.push({
         type: "fish", mesh: fGrp, tailPivot,
@@ -1094,255 +1142,302 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۲. اسب‌های فوق‌دقیق با سم، مفاصل پا، یال لایه‌لایه و دم مویی رشته‌ای
-    function createDetailedHorse(coat) {
+    // ۲. اسب واقع‌گرایانه با تناسب دقیق آناتومیک، سر کشیده، گردن قوس‌دار و دم مویی رشته‌ای
+    function createRealisticHorse(coat) {
       const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: coat.body, roughness: 0.68 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: coat.body, roughness: 0.66, metalness: 0.04 });
       const maneMat = new THREE.MeshStandardMaterial({ color: coat.mane, roughness: 0.92 });
-      const sockMat = new THREE.MeshStandardMaterial({ color: coat.sock || coat.mane, roughness: 0.8 });
+      const sockMat = new THREE.MeshStandardMaterial({ color: coat.sock || coat.mane, roughness: 0.78 });
 
-      // سینه، تنه و کپل عضلانی
-      const chest = new THREE.Mesh(new THREE.SphereGeometry(2.75, 16, 12), bodyMat);
-      chest.scale.set(0.86, 0.95, 1.15);
-      chest.position.set(0, 6.8, 2.6);
-      chest.castShadow = true;
-      g.add(chest);
+      // تنه پیوسته و عضلانی (سینه، قفسه سینه، کمر و کپل)
+      const torsoCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 6.7, -3.5),
+        new THREE.Vector3(0, 6.45, -1.0),
+        new THREE.Vector3(0, 6.55, 1.6),
+        new THREE.Vector3(0, 7.0, 3.2)
+      ]);
+      const torsoTube = new THREE.Mesh(new THREE.TubeGeometry(torsoCurve, 14, 2.05, 14, false), bodyMat);
+      torsoTube.scale.set(0.86, 1.06, 1.0);
+      torsoTube.castShadow = true;
+      g.add(torsoTube);
 
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 2.55, 5.6, 16), bodyMat);
-      barrel.rotation.x = Math.PI * 0.5;
-      barrel.scale.set(0.88, 1, 0.96);
-      barrel.position.set(0, 6.6, 0);
-      barrel.castShadow = true;
-      g.add(barrel);
+      // سینه و کپل گرد و پیوسته
+      const chestCap = new THREE.Mesh(new THREE.SphereGeometry(2.0, 14, 12), bodyMat);
+      chestCap.scale.set(0.84, 1.08, 1.05);
+      chestCap.position.set(0, 6.85, 3.15);
+      chestCap.castShadow = true;
+      g.add(chestCap);
 
-      const croup = new THREE.Mesh(new THREE.SphereGeometry(2.8, 16, 12), bodyMat);
-      croup.scale.set(0.88, 0.96, 1.2);
-      croup.position.set(0, 6.85, -2.8);
-      croup.castShadow = true;
-      g.add(croup);
+      const croupCap = new THREE.Mesh(new THREE.SphereGeometry(2.08, 14, 12), bodyMat);
+      croupCap.scale.set(0.86, 1.06, 1.15);
+      croupCap.position.set(0, 6.8, -3.45);
+      croupCap.castShadow = true;
+      g.add(croupCap);
 
-      // گردن قوس‌دار و کشیده
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 2.05, 4.9, 14), bodyMat);
-      neck.position.set(0, 9.2, 4.4);
-      neck.rotation.x = 0.54;
-      neck.castShadow = true;
-      g.add(neck);
-
-      // یال پرپشت با رشته‌های لایه‌لایه روی گردن + کاکل پیشانی
-      for (let m = 0; m < 7; m++) {
-        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.85, 6), maneMat);
-        const t = m / 6;
-        tuft.position.set(0.18 * (m % 2 === 0 ? 1 : -1), 11.1 - t * 2.9, 5.2 - t * 2.5);
-        tuft.rotation.x = -0.85;
-        tuft.rotation.z = (m % 2 === 0 ? -0.35 : 0.35);
-        g.add(tuft);
+      // جدوگاه و گردن قوس‌دار واقعی
+      const neckCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 7.45, 2.85),
+        new THREE.Vector3(0, 9.1, 4.35),
+        new THREE.Vector3(0, 10.65, 5.45)
+      ]);
+      const neckGeo = new THREE.TubeGeometry(neckCurve, 12, 1.25, 12, false);
+      // باریک شدن طبیعی گردن به سمت سر
+      const nPos = neckGeo.attributes.position;
+      for (let i = 0; i < nPos.count; i++) {
+        const ny = nPos.getY(i);
+        const t = Math.max(0, Math.min(1, (ny - 7.4) / 3.4));
+        const taper = 1.08 - t * 0.44;
+        nPos.setX(i, nPos.getX(i) * taper * 0.78);
       }
-      const forelock = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.35, 6), maneMat);
-      forelock.position.set(0, 11.4, 6.45);
-      forelock.rotation.x = 0.75;
-      g.add(forelock);
+      neckGeo.computeVertexNormals();
+      const neckMesh = new THREE.Mesh(neckGeo, bodyMat);
+      neckMesh.castShadow = true;
+      g.add(neckMesh);
 
-      // سر، فک، پوزه و منخرین
-      const cranium = new THREE.Mesh(new THREE.SphereGeometry(1.45, 14, 12), bodyMat);
-      cranium.scale.set(0.85, 0.95, 1.1);
-      cranium.position.set(0, 11.1, 6.0);
-      g.add(cranium);
+      // یال طبیعی و رشته‌ای روی تیغه گردن
+      for (let m = 0; m < 10; m++) {
+        const t = m / 9;
+        const pt = neckCurve.getPoint(t);
+        const maneStrand = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 1.55, 5),
+          maneMat
+        );
+        maneStrand.position.set(0.32, pt.y + 0.35, pt.z - 0.55);
+        maneStrand.rotation.z = -0.55;
+        maneStrand.rotation.x = -0.35;
+        g.add(maneStrand);
+      }
 
-      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.15, 2.8, 12), bodyMat);
-      muzzle.rotation.x = Math.PI * 0.55;
-      muzzle.position.set(0, 10.35, 7.85);
-      g.add(muzzle);
+      // سر آناتومیک و کشیده اسب (فک، پیشانی و پوزه باریک بدون فرم کارتونی)
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 10.75, 5.65);
+      headGroup.rotation.x = 0.58; // زاویه طبیعی سر اسب
 
-      const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 10), noseMat);
-      noseTip.scale.set(0.95, 0.85, 0.8);
-      noseTip.position.set(0, 10.1, 9.1);
-      g.add(noseTip);
+      const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), bodyMat);
+      jaw.scale.set(0.76, 0.92, 1.05);
+      jaw.position.set(0, 0.05, 0.2);
+      headGroup.add(jaw);
 
-      // چشم‌ها و گوش‌های تیز
-      [-0.95, 0.95].forEach(ex => {
-        const ew = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), eyeWhiteMat);
-        ew.position.set(ex, 11.2, 6.95);
-        const ep = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), eyePupilMat);
-        ep.position.set(ex * 1.07, 11.22, 7.15);
-        g.add(ew, ep);
+      const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.84, 2.75, 12), bodyMat);
+      bridge.rotation.x = Math.PI * 0.5;
+      bridge.scale.set(0.78, 1.0, 0.95);
+      bridge.position.set(0, -0.05, 1.55);
+      bridge.castShadow = true;
+      headGroup.add(bridge);
 
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.45, 8), bodyMat);
-        ear.position.set(ex * 0.95, 12.55, 5.75);
-        ear.rotation.z = -Math.sign(ex) * 0.22;
-        ear.rotation.x = 0.2;
-        g.add(ear);
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 10), muzzleDarkMat);
+      muzzle.scale.set(0.84, 0.92, 1.0);
+      muzzle.position.set(0, -0.1, 2.95);
+      headGroup.add(muzzle);
+
+      // چشم‌های تیره و طبیعی داخل کاسه سر (بدون سفیدی کارتونی)
+      [-0.58, 0.58].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), darkEyeMat);
+        eye.scale.set(0.65, 0.9, 1.15);
+        eye.position.set(ex, 0.34, 0.88);
+        headGroup.add(eye);
+
+        // گوش‌های تیز و ظریف اسب
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.05, 7), bodyMat);
+        ear.position.set(ex * 0.78, 1.15, -0.15);
+        ear.rotation.x = -0.35;
+        ear.rotation.z = -Math.sign(ex) * 0.18;
+        headGroup.add(ear);
       });
 
-      // دم مویی واقعی متشکل از رشته‌های جداگانه مو که هنگام راه رفتن تکان می‌خورد
+      // کاکل پیشانی
+      const forelock = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.1, 5), maneMat);
+      forelock.position.set(0, 0.95, 0.52);
+      forelock.rotation.x = 0.85;
+      headGroup.add(forelock);
+
+      g.add(headGroup);
+
+      // دم مویی واقعی با رشته‌های خمیده و آبشاری (TubeGeometry)
       const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 7.5, -5.4);
+      tailPivot.position.set(0, 7.35, -5.25);
 
-      const tailDock = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 1.4, 8), maneMat);
-      tailDock.position.set(0, -0.45, -0.45);
-      tailDock.rotation.x = 0.65;
-      tailPivot.add(tailDock);
-
-      // ۱۱ رشته بلند و نازک مو برای دم پرپشت و طبیعی اسب
-      for (let s = 0; s < 11; s++) {
-        const angle = (s / 11) * Math.PI * 2;
-        const spread = s === 0 ? 0 : 0.34;
-        const len = 4.2 + (s % 3) * 0.65;
-        const strand = new THREE.Mesh(new THREE.ConeGeometry(0.22, len, 6), maneMat);
-        strand.rotation.x = Math.PI + 0.14 + (s % 2) * 0.08;
-        strand.rotation.z = Math.cos(angle) * 0.1;
-        strand.position.set(Math.cos(angle) * spread, -0.95 - len * 0.42, -0.85 - Math.sin(angle) * spread * 0.6);
+      for (let s = 0; s < 9; s++) {
+        const angle = (s / 9) * Math.PI * 2;
+        const spread = s === 0 ? 0 : 0.22;
+        const len = 4.0 + (s % 3) * 0.55;
+        const tCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(Math.cos(angle) * spread * 0.7, -0.8, -0.65),
+          new THREE.Vector3(Math.cos(angle) * spread * 1.4, -len * 0.55, -0.95 - Math.sin(angle) * spread),
+          new THREE.Vector3(Math.cos(angle) * spread * 1.8, -len, -0.75 - Math.sin(angle) * spread * 1.2)
+        ]);
+        const strand = new THREE.Mesh(new THREE.TubeGeometry(tCurve, 8, 0.14, 5, false), maneMat);
         tailPivot.add(strand);
       }
       g.add(tailPivot);
 
-      // ۴ پای مفصلی (ران، زانو، ساق، بخلق و سم تیره واقعی)
+      // ۴ پای آناتومیک و کشیده با ران/بازو، زانو/مفصل، ساق باریک، بخلق و سم
       const legs = [];
       const legOffsets = [
-        [-1.45, 3.6, 0], [1.45, 3.6, Math.PI],
-        [-1.45, -3.7, Math.PI], [1.45, -3.7, 0]
+        [-1.12, 3.1, 0, true], [1.12, 3.1, Math.PI, true],
+        [-1.12, -3.35, Math.PI, false], [1.12, -3.35, 0, false]
       ];
-      legOffsets.forEach(([lx, lz, phaseOffset]) => {
+      legOffsets.forEach(([lx, lz, phaseOffset, isFront]) => {
         const pivot = new THREE.Group();
         pivot.position.set(lx, 6.2, lz);
 
-        // بخش بالای پا (بازو / ران)
-        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.52, 2.8, 10), bodyMat);
-        upper.position.y = -1.3;
+        const upper = new THREE.Mesh(
+          new THREE.CylinderGeometry(isFront ? 0.58 : 0.72, 0.36, 2.7, 10),
+          bodyMat
+        );
+        upper.position.set(0, -1.25, isFront ? 0 : -0.15);
+        upper.rotation.x = isFront ? 0.05 : -0.16;
         upper.castShadow = true;
         pivot.add(upper);
 
-        // مفصل زانو
-        const knee = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8), bodyMat);
-        knee.position.y = -2.7;
+        const knee = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), bodyMat);
+        knee.position.set(0, -2.6, isFront ? 0.06 : -0.36);
         pivot.add(knee);
 
-        // ساق باریک‌تر
-        const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.34, 2.6, 10), sockMat);
-        cannon.position.y = -4.0;
+        const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 2.65, 10), sockMat);
+        cannon.position.set(0, -3.95, isFront ? 0.04 : -0.22);
+        cannon.rotation.x = isFront ? 0 : 0.1;
         cannon.castShadow = true;
         pivot.add(cannon);
 
-        // مچ پا (بخلق)
-        const fetlock = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 8), sockMat);
-        fetlock.position.set(0, -5.3, 0.08);
-        pivot.add(fetlock);
+        const pastern = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.65, 8), sockMat);
+        pastern.position.set(0, -5.45, isFront ? 0.16 : -0.02);
+        pastern.rotation.x = -0.35;
+        pivot.add(pastern);
 
-        // سم واقعی و مستحکم
-        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.56, 0.72, 10), hoofMat);
-        hoof.position.set(0, -5.85, 0.16);
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.4, 0.52, 10), hoofMat);
+        hoof.position.set(0, -5.92, isFront ? 0.28 : 0.1);
         pivot.add(hoof);
 
         g.add(pivot);
         legs.push({ pivot, phaseOffset });
       });
 
-      g.scale.setScalar(1.75);
+      g.scale.setScalar(1.78);
       return { mesh: g, legs, tailPivot };
     }
 
     const horseCoats = [
-      { body: 0x6b381f, mane: 0x1a110c, sock: 0x291a12 }, // کهر
-      { body: 0xebe6dc, mane: 0xd0c9bc, sock: 0xd8d2c7 }, // نیله سفید
-      { body: 0x9c5525, mane: 0x4a240e, sock: 0x6b3a1b }, // کرنگ
-      { body: 0x24201d, mane: 0x110f0d, sock: 0x181513 }, // قره‌کهر
-      { body: 0x875c3b, mane: 0x221710, sock: 0xe6dfd3 }  // کهر قلم‌سفید
+      { body: 0x61331b, mane: 0x160e0a, sock: 0x24160f },
+      { body: 0xe6e0d5, mane: 0xc9c2b6, sock: 0xd4cec2 },
+      { body: 0x8f4c21, mane: 0x3b1c0b, sock: 0x5c3016 },
+      { body: 0x211d1a, mane: 0x0e0c0b, sock: 0x161311 },
+      { body: 0x7c5335, mane: 0x1c130d, sock: 0xe0d9cd }
     ];
 
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 44; i++) {
       const coat = horseCoats[i % horseCoats.length];
-      const hObj = createDetailedHorse(coat);
+      const hObj = createRealisticHorse(coat);
       let x = (Math.random() - 0.5) * 42000;
       let z = 600 + Math.random() * 44000;
-      // جلوگیری از رها شدن اسب‌های وحشی دقیقاً روی خاک مرکزی ساخت‌وساز
-      if (Math.hypot(x - VALLEY_CENTER_X, z - VALLEY_CENTER_Z) < habitableRadius + 300) {
-        x += (x >= 0 ? 1 : -1) * (habitableRadius + 500);
+      if (squareDistFromCenter(x, z) < habitableHalfSize + 350) {
+        x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 600);
       }
       hObj.mesh.position.set(x, getTerrainHeight(x, z), z);
-      scene.add(hObj.mesh);
+      wildlifeRootGroup.add(hObj.mesh);
       wildlifeList.push({
         type: "valley_animal", mesh: hObj.mesh, legs: hObj.legs, tailPivot: hObj.tailPivot,
         homeX: x, homeZ: z, angle: Math.random() * 6, speed: 22 + Math.random() * 14, radius: 420, phase: Math.random() * 10
       });
     }
 
-    // ۳. آهوها و کل و بزهای کوهی با جزئیات کامل‌تر
-    function createDetailedHornedAnimal(opts) {
+    // ۳. آهو و کل و بز کوهی واقعی (سر ظریف، چشم تیره طبیعی، شاخ‌های قوس‌دار)
+    function createRealisticHornedAnimal(opts) {
       const { bodyHex, bellyHex, scale, curvedHorns } = opts;
       const g = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.8 });
+      const mat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.78 });
       const bellyMat = new THREE.MeshStandardMaterial({ color: bellyHex, roughness: 0.85 });
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.45 });
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0x241e19, roughness: 0.52 });
 
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 10), mat);
-      torso.scale.set(0.72, 0.82, 1.85);
-      torso.position.set(0, 5.4, 0);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.5, 5.2, 12), mat);
+      torso.rotation.x = Math.PI * 0.5;
+      torso.scale.set(0.76, 1.0, 0.94);
+      torso.position.set(0, 5.3, 0);
       torso.castShadow = true;
       g.add(torso);
 
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(2.0, 12, 8), bellyMat);
-      belly.scale.set(0.65, 0.45, 1.6);
-      belly.position.set(0, 4.65, 0);
+      const frontCap = new THREE.Mesh(new THREE.SphereGeometry(1.45, 10, 10), mat);
+      frontCap.scale.set(0.76, 0.94, 0.95);
+      frontCap.position.set(0, 5.35, 2.45);
+      const backCap = new THREE.Mesh(new THREE.SphereGeometry(1.5, 10, 10), mat);
+      backCap.scale.set(0.76, 0.95, 1.0);
+      backCap.position.set(0, 5.32, -2.45);
+      g.add(frontCap, backCap);
+
+      const belly = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.2, 4.6, 10), bellyMat);
+      belly.rotation.x = Math.PI * 0.5;
+      belly.scale.set(0.72, 1, 0.55);
+      belly.position.set(0, 4.55, 0);
       g.add(belly);
 
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.28, 3.6, 10), mat);
-      neck.position.set(0, 7.5, 3.4);
-      neck.rotation.x = 0.44;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 1.05, 3.4, 10), mat);
+      neck.position.set(0, 7.25, 3.15);
+      neck.rotation.x = 0.42;
       g.add(neck);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(1.22, 12, 10), mat);
-      head.position.set(0, 9.2, 4.55);
-      g.add(head);
+      const headGrp = new THREE.Group();
+      headGrp.position.set(0, 8.85, 4.1);
+      headGrp.rotation.x = 0.45;
 
-      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.78, 1.75, 10), mat);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.76, 10, 10), mat);
+      skull.scale.set(0.78, 0.88, 1.05);
+      headGrp.add(skull);
+
+      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.62, 1.65, 10), mat);
       snout.rotation.x = Math.PI * 0.5;
-      snout.position.set(0, 8.8, 5.85);
-      g.add(snout);
+      snout.position.set(0, -0.08, 1.05);
+      headGrp.add(snout);
 
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), noseMat);
-      nose.position.set(0, 8.9, 6.72);
-      g.add(nose);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), muzzleDarkMat);
+      nose.position.set(0, -0.1, 1.88);
+      headGrp.add(nose);
 
-      [-0.78, 0.78].forEach(ex => {
-        const ew = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), eyeWhiteMat);
-        ew.position.set(ex, 9.45, 5.4);
-        const ep = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), eyePupilMat);
-        ep.position.set(ex * 1.08, 9.47, 5.58);
-        g.add(ew, ep);
+      [-0.48, 0.48].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), darkEyeMat);
+        eye.position.set(ex, 0.22, 0.55);
+        headGrp.add(eye);
 
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.35, 7), mat);
-        ear.position.set(ex * 1.05, 10.35, 4.15);
-        ear.rotation.z = -Math.sign(ex) * 0.35;
-        g.add(ear);
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), mat);
+        ear.position.set(ex * 1.1, 0.85, -0.2);
+        ear.rotation.z = -Math.sign(ex) * 0.42;
+        headGrp.add(ear);
 
-        const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, curvedHorns ? 3.5 : 2.8, 8), hornMat);
-        h1.position.set(ex * 0.62, 11.25, 4.05);
-        h1.rotation.x = -0.55;
-        h1.rotation.z = -Math.sign(ex) * 0.22;
-        g.add(h1);
-        if (curvedHorns) {
-          const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 3.1, 8), hornMat);
-          h2.position.set(ex * 0.92, 12.4, 2.25);
-          h2.rotation.x = -1.3;
-          g.add(h2);
-        }
+        // شاخ‌های خمیده واقعی با TubeGeometry
+        const hCurve = curvedHorns
+          ? new THREE.CatmullRomCurve3([
+              new THREE.Vector3(ex * 0.45, 0.65, 0.1),
+              new THREE.Vector3(ex * 0.85, 2.4, -0.8),
+              new THREE.Vector3(ex * 1.15, 3.1, -2.5),
+              new THREE.Vector3(ex * 1.2, 2.0, -3.6)
+            ])
+          : new THREE.CatmullRomCurve3([
+              new THREE.Vector3(ex * 0.42, 0.65, 0.1),
+              new THREE.Vector3(ex * 0.65, 2.0, -0.4),
+              new THREE.Vector3(ex * 0.52, 3.0, -0.15)
+            ]);
+        const hornMesh = new THREE.Mesh(new THREE.TubeGeometry(hCurve, 10, curvedHorns ? 0.16 : 0.11, 6, false), hornMat);
+        headGrp.add(hornMesh);
       });
 
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.5, 6), bellyMat);
-      tail.position.set(0, 5.5, -4.3);
+      g.add(headGrp);
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.2, 6), bellyMat);
+      tail.position.set(0, 5.4, -3.95);
       tail.rotation.x = Math.PI - 0.35;
       g.add(tail);
 
       const legs = [];
-      [[-1.15, 2.9, 0], [1.15, 2.9, Math.PI], [-1.15, -2.9, Math.PI], [1.15, -2.9, 0]].forEach(([lx, lz, phaseOffset]) => {
+      [[-0.88, 2.35, 0], [0.88, 2.35, Math.PI], [-0.88, -2.45, Math.PI], [0.88, -2.45, 0]].forEach(([lx, lz, phaseOffset]) => {
         const pivot = new THREE.Group();
-        pivot.position.set(lx, 5.2, lz);
-        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 2.6, 8), mat);
-        upper.position.y = -1.3;
+        pivot.position.set(lx, 5.1, lz);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.24, 2.5, 8), mat);
+        upper.position.y = -1.25;
         upper.castShadow = true;
-        const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 2.3, 8), mat);
-        lower.position.y = -3.7;
-        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.45, 8), hoofMat);
-        hoof.position.set(0, -5.0, 0.08);
+        const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 2.3, 8), mat);
+        lower.position.y = -3.65;
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 0.4, 8), hoofMat);
+        hoof.position.set(0, -4.95, 0.06);
         pivot.add(upper, lower, hoof);
         g.add(pivot);
         legs.push({ pivot, phaseOffset });
@@ -1352,38 +1447,38 @@ window.ABADINO_VILLAGE = (() => {
       return { mesh: g, legs };
     }
 
-    for (let i = 0; i < 48; i++) {
-      const a = createDetailedHornedAnimal({ bodyHex: 0xc99653, bellyHex: 0xf5ebd6, scale: 1.52, curvedHorns: false });
+    for (let i = 0; i < 42; i++) {
+      const a = createRealisticHornedAnimal({ bodyHex: 0xc29050, bellyHex: 0xf2e8d2, scale: 1.52, curvedHorns: false });
       let x = (Math.random() - 0.5) * 42000;
       let z = 500 + Math.random() * 44000;
-      if (Math.hypot(x - VALLEY_CENTER_X, z - VALLEY_CENTER_Z) < habitableRadius + 300) {
-        z += (z >= VALLEY_CENTER_Z ? 1 : -1) * (habitableRadius + 450);
+      if (squareDistFromCenter(x, z) < habitableHalfSize + 350) {
+        z += (z >= VALLEY_CENTER_Z ? 1 : -1) * (habitableHalfSize + 550);
       }
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
-      scene.add(a.mesh);
+      wildlifeRootGroup.add(a.mesh);
       wildlifeList.push({
         type: "valley_animal", mesh: a.mesh, legs: a.legs,
         homeX: x, homeZ: z, angle: Math.random() * 6, speed: 18 + Math.random() * 11, radius: 340, phase: Math.random() * 10
       });
     }
 
-    for (let i = 0; i < 40; i++) {
-      const a = createDetailedHornedAnimal({ bodyHex: 0x878077, bellyHex: 0xd6d0c7, scale: 1.62, curvedHorns: true });
+    for (let i = 0; i < 36; i++) {
+      const a = createRealisticHornedAnimal({ bodyHex: 0x827b72, bellyHex: 0xd1cbc1, scale: 1.62, curvedHorns: true });
       const x = (Math.random() - 0.5) * 44000;
       const z = -680 - Math.random() * 2800;
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
-      scene.add(a.mesh);
+      wildlifeRootGroup.add(a.mesh);
       wildlifeList.push({
         type: "mountain_animal", mesh: a.mesh, legs: a.legs,
         homeX: x, homeZ: z, angle: Math.random() * 6, speed: 11 + Math.random() * 8, radius: 260, phase: Math.random() * 10
       });
     }
 
-    // ۴. پرندگان و عقاب‌ها در آسمان
+    // ۴. پرندگان و عقاب‌ها
     const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
     const wingGeo = new THREE.BoxGeometry(11, 0.42, 4.0);
     wingGeo.translate(5.5, 0, 0);
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 42; i++) {
       const bGrp = new THREE.Group();
       const body = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 6), birdMat);
       body.scale.set(0.8, 0.7, 2.4);
@@ -1403,7 +1498,7 @@ window.ABADINO_VILLAGE = (() => {
       const by = 520 + Math.random() * 1200;
       bGrp.position.set(bx, by, bz);
       bGrp.scale.setScalar(2.6 + Math.random() * 1.5);
-      scene.add(bGrp);
+      wildlifeRootGroup.add(bGrp);
 
       birdsList.push({
         mesh: bGrp, leftWingPivot, rightWingPivot,
@@ -1416,11 +1511,11 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۵. پروانه‌های رنگارنگ در حاشیه رودخانه و جنگل جنوب
+    // ۵. پروانه‌ها
     const bfColors = [0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c];
     const bfWingGeo = new THREE.PlaneGeometry(3.4, 2.6);
     bfWingGeo.translate(1.7, 0, 0);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 48; i++) {
       const bfGrp = new THREE.Group();
       const bfMat = new THREE.MeshBasicMaterial({ color: bfColors[i % bfColors.length], side: THREE.DoubleSide });
       const lw = new THREE.Mesh(bfWingGeo, bfMat);
@@ -1433,7 +1528,7 @@ window.ABADINO_VILLAGE = (() => {
       const bz = nearRiver ? (riverCenterZ(bx) + (Math.random() - 0.5) * 180) : (VALLEY_CENTER_Z + VALLEY_HALF - 900 + Math.random() * 800);
       const by = getTerrainHeight(bx, bz) + 12 + Math.random() * 20;
       bfGrp.position.set(bx, by, bz);
-      scene.add(bfGrp);
+      wildlifeRootGroup.add(bfGrp);
 
       butterfliesList.push({
         mesh: bfGrp, lw, rw, homeX: bx, homeZ: bz, baseY: by,
@@ -1443,7 +1538,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function buildWeatherEffects(THREE) {
-    const rainCount = 2600;
+    const rainCount = 2400;
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
@@ -1464,7 +1559,7 @@ window.ABADINO_VILLAGE = (() => {
     );
     scene.add(rainPoints);
 
-    const snowCount = 2000;
+    const snowCount = 1800;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
@@ -1485,7 +1580,7 @@ window.ABADINO_VILLAGE = (() => {
     );
     scene.add(snowPoints);
 
-    const dustCount = 500;
+    const dustCount = 420;
     const dustGeo = new THREE.BufferGeometry();
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
@@ -1551,7 +1646,6 @@ window.ABADINO_VILLAGE = (() => {
     const hour = now.getHours() + now.getMinutes() / 60;
     const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 
-    // صدای نرم قوقولی ساعت ۶ صبح واقعی
     if (now.getHours() === 6 && now.getMinutes() <= 5 && lastRoosterDateKey !== dateKey) {
       lastRoosterDateKey = dateKey;
       if (roosterSoundEl) {
@@ -1560,7 +1654,6 @@ window.ABADINO_VILLAGE = (() => {
       }
     }
 
-    // پخش اذان به افق شهر انتخاب‌شده (فقط در صورت ساخته‌شدن مسجد)
     if (hasMosqueBuilt() && azanSoundEl) {
       const curMin = now.getHours() * 60 + now.getMinutes();
       const prayers = computePrayerMinutesForDate(now, villageLat, villageLon);
@@ -1598,17 +1691,31 @@ window.ABADINO_VILLAGE = (() => {
     }
     scene.background.copy(skyCol);
 
-    // به‌روزرسانی پویا و شارپ سایه خورشید روی نقطه دید فعلی دوربین
-    const shadowHalf = Math.min(9000, Math.max(260, camDist * 1.45));
-    sunLight.shadow.camera.left = -shadowHalf;
-    sunLight.shadow.camera.right = shadowHalf;
-    sunLight.shadow.camera.top = shadowHalf;
-    sunLight.shadow.camera.bottom = -shadowHalf;
-    sunLight.shadow.camera.updateProjectionMatrix();
-    sunLight.target.position.set(targetX, currentLookY, targetZ);
+    // بهینه‌سازی هوشمند سایه برای جلوگیری از لگ در دورنمایی کامل
+    const shouldCastShadow = camDist < 14000;
+    if (sunLight.castShadow !== shouldCastShadow) {
+      sunLight.castShadow = shouldCastShadow;
+    }
+    if (shouldCastShadow) {
+      const shadowHalf = Math.min(4800, Math.max(240, Math.round((camDist * 1.35) / 60) * 60));
+      const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.12 ||
+                          Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.12 ||
+                          Math.abs(shadowHalf - lastShadowHalf) > 120;
+      if (movedEnough) {
+        lastShadowCamX = targetX;
+        lastShadowCamZ = targetZ;
+        lastShadowHalf = shadowHalf;
+        sunLight.shadow.camera.left = -shadowHalf;
+        sunLight.shadow.camera.right = shadowHalf;
+        sunLight.shadow.camera.top = shadowHalf;
+        sunLight.shadow.camera.bottom = -shadowHalf;
+        sunLight.shadow.camera.updateProjectionMatrix();
+        sunLight.target.position.set(targetX, currentLookY, targetZ);
+      }
+    }
 
     const overcastDim = 1 - overcastFactor * 0.32;
-    const sunOffsetDist = Math.max(3600, camDist * 2.2);
+    const sunOffsetDist = Math.min(18000, Math.max(3600, camDist * 1.8));
     if (isNight) {
       sunLight.color.setHex(0x9ec5f8);
       sunLight.intensity = 0.62 * overcastDim;
@@ -1630,7 +1737,7 @@ window.ABADINO_VILLAGE = (() => {
 
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
-      rainPoints.visible = rainIntensity > 0.05;
+      rainPoints.visible = rainIntensity > 0.05 && camDist < 16000;
       if (rainPoints.visible && camera) {
         rainPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 450), camera.position.z);
         const pos = rainPoints.geometry.attributes.position;
@@ -1654,7 +1761,7 @@ window.ABADINO_VILLAGE = (() => {
 
     if (snowPoints) {
       snowPoints.material.opacity = snowIntensity * 0.88;
-      snowPoints.visible = snowIntensity > 0.05;
+      snowPoints.visible = snowIntensity > 0.05 && camDist < 16000;
       if (snowPoints.visible && camera) {
         snowPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 450), camera.position.z);
         const pos = snowPoints.geometry.attributes.position;
@@ -1670,7 +1777,7 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     if (dustPoints && camera) {
-      dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2;
+      dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 6500;
       if (dustPoints.visible) {
         dustPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 250), camera.position.z);
         const pos = dustPoints.geometry.attributes.position;
@@ -1689,7 +1796,8 @@ window.ABADINO_VILLAGE = (() => {
     THREE_LIB = THREE;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    // محدود کردن pixelRatio به ۲ برای فریم‌ریت ۶۰ ثابت بدون افت وضوح
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1697,12 +1805,11 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMappingExposure = 1.08;
 
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
-    const shadowRes = (renderer.capabilities.maxTextureSize >= 4096) ? 4096 : 2048;
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcfb586);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 2.5, 360000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 360000);
 
     hemiLight = new THREE.HemisphereLight(0xfff6dd, 0x8a6a3d, 0.76);
     scene.add(hemiLight);
@@ -1712,10 +1819,10 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.target.position.set(VALLEY_CENTER_X, 0, VALLEY_CENTER_Z);
     scene.add(sunLight.target);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = shadowRes;
-    sunLight.shadow.mapSize.height = shadowRes;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 100;
-    sunLight.shadow.camera.far = 65000;
+    sunLight.shadow.camera.far = 42000;
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
 
@@ -1730,7 +1837,7 @@ window.ABADINO_VILLAGE = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const cHabitable = new THREE.Color(0xd9ba7c); // خاک هموار و حاصلخیز آماده ساخت‌وساز
+    const cHabitable = new THREE.Color(0xd9ba7c);
     const cHabitableGrass = new THREE.Color(0x9fb268);
     const cDesert = new THREE.Color(0xdfb86e);
     const cDesertWild = new THREE.Color(0xc6964c);
@@ -1758,7 +1865,7 @@ window.ABADINO_VILLAGE = (() => {
       const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 280;
       const organicNoise = fbm(wx * 0.0009, wz * 0.0009, 3);
       const streamFactor = getSouthStreamFactor(wx, wz);
-      const distCenter = Math.hypot(wx - VALLEY_CENTER_X, wz - VALLEY_CENTER_Z);
+      const sqDist = squareDistFromCenter(wx, wz);
 
       const forestEdgeWave = southEdgeZ - 1850 + (organicNoise - 0.5) * 900;
       const inSouthForest = wz > forestEdgeWave && wz < southEdgeZ + 600 && Math.abs(wx) < VALLEY_HALF + 400;
@@ -1781,10 +1888,9 @@ window.ABADINO_VILLAGE = (() => {
         if (organicNoise > 0.44) tmpCol.lerp(cMountainGreen, Math.min(0.76, (organicNoise - 0.44) * 2.5));
       } else if (inPassX && inPassZ) {
         tmpCol.copy(cPassDirt);
-      } else if (distCenter < habitableRadius * 1.08) {
-        // رنگ‌دهی متمایز و دلنشین برای محدوده مرکزی آماده ساخت‌وساز
-        const hBlend = 1 - smoothstep(habitableRadius * 0.85, habitableRadius * 1.08, distCenter);
-        const lushTint = fbm(wx * 0.0014, wz * 0.0014, 2) * 0.28;
+      } else if (sqDist < habitableHalfSize * 1.06) {
+        const hBlend = 1 - smoothstep(habitableHalfSize * 0.90, habitableHalfSize * 1.06, sqDist);
+        const lushTint = fbm(wx * 0.0014, wz * 0.0014, 2) * 0.25;
         tmpCol.copy(cDesert).lerp(cHabitable, hBlend).lerp(cHabitableGrass, lushTint * hBlend);
       } else {
         const n = fbm(wx * 0.0008, wz * 0.0008, 2);
@@ -1805,7 +1911,7 @@ window.ABADINO_VILLAGE = (() => {
         vertexColors: true,
         map: mapTex,
         bumpMap: bumpTex,
-        bumpScale: 2.6,
+        bumpScale: 2.4,
         roughness: 0.9,
         metalness: 0.03
       })
@@ -1814,7 +1920,8 @@ window.ABADINO_VILLAGE = (() => {
     terrainMesh.receiveShadow = true;
     scene.add(terrainMesh);
 
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 420, 2);
+    // لایه اصلی رودخانه + لایه موجک و درخشش سطحی برای جریان طبیعی آب
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 380, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
@@ -1828,18 +1935,30 @@ window.ABADINO_VILLAGE = (() => {
     waterMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshStandardMaterial({
-        color: 0x2299ba,
+        color: 0x2ca8c8,
         map: createWaterFlowTexture(THREE, maxAniso, 480),
         roughness: 0.12,
-        metalness: 0.28,
+        metalness: 0.25,
         transparent: true,
-        opacity: 0.80
+        opacity: 0.84
       })
     );
     waterMesh.receiveShadow = true;
     scene.add(waterMesh);
 
-    buildHabitableBoundaryMarkers(THREE);
+    waterShimmerMesh = new THREE.Mesh(
+      waterGeo,
+      new THREE.MeshBasicMaterial({
+        map: createWaterShimmerTexture(THREE, maxAniso, 340),
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false
+      })
+    );
+    waterShimmerMesh.position.y = 0.6;
+    scene.add(waterShimmerMesh);
+
+    buildHabitableSquareMarkers(THREE);
     buildSouthForestAndStreams(THREE, maxAniso);
     buildDesertDetails(THREE);
     buildWildlifeAndBirds(THREE);
@@ -1849,6 +1968,12 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function updateWildlifeAndBirds(dt, nowSec) {
+    // سیستم LOD: در دورنمایی خیلی بالا، موجودات ریز و بوته‌های خیلی کوچک پردازش نشوند تا لگ صفر شود
+    const showWildlife = camDist < 12000;
+    if (wildlifeRootGroup) wildlifeRootGroup.visible = showWildlife;
+    if (detailPropsGroup) detailPropsGroup.visible = camDist < 28000;
+    if (!showWildlife) return;
+
     for (let i = 0; i < wildlifeList.length; i++) {
       const w = wildlifeList[i];
       if (w.type === "fish") {
@@ -1860,7 +1985,7 @@ window.ABADINO_VILLAGE = (() => {
         if (w.tailPivot) w.tailPivot.rotation.y = Math.sin(nowSec * 13 + w.phase) * 0.48;
       } else {
         if (w.type === "valley_animal" && villageBuiltRadius > 0) {
-          const distFromCenter = Math.hypot(w.homeX - VALLEY_CENTER_X, w.homeZ - VALLEY_CENTER_Z);
+          const distFromCenter = squareDistFromCenter(w.homeX, w.homeZ);
           if (distFromCenter < villageBuiltRadius + 600) {
             w.homeZ = -900 - Math.random() * 1400;
           }
@@ -1873,13 +1998,12 @@ window.ABADINO_VILLAGE = (() => {
         w.mesh.position.set(nx, ny, nz);
         if (w.legs) {
           for (let l = 0; l < w.legs.length; l++) {
-            w.legs[l].pivot.rotation.x = Math.sin(nowSec * (w.speed * 0.4) + w.legs[l].phaseOffset) * 0.46;
+            w.legs[l].pivot.rotation.x = Math.sin(nowSec * (w.speed * 0.36) + w.legs[l].phaseOffset) * 0.42;
           }
         }
-        // حرکت نرم دم مویی اسب‌ها هنگام راه رفتن
         if (w.tailPivot) {
-          w.tailPivot.rotation.z = Math.sin(nowSec * 3.8 + w.phase) * 0.18;
-          w.tailPivot.rotation.x = Math.sin(nowSec * 2.1 + w.phase) * 0.08;
+          w.tailPivot.rotation.z = Math.sin(nowSec * 3.4 + w.phase) * 0.16;
+          w.tailPivot.rotation.x = Math.sin(nowSec * 2.0 + w.phase) * 0.06;
         }
       }
     }
@@ -1992,12 +2116,14 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  function updateCamera() {
+  function updateCamera(dt) {
     if (!camera) return;
-    camDist += (targetCamDist - camDist) * 0.14;
+    // نرم‌سازی مستقل از فریم‌ریت برای زوم و دورنمایی کاملاً روان
+    const smooth = 1 - Math.exp(-9 * dt);
+    camDist += (targetCamDist - camDist) * smooth;
 
     const desiredGroundY = Math.max(0, getTerrainHeight(targetX, targetZ));
-    currentLookY += (desiredGroundY - currentLookY) * 0.16;
+    currentLookY += (desiredGroundY - currentLookY) * smooth;
 
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 560) / 90000));
     const pitch = 0.60 + zoomRatio * 0.68;
@@ -2015,12 +2141,16 @@ window.ABADINO_VILLAGE = (() => {
     const nowSec = now * 0.001;
 
     if (renderer && scene && camera) {
-      updateCamera();
+      updateCamera(dt);
       updateTimeAndWeather(dt, nowSec);
       updateWildlifeAndBirds(dt, nowSec);
       updateSpatialAudio(dt);
       if (waterMesh && waterMesh.material && waterMesh.material.map) {
-        waterMesh.material.map.offset.x -= dt * 0.65;
+        waterMesh.material.map.offset.x -= dt * 0.58;
+      }
+      if (waterShimmerMesh && waterShimmerMesh.material && waterShimmerMesh.material.map) {
+        waterShimmerMesh.material.map.offset.x -= dt * 0.92;
+        waterShimmerMesh.material.map.offset.y = Math.sin(nowSec * 0.8) * 0.03;
       }
       if (streamMesh && streamMesh.material && streamMesh.material.map) {
         streamMesh.material.map.offset.y += dt * 0.85;
@@ -2059,7 +2189,7 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       initEnvironmentAudio();
-      const factor = e.deltaY > 0 ? 1.25 : 0.78;
+      const factor = e.deltaY > 0 ? 1.22 : 0.80;
       targetCamDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, targetCamDist * factor));
     }, { passive: false });
 
@@ -2092,12 +2222,12 @@ window.ABADINO_VILLAGE = (() => {
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
       initEnvironmentAudio();
-      targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.62);
+      targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
       initEnvironmentAudio();
-      targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.6);
+      targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
@@ -2137,12 +2267,19 @@ window.ABADINO_VILLAGE = (() => {
     setVillageBuiltRadius(r) {
       villageBuiltRadius = Math.max(0, Number(r) || 0);
     },
+    getHabitableHalfSize() {
+      return habitableHalfSize;
+    },
+    setHabitableHalfSize(r) {
+      habitableHalfSize = Math.max(1200, Math.min(VALLEY_HALF - 1500, Number(r) || 2200));
+      if (isSceneBuilt && THREE_LIB) buildHabitableSquareMarkers(THREE_LIB);
+    },
     getHabitableRadius() {
-      return habitableRadius;
+      return habitableHalfSize;
     },
     setHabitableRadius(r) {
-      habitableRadius = Math.max(1200, Math.min(VALLEY_HALF - 1500, Number(r) || 2200));
-      if (isSceneBuilt && THREE_LIB) buildHabitableBoundaryMarkers(THREE_LIB);
+      habitableHalfSize = Math.max(1200, Math.min(VALLEY_HALF - 1500, Number(r) || 2200));
+      if (isSceneBuilt && THREE_LIB) buildHabitableSquareMarkers(THREE_LIB);
     },
     isPointBuildable,
     registerBuilding(id, type, x, z) {
@@ -2164,7 +2301,6 @@ window.ABADINO_VILLAGE = (() => {
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
       resolvePlayerLocation(playerData);
-      // شروع دوربین دقیقاً روی مرکز آماده ساخت‌وساز آبادی
       targetX = VALLEY_CENTER_X;
       targetZ = VALLEY_CENTER_Z;
       currentLookY = 2;
