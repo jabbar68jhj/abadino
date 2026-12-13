@@ -3,13 +3,44 @@
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
-  const WELCOME_SEEN_KEY = "abadino_haji_village_welcome_v1";
+  const WELCOME_SEEN_KEY = "abadino_haji_village_welcome_v2";
   const WELCOME_TEXT =
     "خوش آمدی کدخدایِ جوان! این دشتِ پهناور از امروز زیرِ سایه‌ی دست‌های تو جان می‌گیرد؛ زمین چشم‌به‌راهِ اراده‌ی توست تا از این دیارِ خاموش، آبادی‌ای بنا کنی که نامش زبانزدِ روزگار شود.";
 
   let overlayEl = null;
   let typeInterval = null;
   let welcomeAudio = null;
+
+  function getVoiceVolume() {
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      if (s && s.muted) return 0;
+      const master = s ? (Number(s.masterVol) || 85) / 100 : 0.85;
+      const voice = s ? (Number(s.narratorVol ?? s.voiceVol) || 100) / 100 : 1.0;
+      return Math.max(0, Math.min(1, master * voice));
+    } catch (e) {
+      return 0.85;
+    }
+  }
+
+  // آماده‌سازی فایل صوتی در لحظه لمس دکمه ورود تا مرورگر موبایل پخش را مسدود نکند
+  function prepareAudioOnGesture() {
+    if (hasSeenWelcome()) return;
+    try {
+      if (!welcomeAudio) {
+        welcomeAudio = new Audio("haji_welcome.mp3?v=" + Date.now());
+        welcomeAudio.preload = "auto";
+      }
+      welcomeAudio.volume = 0;
+      const p = welcomeAudio.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          welcomeAudio.pause();
+          welcomeAudio.currentTime = 0;
+        }).catch(() => {});
+      }
+    } catch (e) {}
+  }
 
   function stopWelcomeMedia() {
     if (typeInterval) {
@@ -51,9 +82,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
-  function showFirstTimeWelcome(playerData = {}) {
-    if (hasSeenWelcome()) return;
-    if (overlayEl) return;
+  function resetWelcomeForTest() {
+    try {
+      localStorage.removeItem(WELCOME_SEEN_KEY);
+    } catch (e) {}
+  }
+
+  function showFirstTimeWelcome() {
+    if (hasSeenWelcome() || overlayEl) return;
 
     const stage = document.getElementById("stage-village") || document.body;
 
@@ -68,7 +104,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       "flex-direction:column",
       "justify-content:flex-end",
       "align-items:center",
-      "padding:16px 14px 24px",
+      "padding:16px 14px 26px",
       "background:radial-gradient(circle at 50% 45%, rgba(15,10,5,0.12), rgba(10,6,3,0.52))",
       "opacity:0",
       "transform:translateY(14px)",
@@ -180,7 +216,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
     });
 
-    // تایپ سریع و خوانا همراه با امکان رد کردن فوری
     let idx = 0;
     let isDone = false;
     typeInterval = setInterval(() => {
@@ -210,19 +245,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
     });
 
-    // پخش فایل صوتی خوش‌آمدگویی حاج‌کریم (در صورت وجود فایل haji_welcome.mp3)
-    try {
-      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      const muted = s && s.muted;
-      const master = s ? (Number(s.masterVol) || 85) / 100 : 0.85;
-      const voice = s ? (Number(s.voiceVol) || 95) / 100 : 0.95;
-      const vol = muted ? 0 : Math.max(0, Math.min(1, master * voice));
-      if (vol > 0.01) {
-        welcomeAudio = new Audio("haji_welcome.mp3");
+    const vol = getVoiceVolume();
+    if (vol > 0.01) {
+      try {
+        if (!welcomeAudio) {
+          welcomeAudio = new Audio("haji_welcome.mp3?v=" + Date.now());
+        }
+        welcomeAudio.currentTime = 0;
         welcomeAudio.volume = vol;
         welcomeAudio.play().catch(() => {});
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
   }
 
   function close() {
@@ -234,9 +267,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   return {
+    prepareAudioOnGesture,
     showFirstTimeWelcome,
+    resetWelcomeForTest,
     closeWelcome,
     close
   };
 })();
-    
