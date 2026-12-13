@@ -1,5 +1,9 @@
 /* =========================================================
-   آبادینو | موتور سه‌بعدی شفاف (بدون مه)، قطب‌نما کنار دکمه‌های زوم و صدای زنده رودخانه (village.js)
+   آبادینو | موتور سه‌بعدی کامل آبادی با صداهای واقعی (village.js)
+   - river.mp3: صدای روان رودخانه هنگام زوم نزدیک
+   - rain.mp3: صدای بارش باران
+   - thunder.mp3: صدای رعد و برق همزمان با فلش نور در بارندگی
+   - rooster.mp3: صدای نرم قوقولی در ساعت ۶ صبح واقعی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -23,10 +27,13 @@ window.ABADINO_VILLAGE = (() => {
   let dustPoints = null;
   let isSceneBuilt = false;
 
-  // موتور صدای رودخانه (Web Audio API — فعال هنگام زوم نزدیک به رود)
-  let riverAudioCtx = null;
-  let riverGainNode = null;
-  let riverAudioReady = false;
+  // فایل‌های صوتی واقعی محیط
+  let riverSoundEl = null;
+  let thunderSoundEl = null;
+  let rainSoundEl = null;
+  let roosterSoundEl = null;
+  let audioInitialized = false;
+  let lastRoosterDateKey = "";
 
   // موجودیت‌های زنده متحرک
   let wildlifeList = [];
@@ -221,93 +228,71 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // ---- ساخت صدای طبیعی آب روان رودخانه با Web Audio API ----
-  function initRiverAudio() {
-    if (riverAudioReady) {
-      if (riverAudioCtx && riverAudioCtx.state === "suspended") {
-        riverAudioCtx.resume().catch(() => {});
-      }
-      return;
+  // ---- مدیریت صداهای واقعی محیط (رودخانه، باران، رعد و برق، قوقولی ۶ صبح) ----
+  function initEnvironmentAudio() {
+    if (!audioInitialized) {
+      riverSoundEl = new Audio("river.mp3");
+      riverSoundEl.loop = true;
+      riverSoundEl.preload = "auto";
+      riverSoundEl.volume = 0;
+
+      rainSoundEl = new Audio("rain.mp3");
+      rainSoundEl.loop = true;
+      rainSoundEl.preload = "auto";
+      rainSoundEl.volume = 0;
+
+      thunderSoundEl = new Audio("thunder.mp3");
+      thunderSoundEl.preload = "auto";
+      thunderSoundEl.volume = 0.85;
+
+      roosterSoundEl = new Audio("rooster.mp3");
+      roosterSoundEl.preload = "auto";
+      roosterSoundEl.volume = 0.45; // صدای نرم قوقولی صبحگاهی
+
+      audioInitialized = true;
     }
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      riverAudioCtx = new AudioCtx();
-
-      // تولید نویز نرم (Brown/Pink) برای صدای طبیعی جریان آب
-      const sampleRate = riverAudioCtx.sampleRate;
-      const length = sampleRate * 3;
-      const buffer = riverAudioCtx.createBuffer(1, length, sampleRate);
-      const data = buffer.getChannelData(0);
-      let lastOut = 0;
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1;
-        data[i] = (lastOut + 0.04 * white) / 1.04;
-        lastOut = data[i];
-        data[i] *= 2.8;
-      }
-
-      const source = riverAudioCtx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-
-      // فیلتر صدای عمیق جریان آب
-      const lowFilter = riverAudioCtx.createBiquadFilter();
-      lowFilter.type = "lowpass";
-      lowFilter.frequency.value = 420;
-
-      // فیلتر صدای شرشر و قل‌قل سطح آب
-      const babbleFilter = riverAudioCtx.createBiquadFilter();
-      babbleFilter.type = "bandpass";
-      babbleFilter.frequency.value = 950;
-      babbleFilter.Q.value = 1.4;
-
-      const lfo = riverAudioCtx.createOscillator();
-      lfo.frequency.value = 0.35;
-      const lfoGain = riverAudioCtx.createGain();
-      lfoGain.gain.value = 260;
-      lfo.connect(lfoGain);
-      lfoGain.connect(babbleFilter.frequency);
-      lfo.start();
-
-      riverGainNode = riverAudioCtx.createGain();
-      riverGainNode.gain.value = 0;
-
-      source.connect(lowFilter);
-      source.connect(babbleFilter);
-      lowFilter.connect(riverGainNode);
-      babbleFilter.connect(riverGainNode);
-      riverGainNode.connect(riverAudioCtx.destination);
-      source.start();
-
-      riverAudioReady = true;
-    } catch (e) {}
+    if (riverSoundEl && riverSoundEl.paused && riverSoundEl.volume > 0.01) {
+      riverSoundEl.play().catch(() => {});
+    }
   }
 
   function updateRiverAudio() {
-    if (!riverAudioReady || !riverGainNode || !riverAudioCtx) return;
-    // محاسبه فاصله دوربین تا رودخانه شمال
+    if (!riverSoundEl) return;
     const distToRiverZ = Math.abs(targetZ - riverCenterZ(targetX));
     let targetVol = 0;
 
-    // فقط وقتی روی رودخانه و خیلی نزدیک زوم شده باشد، صدای رودخانه به نرمی شنیده شود
     if (camDist < 720 && distToRiverZ < 380) {
       const zoomFactor = Math.max(0, 1 - (camDist - 40) / 680);
       const horizFactor = Math.max(0, 1 - distToRiverZ / 380);
-      targetVol = Math.pow(zoomFactor, 1.5) * horizFactor * 0.42;
+      targetVol = Math.min(1, Math.pow(zoomFactor, 1.5) * horizFactor * 0.85);
     }
 
-    riverGainNode.gain.setTargetAtTime(targetVol, riverAudioCtx.currentTime, 0.15);
+    riverSoundEl.volume += (targetVol - riverSoundEl.volume) * 0.15;
+    if (riverSoundEl.volume > 0.01 && riverSoundEl.paused) {
+      riverSoundEl.play().catch(() => {});
+    } else if (riverSoundEl.volume <= 0.005 && !riverSoundEl.paused) {
+      riverSoundEl.pause();
+    }
   }
 
-  // تنظیم رابط کاربری: حذف دکمه برگشت و نام آبادی + قرار دادن دکمه «شمال» دقیقاً کنار دکمه‌های زوم با همان استایل سه‌بعدی
+  function stopEnvironmentAudio() {
+    if (riverSoundEl) {
+      riverSoundEl.volume = 0;
+      riverSoundEl.pause();
+    }
+    if (rainSoundEl) {
+      rainSoundEl.volume = 0;
+      rainSoundEl.pause();
+    }
+  }
+
+  // حذف دکمه برگشت و نام آبادی + قرار دادن قطب‌نمای «شمال» کنار دکمه‌های زوم
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
     if (backBtn && backBtn.parentElement) {
       backBtn.parentElement.style.display = "none";
     }
 
-    // حذف نسخه قدیمی قطب‌نما در بالا سمت چپ اگر وجود داشت
     const oldCompass = document.getElementById("village-north-compass");
     if (oldCompass) oldCompass.remove();
 
@@ -326,9 +311,8 @@ window.ABADINO_VILLAGE = (() => {
       '</svg>' +
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
-    // با لمس دکمه شمال، دوربین به سمت رودخانه و کوهستان شمال می‌رود
     compassBtn.addEventListener("click", () => {
-      initRiverAudio();
+      initEnvironmentAudio();
       targetX = 0;
       targetZ = -95;
       targetCamDist = 420;
@@ -495,7 +479,6 @@ window.ABADINO_VILLAGE = (() => {
   function buildSouthForestAndStreams(THREE, maxAniso) {
     const southEdgeZ = VALLEY_CENTER_Z + VALLEY_HALF;
 
-    // جویبارهای باریک و آبی از کوه‌های جنوب به سمت جنگل
     const streamPositions = [];
     const streamUvs = [];
     SOUTH_STREAMS_X.forEach((baseX, sIdx) => {
@@ -642,7 +625,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(auTrunks);
     scene.add(auCanopy);
 
-    // محراب سنگی رازآلود و کرم‌های شب‌تاب در عمق جنگل
     const shrineX = -820;
     const shrineZ = southEdgeZ - 260;
     const shrineGrp = new THREE.Group();
@@ -1118,11 +1100,16 @@ window.ABADINO_VILLAGE = (() => {
     rainIntensity += (targetRain - rainIntensity) * dt * 0.55;
     snowIntensity += (targetSnow - snowIntensity) * dt * 0.55;
 
+    // فلش نور رعد و برق + پخش صدای thunder.mp3 در بارندگی
     if (rainIntensity > 0.55) {
       lightningTimer -= dt;
       if (lightningTimer <= 0) {
         lightningFlash = 1.0;
         lightningTimer = 7 + Math.random() * 12;
+        if (thunderSoundEl) {
+          thunderSoundEl.currentTime = 0;
+          thunderSoundEl.play().catch(() => {});
+        }
         if (api && api.onLightningFlash) api.onLightningFlash();
       }
     }
@@ -1132,8 +1119,18 @@ window.ABADINO_VILLAGE = (() => {
       lightningLight.intensity = pulse * 3.2;
     }
 
+    // زمان واقعی دستگاه + پخش صدای نرم rooster.mp3 در ساعت ۶ صبح
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
+    const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    if (now.getHours() === 6 && now.getMinutes() <= 5 && lastRoosterDateKey !== dateKey) {
+      lastRoosterDateKey = dateKey;
+      if (roosterSoundEl) {
+        roosterSoundEl.currentTime = 0;
+        roosterSoundEl.play().catch(() => {});
+      }
+    }
+
     const dayAngle = ((hour - 6) / 12) * Math.PI;
     const sunElev = Math.sin(dayAngle);
     const isNight = sunElev <= 0;
@@ -1180,6 +1177,7 @@ window.ABADINO_VILLAGE = (() => {
       hemiLight.intensity = (0.55 + dayFactor * 0.25) * overcastDim;
     }
 
+    // صدای باران (rain.mp3)
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
       rainPoints.visible = rainIntensity > 0.05;
@@ -1192,6 +1190,15 @@ window.ABADINO_VILLAGE = (() => {
           pos.setY(i, y);
         }
         pos.needsUpdate = true;
+      }
+    }
+    if (rainSoundEl) {
+      const targetRainVol = Math.min(0.75, rainIntensity * 0.65);
+      rainSoundEl.volume += (targetRainVol - rainSoundEl.volume) * Math.min(1, dt * 3);
+      if (rainSoundEl.volume > 0.01 && rainSoundEl.paused) {
+        rainSoundEl.play().catch(() => {});
+      } else if (rainSoundEl.volume <= 0.005 && !rainSoundEl.paused) {
+        rainSoundEl.pause();
       }
     }
 
@@ -1243,7 +1250,6 @@ window.ABADINO_VILLAGE = (() => {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcfb586);
-    // حذف کامل مه (scene.fog = null) برای جلوگیری از هرگونه هاله و افت دید در تمام سطوح زوم
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 140000);
 
@@ -1562,7 +1568,7 @@ window.ABADINO_VILLAGE = (() => {
     });
 
     canvas.addEventListener("mousedown", e => {
-      initRiverAudio();
+      initEnvironmentAudio();
       isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
@@ -1578,13 +1584,13 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
-      initRiverAudio();
+      initEnvironmentAudio();
       const factor = e.deltaY > 0 ? 1.25 : 0.78;
       targetCamDist = Math.max(34, Math.min(MAX_CAM_DIST, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
-      initRiverAudio();
+      initEnvironmentAudio();
       if (e.touches.length === 1) {
         isDragging = true; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
@@ -1611,17 +1617,17 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
-      initRiverAudio();
+      initEnvironmentAudio();
       targetCamDist = Math.max(34, targetCamDist * 0.62);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
-      initRiverAudio();
+      initEnvironmentAudio();
       targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.6);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
-      initRiverAudio();
+      initEnvironmentAudio();
       targetX = 0; targetZ = VALLEY_CENTER_Z; targetCamDist = 33000;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
@@ -1638,9 +1644,7 @@ window.ABADINO_VILLAGE = (() => {
     if (animId) cancelAnimationFrame(animId);
     animId = null;
     cloudActive = false;
-    if (riverGainNode && riverAudioCtx) {
-      riverGainNode.gain.setTargetAtTime(0, riverAudioCtx.currentTime, 0.05);
-    }
+    stopEnvironmentAudio();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     const stage = document.getElementById("stage-village");
     if (stage) stage.classList.add("hidden");
