@@ -1,20 +1,18 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه ساحلی جنوب و آب‌وهوا
-   - فاصله کوه شمال تا رودخانه جنوب در مقیاس ۱۰ کیلومتر (۱۰۰٬۰۰۰ واحد)
-   - رشته‌کوه بزرگ در شمال همراه با کوهپایه طبیعی
-   - رودخانه بزرگ و عریض در جنوب با ساحل شنی و دید واضح ماهی‌ها
-   - باز بودن چپ و راست با تغییر رنگ زمین‌های قفل + حفظ مربع وسط
+   آبادینو | ماژول مستقل زمین، رشته‌کوه طبیعی شمال، رودخانه جنوب و آب‌وهوا
+   - رشته‌کوه شمال با ضخامت متغیر (نازک و ضخیم) و قله‌های کوچک و بزرگ طبیعی
+   - رودخانه جنوب با پیچ‌وخم ارگانیک و عرض متغیر (باریک و پهن)
+   - زمین خاکی بی‌نهایت در تمام جهات بدون حس معلق بودن و بدون رنگ قفل
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
-  // هر ۱۰ واحد = ۱ متر => ۱۰ کیلومتر = ۱۰۰٬۰۰۰ واحد
   const VALLEY_CENTER_X = 0;
   const VALLEY_CENTER_Z = 0;
   const NORTH_MOUNTAIN_Z = -50000;
   const SOUTH_RIVER_Z = 50000;
   const PLAYABLE_HALF_X = 50000;
 
-  const TERRAIN_SIZE = 180000;
+  const TERRAIN_SIZE = 200000;
   const TERRAIN_SEGS = 360;
 
   let terrainMesh = null;
@@ -78,22 +76,19 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  function mountainBand(dist, riseStart, risePeak, fallStart, fallEnd) {
-    const rise = smoothstep(riseStart, risePeak, dist);
-    const fall = 1 - smoothstep(fallStart, fallEnd, dist);
-    return rise * fall;
-  }
-
-  // رودخانه بزرگ در جنوب با پیچ‌وخم ساحلی نرم
+  // مسیر غیرمستقیم و پیچ‌درپیچ رودخانه جنوب
   function riverCenterZ(x) {
-    const meander1 = Math.sin(x * 0.000045) * 1400;
-    const meander2 = (noise2D(x * 0.00014, 19.7) - 0.5) * 750;
-    return SOUTH_RIVER_Z + meander1 + meander2;
+    const curve1 = Math.sin(x * 0.000055) * 2600;
+    const curve2 = Math.cos(x * 0.000025 + 1.2) * 1800;
+    const organic = (fbm(x * 0.00012, 19.7, 3) - 0.5) * 2400;
+    return SOUTH_RIVER_Z + curve1 + curve2 + organic;
   }
 
-  // عرض بزرگ رودخانه تا ماهی‌ها راحت دیده شوند (~۲۲۰ تا ۳۲۰ متر در مقیاس واقعی)
+  // عرض متغیر رودخانه (در برخی نقاط باریک‌تر و در برخی نقاط پهن‌تر)
   function riverHalfWidth(x) {
-    return 1100 + noise2D(x * 0.00022, 8.3) * 480;
+    const wNoise = fbm(x * 0.000085, 8.3, 3);
+    const wave = (Math.sin(x * 0.00011 + 0.7) + 1) * 0.5;
+    return 560 + Math.pow(wNoise, 1.15) * 1150 + wave * 340;
   }
 
   function squareDistFromCenter(x, z) {
@@ -105,51 +100,76 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function getTerrainHeight(x, z, habitableHalfSize = 4500) {
-    let h = (fbm(x * 0.00028, z * 0.00028, 4) - 0.5) * 32;
+    let h = (fbm(x * 0.00028, z * 0.00028, 4) - 0.5) * 30;
     h += (fbm(x * 0.0011, z * 0.0011, 2) - 0.5) * 7;
 
-    // مربع مرکزی شاخص و هموار برای نقطه شروع آبادی
+    // مربع مرکزی هموار برای نقطه شروع آبادی
     const sqDist = squareDistFromCenter(x, z);
     const centerFlat = 1 - smoothstep(habitableHalfSize * 0.88, habitableHalfSize * 1.18, sqDist);
     h = h * (1 - centerFlat * 0.92) + 3.0 * (centerFlat * 0.92);
 
-    // رشته‌کوه بزرگ در شمال + کوهپایه پیشین
-    const distFromNorthRange = Math.abs(z - NORTH_MOUNTAIN_Z);
-    const foothillMask = mountainBand(distFromNorthRange, 14500, 6200, 1800, 200);
-    const rangeMask = mountainBand(distFromNorthRange, 9500, 2200, 2400, 11500);
+    // رشته‌کوه شمال با خط‌الرأس موج‌دار، ضخامت متغیر از داخل و بیرون، و قله‌های کوچک و بزرگ
+    const spineZ =
+      NORTH_MOUNTAIN_Z +
+      Math.sin(x * 0.000042) * 3200 +
+      (fbm(x * 0.00008, 3.1, 3) - 0.5) * 6200;
+
+    const innerThickness = 6200 + fbm(x * 0.000075, 12.4, 3) * 11500;
+    const outerThickness = 6800 + fbm(x * 0.000075, 27.9, 3) * 12500;
+
+    const dz = z - spineZ;
+    let rangeMask = 0;
+    if (dz >= 0) {
+      // سمت داخل (رو به دشت)
+      rangeMask = 1 - smoothstep(innerThickness * 0.12, innerThickness, dz);
+    } else {
+      // سمت بیرون (پشت کوه)
+      rangeMask = 1 - smoothstep(outerThickness * 0.12, outerThickness, -dz);
+    }
+
+    // کوهپایه گسترده‌تر در جلوی رشته‌کوه
+    const foothillMask = dz >= 0
+      ? (1 - smoothstep(innerThickness * 0.45, innerThickness * 1.55, dz)) * smoothstep(0, innerThickness * 0.35, dz)
+      : 0;
 
     if (foothillMask > 0.001) {
-      const hillWave = 0.65 + fbm(x * 0.00022, z * 0.00022, 3) * 0.8;
-      h += Math.pow(foothillMask, 1.25) * 950 * hillWave;
+      const hillWave = 0.55 + fbm(x * 0.00024, z * 0.00024, 3) * 0.95;
+      h += Math.pow(foothillMask, 1.2) * 1100 * hillWave;
     }
 
     if (rangeMask > 0.001) {
-      const chainVar = 0.75 + fbm(x * 0.00011, z * 0.00011, 3) * 0.95;
-      const ridge = ridgedNoise(x * 0.00022, z * 0.00022, 4);
-      const crag = fbm(x * 0.00085, z * 0.00085, 3) * 340;
-      h += Math.pow(rangeMask, 1.15) * (Math.pow(ridge, 1.25) * 5600 * chainVar + crag + 650);
+      // تنوع ارتفاع قله‌ها: برخی بخش‌ها کوتاه‌تر و برخی قله‌ها بسیار بلند
+      const macroPeaks = 0.35 + Math.pow(fbm(x * 0.000065, z * 0.000065, 3), 1.45) * 1.85;
+      const ridgeMain = ridgedNoise(x * 0.00023, z * 0.00023, 4);
+      const ridgeSub = ridgedNoise(x * 0.00055, z * 0.00055, 3);
+      const crag = fbm(x * 0.0011, z * 0.0011, 2) * 260;
+      const mountainH = (Math.pow(ridgeMain, 1.35) * 5200 * macroPeaks) + (ridgeSub * 850) + crag + 240;
+      h += Math.pow(rangeMask, 1.25) * mountainH;
     }
 
-    // رودخانه بزرگ در جنوب با ساحل شنی و بستر عمیق و شفاف برای دیده شدن ماهی‌ها
+    // رودخانه بزرگ جنوب با ساحل شنی و بستر عمیق
     const rz = riverCenterZ(x);
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - rz);
 
-    // ساحل ملایم اطراف رودخانه
-    const beachOuter = rw + 2400;
-    const bankEdge = rw + 320;
+    const beachOuter = rw + 2200;
+    const bankEdge = rw + 280;
     const bedEdge = rw - 160;
 
     if (distRiver < beachOuter) {
       const beachT = smoothstep(beachOuter, bankEdge, distRiver);
-      const targetBeachY = 5.5;
-      h = h * (1 - beachT * 0.75) + targetBeachY * (beachT * 0.75);
+      h = h * (1 - beachT * 0.78) + 5.0 * (beachT * 0.78);
     }
 
     if (distRiver < bankEdge) {
       const dropT = Math.pow(smoothstep(bankEdge, bedEdge, distRiver), 1.3);
-      h = h * (1 - dropT) + (-36) * dropT;
+      h = h * (1 - dropT) + (-38) * dropT;
     }
+
+    // هم‌سطح شدن نرم لبه‌های دوردست مش با صفحه زمین بی‌نهایت
+    const edgeDist = Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
+    const edgeBlend = smoothstep(TERRAIN_SIZE * 0.44, TERRAIN_SIZE * 0.495, edgeDist);
+    h = h * (1 - edgeBlend) + (-18) * edgeBlend;
 
     return h;
   }
@@ -208,15 +228,20 @@ window.ABADINO_TERRAIN = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(1600, 1600);
+    mapTex.repeat.set(1750, 1750);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(1600, 1600);
+    bumpTex.repeat.set(1750, 1750);
     bumpTex.anisotropy = maxAniso;
 
-    return { mapTex, bumpTex };
+    const infiniteMapTex = new THREE.CanvasTexture(colorCanvas);
+    infiniteMapTex.wrapS = infiniteMapTex.wrapT = THREE.RepeatWrapping;
+    infiniteMapTex.repeat.set(14000, 14000);
+    infiniteMapTex.anisotropy = maxAniso;
+
+    return { mapTex, bumpTex, infiniteMapTex };
   }
 
   function createWaterFlowTexture(THREE, maxAniso, repeatX = 120) {
@@ -224,13 +249,12 @@ window.ABADINO_TERRAIN = (() => {
     c.width = 1024; c.height = 512;
     const g = c.getContext("2d");
 
-    // آب زلال و فیروزه‌ای-آبی تا ماهی‌ها داخلش راحت دیده شوند
     const grad = g.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, "rgba(64, 188, 214, 0.35)");
-    grad.addColorStop(0.14, "rgba(34, 164, 196, 0.62)");
-    grad.addColorStop(0.45, "rgba(20, 138, 174, 0.72)");
-    grad.addColorStop(0.86, "rgba(34, 164, 196, 0.62)");
-    grad.addColorStop(1.0, "rgba(64, 188, 214, 0.35)");
+    grad.addColorStop(0.0, "rgba(64, 188, 214, 0.0)");
+    grad.addColorStop(0.12, "rgba(34, 164, 196, 0.65)");
+    grad.addColorStop(0.45, "rgba(20, 138, 174, 0.78)");
+    grad.addColorStop(0.88, "rgba(34, 164, 196, 0.65)");
+    grad.addColorStop(1.0, "rgba(64, 188, 214, 0.0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 1024, 512);
 
@@ -337,7 +361,6 @@ window.ABADINO_TERRAIN = (() => {
     detailPropsGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    // بوته‌ها و خارهای دشت (فقط در محدوده باز و غیرقفل)
     const scrubCount = 3400;
     const bushes = new THREE.InstancedMesh(new THREE.SphereGeometry(5.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.94 }), scrubCount);
     const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(2.0, 10.5, 6), new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.94 }), scrubCount);
@@ -367,14 +390,13 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(thorns);
     detailPropsGroup.add(bushes, thorns);
 
-    // صخره‌ها و سنگ‌های ساحلی رودخانه جنوب و کوهپایه‌های شمال
     const rockCount = 1600;
     const rockGeo = createRockGeometry(THREE, 18);
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x8c7b66, roughness: 0.9, flatShading: true });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     let rPlaced = 0;
     for (let i = 0; i < rockCount * 2 && rPlaced < rockCount; i++) {
-      const rx = (Math.random() - 0.5) * 110000;
+      const rx = (Math.random() - 0.5) * 120000;
       const rz = i % 2 === 0
         ? (riverCenterZ(rx) + (Math.random() > 0.5 ? 1 : -1) * (riverHalfWidth(rx) + 220 + Math.random() * 900))
         : (NORTH_MOUNTAIN_Z + 12000 + Math.random() * 12000);
@@ -461,9 +483,28 @@ window.ABADINO_TERRAIN = (() => {
     scene.add(dustPoints);
   }
 
-  function buildScene(THREE, scene, renderer, habitableHalfSize, expandedZones = []) {
+  function buildScene(THREE, scene, renderer, habitableHalfSize) {
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
-    const { mapTex, bumpTex } = createPolishedTerrainTextures(THREE, maxAniso);
+    const { mapTex, bumpTex, infiniteMapTex } = createPolishedTerrainTextures(THREE, maxAniso);
+
+    // صفحه زمین خاکی بی‌نهایت در تمام جهات (بالا، پایین، چپ و راست) تا نقشه هرگز معلق به نظر نرسد
+    const infiniteGroundGeo = new THREE.PlaneGeometry(1800000, 1800000);
+    infiniteGroundGeo.rotateX(-Math.PI * 0.5);
+    const infiniteGround = new THREE.Mesh(
+      infiniteGroundGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xd8b16a,
+        map: infiniteMapTex,
+        roughness: 0.92,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: 4,
+        polygonOffsetUnits: 4
+      })
+    );
+    infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
+    freezeStatic(infiniteGround);
+    scene.add(infiniteGround);
 
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
@@ -471,33 +512,18 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // مربع مرکزی شاخص
     const cCenterMarker = new THREE.Color(0xf2d38e);
-    // قطعات آزادشده/خریده‌شده
-    const cUnlockedPlain = new THREE.Color(0xe1ba70);
-    const cUnlockedSoil = new THREE.Color(0xcfa358);
-    // زمین‌های قفل در چپ و راست (رنگ خاکیِ مات‌تر و متفاوت بدون ایجاد دیوار یا کوه)
-    const cLockedSide = new THREE.Color(0xa6895b);
-    // ساحل شنی و حاشیه سرسبز رودخانه جنوب
+    const cPlain = new THREE.Color(0xe1ba70);
+    const cPlainSoil = new THREE.Color(0xcfa358);
+    const cInfiniteEdge = new THREE.Color(0xd8b16a);
     const cBeachSand = new THREE.Color(0xebd29a);
     const cRiverShoreGreen = new THREE.Color(0x5b9436);
     const cRiverBed = new THREE.Color(0x8c7144);
-    // رشته‌کوه شمال و کوهپایه
     const cFoothill = new THREE.Color(0xb88f56);
     const cMountainRock = new THREE.Color(0x755e4a);
     const cMountainGreen = new THREE.Color(0x4a7a2e);
     const cPeakSnow = new THREE.Color(0xe3ddd2);
     const tmpCol = new THREE.Color();
-
-    function isInExpandedZone(wx, wz) {
-      if (!Array.isArray(expandedZones) || expandedZones.length === 0) return false;
-      for (let z = 0; z < expandedZones.length; z++) {
-        const zn = expandedZones[z];
-        const half = zn.halfSize || 5000;
-        if (Math.abs(wx - zn.x) <= half && Math.abs(wz - zn.z) <= half) return true;
-      }
-      return false;
-    }
 
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i) + VALLEY_CENTER_X;
@@ -511,39 +537,34 @@ window.ABADINO_TERRAIN = (() => {
       const sqDist = squareDistFromCenter(wx, wz);
       const organicNoise = fbm(wx * 0.00045, wz * 0.00045, 3);
 
-      const isUnlocked = sqDist <= PLAYABLE_HALF_X || isInExpandedZone(wx, wz);
-
       if (distRiver < rw - 120) {
         tmpCol.copy(cRiverBed);
       } else if (distRiver < rw + 360) {
-        // ساحل شنی مستقیم لب آب
         const sandT = smoothstep(rw + 360, rw - 120, distRiver);
         tmpCol.copy(cBeachSand).lerp(cRiverBed, sandT * 0.65);
-      } else if (distRiver < rw + 2300 && y < 140) {
-        // نوار ساحلی شنی و سرسبز اطراف رودخانه بزرگ جنوب
-        const shoreT = smoothstep(rw + 2300, rw + 360, distRiver);
-        const greenPatch = smoothstep(0.38, 0.72, organicNoise) * (1 - smoothstep(rw + 1100, rw + 2300, distRiver));
-        tmpCol.copy(cUnlockedPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.72);
-      } else if (y > 1450) {
-        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 1450) / 1900));
-        if (y < 2200 && organicNoise > 0.52) tmpCol.lerp(cMountainGreen, Math.min(0.45, (organicNoise - 0.52) * 2.0));
+      } else if (distRiver < rw + 2200 && y < 140) {
+        const shoreT = smoothstep(rw + 2200, rw + 360, distRiver);
+        const greenPatch = smoothstep(0.38, 0.72, organicNoise) * (1 - smoothstep(rw + 1000, rw + 2200, distRiver));
+        tmpCol.copy(cPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.72);
+      } else if (y > 1650) {
+        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 1650) / 2100));
+        if (y < 2400 && organicNoise > 0.52) tmpCol.lerp(cMountainGreen, Math.min(0.45, (organicNoise - 0.52) * 2.0));
       } else if (y > 42) {
-        const slopeT = Math.min(1, (y - 42) / 1408);
+        const slopeT = Math.min(1, (y - 42) / 1608);
         tmpCol.copy(cFoothill).lerp(cMountainRock, slopeT);
         if (organicNoise > 0.45) tmpCol.lerp(cMountainGreen, Math.min(0.7, (organicNoise - 0.45) * 2.3));
       } else if (sqDist < habitableHalfSize * 1.04) {
-        // مربع مرکزی شاخص
         const mBlend = 1 - smoothstep(habitableHalfSize * 0.94, habitableHalfSize * 1.04, sqDist);
-        tmpCol.copy(cUnlockedPlain).lerp(cCenterMarker, mBlend);
-      } else if (isUnlocked) {
-        const n = fbm(wx * 0.0005, wz * 0.0005, 2);
-        tmpCol.copy(cUnlockedPlain).lerp(cUnlockedSoil, n * 0.55);
+        tmpCol.copy(cPlain).lerp(cCenterMarker, mBlend);
       } else {
-        // زمین‌های قفل در چپ و راست (با تغییر رنگ واضح بدون مانع کوهی)
-        const lockBlend = smoothstep(PLAYABLE_HALF_X - 800, PLAYABLE_HALF_X + 2200, Math.abs(wx));
         const n = fbm(wx * 0.0005, wz * 0.0005, 2);
-        tmpCol.copy(cUnlockedPlain).lerp(cUnlockedSoil, n * 0.45).lerp(cLockedSide, lockBlend);
+        tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.55);
       }
+
+      // محو شدن یکدست رنگ لبه‌های دوردست با زمین بی‌نهایت
+      const edgeDist = Math.max(Math.abs(wx - VALLEY_CENTER_X), Math.abs(wz - VALLEY_CENTER_Z));
+      const edgeColBlend = smoothstep(TERRAIN_SIZE * 0.42, TERRAIN_SIZE * 0.49, edgeDist);
+      tmpCol.lerp(cInfiniteEdge, edgeColBlend);
 
       colors[i * 3] = tmpCol.r;
       colors[i * 3 + 1] = tmpCol.g;
@@ -569,8 +590,8 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(terrainMesh);
     scene.add(terrainMesh);
 
-    // سطح رودخانه بزرگ جنوب در سراسر عرض نقشه
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 480, 2);
+    // سطح رودخانه بزرگ جنوب با عرض و پیچ‌وخم طبیعی
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 520, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
@@ -586,11 +607,11 @@ window.ABADINO_TERRAIN = (() => {
       waterGeo,
       new THREE.MeshStandardMaterial({
         color: 0x26a4c4,
-        map: createWaterFlowTexture(THREE, maxAniso, 110),
+        map: createWaterFlowTexture(THREE, maxAniso, 120),
         roughness: 0.14,
         metalness: 0.18,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.74,
         depthWrite: false
       })
     );
@@ -601,7 +622,7 @@ window.ABADINO_TERRAIN = (() => {
     waterShimmerMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshBasicMaterial({
-        map: createWaterShimmerTexture(THREE, maxAniso, 85),
+        map: createWaterShimmerTexture(THREE, maxAniso, 90),
         transparent: true,
         opacity: 0.45,
         depthWrite: false,
@@ -707,6 +728,7 @@ window.ABADINO_TERRAIN = (() => {
       skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
     }
     scene.background.copy(skyCol);
+    if (scene.fog) scene.fog.color.copy(skyCol);
 
     const overcastDim = 1 - overcastFactor * 0.32;
     const sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
