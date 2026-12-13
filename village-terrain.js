@@ -1,18 +1,17 @@
 /* =========================================================
    آبادینو | ماژول مستقل زمین، کوهستان، جنگل، رودخانه و آب‌وهوا (village-terrain.js)
    - وسعت دشت داخلی: ۱۰۰٬۰۰۰ × ۱۰۰٬۰۰۰ واحد = ۱۰ × ۱۰ کیلومتر (هر ۱۰ واحد = ۱ متر)
-   - کل زمین با کوهستان: ۱۲۸٬۰۰۰ × ۱۲۸٬۰۰۰ واحد
-   - مربع مرکزی با رنگ زرد-خاکی کمی روشن‌تر (بدون رنگ سبز)
-   - لبه‌های گود و مشخص‌تر برای رودخانه و ساحل طبیعی
+   - شیب طبیعی دوطرفه برای کوه‌ها (بدون برش خط صاف در بیرون)
+   - رنگ زمین بیرون از کوه‌ها کاملاً هم‌رنگ خاک داخل دشت
+   - جنگل جنوب پرپشت‌تر و واقعی‌تر با لایه بوته‌های جنگلی
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
-  // هر ۱۰ واحد بازی = ۱ متر واقعی => ۱۰ کیلومتر = ۱۰۰٬۰۰۰ واحد (نصف ضلع = ۵۰٬۰۰۰)
   const VALLEY_CENTER_X = 0;
   const VALLEY_CENTER_Z = 49500;
   const VALLEY_HALF = 50000;
-  const TERRAIN_SIZE = 128000;
-  const TERRAIN_SEGS = 320;
+  const TERRAIN_SIZE = 160000;
+  const TERRAIN_SEGS = 340;
   const SOUTH_STREAMS_X = [-41000, -29500, -18000, -6500, 6500, 18000, 29500, 41000];
 
   let terrainMesh = null;
@@ -78,6 +77,13 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
+  // پروفیل زنگوله‌ای کوهستان: بالا رفتن از داخل دشت و شیب طبیعی رو به پایین در سمت بیرون
+  function mountainBand(dist, riseStart, risePeak, fallStart, fallEnd) {
+    const rise = smoothstep(riseStart, risePeak, dist);
+    const fall = 1 - smoothstep(fallStart, fallEnd, dist);
+    return rise * fall;
+  }
+
   function riverCenterZ(x) {
     const n1 = (noise2D(x * 0.00012, 11.3) - 0.5) * 480;
     const n2 = (noise2D(x * 0.0004, 47.8) - 0.5) * 130;
@@ -124,14 +130,15 @@ window.ABADINO_TERRAIN = (() => {
     const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;
     const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);
 
-    let fNorth = smoothstep(-500, 4800, northDist);
-    let fWest = smoothstep(-800, 4200, westDist);
-    let fEast = smoothstep(-800, 4200, eastDist);
+    // دامنه و کوهستان با شیب طبیعی رو به پایین در سمت بیرون
+    let fNorth = mountainBand(northDist, -500, 4600, 12500, 22000);
+    let fWest = mountainBand(westDist, -800, 4200, 12000, 21500);
+    let fEast = mountainBand(eastDist, -800, 4200, 12000, 21500);
 
-    let mNorth = smoothstep(3200, 9500, northDist);
-    let mSouth = smoothstep(500, 7500, southDist);
-    let mWest = smoothstep(2600, 9000, westDist);
-    let mEast = smoothstep(2600, 9000, eastDist);
+    let mNorth = mountainBand(northDist, 2800, 9200, 11800, 20500);
+    let mSouth = mountainBand(southDist, 500, 7200, 11000, 20000);
+    let mWest = mountainBand(westDist, 2400, 8800, 11500, 20000);
+    let mEast = mountainBand(eastDist, 2400, 8800, 11500, 20000);
 
     const distFromPassCenter = Math.abs(z - VALLEY_CENTER_Z);
     const passOpening = smoothstep(420, 1100, distFromPassCenter);
@@ -160,7 +167,6 @@ window.ABADINO_TERRAIN = (() => {
 
     if (streamFactor > 0.2) h -= Math.pow(streamFactor, 1.5) * 12;
 
-    // لبه‌های گود و مشخص رودخانه
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - riverCenterZ(x));
     const bankRimDist = rw + 520;
@@ -249,12 +255,12 @@ window.ABADINO_TERRAIN = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(1200, 1200);
+    mapTex.repeat.set(1500, 1500);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(1200, 1200);
+    bumpTex.repeat.set(1500, 1500);
     bumpTex.anisotropy = maxAniso;
 
     return { mapTex, bumpTex };
@@ -336,11 +342,11 @@ window.ABADINO_TERRAIN = (() => {
     const g = c.getContext("2d");
     g.fillStyle = darkHex;
     g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < 2000; i++) {
       const lx = Math.random() * size;
       const ly = Math.random() * size;
-      const rx = 3.5 + Math.random() * 4.5;
-      const ry = 1.8 + Math.random() * 2.4;
+      const rx = 3.2 + Math.random() * 4.5;
+      const ry = 1.6 + Math.random() * 2.4;
       const ang = Math.random() * Math.PI;
       const rPick = Math.random();
       g.fillStyle = rPick > 0.62 ? lightHex : (rPick > 0.25 ? baseHex : darkHex);
@@ -461,22 +467,23 @@ window.ABADINO_TERRAIN = (() => {
     scene.add(streamMesh);
 
     const trunkGeo = new THREE.CylinderGeometry(3.2, 6.8, 38, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x634022, roughness: 0.92 });
-    const canopyGeo = new THREE.SphereGeometry(27, 10, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92 });
+    const canopyGeo = new THREE.SphereGeometry(28, 10, 8);
     const dummy = new THREE.Object3D();
 
-    const oakCount = 2400;
-    const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#3d7a28", "#65ad40", "#224a16"), roughness: 0.78 });
+    // جنگل جنوب پرپشت‌تر و واقعی‌تر (بلوط‌ها)
+    const oakCount = 4600;
+    const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#377323", "#60a63b", "#1e4213"), roughness: 0.78 });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     const oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     oakTrunks.castShadow = oakC1.castShadow = true;
 
     for (let i = 0; i < oakCount; i++) {
-      const tx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
-      const tz = southEdgeZ - 3600 + Math.random() * 4200;
+      const tx = -VALLEY_HALF + 400 + Math.random() * (VALLEY_HALF * 2 - 800);
+      const tz = southEdgeZ - 4800 + Math.random() * 5400;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.85 + Math.random() * 1.3;
+      const sc = 0.85 + Math.random() * 1.45;
       const rot = Math.random() * Math.PI * 2;
 
       dummy.position.set(tx, ty + 18 * sc, tz);
@@ -486,47 +493,68 @@ window.ABADINO_TERRAIN = (() => {
       oakTrunks.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(tx, ty + 48 * sc, tz);
-      dummy.scale.set(sc * 1.12, sc * 0.88, sc * 1.05);
+      dummy.scale.set(sc * 1.15, sc * 0.9, sc * 1.08);
       dummy.updateMatrix();
       oakC1.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(tx + Math.cos(rot) * 15 * sc, ty + 39 * sc, tz + Math.sin(rot) * 15 * sc);
-      dummy.scale.set(sc * 0.78, sc * 0.68, sc * 0.78);
+      dummy.scale.set(sc * 0.82, sc * 0.72, sc * 0.82);
       dummy.updateMatrix();
       oakC2.setMatrixAt(i, dummy.matrix);
     }
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const cypressCount = 2000;
-    const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6126", "#488c3e", "#173b14"), roughness: 0.8 });
-    const cyTierGeo = new THREE.SphereGeometry(20, 10, 8);
+    // سروها و کاج‌های پرپشت
+    const cypressCount = 3800;
+    const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c22", "#43853a", "#143611"), roughness: 0.8 });
+    const cyTierGeo = new THREE.SphereGeometry(21, 10, 8);
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
     const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     const cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     cyTrunks.castShadow = cyT1.castShadow = true;
 
     for (let i = 0; i < cypressCount; i++) {
-      const tx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
-      const tz = southEdgeZ - 3400 + Math.random() * 4000;
+      const tx = -VALLEY_HALF + 400 + Math.random() * (VALLEY_HALF * 2 - 800);
+      const tz = southEdgeZ - 4500 + Math.random() * 5100;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.9 + Math.random() * 1.35;
+      const sc = 0.9 + Math.random() * 1.45;
       dummy.position.set(tx, ty + 20 * sc, tz);
       dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 0.85, sc * 1.25, sc * 0.85);
+      dummy.scale.set(sc * 0.85, sc * 1.28, sc * 0.85);
       dummy.updateMatrix();
       cyTrunks.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(tx, ty + 46 * sc, tz);
-      dummy.scale.set(sc * 1.05, sc * 1.35, sc * 1.05);
+      dummy.scale.set(sc * 1.08, sc * 1.38, sc * 1.08);
       dummy.updateMatrix();
       cyT1.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 74 * sc, tz);
-      dummy.scale.set(sc * 0.65, sc * 1.3, sc * 0.65);
+      dummy.position.set(tx, ty + 75 * sc, tz);
+      dummy.scale.set(sc * 0.68, sc * 1.32, sc * 0.68);
       dummy.updateMatrix();
       cyT2.setMatrixAt(i, dummy.matrix);
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
+
+    // لایه بوته‌ها و شمشادهای کف جنگل برای واقعی‌تر و پرتر شدن
+    const undergrowthCount = 3600;
+    const undergrowthGeo = new THREE.SphereGeometry(13, 8, 6);
+    const undergrowthMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2f6b24", "#54993a", "#193d12"), roughness: 0.85 });
+    const undergrowth = new THREE.InstancedMesh(undergrowthGeo, undergrowthMat, undergrowthCount);
+    for (let i = 0; i < undergrowthCount; i++) {
+      const ux = -VALLEY_HALF + 500 + Math.random() * (VALLEY_HALF * 2 - 1000);
+      const uz = southEdgeZ - 4700 + Math.random() * 5200;
+      const uy = getTerrainHeight(ux, uz, habitableHalfSize);
+      const sc = 0.7 + Math.random() * 1.4;
+      dummy.position.set(ux, uy + 6 * sc, uz);
+      dummy.rotation.set(0, Math.random() * 6, 0);
+      dummy.scale.set(sc * 1.3, sc * 0.65, sc * 1.2);
+      dummy.updateMatrix();
+      undergrowth.setMatrixAt(i, dummy.matrix);
+    }
+    undergrowth.instanceMatrix.needsUpdate = true;
+    freezeStatic(undergrowth);
+    scene.add(undergrowth);
 
     const shrineX = -4800;
     const shrineZ = southEdgeZ - 1100;
@@ -555,7 +583,7 @@ window.ABADINO_TERRAIN = (() => {
     const ffPos = new Float32Array(ffCount * 3);
     for (let i = 0; i < ffCount; i++) {
       const fx = -VALLEY_HALF + 1200 + Math.random() * (VALLEY_HALF * 2 - 2400);
-      const fz = southEdgeZ - 3200 + Math.random() * 3600;
+      const fz = southEdgeZ - 4200 + Math.random() * 4600;
       ffPos[i * 3] = fx;
       ffPos[i * 3 + 1] = getTerrainHeight(fx, fz, habitableHalfSize) + 14 + Math.random() * 60;
       ffPos[i * 3 + 2] = fz;
@@ -732,13 +760,27 @@ window.ABADINO_TERRAIN = (() => {
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
     const { mapTex, bumpTex } = createPolishedTerrainTextures(THREE, maxAniso);
 
+    // صفحه پس‌زمینه بیرونی هم‌رنگ خاک داخل دشت برای یکدستی کامل در بیرون محوطه و پشت کوه‌ها
+    const outerGroundGeo = new THREE.PlaneGeometry(800000, 800000);
+    outerGroundGeo.rotateX(-Math.PI * 0.5);
+    const outerGround = new THREE.Mesh(
+      outerGroundGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xd9b066,
+        roughness: 0.94,
+        metalness: 0.02
+      })
+    );
+    outerGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
+    freezeStatic(outerGround);
+    scene.add(outerGround);
+
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
 
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // مربع مرکزی: رنگ زرد و خاکی کمی روشن‌تر از اطراف (بدون رنگ سبز)
     const cHabitableLightSand = new THREE.Color(0xf2d594);
     const cHabitableWarmDirt = new THREE.Color(0xe6c47c);
     const cDesert = new THREE.Color(0xdfb86e);
@@ -747,7 +789,7 @@ window.ABADINO_TERRAIN = (() => {
     const cMountainRock = new THREE.Color(0x78624f);
     const cMountainGreen = new THREE.Color(0x4a7a2e);
     const cLushRiverGreen = new THREE.Color(0x4f9130);
-    const cForestFloor = new THREE.Color(0x417328);
+    const cForestFloor = new THREE.Color(0x3a6b22);
     const cPeakSnow = new THREE.Color(0xd9d2c5);
     const cWetSand = new THREE.Color(0x7d5d32);
     const cRiverBankEdge = new THREE.Color(0x9e7b47);
@@ -770,7 +812,7 @@ window.ABADINO_TERRAIN = (() => {
       const streamFactor = getSouthStreamFactor(wx, wz);
       const sqDist = squareDistFromCenter(wx, wz);
 
-      const forestEdgeWave = southEdgeZ - 3700 + (organicNoise - 0.5) * 1600;
+      const forestEdgeWave = southEdgeZ - 4900 + (organicNoise - 0.5) * 1600;
       const inSouthForest = wz > forestEdgeWave && wz < southEdgeZ + 1000 && Math.abs(wx) < VALLEY_HALF + 600;
 
       if (distRiver < rw + 90 || streamFactor > 0.4) {
@@ -784,7 +826,7 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.copy(y > 32 ? cFoothill : cDesert).lerp(cLushRiverGreen, Math.min(0.9, gBlend));
       } else if (inSouthForest && y < 320) {
         const fBlend = smoothstep(forestEdgeWave, forestEdgeWave + 1400, wz) * (0.65 + organicNoise * 0.45);
-        tmpCol.copy(cDesert).lerp(cForestFloor, Math.min(0.88, fBlend));
+        tmpCol.copy(cDesert).lerp(cForestFloor, Math.min(0.9, fBlend));
       } else if (y > 950) {
         tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 950) / 1500));
         if (y < 1800 && organicNoise > 0.52) tmpCol.lerp(cMountainGreen, Math.min(0.6, (organicNoise - 0.52) * 2.4));
@@ -800,6 +842,7 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.copy(cHabitableLightSand).lerp(cHabitableWarmDirt, dirtMix);
         tmpCol.lerp(cDesert, 1 - hBlend);
       } else {
+        // هم داخل دشت و هم بیرون از محوطه و پشت کوه‌ها دقیقاً همین رنگ خاک یکدست
         const n = fbm(wx * 0.00045, wz * 0.00045, 2);
         tmpCol.copy(cDesert).lerp(cDesertWild, n * 0.72);
       }
@@ -949,7 +992,7 @@ window.ABADINO_TERRAIN = (() => {
     const dayFactor = Math.max(0, sunElev);
     const twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.0);
 
-    const skyDay = new THREE.Color(0xd1b88a);
+    const skyDay = new THREE.Color(0xd9b87a);
     const skyDusk = new THREE.Color(0xc27a56);
     const skyNight = new THREE.Color(0x1f2d45);
     const skyOvercast = new THREE.Color(0x6d7885);
