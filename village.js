@@ -1,10 +1,8 @@
 /* =========================================================
    آبادینو | موتور سه‌بعدی پرسرعت، شارپ و صیقلی (village.js)
-   - نرخ فریم بالا (اشتراک‌گذاری هندسه و متریال + Distance Culling + فریز اجسام ثابت)
-   - وضوح و پیکسل بالا (PixelRatio تا 2.5 + بافت‌های شارپ + نورپردازی زنده سبک کلش)
-   - رفع قطعی زیرزمین رفتن رودخانه در تمام طول مسیر
-   - مربع مرکزی قابل ساخت‌وساز فقط با تفاوت رنگ طبیعی خاک (بدون حصار و تیرک)
-   - سیستم صوتی کامل (۱۸ صدا) با قانون زوم اختصاصی و اذان به افق شهر پس از ساخت مسجد
+   - متصل به ماژول مستقل صداها (village-audio.js)
+   - نرخ فریم بالا + وضوح پیکسل بالا (PixelRatio تا 2.5)
+   - رفع زیرزمین رفتن رودخانه + مربع مرکزی صرفاً با تفاوت رنگ خاک
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -31,18 +29,15 @@ window.ABADINO_VILLAGE = (() => {
   let dustPoints = null;
   let isSceneBuilt = false;
 
-  // ---- ابعاد نقشه (مربع داخلی ۴۸۰۰۰ در ۴۸۰۰۰) ----
   const VALLEY_CENTER_X = 0;
   const VALLEY_CENTER_Z = 23700;
   const VALLEY_HALF = 24000;
   const TERRAIN_SIZE = 78000;
   const TERRAIN_SEGS = 300;
 
-  // منطقه مرکزی آماده ساخت‌وساز به شکل مربع (نصف ضلع = ۲۲۰۰ => مربع ۴۴۰۰×۴۴۰۰)
   let habitableHalfSize = 2200;
   let villageBuiltRadius = 0;
 
-  // دوربین: زوم خیلی نزدیک (26) تا دورنمایی کامل (115000)
   let targetX = 0;
   let targetZ = VALLEY_CENTER_Z;
   let currentLookY = 0;
@@ -62,21 +57,16 @@ window.ABADINO_VILLAGE = (() => {
   let pinchStartDist = 0;
   let pinchStartCamDist = 1400;
 
-  // بهینه‌سازی سایه
   let lastShadowCamX = 999999;
   let lastShadowCamZ = 999999;
   let lastShadowHalf = -1;
 
-  // موجودیت‌های زنده متحرک
   let wildlifeList = [];
   let birdsList = [];
   let butterfliesList = [];
   let firefliesPoints = null;
-
-  // لیست بناهای ساخته‌شده در آبادی: { id, type, x, z }
   let villageBuildings = [];
 
-  // وضعیت آب‌وهوا: 0 = صاف، 1 = ابری، 2 = بارانی، 3 = برفی
   let weatherState = 0;
   let weatherTimer = 270;
   let overcastFactor = 0;
@@ -87,58 +77,6 @@ window.ABADINO_VILLAGE = (() => {
 
   const SOUTH_STREAMS_X = [-19800, -14200, -8600, -3100, 2900, 8400, 14100, 19600];
 
-  // مختصات شهرها و استان‌های ایران برای محاسبه دقیق افق و اذان
-  const IRAN_CITIES_COORDS = {
-    "تهران": [35.6892, 51.3890], "مشهد": [36.2605, 59.6168], "خراسان رضوی": [36.2605, 59.6168],
-    "اصفهان": [32.6546, 51.6680], "شیراز": [29.5918, 52.5837], "فارس": [29.5918, 52.5837],
-    "تبریز": [38.0962, 46.2738], "آذربایجان شرقی": [38.0962, 46.2738], "اهواز": [31.3183, 48.6706],
-    "خوزستان": [31.3183, 48.6706], "قم": [34.6416, 50.8746], "کرج": [35.8400, 50.9391],
-    "البرز": [35.8400, 50.9391], "کرمان": [30.2839, 57.0834], "یزد": [31.8974, 54.3569],
-    "رشت": [37.2808, 49.5832], "گیلان": [37.2808, 49.5832], "ساری": [36.5633, 53.0601],
-    "مازندران": [36.5633, 53.0601], "ارومیه": [37.5527, 45.0761], "آذربایجان غربی": [37.5527, 45.0761],
-    "کرمانشاه": [34.3142, 47.0650], "همدان": [34.7989, 48.5150], "قزوین": [36.2688, 50.0041],
-    "زنجان": [36.6769, 48.4963], "سنندج": [35.3219, 46.9862], "کردستان": [35.3219, 46.9862],
-    "خرم‌آباد": [33.4878, 48.3558], "لرستان": [33.4878, 48.3558], "بوشهر": [28.9234, 50.8203],
-    "بندرعباس": [27.1832, 56.2666], "هرمزگان": [27.1832, 56.2666], "زاهدان": [29.4963, 60.8629],
-    "سیستان و بلوچستان": [29.4963, 60.8629], "بیرجند": [32.8663, 59.2211], "خراسان جنوبی": [32.8663, 59.2211],
-    "بجنورد": [37.4747, 57.3290], "خراسان شمالی": [37.4747, 57.3290], "سمنان": [35.5769, 53.3920],
-    "گرگان": [36.8427, 54.4439], "گلستان": [36.8427, 54.4439], "ایلام": [33.6374, 46.4227],
-    "شهرکرد": [32.3256, 50.8644], "چهارمحال و بختیاری": [32.3256, 50.8644], "یاسوج": [30.6682, 51.5880],
-    "کهگیلویه و بویراحمد": [30.6682, 51.5880], "اراک": [34.0954, 49.7013], "مرکزی": [34.0954, 49.7013],
-    "اردبیل": [38.2498, 48.2933]
-  };
-  let villageLat = 35.6892;
-  let villageLon = 51.3890;
-
-  // ---- مدیریت کامل فایل‌های صوتی (۱۸ صدا) ----
-  const BUILDING_SOUND_FILES = {
-    zurkhaneh: "zurkhaneh.mp3",
-    mosque: "quran.mp3",
-    chapar: "horse_chapar.mp3",
-    sheep_fold: "sheep_fold.mp3",
-    cow_barn: "cow_barn.mp3",
-    pigeon_tower: "pigeon_tower.mp3",
-    coop: "coop.mp3",
-    darugheh: "darugheh.mp3",
-    maktab: "maktab.mp3",
-    chaykhaneh: "chaykhaneh.mp3",
-    mine: "mine.mp3",
-    naqqareh: "naqqareh.mp3"
-  };
-
-  let riverSoundEl = null;
-  let rainSoundEl = null;
-  let thunderSoundEl = null;
-  let roosterSoundEl = null;
-  let azanSoundEl = null;
-  let caravanSoundEl = null;
-  const buildingSoundEls = {};
-
-  let audioInitialized = false;
-  let lastRoosterDateKey = "";
-  let playedAzanKeys = {};
-
-  // لایه ابرهای گذار هنگام ورود
   let cloudCanvas = null;
   let cloudCtx = null;
   let cloudActive = false;
@@ -147,7 +85,6 @@ window.ABADINO_VILLAGE = (() => {
   let cloudPuffs = [];
   let onCloudsCoveredCallback = null;
 
-  // ---- توابع نویز و ریاضی ----
   function hash2(x, y) {
     const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
     return h - Math.floor(h);
@@ -230,7 +167,6 @@ window.ABADINO_VILLAGE = (() => {
     let h = (fbm(x * 0.00075, z * 0.00075, 4) - 0.5) * 26;
     h += (fbm(x * 0.0028, z * 0.0028, 2) - 0.5) * 6;
 
-    // مسطح‌سازی نرم و دقیق برای مربع مرکزی قابل ساخت‌وساز
     const sqDist = squareDistFromCenter(x, z);
     const flatBlend = 1 - smoothstep(habitableHalfSize * 0.92, habitableHalfSize * 1.22, sqDist);
     h = h * (1 - flatBlend * 0.95) + 2.0 * (flatBlend * 0.95);
@@ -276,8 +212,6 @@ window.ABADINO_VILLAGE = (() => {
 
     if (streamFactor > 0.2) h -= Math.pow(streamFactor, 1.5) * 10;
 
-    // کنده شدن عمیق و عریض بستر رودخانه (حاشیه ایمن نسبت به فاصله گره‌های مش زمین)
-    // تا در هیچ پیچ و نقطه‌ای زمین روی آب نیاید
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - riverCenterZ(x));
     const outerBank = rw + 300;
@@ -301,180 +235,10 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // ---- محاسبه نجومی دقیق اوقات شرعی به افق شهر بازیکن ----
-  function resolvePlayerLocation(data) {
-    if (!data) return;
-    if (typeof data.lat === "number" && typeof data.lon === "number") {
-      villageLat = data.lat;
-      villageLon = data.lon;
-      return;
-    }
-    const locName = (data.city || data.province || data.region || data.location || "").trim();
-    if (locName) {
-      for (const key of Object.keys(IRAN_CITIES_COORDS)) {
-        if (locName.includes(key) || key.includes(locName)) {
-          villageLat = IRAN_CITIES_COORDS[key][0];
-          villageLon = IRAN_CITIES_COORDS[key][1];
-          return;
-        }
-      }
-    }
-  }
-
-  function computePrayerMinutesForDate(date, lat, lon) {
-    const startOfYear = new Date(date.getFullYear(), 0, 0);
-    const dayOfYear = Math.floor((date - startOfYear) / 86400000);
-    const tzHours = -date.getTimezoneOffset() / 60;
-
-    const rad = Math.PI / 180;
-    const deg = 180 / Math.PI;
-    const B = (2 * Math.PI * (dayOfYear - 81)) / 365;
-    const eqTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
-    const decl = 23.45 * Math.sin((2 * Math.PI * (284 + dayOfYear)) / 365) * rad;
-    const latRad = lat * rad;
-
-    const dhuhrHours = 12 + tzHours - lon / 15 - eqTime / 60;
-
-    function hourAngleForElev(elevDeg) {
-      const cosH = (Math.sin(elevDeg * rad) - Math.sin(latRad) * Math.sin(decl)) / (Math.cos(latRad) * Math.cos(decl));
-      if (cosH < -1 || cosH > 1) return null;
-      return (Math.acos(cosH) * deg) / 15;
-    }
-
-    const fajrH = hourAngleForElev(-17.7);
-    const maghribH = hourAngleForElev(-4.5);
-    const toMin = h => Math.round(h * 60);
-    return {
-      fajr: fajrH !== null ? toMin(dhuhrHours - fajrH) : 300,
-      dhuhr: toMin(dhuhrHours + 2 / 60),
-      maghrib: maghribH !== null ? toMin(dhuhrHours + maghribH) : 1080
-    };
-  }
-
   function hasMosqueBuilt() {
     return villageBuildings.some(b => b.type === "mosque");
   }
 
-  function isAzanPlaying() {
-    return !!(azanSoundEl && !azanSoundEl.paused && !azanSoundEl.ended);
-  }
-
-  // ---- مدیریت کامل صداهای محیط و صداهای اختصاصی بناها ----
-  function initEnvironmentAudio() {
-    if (!audioInitialized) {
-      riverSoundEl = new Audio("river.mp3");
-      riverSoundEl.loop = true;
-      riverSoundEl.preload = "auto";
-      riverSoundEl.volume = 0;
-
-      rainSoundEl = new Audio("rain.mp3");
-      rainSoundEl.loop = true;
-      rainSoundEl.preload = "auto";
-      rainSoundEl.volume = 0;
-
-      thunderSoundEl = new Audio("thunder.mp3");
-      thunderSoundEl.preload = "auto";
-      thunderSoundEl.volume = 0.85;
-
-      roosterSoundEl = new Audio("rooster.mp3");
-      roosterSoundEl.preload = "auto";
-      roosterSoundEl.volume = 0.45;
-
-      azanSoundEl = new Audio("azan.mp3");
-      azanSoundEl.preload = "auto";
-      azanSoundEl.volume = 0.72;
-
-      caravanSoundEl = new Audio("caravan.mp3");
-      caravanSoundEl.preload = "auto";
-      caravanSoundEl.volume = 0.78;
-
-      for (const [bType, filename] of Object.entries(BUILDING_SOUND_FILES)) {
-        const el = new Audio(filename);
-        el.loop = true;
-        el.preload = "none";
-        el.volume = 0;
-        buildingSoundEls[bType] = el;
-      }
-
-      audioInitialized = true;
-    }
-  }
-
-  function playCaravanSound() {
-    initEnvironmentAudio();
-    if (caravanSoundEl) {
-      caravanSoundEl.currentTime = 0;
-      caravanSoundEl.play().catch(() => {});
-    }
-  }
-
-  function updateSpatialAudio(dt) {
-    if (!audioInitialized) return;
-
-    if (riverSoundEl) {
-      const distToRiverZ = Math.abs(targetZ - riverCenterZ(targetX));
-      let targetVol = 0;
-      if (camDist < 540 && distToRiverZ < 260) {
-        const zf = Math.max(0, 1 - (camDist - MIN_CAM_DIST) / 514);
-        const hf = Math.max(0, 1 - distToRiverZ / 260);
-        targetVol = Math.min(0.85, Math.pow(zf, 1.6) * hf * 0.85);
-      }
-      riverSoundEl.volume += (targetVol - riverSoundEl.volume) * Math.min(1, dt * 6);
-      if (riverSoundEl.volume > 0.01 && riverSoundEl.paused) {
-        riverSoundEl.play().catch(() => {});
-      } else if (riverSoundEl.volume <= 0.005 && !riverSoundEl.paused) {
-        riverSoundEl.pause();
-      }
-    }
-
-    let activeType = null;
-    let activeTargetVol = 0;
-
-    if (camDist < 340 && villageBuildings.length > 0) {
-      let closest = null;
-      let bestDist = Infinity;
-      for (let i = 0; i < villageBuildings.length; i++) {
-        const b = villageBuildings[i];
-        if (!BUILDING_SOUND_FILES[b.type]) continue;
-        const d = Math.hypot(targetX - b.x, targetZ - b.z);
-        if (d < bestDist) {
-          bestDist = d;
-          closest = b;
-        }
-      }
-      if (closest && bestDist < 170) {
-        if (!(closest.type === "mosque" && isAzanPlaying())) {
-          const zf = Math.max(0, 1 - (camDist - MIN_CAM_DIST) / 314);
-          const hf = Math.max(0, 1 - bestDist / 170);
-          activeType = closest.type;
-          activeTargetVol = Math.min(0.8, Math.pow(zf, 1.5) * hf * 0.8);
-        }
-      }
-    }
-
-    for (const [bType, el] of Object.entries(buildingSoundEls)) {
-      const targetVol = (bType === activeType) ? activeTargetVol : 0;
-      el.volume += (targetVol - el.volume) * Math.min(1, dt * 7);
-      if (el.volume > 0.01 && el.paused) {
-        el.play().catch(() => {});
-      } else if (el.volume <= 0.005 && !el.paused) {
-        el.pause();
-      }
-    }
-  }
-
-  function stopEnvironmentAudio() {
-    if (riverSoundEl) { riverSoundEl.volume = 0; riverSoundEl.pause(); }
-    if (rainSoundEl) { rainSoundEl.volume = 0; rainSoundEl.pause(); }
-    if (azanSoundEl) { azanSoundEl.pause(); }
-    if (caravanSoundEl) { caravanSoundEl.pause(); }
-    for (const el of Object.values(buildingSoundEls)) {
-      el.volume = 0;
-      el.pause();
-    }
-  }
-
-  // قطب‌نمای سه‌بعدی «شمال» کنار دکمه‌های زوم
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
     if (backBtn && backBtn.parentElement) {
@@ -500,7 +264,7 @@ window.ABADINO_VILLAGE = (() => {
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
     compassBtn.addEventListener("click", () => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       targetX = 0;
       targetZ = -95;
       targetCamDist = 360;
@@ -515,7 +279,6 @@ window.ABADINO_VILLAGE = (() => {
     obj.updateMatrix();
   }
 
-  // ---- بافت شارپ و صیقلی زمین ----
   function createPolishedTerrainTextures(THREE, maxAniso) {
     const size = 1024;
     const colorCanvas = document.createElement("canvas");
@@ -860,7 +623,6 @@ window.ABADINO_VILLAGE = (() => {
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    // محراب سنگی رازآلود و کرم‌های شب‌تاب در عمق جنگل جنوب
     const shrineX = -2400;
     const shrineZ = southEdgeZ - 520;
     const shrineGrp = new THREE.Group();
@@ -996,7 +758,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(detailPropsGroup);
   }
 
-  // ---- حیات‌وحش صیقلی و بهینه (اشتراک‌گذاری کامل هندسه‌ها و متریال‌ها برای FPS بالا) ----
   function buildWildlifeAndBirds(THREE) {
     wildlifeRootGroup = new THREE.Group();
     scene.add(wildlifeRootGroup);
@@ -1005,13 +766,11 @@ window.ABADINO_VILLAGE = (() => {
     birdsList = [];
     butterfliesList = [];
 
-    // متریال‌های مشترک
     const darkEyeMat = new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 0.1, metalness: 0.3 });
     const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.38, metalness: 0.1 });
     const muzzleDarkMat = new THREE.MeshStandardMaterial({ color: 0x261e1a, roughness: 0.52 });
     const hornMat = new THREE.MeshStandardMaterial({ color: 0x26201b, roughness: 0.5 });
 
-    // ۱. ۱۲۰ ماهی در ۴ گونه واقعی (با هندسه‌ها و متریال‌های کاملاً مشترک)
     const fishBaseGeo = new THREE.SphereGeometry(1.5, 12, 10);
     const fishFinGeo = new THREE.ConeGeometry(0.88, 1.95, 4);
     const fishSpecies = [
@@ -1072,7 +831,6 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۲. هندسه‌های مشترک اسب واقع‌گرایانه (فقط یک‌بار ساخته می‌شوند => جهش بزرگ FPS)
     const horseTorsoCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 6.7, -3.5),
       new THREE.Vector3(0, 6.45, -1.0),
@@ -1263,7 +1021,6 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۳. هندسه‌های مشترک آهو و کل و بز کوهی
     const hTorsoGeo = new THREE.CylinderGeometry(1.42, 1.5, 5.2, 10);
     const hCapGeo = new THREE.SphereGeometry(1.46, 10, 8);
     const hBellyGeo = new THREE.CylinderGeometry(1.15, 1.2, 4.6, 8);
@@ -1400,7 +1157,6 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۴. پرندگان و عقاب‌ها
     const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
     const birdBodyGeo = new THREE.SphereGeometry(1.7, 8, 6);
     const wingGeo = new THREE.BoxGeometry(11, 0.35, 3.8);
@@ -1438,7 +1194,6 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // ۵. پروانه‌ها
     const bfMats = [0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
     const bfWingGeo = new THREE.PlaneGeometry(3.4, 2.6);
     bfWingGeo.translate(1.7, 0, 0);
@@ -1556,10 +1311,7 @@ window.ABADINO_VILLAGE = (() => {
       if (lightningTimer <= 0) {
         lightningFlash = 1.0;
         lightningTimer = 7 + Math.random() * 12;
-        if (thunderSoundEl) {
-          thunderSoundEl.currentTime = 0;
-          thunderSoundEl.play().catch(() => {});
-        }
+        if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder();
         if (api && api.onLightningFlash) api.onLightningFlash();
       }
     }
@@ -1571,27 +1323,8 @@ window.ABADINO_VILLAGE = (() => {
 
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
-    const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-
-    if (now.getHours() === 6 && now.getMinutes() <= 5 && lastRoosterDateKey !== dateKey) {
-      lastRoosterDateKey = dateKey;
-      if (roosterSoundEl) {
-        roosterSoundEl.currentTime = 0;
-        roosterSoundEl.play().catch(() => {});
-      }
-    }
-
-    if (hasMosqueBuilt() && azanSoundEl) {
-      const curMin = now.getHours() * 60 + now.getMinutes();
-      const prayers = computePrayerMinutesForDate(now, villageLat, villageLon);
-      for (const pName of ["fajr", "dhuhr", "maghrib"]) {
-        const pKey = `${dateKey}-${pName}`;
-        if (!playedAzanKeys[pKey] && curMin >= prayers[pName] && curMin <= prayers[pName] + 3) {
-          playedAzanKeys[pKey] = true;
-          azanSoundEl.currentTime = 0;
-          azanSoundEl.play().catch(() => {});
-        }
-      }
+    if (window.ABADINO_AUDIO) {
+      window.ABADINO_AUDIO.updateScheduledEvents(now, hasMosqueBuilt());
     }
 
     const dayAngle = ((hour - 6) / 12) * Math.PI;
@@ -1675,15 +1408,6 @@ window.ABADINO_VILLAGE = (() => {
         pos.needsUpdate = true;
       }
     }
-    if (rainSoundEl) {
-      const targetRainVol = Math.min(0.75, rainIntensity * 0.65);
-      rainSoundEl.volume += (targetRainVol - rainSoundEl.volume) * Math.min(1, dt * 3);
-      if (rainSoundEl.volume > 0.01 && rainSoundEl.paused) {
-        rainSoundEl.play().catch(() => {});
-      } else if (rainSoundEl.volume <= 0.005 && !rainSoundEl.paused) {
-        rainSoundEl.pause();
-      }
-    }
 
     if (snowPoints) {
       snowPoints.material.opacity = snowIntensity * 0.88;
@@ -1722,7 +1446,6 @@ window.ABADINO_VILLAGE = (() => {
     THREE_LIB = THREE;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    // وضوح و پیکسل بالا (تا 2.5) همراه با بهینه‌سازی‌های کامل GPU برای فریم‌ریت نرم
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
@@ -1763,7 +1486,6 @@ window.ABADINO_VILLAGE = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // رنگ‌بندی زنده و واضح برای مربع مرکزی قابل ساخت‌وساز (بدون نیاز به حصار یا خط مرزی)
     const cHabitable = new THREE.Color(0x9fc263);
     const cHabitableSoil = new THREE.Color(0xcab678);
     const cDesert = new THREE.Color(0xe1ba70);
@@ -1849,7 +1571,6 @@ window.ABADINO_VILLAGE = (() => {
     freezeStatic(terrainMesh);
     scene.add(terrainMesh);
 
-    // رودخانه دو لایه روی بستر عمیق‌شده (تضمین عدم زیرزمین رفتن آب در کل مسیر)
     const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 420, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
@@ -1903,7 +1624,6 @@ window.ABADINO_VILLAGE = (() => {
     if (detailPropsGroup) detailPropsGroup.visible = camDist < 26000;
     if (!showWildlife) return;
 
-    // Distance Culling: فقط حیوانات و ماهی‌های نزدیک کادر دوربین پردازش و رندر شوند => FPS فوق‌العاده بالا
     const cullRange = Math.max(4200, camDist * 2.2);
     const cullRangeSq = cullRange * cullRange;
 
@@ -2093,7 +1813,17 @@ window.ABADINO_VILLAGE = (() => {
       updateCamera(dt);
       updateTimeAndWeather(dt, nowSec);
       updateWildlifeAndBirds(dt, nowSec);
-      updateSpatialAudio(dt);
+      if (window.ABADINO_AUDIO) {
+        window.ABADINO_AUDIO.updateSpatial(dt, {
+          targetX,
+          targetZ,
+          camDist,
+          minCamDist: MIN_CAM_DIST,
+          riverZAtX: riverCenterZ(targetX),
+          rainIntensity,
+          buildings: villageBuildings
+        });
+      }
       if (waterMesh && waterMesh.material && waterMesh.material.map) {
         waterMesh.material.map.offset.x -= dt * 0.58;
       }
@@ -2121,7 +1851,7 @@ window.ABADINO_VILLAGE = (() => {
     });
 
     canvas.addEventListener("mousedown", e => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
@@ -2137,13 +1867,13 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       const factor = e.deltaY > 0 ? 1.22 : 0.80;
       targetCamDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       if (e.touches.length === 1) {
         isDragging = true; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
@@ -2170,17 +1900,17 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
-      initEnvironmentAudio();
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       targetX = VALLEY_CENTER_X;
       targetZ = VALLEY_CENTER_Z;
       targetCamDist = 3600;
@@ -2199,7 +1929,7 @@ window.ABADINO_VILLAGE = (() => {
     if (animId) cancelAnimationFrame(animId);
     animId = null;
     cloudActive = false;
-    stopEnvironmentAudio();
+    if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     const stage = document.getElementById("stage-village");
     if (stage) stage.classList.add("hidden");
@@ -2238,16 +1968,15 @@ window.ABADINO_VILLAGE = (() => {
     setBuildings(list) {
       villageBuildings = Array.isArray(list) ? list.slice() : [];
     },
-    playCaravanSound,
+    playCaravanSound() {
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan();
+    },
     setLocation(lat, lon) {
-      if (typeof lat === "number" && typeof lon === "number") {
-        villageLat = lat;
-        villageLon = lon;
-      }
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon);
     },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
-      resolvePlayerLocation(playerData);
+      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       targetX = VALLEY_CENTER_X;
       targetZ = VALLEY_CENTER_Z;
       currentLookY = 2;
