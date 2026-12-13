@@ -3,864 +3,328 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>آبادینو | سرزمین آبادی‌سازی</title>
-
+  <title>آبادینو — شکوهِ تمدنِ ایران</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lalezar&display=swap" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
-
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=21" />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <svg width="0" height="0" style="position:absolute">
-    <defs>
-      <linearGradient id="starGoldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#fff8cc" />
-        <stop offset="48%" stop-color="#f5b942" />
-        <stop offset="100%" stop-color="#b45309" />
-      </linearGradient>
-    </defs>
-  </svg>
-
-  <canvas id="ambient-bg-canvas"></canvas>
-
-  <div id="webview-banner" class="webview-banner hidden">
-    ⚠️ برای اجرای کامل و ورود با گوگل، از سه‌نقطه بالا گزینه «باز کردن در کروم (Open in Chrome)» را بزنید.
-  </div>
-
-  <div id="audio-loading-toast" class="audio-loading-toast hidden">
-    <span class="spinner-dot"></span>
-    <span>در حال آماده‌سازی صدا...</span>
-  </div>
-
-  <audio id="bgm-audio" src="bgm.mp3" loop preload="auto"></audio>
+  <!-- موسیقی پس‌زمینه و صدای راوی -->
+  <audio id="bgm-audio" src="music.mp3" loop preload="auto"></audio>
   <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
-  <audio id="story-audio" src="story.mp3" preload="auto"></audio>
 
-  <div class="floating-top-right">
-    <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
-  </div>
+  <!-- دکمه قطع/وصل فوری صدا -->
+  <button id="btn-quick-mute" class="quick-mute-btn" title="قطع/وصل صدا">🔊</button>
 
-  <!-- مرحله ۱: صفحه آغازین -->
-  <div id="stage-intro">
-    <div class="intro-shamsa-wrap">
-      <div class="intro-shamsa-glow"></div>
-      <svg class="intro-shamsa" viewBox="0 0 100 100" fill="none">
-        <polygon points="50,3 61,31 91,21 73,46 97,62 67,67 74,96 50,76 26,96 33,67 3,62 27,46 9,21 39,31" fill="rgba(245,185,66,0.2)" stroke="#f5b942" stroke-width="2"/>
-        <circle cx="50" cy="50" r="14" fill="#14b8a6" stroke="#fff6c4" stroke-width="2.2"/>
-      </svg>
-    </div>
-    <h1 class="intro-logo">آبادینو</h1>
-    <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
-    <div class="gold-line-wrap"><div class="gold-line"></div><div class="gold-diamond"></div><div class="gold-line"></div></div>
-    <p class="tap-hint">برای آغاز سفر لمس کنید</p>
-  </div>
+  <!-- پس‌زمینه پویا برای مراحل اول و دوم -->
+  <canvas id="bg-canvas"></canvas>
 
-  <!-- مرحله ۲: حاج کریم (فقط برای کاربران ثبت‌نام‌نشده) -->
-  <div id="stage-haji" class="hidden">
-    <div class="haji-hero-visual">
-      <div class="haji-glow-ring">
-        <img src="haji.png" alt="حاج کریم" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%231c2028%22/><text x=%2250%22 y=%2262%22 font-size=%2246%22 text-anchor=%22middle%22 fill=%22%23f5b942%22>👴🏻</text></svg>'" />
+  <!-- ==================== مرحله ۱: صفحه آغازین ==================== -->
+  <section id="stage-intro" class="stage active">
+    <div class="intro-content">
+      <div class="emblem-ring">
+        <div class="emblem-inner">
+          <span class="emblem-icon">🏛️</span>
+        </div>
       </div>
-    </div>
-    <div class="dialogue-panel">
-      <button id="btn-skip-haji" class="skip-pill">رد کردن</button>
-      <div id="haji-dialogue-box" class="dialogue-box">
-        <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
-        <div class="dialogue-content"><div class="dialogue-speaker">حاج کریم</div><div id="haji-subtitle" class="dialogue-text"></div></div>
-      </div>
-      <button id="btn-go-register" class="btn btn-gold shimmer-btn hidden" style="margin-top: 12px;">ورود به سرزمین آبادینو 🏡</button>
-    </div>
-  </div>
-
-  <!-- مرحله ۳: ورود گوگل -->
-  <div id="card-auth" class="floating-screen hidden">
-    <div class="modern-form-wrap granite-surface">
-      <h2 class="section-title">ورود به آبادینو</h2>
-      <p class="section-desc">برای امنیت بازی و ذخیره دائمی آبادی شما، با حساب گوگل وارد شوید:</p>
-      <button id="btn-google-login" class="btn btn-google">
-        <svg width="20" height="20" viewBox="0 0 48 48">
-          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-        </svg>
-        <span>ورود / ثبت‌نام با حساب گوگل</span>
+      <h1 class="game-title">آبادینو</h1>
+      <p class="game-subtitle">از خشتِ اول تا شکوهِ ایرانِ کهن</p>
+      <button id="btn-start" class="btn-royal-primary">
+        <span>آغازِ سفر</span>
+        <span class="btn-shine"></span>
       </button>
-      <div id="auth-status" class="status-msg"></div>
-    </div>
-  </div>
-
-  <!-- مرحله ۴: منوی اصلی -->
-  <div id="stage-menu" class="hidden">
-    <div class="menu-arch granite-surface">
-      <svg class="menu-crown-svg" viewBox="0 0 100 100" fill="none">
-        <polygon points="50,6 60,34 90,26 70,50 90,74 60,66 50,94 40,66 10,74 30,50 10,26 40,34" fill="#f5b942" opacity="0.92"/>
-        <circle cx="50" cy="50" r="12" fill="#14b8a6" stroke="#fff6c4" stroke-width="3"/>
-      </svg>
-      <h1 class="menu-logo">آبادینو</h1>
-      <p class="menu-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
-      <button id="btn-enter-land" class="menu-primary-btn shimmer-btn">ورود به سرزمین</button>
-      <div class="menu-grid">
-        <button id="btn-open-story" class="menu-item-btn">داستان</button>
-        <button id="btn-open-settings" class="menu-item-btn">تنظیمات</button>
-        <button id="btn-open-survey" class="menu-item-btn">نظرسنجی</button>
-        <button id="btn-open-support" class="menu-item-btn">پشتیبانی</button>
-      </div>
-      <div class="user-pill">
-        <span id="menu-username" class="user-pill-name">کدخدا</span>
-        <span class="user-pill-sep">|</span>
-        <button id="btn-logout-menu" class="user-pill-logout">خروج از حساب</button>
-      </div>
-      <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
-    </div>
-    <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۸.۰</div>
-  </div>
-
-  <!-- پنجره تأیید دو مرحله‌ای خروج از حساب -->
-  <div id="modal-confirm-logout" class="modal-stage hidden">
-    <div class="panel-shell confirm-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">🚪</div>
-          <h2 class="panel-title" style="font-size:1.65rem;">خروج از حساب</h2>
-        </div>
-        <button id="btn-close-logout-modal" class="panel-close-btn">✕</button>
-      </div>
-      <p class="section-desc" style="margin-bottom:6px;">
-        آیا مطمئن هستید که می‌خواهید از حساب کاربری خود خارج شوید؟
-      </p>
-      <div class="row-2">
-        <button id="btn-cancel-logout" class="btn btn-outline">انصراف</button>
-        <button id="btn-confirm-logout" class="btn btn-danger-3d">بله، خارج شو</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- مرحله ۵: نقشه واقعی ایران و سرزمین آبادینو -->
-  <div id="stage-world" class="hidden">
-    <div class="world-map-shell">
-      <div id="iran-leaflet-map"></div>
-      <div class="map-top-hud">
-        <div class="map-hud-pill"><span class="map-hud-dot"></span><span id="map-hud-count">۰ آبادی فعال در ایران</span></div>
-      </div>
-      <div class="map-controls-left">
-        <button id="btn-map-zoom-in" class="map-ctrl-btn" title="بزرگنمایی">+</button>
-        <button id="btn-map-zoom-out" class="map-ctrl-btn" title="کوچک‌نمایی">−</button>
-        <button id="btn-map-reset" class="map-ctrl-btn" title="نمای کل ایران">🗺️</button>
-        <button id="btn-map-gps" class="map-ctrl-btn gps-btn hidden" title="موقعیت آبادی من">⌖</button>
-      </div>
-      <div class="map-legend-pill"><span class="legend-silk-line"></span><span>مسیر تاریخی راه ابریشم</span></div>
     </div>
 
-    <div class="world-content-sheet">
-      <div id="world-no-abadi-card" class="world-card granite-surface">
-        <h2 class="world-card-title">سرزمین آنلاین آبادینو</h2>
-        <p class="world-card-sub">در هر شهری از ایران آبادی خودت را بنیان بگذار. جایگاهت روی نقشه واقعی ایران ثبت می‌شود و می‌توانی با کدخداهای دیگر گفت‌وگو و تعامل کنی.</p>
-        <button id="btn-open-found-modal" class="btn btn-gold shimmer-btn">بنیان یک آبادی در ایران 🏡</button>
+    <!-- نوار ابزار پایین صفحه (موسیقی، قوانین، تنظیمات، حساب کاربری) -->
+    <nav class="bottom-dock" aria-label="منوی اصلی">
+      <button id="btn-open-music" class="dock-btn" title="انتخاب موسیقی">
+        <span class="dock-icon">🎵</span>
+        <span class="dock-label">موسیقی</span>
+      </button>
+      <button id="btn-open-rules" class="dock-btn" title="قوانین و راهنمای بازی">
+        <span class="dock-icon">📜</span>
+        <span class="dock-label">قوانین</span>
+      </button>
+      <button id="btn-open-settings" class="dock-btn" title="تنظیمات">
+        <span class="dock-icon">⚙️</span>
+        <span class="dock-label">تنظیمات</span>
+      </button>
+      <button id="btn-open-account" class="dock-btn" title="حساب کاربری">
+        <span class="dock-icon">👤</span>
+        <span class="dock-label">حساب من</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ==================== مرحله ۲: داستان‌سرایی و حاج‌کریم ==================== -->
+  <section id="stage-story" class="stage hidden">
+    <div class="story-layout">
+      <div class="haji-stage">
+        <div class="haji-aura"></div>
+        <img id="haji-img" src="haji.png" alt="حاج‌کریم" class="haji-avatar" />
       </div>
 
-      <div id="world-my-abadi-card" class="world-card granite-surface hidden">
-        <div class="world-card-header">
-          <h2 id="my-abadi-title" class="world-card-title" style="margin:0;">آبادی ...</h2>
-          <span class="ticket-badge" id="my-abadi-rank-badge">رتبه ۱</span>
+      <div class="dialogue-box">
+        <div class="dialogue-header">
+          <span class="speaker-badge">حاج‌کریم • ریش‌سفیدِ آبادی</span>
+          <button id="btn-skip-story" class="btn-skip">رد کردن ⏭</button>
         </div>
-        <div class="my-abadi-meta">
-          <div><span>موقعیت دقیق</span><strong id="my-abadi-loc">...</strong></div>
-          <div><span>فاصله تا راه ابریشم</span><strong id="my-abadi-silk">...</strong></div>
-          <div><span>کدخدا</span><strong id="my-abadi-mayor">...</strong></div>
-          <div><span>وضعیت</span><strong id="my-abadi-date">فعال و در حال رشد</strong></div>
-        </div>
-        <button id="btn-enter-my-village" class="btn btn-gold shimmer-btn" style="margin-bottom: 10px;">ورود به آبادی 🏰</button>
-        <button id="btn-rename-abadi" class="btn btn-outline">✏️ تغییر نام آبادی</button>
-      </div>
-
-      <div class="world-card granite-surface">
-        <h3 class="world-card-title" style="font-size:1.38rem;">🎟️ دعوت از دوستان</h3>
-        <p class="world-card-sub" style="margin-bottom:4px;">کد دعوت اختصاصی تو — هر دوستی با این کد آبادی بسازد، به تو و او هر کدام ۱٬۰۰۰ سکه هدیه می‌رسد:</p>
-        <div id="my-invite-code" class="invite-code-box">AB7X9K</div>
-        <div class="row-2">
-          <button id="btn-copy-invite" class="btn btn-outline">📋 کپی کد</button>
-          <button id="btn-share-invite" class="btn btn-gold shimmer-btn">📤 فرستادن دعوت</button>
-        </div>
-        <div id="invite-status" class="status-msg"></div>
-      </div>
-
-      <div class="world-card granite-surface">
-        <div class="world-card-header">
-          <h3 class="world-card-title" style="font-size:1.45rem; margin:0;">آبادی‌های ایران</h3>
-          <span id="total-abadis-count" class="ticket-badge">۰ آبادی</span>
-        </div>
-        <div class="search-box-wrap">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="input-search-abadi" class="glass-input" placeholder="جستجوی آبادی، کدخدا، شهر یا استان..." />
-        </div>
-        <div id="world-abadi-list" class="abadi-list"></div>
-      </div>
-    </div>
-    <button id="btn-world-back" class="world-back-pill">← بازگشت به منو</button>
-  </div>
-
-  <!-- پنجره بنیان آبادی -->
-  <div id="modal-found-abadi" class="modal-stage hidden">
-    <div class="panel-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap"><div class="panel-icon-badge">🏡</div><h2 class="panel-title">بنیان آبادی</h2></div>
-        <button id="btn-close-found" class="panel-close-btn">✕</button>
-      </div>
-      <div class="form-group" style="margin-bottom:0;"><label for="input-username">نام کدخدا</label><input type="text" id="input-username" class="glass-input" placeholder="مثلاً: علی رافعی" maxlength="25" /></div>
-      <div class="form-group" style="margin-bottom:0;"><label for="input-abadi">نام آبادی</label><input type="text" id="input-abadi" class="glass-input" placeholder="مثلاً: سبزآباد..." maxlength="25" /></div>
-      <div class="row-2">
-        <div class="form-group" style="margin-bottom:0;"><label for="select-province">استان</label><select id="select-province" class="glass-input"><option value="">انتخاب استان...</option></select></div>
-        <div class="form-group" style="margin-bottom:0;"><label for="select-city">شهرستان / شهر</label><select id="select-city" class="glass-input" disabled><option value="">ابتدا استان...</option></select></div>
-      </div>
-      <div id="province-intel-box" class="province-intel-box hidden"></div>
-      <div class="form-group" style="margin-bottom:0;"><label for="input-referral">کد دعوت دوست (اختیاری)</label><input type="text" id="input-referral" class="glass-input" placeholder="اگر کد دعوت داری وارد کن" maxlength="12" /></div>
-      <div class="row-2" style="margin-top:4px;">
-        <button id="btn-cancel-found" class="btn btn-outline">بازگشت</button>
-        <button id="btn-save-abadi" class="btn btn-gold shimmer-btn">بنیان بگذار ✨</button>
-      </div>
-      <div id="setup-status" class="status-msg" style="margin-top:0;"></div>
-    </div>
-  </div>
-
-  <!-- انیمیشن بنیان‌گذاری -->
-  <div id="stage-founding" class="hidden">
-    <div class="founding-ring"><span>💧</span></div>
-    <h2 id="founding-title" class="founding-title">در حال بنیان‌گذاری...</h2>
-    <div class="founding-bar-track"><div id="founding-bar-fill" class="founding-bar-fill"></div></div>
-    <div id="founding-pct" class="founding-pct">۰٪</div>
-    <p id="founding-fact" class="founding-fact"></p>
-  </div>
-
-  <!-- پنجره مشاهده آبادی -->
-  <div id="modal-inspect-abadi" class="modal-stage hidden">
-    <div class="panel-shell granite-surface">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <div class="panel-icon-badge">🏛️</div>
-          <div><h2 id="inspect-name" class="panel-title" style="font-size:1.72rem;">آبادی</h2><div id="inspect-sub" style="font-size:0.76rem; color:var(--text-muted);">کدخدا: ...</div></div>
-        </div>
-        <button id="btn-close-inspect" class="panel-close-btn">✕</button>
-      </div>
-
-      <div class="inspect-tabs">
-        <button class="inspect-tab-btn active" data-tab="info">مشخصات و میراث</button>
-        <button class="inspect-tab-btn" data-tab="diplomacy">درخواست و گفت‌وگو</button>
-        <button class="inspect-tab-btn" data-tab="report">گزارش</button>
-      </div>
-
-      <div id="inspect-tab-info">
-        <div class="inspect-stat-grid" style="margin-bottom:10px;">
-          <div class="inspect-stat-item"><span>رتبه در ایران</span><strong id="ins-rank">۱</strong></div>
-          <div class="inspect-stat-item"><span>نشان اعتبار 🏅</span><strong id="ins-reputation">۰ نشان</strong></div>
-          <div class="inspect-stat-item"><span>اندازه و حال مردم</span><strong id="ins-mood">روستای نوپا • شاد</strong></div>
-          <div class="inspect-stat-item"><span>فاصله تا راه ابریشم</span><strong id="ins-silk">...</strong></div>
-        </div>
-        <div id="ins-heritage-box" class="province-intel-box" style="margin-bottom:12px;"></div>
-        <div class="row-2">
-          <button id="btn-give-endorse" class="btn btn-outline">🏅 اهدای نشان اعتبار</button>
-          <button id="btn-visit-abadi" class="btn btn-gold shimmer-btn">👁️ دیدن آبادی</button>
+        <p id="dialogue-text" class="dialogue-text"></p>
+        <div class="dialogue-footer">
+          <span id="dialogue-hint" class="dialogue-hint">در حال روایت...</span>
+          <button id="btn-next-dialogue" class="btn-royal-small hidden">ادامه ◀</button>
         </div>
       </div>
+    </div>
+  </section>
 
-      <div id="inspect-tab-diplomacy" class="hidden">
-        <div style="font-size:0.82rem; color:var(--gold-light); font-weight:700; margin-bottom:6px; text-align:right;">✉️ ارسال پیام کوتاه</div>
-        <div id="inspect-quick-msgs"></div>
-        <div id="chat-request-area" class="chat-request-card"></div>
+  <!-- ==================== مرحله ۳: نقشه ایران و جایگذاری آبادی ==================== -->
+  <section id="stage-map" class="stage hidden">
+    <header class="map-hud-top">
+      <div class="hud-card">
+        <span class="hud-label">سازنده:</span>
+        <strong id="hud-player-name">—</strong>
       </div>
-
-      <div id="inspect-tab-report" class="hidden">
-        <p class="survey-subtitle" style="margin-bottom:8px;">اگر نام آبادی یا رفتار این کدخدا نامناسب است، با توضیح دقیق گزارش بده:</p>
-        <textarea id="inspect-report-text" class="survey-textarea" maxlength="250" placeholder="توضیح دقیق تخلف (حداقل ۱۰ حرف)..."></textarea>
-        <button id="btn-send-report" class="btn btn-outline" style="margin-top:10px; border-color:rgba(239,68,68,0.5); color:#fca5a5;">🚩 ثبت گزارش تخلف</button>
+      <div class="hud-card">
+        <span class="hud-label">آبادی:</span>
+        <strong id="hud-abadi-name">در انتظار انتخاب زمین</strong>
       </div>
-
-      <div id="inspect-status" class="status-msg" style="margin-top:0;"></div>
-    </div>
-  </div>
-
-  <!-- تنظیمات -->
-  <div id="stage-settings" class="modal-stage hidden">
-    <div class="panel-shell granite-surface">
-      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">⚙️</div><h2 class="panel-title">تنظیمات</h2></div><button id="btn-close-settings" class="panel-close-btn">✕</button></div>
-      <div class="setting-row"><span class="setting-label">صدای کل</span><div class="slider-wrap"><input type="range" id="range-master" class="gold-range" min="0" max="100" value="85" /><span id="val-master" class="range-val">85%</span></div></div>
-      <div class="setting-row"><span class="setting-label">موسیقی</span><div class="slider-wrap"><input type="range" id="range-music" class="gold-range" min="0" max="100" value="70" /><span id="val-music" class="range-val">70%</span></div></div>
-      <div class="setting-row"><span class="setting-label">افکت‌ها</span><div class="slider-wrap"><input type="range" id="range-sfx" class="gold-range" min="0" max="100" value="80" /><span id="val-sfx" class="range-val">80%</span></div></div>
-      <div class="setting-row"><span class="setting-label">صدای راوی</span><div class="slider-wrap"><input type="range" id="range-narrator" class="gold-range" min="0" max="100" value="100" /><span id="val-narrator" class="range-val">100%</span></div></div>
-      <div class="settings-divider"></div>
-      <div class="setting-row"><span class="setting-label">بی‌صدا</span><button id="toggle-mute" class="toggle-switch"></button></div>
-      <div class="setting-row"><div><div class="setting-label">شب و روز واقعی</div><div class="setting-sub">تغییر نور آسمان بازی مطابق ساعت گوشی</div></div><button id="toggle-daynight" class="toggle-switch"></button></div>
-      <div class="setting-row"><span class="setting-label">زیرنویس</span><button id="toggle-subtitles" class="toggle-switch on"></button></div>
-      <div class="setting-row"><div><div class="setting-label">سایه‌ها (گرافیک بالا)</div><div class="setting-sub">خاموش کردن برای اجرای روان‌تر</div></div><button id="toggle-gfx" class="toggle-switch on"></button></div>
-      <div class="setting-row"><div><div class="setting-label">لرزش لمسی (ویبره)</div><div class="setting-sub">بازخورد لرزشی ظریف هنگام لمس دکمه‌ها</div></div><button id="toggle-haptics" class="toggle-switch on"></button></div>
-      <div class="settings-divider"></div>
-      <div class="setting-row"><span class="setting-label">نام نمایشی</span><div class="name-edit-row"><input type="text" id="input-display-name" maxlength="25" placeholder="نام کدخدا..." /><button id="btn-save-display-name" class="btn-mini-save">ثبت</button></div></div>
-      <div id="settings-status" class="status-msg" style="margin-top:0;"></div>
-      <div class="settings-footer-row"><button id="btn-reset-settings" class="btn-reset-settings">↺ بازنشانی به پیش‌فرض</button><div class="social-pill" style="padding: 6px 12px;"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div></div>
-    </div>
-  </div>
-
-  <!-- نظرسنجی -->
-  <div id="stage-survey" class="modal-stage hidden">
-    <div class="panel-shell granite-surface">
-      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">⭐</div><h2 class="panel-title">نظرسنجی آبادینو</h2></div><button id="btn-close-survey" class="panel-close-btn">✕</button></div>
-      <p class="survey-subtitle">از ۱ تا ۵ به بازی امتیاز بده. اگر نظر، انتقاد یا پیشنهادی داری بنویس تا آبادینو را با هم بهتر بسازیم.</p>
-      <div class="star-rating-zone">
-        <div class="stars-row" id="survey-stars-row">
-          <button class="star-btn" data-val="1"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-          <button class="star-btn" data-val="2"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-          <button class="star-btn" data-val="3"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-          <button class="star-btn" data-val="4"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-          <button class="star-btn" data-val="5"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-        </div>
-        <div id="rating-mood-label" class="rating-mood-label">امتیاز خود را انتخاب کنید ✨</div>
+      <div class="hud-card">
+        <span class="hud-label">خزانه:</span>
+        <strong id="hud-coins">۱٬۰۰۰ سکه</strong>
       </div>
-      <textarea id="survey-comment" class="survey-textarea" maxlength="280" placeholder="نظر، انتقاد یا پیشنهادت را بنویس (اختیاری)..."></textarea>
-      <div class="survey-action-row"><div class="social-pill"><span class="social-pill-dot">✦</span><span>@abadino.game</span></div><button id="btn-submit-survey" class="btn-pill-gold shimmer-btn">ثبت نظر</button></div>
-      <div id="survey-status" class="status-msg" style="margin-top:0;"></div>
-      <div class="reviews-section-head"><h3 class="reviews-heading">نظر بازیکن‌ها</h3><div id="reviews-stats" class="reviews-stats">میانگین: <strong>۵.۰</strong> از ۵ | <strong>۰</strong> رأی</div></div>
-      <div id="reviews-list" class="reviews-list"></div>
-    </div>
-  </div>
+      <button id="btn-map-settings" class="btn-hud-icon" title="تنظیمات و حساب">⚙️</button>
+    </header>
 
-  <!-- پشتیبانی -->
-  <div id="stage-support" class="modal-stage hidden">
-    <div class="panel-shell granite-surface">
-      <div class="panel-header"><div class="panel-title-wrap"><div class="panel-icon-badge">🛟</div><h2 class="panel-title">پشتیبانی آبادینو</h2></div><button id="btn-close-support" class="panel-close-btn">✕</button></div>
-      <div class="support-info-card">هر سوال، مشکل یا پیشنهادی داری مستقیم بنویس؛ <strong>اطلاعات فنی بازی (نسخه و دستگاه)</strong> به‌صورت خودکار پیوست می‌شود.</div>
-      <div class="form-group" style="margin-bottom:0;"><label for="support-subject">موضوع</label><input type="text" id="support-subject" class="glass-input" maxlength="60" placeholder="موضوع پیام خود را بنویسید..." /></div>
-      <div class="form-group" style="margin-bottom:0;"><label for="support-message">شرح پیام</label><textarea id="support-message" class="survey-textarea" maxlength="500" placeholder="توضیحات، مشکل یا پیشنهادت را با جزئیات بنویس..."></textarea></div>
-      <input type="file" id="support-file-input" class="hidden" accept="image/*" />
-      <div id="support-file-chip" class="attached-file-chip hidden"><span id="support-file-name">📎 تصویر پیوست‌شده</span><button id="btn-remove-file" class="attached-file-remove" title="حذف تصویر">✕</button></div>
-      <div class="survey-action-row"><button id="btn-upload-file" class="btn-upload-file" type="button">📎 آپلود فایل</button><button id="btn-send-support" class="btn-pill-gold shimmer-btn" type="button">ارسال پیام</button></div>
-      <div id="support-status" class="status-msg" style="margin-top:0;"></div>
-      <div class="reviews-section-head"><h3 class="reviews-heading">پیام‌های شما</h3><div class="social-pill" style="padding:4px 12px;font-size:0.76rem;"><span class="social-pill-dot" style="width:18px;height:18px;">✦</span><span>@abadino.game</span></div></div>
-      <div id="support-tickets-list" class="reviews-list" style="max-height:210px;"></div>
+    <div id="map-instruction-banner" class="map-banner">
+      📍 روی نقشه زوم کن و نقطه دلخواهت را در ایران لمس کن تا آبادی‌ات را بنا کنی!
     </div>
-  </div>
 
-  <!-- داستان -->
-  <div id="stage-story" class="hidden">
-    <canvas id="story-canvas"></canvas>
-    <div class="story-top-hud">
-      <div class="story-progress-track"><div id="story-progress-fill" class="story-progress-fill"></div></div>
-      <div id="story-time-label" class="story-time-label">00:00 / 00:00</div>
-    </div>
-    <div id="story-haji-overlay"><div class="haji-glow-ring" style="width: 170px; height: 170px;"><img src="haji.png" alt="حاج کریم" onerror="this.style.display='none'" /></div></div>
-    <div id="story-logo-overlay"><h1 class="intro-logo" style="font-size: 4.2rem; margin-bottom: 4px;">آبادینو</h1><p style="color: #fff6c4; font-size: 0.98rem;">آغاز یک تمدن تازه</p></div>
-    <div class="story-dialogue-wrap">
-      <button id="btn-skip-story" class="skip-pill">رد کردن</button>
-      <div id="story-dialogue-box" class="dialogue-box">
-        <img src="haji.png" alt="حاج کریم" class="dialogue-avatar" onerror="this.style.display='none'" />
-        <div class="dialogue-content"><div class="dialogue-speaker">حاج کریم</div><div id="story-subtitle" class="dialogue-text"></div></div>
+    <div class="map-viewport" id="map-viewport">
+      <canvas id="iran-map-canvas"></canvas>
+
+      <div class="map-controls">
+        <button id="btn-zoom-in" class="map-ctrl-btn" title="بزرگ‌نمایی">+</button>
+        <button id="btn-zoom-out" class="map-ctrl-btn" title="کوچک‌نمایی">−</button>
+        <button id="btn-reset-map" class="map-ctrl-btn" title="بازنشانی دید">⌖</button>
       </div>
     </div>
-  </div>
 
-  <!-- مرحله ۶: زمین بی‌نهایت داخل آبادی -->
-  <div id="stage-village" class="hidden" style="position:fixed;inset:0;z-index:35;background:#0b0d11;overflow:hidden;">
-    <canvas id="village-canvas" style="display:block;width:100%;height:100%;touch-action:none;cursor:grab;"></canvas>
-
-    <div style="position:fixed;top:14px;right:14px;z-index:45;display:flex;gap:8px;align-items:center;">
-      <button id="btn-village-back" class="circle-btn" title="بازگشت به نقشه">→</button>
-      <div class="map-hud-pill"><span class="map-hud-dot"></span><span id="village-hud-title">آبادی</span></div>
+    <div id="action-bar-founded" class="founded-bar hidden">
+      <div class="founded-info">
+        <span class="founded-badge">✨ آبادی فعال</span>
+        <strong id="founded-summary">—</strong>
+      </div>
+      <div class="founded-actions">
+        <button id="btn-enter-village" class="btn-royal-small">ورود به آبادی 🏘️</button>
+        <button id="btn-change-location" class="btn-outline-small">تغییر مکان</button>
+      </div>
     </div>
+  </section>
 
-    <div style="position:fixed;left:14px;bottom:18px;z-index:45;display:flex;flex-direction:column;gap:8px;">
-      <button id="btn-village-zoom-in" class="map-ctrl-btn" title="بزرگنمایی">+</button>
+  <!-- ==================== مرحله ۴: نمای سه‌بعدی داخل آبادی (Three.js) ==================== -->
+  <section id="stage-village" class="stage hidden">
+    <canvas id="village-canvas"></canvas>
+
+    <header class="village-hud-top">
+      <button id="btn-village-back" class="btn-outline-small">🗺️ بازگشت به نقشه ایران</button>
+      <div class="hud-card">
+        <span class="hud-label">آبادی:</span>
+        <strong id="village-hud-title">—</strong>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">کدخدا:</span>
+        <strong id="village-hud-owner">—</strong>
+      </div>
+    </header>
+
+    <div class="map-controls">
+      <button id="btn-village-zoom-in" class="map-ctrl-btn" title="بزرگ‌نمایی">+</button>
       <button id="btn-village-zoom-out" class="map-ctrl-btn" title="کوچک‌نمایی">−</button>
-      <button id="btn-village-center" class="map-ctrl-btn" title="بازگشت به مرکز آبادی">⌖</button>
+      <button id="btn-village-center" class="map-ctrl-btn" title="مرکز آبادی">⌖</button>
     </div>
 
-    <div id="village-ruin-card" class="world-card granite-surface hidden" style="position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:50;width:calc(100% - 92px);max-width:390px;">
-      <div class="world-card-header">
-        <h3 id="ruin-card-title" class="world-card-title" style="font-size:1.25rem;margin:0;">آبادی</h3>
-        <button id="btn-close-ruin-card" class="panel-close-btn">✕</button>
+    <!-- کارت اطلاعات خرابه با کلیک بازیکن -->
+    <div id="village-ruin-card" class="village-ruin-card hidden">
+      <div class="ruin-card-header">
+        <strong id="ruin-card-title">خرابه باستانی</strong>
+        <button id="btn-close-ruin-card" class="modal-close">✕</button>
       </div>
-      <p id="ruin-card-desc" class="world-card-sub" style="margin-bottom:0;"></p>
+      <p id="ruin-card-desc">بقایای یک بنای کهن در دل این سرزمین...</p>
+    </div>
+  </section>
+
+  <!-- ==================== مودال‌های پنجره‌ای ==================== -->
+
+  <!-- مودال ثبت‌نام (اولین ورود) -->
+  <div id="modal-register" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">ثبتِ نامِ سازنده در تاریخِ آبادینو</h2>
+      <p class="modal-desc">پیش از آنکه پای به سرزمین بگذاری، نام خود را بنویس تا حاج‌کریم تو را بشناسد.</p>
+      <form id="register-form" class="form-stack">
+        <label class="input-group">
+          <span>نام و نشانِ سازنده</span>
+          <input type="text" id="reg-name" placeholder="مثلاً: آرشِ کمانگیر" required maxlength="24" />
+        </label>
+        <label class="input-group">
+          <span>گذرواژه (برای بازیابی حساب)</span>
+          <input type="password" id="reg-pass" placeholder="حداقل ۴ کاراکتر" required minlength="4" maxlength="20" />
+        </label>
+        <button type="submit" class="btn-royal-primary full-width">تأیید و دیدار با حاج‌کریم ◀</button>
+      </form>
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=21"></script>
-  <script src="story.js?v=21"></script>
-  <script src="map.js?v=21"></script>
-  <script>
-    const cacheBust = Date.now();
-    ["village-audio.js", "village-wildlife.js", "village-terrain.js", "village.js"].forEach(file => {
-      const s = document.createElement("script");
-      s.src = file + "?t=" + cacheBust;
-      s.async = false;
-      document.body.appendChild(s);
-    });
-  </script>
+  <!-- مودال نام‌گذاری آبادی روی نقشه -->
+  <div id="modal-found-abadi" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-found-abadi">✕</button>
+      <h2 class="modal-title">بنایِ آبادیِ جدید</h2>
+      <p class="modal-desc" id="selected-coords-text">مختصات انتخاب‌شده روی نقشه</p>
+      <form id="found-abadi-form" class="form-stack">
+        <label class="input-group">
+          <span>نامِ آبادیِ تو چه باشد؟</span>
+          <input type="text" id="abadi-name-input" placeholder="مثلاً: بهارستان، مهرآباد، پارسه..." required maxlength="26" />
+        </label>
+        <div class="modal-btn-row">
+          <button type="submit" class="btn-royal-primary">بنای آبادی 🏛️</button>
+          <button type="button" class="btn-outline-small" data-close="modal-found-abadi">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-  <script>
-    const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
-    let settings = { ...DEFAULT_SETTINGS };
-    try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s) settings = { ...DEFAULT_SETTINGS, ...s }; } catch (e) {}
-    const saveSettings = () => { try { localStorage.setItem("abadino_settings_v2", JSON.stringify(settings)); } catch (e) {} };
-    const vibrateTap = (ms = 12) => { if (settings.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
-    const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
-    const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-    const showStatus = (el, msg, err = false) => { el.textContent = msg; el.className = "status-msg " + (err ? "status-error" : "status-info"); };
+  <!-- مودال موسیقی -->
+  <div id="modal-music" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-music">✕</button>
+      <h2 class="modal-title">🎵 نوایِ سرزمین</h2>
+      <p class="modal-desc">موسیقی پس‌زمینه دلخواهت را انتخاب کن:</p>
+      <div class="music-list">
+        <button class="music-item active" data-track="music.mp3">
+          <span>🎼 نوای پیش‌فرضِ آبادینو (music.mp3)</span>
+          <span class="tag-active">فعال</span>
+        </button>
+        <label class="music-upload-box">
+          <span>📂 بارگذاری آهنگ دلخواه از دستگاه (MP3 / WAV)</span>
+          <input type="file" id="custom-music-file" accept="audio/*" hidden />
+        </label>
+      </div>
+    </div>
+  </div>
 
-    function openModalSmooth(modalEl) {
-      if (!modalEl) return;
-      modalEl.classList.remove("closing");
-      modalEl.classList.remove("hidden");
-    }
-    function closeModalSmooth(modalEl, afterClose) {
-      if (!modalEl || modalEl.classList.contains("hidden") || modalEl.classList.contains("closing")) return;
-      modalEl.classList.add("closing");
-      setTimeout(() => {
-        modalEl.classList.add("hidden");
-        modalEl.classList.remove("closing");
-        if (afterClose) afterClose();
-      }, 420);
-    }
+  <!-- مودال قوانین و راهنما -->
+  <div id="modal-rules" class="modal-backdrop hidden">
+    <div class="modal-card modal-scroll">
+      <button class="modal-close" data-close="modal-rules">✕</button>
+      <h2 class="modal-title">📜 قوانین و راهنمای آبادینو</h2>
+      <ul class="rules-list">
+        <li><strong>۱. مالکیت سرزمین:</strong> هر بازیکن می‌تواند در یکی از نقاط آزاد نقشه ایران، آبادی خود را بنیان بگذارد.</li>
+        <li><strong>۲. احترام به حریم دیگران:</strong> آبادی‌ها باید فاصله استاندارد از یکدیگر داشته باشند تا فضای رشد داشته باشند.</li>
+        <li><strong>۳. نام‌گذاری شایسته:</strong> انتخاب نام‌های توهین‌آمیز برای سازنده یا آبادی مجاز نیست.</li>
+        <li><strong>۴. پیشرفت تدریجی:</strong> با جمع‌آوری منابع و ساخت بناها، آبادی خود را از یک روستا به شهری باشکوه تبدیل کنید.</li>
+        <li><strong>۵. ذخیره خودکار:</strong> تمامی اطلاعات حساب و مکان آبادی شما به‌صورت خودکار ذخیره می‌شود.</li>
+      </ul>
+    </div>
+  </div>
 
-    if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) document.getElementById("webview-banner").classList.remove("hidden");
-    if (window.ABADINO_VISUALS) window.ABADINO_VISUALS.initAmbientBackground(() => settings);
+  <!-- مودال تنظیمات -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-settings">✕</button>
+      <h2 class="modal-title">⚙️ تنظیمات بازی</h2>
+      <div class="form-stack">
+        <label class="slider-group">
+          <div class="slider-head">
+            <span>صدای کل بازی</span>
+            <strong id="val-master-vol">۸۵٪</strong>
+          </div>
+          <input type="range" id="range-master-vol" min="0" max="100" value="85" />
+        </label>
 
-    const bgmAudio = document.getElementById("bgm-audio"), narratorAudio = document.getElementById("narrator-audio"), storyAudio = document.getElementById("story-audio"), audioLoadingToast = document.getElementById("audio-loading-toast");
-    let sfxCtx = null, isDucking = false, volumeFadeTimer = null, storyBlobLoaded = false, activePlayToken = 0;
+        <label class="slider-group">
+          <div class="slider-head">
+            <span>صدای موسیقی پس‌زمینه</span>
+            <strong id="val-music-vol">۶۰٪</strong>
+          </div>
+          <input type="range" id="range-music-vol" min="0" max="100" value="60" />
+        </label>
 
-    async function preloadStoryToMemory() {
-      if (storyBlobLoaded) return;
-      try { const res = await fetch("story.mp3"); if (!res.ok) return; storyAudio.src = URL.createObjectURL(await res.blob()); storyAudio.load(); storyBlobLoaded = true; } catch (e) {}
-    }
+        <label class="slider-group">
+          <div class="slider-head">
+            <span>صدای راوی (حاج‌کریم)</span>
+            <strong id="val-voice-vol">۹۵٪</strong>
+          </div>
+          <input type="range" id="range-voice-vol" min="0" max="100" value="95" />
+        </label>
 
-    const getEffectiveMusicVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.musicVol / 100) * (isDucking ? 0.24 : 1)));
-    const getEffectiveNarratorVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.narratorVol / 100)));
-    const getEffectiveSfxVol = () => settings.muted ? 0 : Math.max(0, Math.min(1, (settings.masterVol / 100) * (settings.sfxVol / 100)));
+        <label class="slider-group">
+          <div class="slider-head">
+            <span>افکت‌های صوتی دکمه‌ها</span>
+            <strong id="val-sfx-vol">۸۰٪</strong>
+          </div>
+          <input type="range" id="range-sfx-vol" min="0" max="100" value="80" />
+        </label>
 
-    function rampBgmVolume(target) {
-      clearInterval(volumeFadeTimer);
-      volumeFadeTimer = setInterval(() => {
-        const d = target - bgmAudio.volume;
-        if (Math.abs(d) < 0.02) { bgmAudio.volume = target; clearInterval(volumeFadeTimer); }
-        else bgmAudio.volume = Math.max(0, Math.min(1, bgmAudio.volume + d * 0.25));
-      }, 45);
-    }
+        <div class="toggle-row">
+          <span>حالت بی‌صدا (Mute)</span>
+          <input type="checkbox" id="chk-mute-all" />
+        </div>
+      </div>
+    </div>
+  </div>
 
-    function syncAllVolumes() { rampBgmVolume(getEffectiveMusicVol()); narratorAudio.volume = storyAudio.volume = getEffectiveNarratorVol(); }
-    function startBgm() { bgmAudio.volume = getEffectiveMusicVol(); bgmAudio.play().catch(() => {}); syncAllVolumes(); }
-    function duckMusic(speaking) { isDucking = speaking; rampBgmVolume(getEffectiveMusicVol()); }
+  <!-- مودال حساب کاربری -->
+  <div id="modal-account" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-account">✕</button>
+      <h2 class="modal-title">👤 حساب کاربری سازنده</h2>
 
-    function playUiChime(freq = 587.33, baseVol = 0.14) {
-      vibrateTap(10);
-      const v = baseVol * getEffectiveSfxVol();
-      if (v <= 0.002) return;
-      try {
-        if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (sfxCtx.state === "suspended") sfxCtx.resume();
-        const now = sfxCtx.currentTime, o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
-        o.type = "sine"; o.frequency.setValueAtTime(freq, now);
-        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(v, now + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-        o.connect(g); g.connect(sfxCtx.destination); o.start(now); o.stop(now + 0.3);
-      } catch (e) {}
-    }
+      <!-- حالت دارای حساب -->
+      <div id="account-logged-in" class="form-stack hidden">
+        <div class="account-box">
+          <p>نام سازنده: <strong id="acc-name">—</strong></p>
+          <p>نام آبادی: <strong id="acc-abadi">هنوز ساخته نشده</strong></p>
+          <p>مختصات: <strong id="acc-coords">—</strong></p>
+        </div>
+        <button id="btn-switch-account" class="btn-outline-small full-width">ورود به حساب دیگر / ثبت‌نام جدید</button>
+        <button id="btn-reset-account" class="btn-danger-small full-width">حذف حساب و شروع مجدد</button>
+      </div>
 
-    function safePlayAudio(audioEl) {
-      const token = ++activePlayToken;
-      audioEl.volume = getEffectiveNarratorVol();
-      audioEl.currentTime = 0;
-      const tryPlay = () => { if (token !== activePlayToken) return; audioLoadingToast.classList.add("hidden"); audioEl.play().catch(() => {}); };
-      if (audioEl.readyState >= 3) return tryPlay();
-      audioLoadingToast.classList.remove("hidden");
-      let done = false;
-      const finish = () => { if (done || token !== activePlayToken) return; done = true; audioEl.removeEventListener("canplay", finish); audioEl.removeEventListener("canplaythrough", finish); tryPlay(); };
-      audioEl.addEventListener("canplay", finish); audioEl.addEventListener("canplaythrough", finish);
-      if (audioEl.readyState === 0) audioEl.load();
-      setTimeout(finish, 4200);
-    }
+      <!-- حالت ورود / بازیابی حساب -->
+      <div id="account-logged-out" class="form-stack">
+        <p class="modal-desc">اگر قبلاً حساب ساخته‌اید وارد شوید، یا در آغاز سفر ثبت‌نام کنید.</p>
+        <form id="login-form" class="form-stack">
+          <label class="input-group">
+            <span>نام سازنده</span>
+            <input type="text" id="login-name" placeholder="نام ثبت‌شده شما" required />
+          </label>
+          <label class="input-group">
+            <span>گذرواژه</span>
+            <input type="password" id="login-pass" placeholder="گذرواژه شما" required />
+          </label>
+          <button type="submit" class="btn-royal-primary full-width">ورود به حساب</button>
+        </form>
+      </div>
+    </div>
+  </div>
 
-    const screens = {
-      intro: document.getElementById("stage-intro"), haji: document.getElementById("stage-haji"), auth: document.getElementById("card-auth"),
-      menu: document.getElementById("stage-menu"), world: document.getElementById("stage-world"), story: document.getElementById("stage-story"),
-      survey: document.getElementById("stage-survey"), settings: document.getElementById("stage-settings"), support: document.getElementById("stage-support")
-    };
-    const globalBackBtn = document.getElementById("global-back-btn");
-    const storyEngine = window.ABADINO_VISUALS ? window.ABADINO_VISUALS.createStoryEngine(storyAudio) : null;
-    let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], villageInited = false, authResolved = false;
+  <!-- کانتینر اعلان‌های کوتاه (Toast) -->
+  <div id="toast-container" class="toast-container"></div>
 
-    function showScreen(name) {
-      currentScreen = name;
-      Object.values(screens).forEach(el => { el.classList.add("hidden"); el.classList.remove("closing"); });
-      if (name !== "village" && window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.close();
-      globalBackBtn.classList.toggle("hidden", ["intro", "menu", "world", "survey", "settings", "support", "village"].includes(name));
-      if (name !== "story" && storyEngine) storyEngine.stop();
-      if (screens[name]) screens[name].classList.remove("hidden");
-    }
-
-    globalBackBtn.addEventListener("click", () => {
-      playUiChime(440, 0.09); activePlayToken++; audioLoadingToast.classList.add("hidden");
-      narratorAudio.pause(); storyAudio.pause(); duckMusic(false);
-      if (currentScreen === "haji") showScreen("intro"); else if (currentScreen === "auth") startHajiScene(); else showScreen("menu");
-    });
-
-    const HAJI_SEGMENTS = [
-      { text: "درود بر تو مسافرِ خوش‌قدم... به سرزمینِ آبادینو خوش آمدی.", end: 0.24 },
-      { text: "اینجا، شکوهِ ایرانِ باستان در انتظارِ دستانِ سازنده‌ی توست.", end: 0.46 },
-      { text: "از یک چشمه‌ی زلال در دلِ این خاک، می‌توانی باغ‌ها برویانی، کاروان‌ها به راه بیندازی، و تمدنی بنا کنی که نامش در تاریخ بماند.", end: 0.80 },
-      { text: "اگر آماده‌ای تا سرزمینِ خودت را از نو بسازی... قدم پیش بگذار!", end: 1.0 }
-    ];
-    const hajiSubtitle = document.getElementById("haji-subtitle"), btnGoRegister = document.getElementById("btn-go-register"), btnSkipHaji = document.getElementById("btn-skip-haji");
-
-    function startHajiScene() {
-      showScreen("haji"); btnGoRegister.classList.add("hidden"); btnSkipHaji.classList.remove("hidden");
-      let lastIdx = -1; hajiSubtitle.textContent = HAJI_SEGMENTS[0].text;
-      narratorAudio.ontimeupdate = () => {
-        if (!narratorAudio.duration || !isFinite(narratorAudio.duration)) return;
-        const p = narratorAudio.currentTime / narratorAudio.duration;
-        const idx = HAJI_SEGMENTS.findIndex(s => p < s.end);
-        const safe = idx === -1 ? 3 : idx;
-        if (safe !== lastIdx) { lastIdx = safe; hajiSubtitle.textContent = HAJI_SEGMENTS[safe].text; }
-      };
-      narratorAudio.onended = () => { duckMusic(false); btnGoRegister.classList.remove("hidden"); btnSkipHaji.classList.add("hidden"); };
-      duckMusic(true); safePlayAudio(narratorAudio);
-    }
-
-    screens.intro.addEventListener("click", async () => {
-      passedIntro = true;
-      playUiChime(523.25, 0.12);
-      preloadStoryToMemory();
-      startBgm();
-
-      let wasRegistered = false;
-      try { wasRegistered = localStorage.getItem("abadino_registered_v1") === "1"; } catch (e) {}
-
-      if (currentUser) {
-        await loadUserAndOpenMenu(currentUser);
-      } else if (wasRegistered && !authResolved) {
-        showScreen("menu");
-      } else if (!wasRegistered) {
-        startHajiScene();
-      } else {
-        showScreen("auth");
-      }
-    });
-
-    document.getElementById("btn-open-story").addEventListener("click", async () => {
-      playUiChime(587.33, 0.11); showScreen("story"); duckMusic(true);
-      storyAudio.onended = () => { if (storyEngine) storyEngine.stop(); duckMusic(false); showScreen("menu"); };
-      if (storyEngine) storyEngine.start();
-      if (!storyBlobLoaded) { audioLoadingToast.classList.remove("hidden"); await preloadStoryToMemory(); }
-      safePlayAudio(storyAudio);
-    });
-
-    document.getElementById("btn-skip-story").addEventListener("click", () => {
-      playUiChime(440, 0.09); activePlayToken++; audioLoadingToast.classList.add("hidden");
-      if (storyEngine) storyEngine.stop(); storyAudio.pause(); duckMusic(false); showScreen("menu");
-    });
-
-    const hajiDialogueBox = document.getElementById("haji-dialogue-box"), storyDialogueBox = document.getElementById("story-dialogue-box");
-    const rangeMaster = document.getElementById("range-master"), valMaster = document.getElementById("val-master");
-    const rangeMusic = document.getElementById("range-music"), valMusic = document.getElementById("val-music");
-    const rangeSfx = document.getElementById("range-sfx"), valSfx = document.getElementById("val-sfx");
-    const rangeNarrator = document.getElementById("range-narrator"), valNarrator = document.getElementById("val-narrator");
-    const toggleMute = document.getElementById("toggle-mute"), toggleDayNight = document.getElementById("toggle-daynight"), toggleSubtitles = document.getElementById("toggle-subtitles"), toggleGfx = document.getElementById("toggle-gfx"), toggleHaptics = document.getElementById("toggle-haptics");
-    const inputDisplayName = document.getElementById("input-display-name"), settingsStatus = document.getElementById("settings-status"), menuUsername = document.getElementById("menu-username");
-
-    function updateSliderVisual(el, valEl, val) { el.value = val; el.style.setProperty("--val", `${val}%`); valEl.textContent = `${val}%`; }
-    function syncSettingsUI() {
-      updateSliderVisual(rangeMaster, valMaster, settings.masterVol); updateSliderVisual(rangeMusic, valMusic, settings.musicVol);
-      updateSliderVisual(rangeSfx, valSfx, settings.sfxVol); updateSliderVisual(rangeNarrator, valNarrator, settings.narratorVol);
-      toggleMute.classList.toggle("on", settings.muted); toggleDayNight.classList.toggle("on", settings.realDayNight);
-      toggleSubtitles.classList.toggle("on", settings.subtitles); toggleGfx.classList.toggle("on", settings.highGraphics); toggleHaptics.classList.toggle("on", settings.haptics);
-      hajiDialogueBox.style.opacity = storyDialogueBox.style.opacity = settings.subtitles ? "1" : "0";
-      document.body.classList.toggle("low-gfx", !settings.highGraphics); syncAllVolumes();
-    }
-    syncSettingsUI();
-
-    [[rangeMaster, valMaster, "masterVol"], [rangeMusic, valMusic, "musicVol"], [rangeSfx, valSfx, "sfxVol"], [rangeNarrator, valNarrator, "narratorVol"]].forEach(([el, v, k]) => {
-      el.addEventListener("input", () => { settings[k] = Number(el.value); if (settings[k] > 0 && settings.muted) settings.muted = false; saveSettings(); syncSettingsUI(); });
-    });
-    [[toggleMute, "muted"], [toggleDayNight, "realDayNight"], [toggleSubtitles, "subtitles"], [toggleGfx, "highGraphics"], [toggleHaptics, "haptics"]].forEach(([btn, k]) => {
-      btn.addEventListener("click", () => { settings[k] = !settings[k]; saveSettings(); playUiChime(settings[k] ? 622 : 440, 0.1); syncSettingsUI(); });
-    });
-
-    document.getElementById("btn-open-settings").addEventListener("click", () => {
-      playUiChime(587, 0.1); settingsStatus.className = "status-msg";
-      inputDisplayName.value = (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "";
-      openModalSmooth(screens.settings);
-    });
-    document.getElementById("btn-close-settings").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.settings); });
-    document.getElementById("btn-save-display-name").addEventListener("click", async () => {
-      const n = inputDisplayName.value.trim(); if (n.length < 2) return showStatus(settingsStatus, "نام نمایشی باید حداقل ۲ حرف باشد.", true);
-      menuUsername.textContent = n; if (currentPlayerData) currentPlayerData.username = n;
-      if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { username: n }, { merge: true }); } catch (e) {}
-      playUiChime(659, 0.12); showStatus(settingsStatus, "نام نمایشی با موفقیت تغییر کرد ✓", false);
-    });
-    document.getElementById("btn-reset-settings").addEventListener("click", () => {
-      settings = { ...DEFAULT_SETTINGS }; saveSettings(); playUiChime(523, 0.11); syncSettingsUI();
-      showStatus(settingsStatus, "تنظیمات به حالت پیش‌فرض بازگشت ✓", false);
-    });
-
-    const starBtns = Array.from(document.querySelectorAll(".star-btn")), ratingMoodLabel = document.getElementById("rating-mood-label"), surveyComment = document.getElementById("survey-comment"), surveyStatus = document.getElementById("survey-status"), reviewsListEl = document.getElementById("reviews-list"), reviewsStatsEl = document.getElementById("reviews-stats");
-    let selectedRating = 0, localReviewsCache = [];
-    const RATING_MOODS = ["", "نیاز به بهبود جدی دارد 🛠️", "معمولی بود، جای پیشرفت دارد 🌤️", "خوب و سرگرم‌کننده بود 👍", "عالی و خیلی جذاب بود! 🌟", "شاهکار و بی‌نظیر بود! 👑✨"];
-    const paintStars = c => starBtns.forEach(b => b.classList.toggle("lit", Number(b.dataset.val) <= c));
-    starBtns.forEach(b => {
-      const v = Number(b.dataset.val);
-      b.addEventListener("mouseenter", () => paintStars(v)); b.addEventListener("mouseleave", () => paintStars(selectedRating));
-      b.addEventListener("click", () => { selectedRating = v; paintStars(v); ratingMoodLabel.textContent = RATING_MOODS[v]; playUiChime(392 + v * 52, 0.12); });
-    });
-
-    async function loadReviewsFromDb() {
-      if (fbDb && fbMods.getDocs) { try { const snap = await fbMods.getDocs(fbMods.collection(fbDb, REVIEWS_COL)); localReviewsCache = []; snap.forEach(d => localReviewsCache.push(d.data())); localReviewsCache.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)); } catch (e) {} }
-      const avg = localReviewsCache.length ? (localReviewsCache.reduce((a, r) => a + (Number(r.rating) || 5), 0) / localReviewsCache.length).toFixed(1) : "5.0";
-      reviewsStatsEl.innerHTML = `میانگین: <strong>${toFa(avg)}</strong> از ۵ | <strong>${toFa(localReviewsCache.length)}</strong> رأی`;
-      reviewsListEl.innerHTML = localReviewsCache.length
-        ? localReviewsCache.map(r => `<div class="review-card"><div class="review-card-top"><div class="review-author"><span class="review-avatar-badge">${esc((r.authorName || "ک")[0])}</span><span>${esc(r.authorName || "کدخدا")}</span></div><div class="review-stars">${"★".repeat(r.rating || 5)}${"☆".repeat(5 - (r.rating || 5))}</div></div><div class="review-body">${r.comment ? esc(r.comment) : '<span style="color:#64748b;font-style:italic;">امتیاز بدون متن ثبت شده است.</span>'}</div></div>`).join("")
-        : `<div class="empty-state-box">اولین نفری باش که به آبادینو امتیاز می‌دهد! ✨</div>`;
-    }
-    document.getElementById("btn-open-survey").addEventListener("click", () => { playUiChime(587, 0.1); surveyStatus.className = "status-msg"; openModalSmooth(screens.survey); loadReviewsFromDb(); });
-    document.getElementById("btn-close-survey").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.survey); });
-    document.getElementById("btn-submit-survey").addEventListener("click", async () => {
-      if (selectedRating < 1) return showStatus(surveyStatus, "لطفاً اول از ۱ تا ۵ ستاره انتخاب کن ⭐", true);
-      const rev = { uid: currentUser ? currentUser.uid : "g_" + Date.now(), authorName: (currentPlayerData && currentPlayerData.username) || (currentUser && currentUser.displayName) || "کدخدا", rating: selectedRating, comment: surveyComment.value.trim(), createdAtMs: Date.now() };
-      if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, REVIEWS_COL, currentUser.uid), rev); } catch (e) {}
-      localReviewsCache = [rev, ...localReviewsCache.filter(r => r.uid !== rev.uid)]; surveyComment.value = "";
-      playUiChime(659, 0.13); loadReviewsFromDb(); showStatus(surveyStatus, "نظرت با موفقیت ثبت شد! ممنون از همراهیت 💛", false);
-    });
-
-    const supportSubject = document.getElementById("support-subject"), supportMessage = document.getElementById("support-message"), supportFileInput = document.getElementById("support-file-input"), supportFileChip = document.getElementById("support-file-chip"), supportFileName = document.getElementById("support-file-name"), supportStatus = document.getElementById("support-status"), supportTicketsList = document.getElementById("support-tickets-list");
-    let localTicketsCache = [], selectedSupportFile = null;
-    document.getElementById("btn-open-support").addEventListener("click", () => { playUiChime(587, 0.1); supportStatus.className = "status-msg"; openModalSmooth(screens.support); loadTicketsFromDb(); });
-    document.getElementById("btn-close-support").addEventListener("click", () => { playUiChime(440, 0.09); closeModalSmooth(screens.support); });
-    document.getElementById("btn-upload-file").addEventListener("click", () => { playUiChime(523, 0.09); supportFileInput.click(); });
-    supportFileInput.addEventListener("change", () => {
-      const f = supportFileInput.files && supportFileInput.files[0]; if (!f) return;
-      selectedSupportFile = f; supportFileName.textContent = `📎 ${f.name} (${toFa(Math.max(1, Math.round(f.size / 1024)))} کیلوبایت)`; supportFileChip.classList.remove("hidden");
-    });
-    document.getElementById("btn-remove-file").addEventListener("click", () => { selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden"); });
-
-    async function loadTicketsFromDb() {
-      if (fbDb && fbMods.getDocs && currentUser) { try { const snap = await fbMods.getDocs(fbMods.collection(fbDb, SUPPORT_COL)); localTicketsCache = []; snap.forEach(d => { if (d.data().uid === currentUser.uid) localTicketsCache.push(d.data()); }); localTicketsCache.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)); } catch (e) {} }
-      supportTicketsList.innerHTML = localTicketsCache.length
-        ? localTicketsCache.map(t => `<div class="review-card"><div class="review-card-top"><div class="review-author" style="color:var(--gold-light);">${esc(t.subject)}</div><span class="ticket-badge">${esc(t.status || "در انتظار بررسی")}</span></div><div class="review-body">${esc(t.message)}</div>${t.fileName ? `<div style="margin-top:6px;font-size:0.75rem;color:var(--turquoise-bright);">📎 پیوست: ${esc(t.fileName)}</div>` : ""}</div>`).join("")
-        : `<div class="empty-state-box">هنوز پیامی برای پشتیبانی ارسال نکرده‌اید.</div>`;
-    }
-    document.getElementById("btn-send-support").addEventListener("click", async () => {
-      const s = supportSubject.value.trim(), m = supportMessage.value.trim();
-      if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
-      if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.8.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
-      if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
-      localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
-      playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
-    });
-
-    let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
-    const PLAYERS_COL = "players_v8", REVIEWS_COL = "reviews_v8", SUPPORT_COL = "support_v8", CHATS_COL = "chats_v8", REPORTS_COL = "reports_v8";
-    const localChatsCache = {};
-    const getThreadId = (u1, u2) => [u1, u2].sort().join("__");
-
-    async function loadAllWorldAbadis() {
-      const list = [];
-      if (fbDb && fbMods.getDocs) {
-        try {
-          const snap = await fbMods.getDocs(fbMods.collection(fbDb, PLAYERS_COL));
-          snap.forEach(d => { const data = d.data(); if (data && data.abadiName) list.push(data); });
-          list.sort((a, b) => ((b.endorsedBy?.length || 0) - (a.endorsedBy?.length || 0)) || ((a.createdAtMs || 0) - (b.createdAtMs || 0)));
-        } catch (e) {}
-      }
-      allWorldAbadis = list; return list;
-    }
-
-    async function initFirebase() {
-      try {
-        const [appMod, authMod, dbMod] = await Promise.all([
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
-        ]);
-        const app = appMod.initializeApp({
-          apiKey: "AIzaSyBElP3rnhWdOo90BQGadmKbL8LNARPgcoE",
-          authDomain: "abadino-61020.firebaseapp.com",
-          projectId: "abadino-61020",
-          storageBucket: "abadino-61020.firebasestorage.app",
-          messagingSenderId: "858421828579",
-          appId: "1:858421828579:web:7d81f8afded6d81977ded6"
-        });
-        fbAuth = authMod.getAuth(app); fbDb = dbMod.getFirestore(app); fbProvider = new authMod.GoogleAuthProvider(); fbMods = { ...authMod, ...dbMod };
-        authMod.onAuthStateChanged(fbAuth, async (user) => {
-          currentUser = user;
-          authResolved = true;
-          if (!user) {
-            try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
-            currentPlayerData = null;
-            if (!passedIntro) return;
-            document.getElementById("btn-google-login").disabled = false;
-            document.getElementById("auth-status").className = "status-msg";
-            if (currentScreen !== "haji") showScreen("auth");
-            return;
-          }
-          try { localStorage.setItem("abadino_registered_v1", "1"); } catch (e) {}
-          if (!passedIntro) return;
-          narratorAudio.pause();
-          duckMusic(false);
-          await loadUserAndOpenMenu(user);
-        });
-      } catch (e) {}
-    }
-    initFirebase();
-
-    async function loadUserAndOpenMenu(user) {
-      try { const snap = await fbMods.getDoc(fbMods.doc(fbDb, PLAYERS_COL, user.uid)); currentPlayerData = snap.exists() ? snap.data() : null; menuUsername.textContent = (currentPlayerData && currentPlayerData.username) || user.displayName || "کدخدا"; }
-      catch (e) { menuUsername.textContent = user.displayName || "کدخدا"; }
-      showScreen("menu");
-    }
-
-    async function proceedAfterHaji() { playUiChime(523, 0.1); activePlayToken++; audioLoadingToast.classList.add("hidden"); narratorAudio.pause(); duckMusic(false); if (currentUser) await loadUserAndOpenMenu(currentUser); else showScreen("auth"); }
-    btnGoRegister.addEventListener("click", proceedAfterHaji); btnSkipHaji.addEventListener("click", proceedAfterHaji);
-
-    const btnGoogleLogin = document.getElementById("btn-google-login"), authStatus = document.getElementById("auth-status");
-    btnGoogleLogin.addEventListener("click", async () => {
-      playUiChime(523, 0.1);
-      if (!fbAuth) { showStatus(authStatus, "در حال اتصال به سرور گوگل...", true); await initFirebase(); return; }
-      btnGoogleLogin.disabled = true; showStatus(authStatus, "در حال اتصال به حساب گوگل...", false);
-      try { await fbMods.signInWithPopup(fbAuth, fbProvider); }
-      catch (err) { showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btnGoogleLogin.disabled = false; }
-    });
-
-    function ensureVillageReady() {
-      if (!villageInited && window.ABADINO_VILLAGE) {
-        window.ABADINO_VILLAGE.init({
-          playChime: playUiChime,
-          toFa,
-          onBackToWorld: () => showScreen("world")
-        });
-        villageInited = true;
-      }
-    }
-
-    if (window.ABADINO_MAP) {
-      window.ABADINO_MAP.init({
-        getCurrentUser: () => currentUser,
-        getCurrentPlayer: () => currentPlayerData,
-        toFa, esc, playChime: playUiChime, showStatus,
-        onBackToMenu: () => showScreen("menu"),
-        onSaveAbadi: async ({ username, abadiName, province, city, referralCode }) => {
-          if (!currentUser || !fbDb) return false;
-          const data = { uid: currentUser.uid, email: currentUser.email, username, abadiName, province, city, referralCode, endorsedBy: [], size: "روستای نوپا", mood: "شاد", createdAtMs: Date.now() };
-          try {
-            await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), data);
-            currentPlayerData = data; menuUsername.textContent = username;
-            window.ABADINO_MAP.setAbadis(await loadAllWorldAbadis());
-            return true;
-          } catch (e) { return false; }
-        },
-        onRenameAbadi: async (newName) => {
-          if (!currentUser || !fbDb || !currentPlayerData) return;
-          currentPlayerData.abadiName = newName;
-          try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid), { abadiName: newName }, { merge: true }); } catch (e) {}
-          window.ABADINO_MAP.setAbadis(await loadAllWorldAbadis());
-        },
-        onEndorseAbadi: async (targetUid) => {
-          if (!currentUser || !fbDb || targetUid === currentUser.uid) return null;
-          const target = allWorldAbadis.find(x => x.uid === targetUid);
-          if (!target) return null;
-          const list = Array.isArray(target.endorsedBy) ? [...target.endorsedBy] : [];
-          if (list.includes(currentUser.uid)) return list.length;
-          list.push(currentUser.uid); target.endorsedBy = list;
-          try { await fbMods.setDoc(fbMods.doc(fbDb, PLAYERS_COL, targetUid), { endorsedBy: list }, { merge: true }); return list.length; }
-          catch (e) { return null; }
-        },
-        onSendQuickMessage: async (targetUid, text) => {
-          if (!currentUser) return;
-          const tid = getThreadId(currentUser.uid, targetUid);
-          const cur = localChatsCache[tid] || { fromUid: currentUser.uid, toUid: targetUid, status: "accepted", messages: [] };
-          cur.messages = [...(cur.messages || []), { senderUid: currentUser.uid, text, ts: Date.now() }];
-          localChatsCache[tid] = cur;
-          if (fbDb && fbMods.setDoc) try { await fbMods.setDoc(fbMods.doc(fbDb, CHATS_COL, tid), cur, { merge: true }); } catch (e) {}
-        },
-        onGetChatThread: async (targetUid) => {
-          if (!currentUser) return null;
-          const tid = getThreadId(currentUser.uid, targetUid);
-          if (fbDb && fbMods.getDoc) {
-            try { const snap = await fbMods.getDoc(fbMods.doc(fbDb, CHATS_COL, tid)); if (snap.exists()) { localChatsCache[tid] = snap.data(); return localChatsCache[tid]; } } catch (e) {}
-          }
-          return localChatsCache[tid] || null;
-        },
-        onRequestChat: async (targetUid) => {
-          if (!currentUser) return;
-          const tid = getThreadId(currentUser.uid, targetUid);
-          const payload = { fromUid: currentUser.uid, toUid: targetUid, status: "pending", messages: [] };
-          localChatsCache[tid] = payload;
-          if (fbDb && fbMods.setDoc) try { await fbMods.setDoc(fbMods.doc(fbDb, CHATS_COL, tid), payload, { merge: true }); } catch (e) {}
-        },
-        onRespondChat: async (targetUid, decision) => {
-          if (!currentUser) return;
-          const tid = getThreadId(currentUser.uid, targetUid);
-          const cur = localChatsCache[tid] || { messages: [] };
-          cur.status = decision;
-          localChatsCache[tid] = cur;
-          if (fbDb && fbMods.setDoc) try { await fbMods.setDoc(fbMods.doc(fbDb, CHATS_COL, tid), { status: decision }, { merge: true }); } catch (e) {}
-        },
-        onSendChatMessage: async (targetUid, text) => {
-          if (!currentUser) return;
-          const tid = getThreadId(currentUser.uid, targetUid);
-          const cur = localChatsCache[tid] || { status: "accepted", messages: [] };
-          cur.messages = [...(cur.messages || []), { senderUid: currentUser.uid, text, ts: Date.now() }];
-          localChatsCache[tid] = cur;
-          if (fbDb && fbMods.setDoc) try { await fbMods.setDoc(fbMods.doc(fbDb, CHATS_COL, tid), cur, { merge: true }); } catch (e) {}
-        },
-        onReportAbadi: async (targetUid, reason) => {
-          if (!currentUser || !fbDb) return;
-          try { await fbMods.setDoc(fbMods.doc(fbDb, REPORTS_COL, `${currentUser.uid}_${Date.now()}`), { reporterUid: currentUser.uid, targetUid, reason, createdAtMs: Date.now() }); } catch (e) {}
-        },
-        onEnterVillage: () => {
-          ensureVillageReady();
-          if (window.ABADINO_VILLAGE) {
-            window.ABADINO_VILLAGE.openWithClouds(currentPlayerData, allWorldAbadis, () => {
-              showScreen("village");
-            });
-          }
-        }
-      });
-    }
-
-    document.getElementById("btn-enter-land").addEventListener("click", async () => {
-      playUiChime(659, 0.12); showScreen("world");
-      const list = await loadAllWorldAbadis();
-      if (window.ABADINO_MAP) window.ABADINO_MAP.open(list);
-    });
-
-    const logoutModal = document.getElementById("modal-confirm-logout");
-    document.getElementById("btn-logout-menu").addEventListener("click", () => {
-      playUiChime(493.88, 0.1);
-      openModalSmooth(logoutModal);
-    });
-    document.getElementById("btn-cancel-logout").addEventListener("click", () => {
-      playUiChime(440, 0.09);
-      closeModalSmooth(logoutModal);
-    });
-    document.getElementById("btn-close-logout-modal").addEventListener("click", () => {
-      playUiChime(440, 0.09);
-      closeModalSmooth(logoutModal);
-    });
-    document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
-      playUiChime(392, 0.12);
-      closeModalSmooth(logoutModal, async () => {
-        try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
-        if (fbAuth) await fbMods.signOut(fbAuth);
-        showScreen("auth");
-      });
-    });
-
-    document.getElementById("btn-reset-test").addEventListener("click", async () => {
-      if (!currentUser || !fbDb) return;
-      try { await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid)); currentPlayerData = null; alert("اکانت تست شما با موفقیت پاک شد!"); }
-      catch (e) { alert("خطا در پاک کردن اکانت تست."); }
-    });
-  </script>
+  <script src="data.js"></script>
+  <script src="story.js"></script>
+  <script src="map.js"></script>
+  <script src="village-audio.js"></script>
+  <script src="village-terrain.js"></script>
+  <script src="village-wildlife.js"></script>
+  <script src="village-economy.js"></script>
+  <script src="village-buildings.js"></script>
+  <script src="village-citizens.js"></script>
+  <script src="village-hud.js"></script>
+  <script src="village.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>
