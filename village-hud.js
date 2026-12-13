@@ -3,7 +3,7 @@
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
-  const WELCOME_SEEN_KEY = "abadino_haji_village_welcome_v2";
+  const WELCOME_SEEN_KEY = "abadino_haji_village_welcome_v3";
   const WELCOME_TEXT =
     "خوش آمدی کدخدایِ جوان! این دشتِ پهناور از امروز زیرِ سایه‌ی دست‌های تو جان می‌گیرد؛ زمین چشم‌به‌راهِ اراده‌ی توست تا از این دیارِ خاموش، آبادی‌ای بنا کنی که نامش زبانزدِ روزگار شود.";
 
@@ -19,24 +19,30 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const voice = s ? (Number(s.narratorVol ?? s.voiceVol) || 100) / 100 : 1.0;
       return Math.max(0, Math.min(1, master * voice));
     } catch (e) {
-      return 0.85;
+      return 0.9;
     }
   }
 
-  // آماده‌سازی فایل صوتی در لحظه لمس دکمه ورود تا مرورگر موبایل پخش را مسدود نکند
-  function prepareAudioOnGesture() {
-    if (hasSeenWelcome()) return;
-    try {
+  function getOrCreateAudio() {
+    if (!welcomeAudio) {
+      welcomeAudio = document.getElementById("haji-welcome-audio");
       if (!welcomeAudio) {
-        welcomeAudio = new Audio("haji_welcome.mp3?v=" + Date.now());
+        welcomeAudio = new Audio("haji_welcome.mp3");
         welcomeAudio.preload = "auto";
       }
-      welcomeAudio.volume = 0;
-      const p = welcomeAudio.play();
+    }
+    return welcomeAudio;
+  }
+
+  function prepareAudioOnGesture() {
+    try {
+      const a = getOrCreateAudio();
+      a.volume = 0;
+      const p = a.play();
       if (p && typeof p.then === "function") {
         p.then(() => {
-          welcomeAudio.pause();
-          welcomeAudio.currentTime = 0;
+          a.pause();
+          a.currentTime = 0;
         }).catch(() => {});
       }
     } catch (e) {}
@@ -52,7 +58,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         welcomeAudio.pause();
         welcomeAudio.currentTime = 0;
       } catch (e) {}
-      welcomeAudio = null;
     }
   }
 
@@ -74,22 +79,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
-  function hasSeenWelcome() {
-    try {
-      return localStorage.getItem(WELCOME_SEEN_KEY) === "1";
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function resetWelcomeForTest() {
-    try {
-      localStorage.removeItem(WELCOME_SEEN_KEY);
-    } catch (e) {}
-  }
-
   function showFirstTimeWelcome() {
-    if (hasSeenWelcome() || overlayEl) return;
+    if (overlayEl) return;
 
     const stage = document.getElementById("stage-village") || document.body;
 
@@ -99,12 +90,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     overlayEl.style.cssText = [
       "position:fixed",
       "inset:0",
-      "z-index:9500",
+      "z-index:99999",
       "display:flex",
       "flex-direction:column",
       "justify-content:flex-end",
       "align-items:center",
-      "padding:16px 14px 26px",
+      "padding:16px 14px 28px",
       "background:radial-gradient(circle at 50% 45%, rgba(15,10,5,0.12), rgba(10,6,3,0.52))",
       "opacity:0",
       "transform:translateY(14px)",
@@ -120,11 +111,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       "display:flex",
       "align-items:flex-end",
       "gap:12px",
-      "background:linear-gradient(180deg, rgba(44,28,15,0.96), rgba(26,16,8,0.98))",
+      "background:linear-gradient(180deg, rgba(44,28,15,0.97), rgba(26,16,8,0.99))",
       "border:2px solid #d49b38",
       "border-radius:18px",
       "padding:14px 16px",
-      "box-shadow:0 16px 40px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,232,175,0.28)"
+      "box-shadow:0 16px 40px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,232,175,0.28)"
     ].join(";");
 
     const avatarWrap = document.createElement("div");
@@ -248,12 +239,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const vol = getVoiceVolume();
     if (vol > 0.01) {
       try {
-        if (!welcomeAudio) {
-          welcomeAudio = new Audio("haji_welcome.mp3?v=" + Date.now());
-        }
-        welcomeAudio.currentTime = 0;
-        welcomeAudio.volume = vol;
-        welcomeAudio.play().catch(() => {});
+        const a = getOrCreateAudio();
+        a.currentTime = 0;
+        a.volume = vol;
+        a.play().catch(() => {});
       } catch (e) {}
     }
   }
@@ -269,7 +258,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     prepareAudioOnGesture,
     showFirstTimeWelcome,
-    resetWelcomeForTest,
     closeWelcome,
     close
   };
