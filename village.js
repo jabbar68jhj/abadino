@@ -1,8 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - دکمه «شمال» بدون عملکرد (هیچ اتفاقی نمی‌افتد)
-   - دکمه نشانگر/مرکز بازگشت به حالت اصلی (دورترین نما و وسط نقشه)
-   - رفع مشکل صدای رودخانه + صدای ملایم و کمی بیشتر روز (پرنده و کلاغ) و شب (جیرجیرک و جغد)
+   - اتصال به village-hud.js جهت نمایش خوش‌آمدگویی حاج‌کریم بلافاصله پس از کنار رفتن ابرها
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -75,6 +73,7 @@ window.ABADINO_VILLAGE = (() => {
   let cloudProgress = 0;
   let cloudPuffs = [];
   let onCloudsCoveredCallback = null;
+  let onCloudsClearedCallback = null;
 
   function getTerrain() {
     return window.ABADINO_TERRAIN || null;
@@ -238,7 +237,6 @@ window.ABADINO_VILLAGE = (() => {
       ambWindFilter.connect(ambWindGain);
       ambWindGain.connect(ambMasterGain);
 
-      // کانال اختصاصی صدای جریان نرم آب (پشتیبان مطمئن برای نزدیکی رودخانه)
       const riverSrc = ambCtx.createBufferSource();
       riverSrc.buffer = noiseBuf;
       riverSrc.loop = true;
@@ -291,7 +289,6 @@ window.ABADINO_VILLAGE = (() => {
     osc.stop(now + 0.25);
   }
 
-  // صدای ملایم کلاغ در روز
   function playGentleCrow(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
@@ -312,7 +309,6 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  // صدای ملایم جیرجیرک در شب
   function playGentleNightCricket(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
@@ -332,7 +328,6 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  // صدای ملایم جغد در شب
   function playGentleNightOwl(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
@@ -434,7 +429,7 @@ window.ABADINO_VILLAGE = (() => {
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
     compassBtn.addEventListener("click", () => {
-      // عمداً هیچ کاری انجام نمی‌دهد
+      // بدون عملکرد
     });
 
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
@@ -536,11 +531,12 @@ window.ABADINO_VILLAGE = (() => {
     cloudCtx = cloudCanvas.getContext("2d");
   }
 
-  function startCloudTransition(onCovered) {
+  function startCloudTransition(onCovered, onCleared) {
     ensureCloudLayer();
     cloudCanvas.width = window.innerWidth;
     cloudCanvas.height = window.innerHeight;
     onCloudsCoveredCallback = onCovered;
+    onCloudsClearedCallback = onCleared || null;
 
     cloudPuffs = [];
     for (let r = 0; r < 5; r++) {
@@ -575,7 +571,16 @@ window.ABADINO_VILLAGE = (() => {
       }
     } else {
       cloudProgress = Math.min(1, cloudProgress + dt * 1.15);
-      if (cloudProgress >= 1) { cloudActive = false; cloudCtx.clearRect(0, 0, w, h); return; }
+      if (cloudProgress >= 1) {
+        cloudActive = false;
+        cloudCtx.clearRect(0, 0, w, h);
+        if (onCloudsClearedCallback) {
+          const clearedCb = onCloudsClearedCallback;
+          onCloudsClearedCallback = null;
+          clearedCb();
+        }
+        return;
+      }
     }
 
     for (const p of cloudPuffs) {
@@ -825,7 +830,6 @@ window.ABADINO_VILLAGE = (() => {
       targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
-    // دکمه GPS / نشانگر: بازگشت به حالت اصلی (دورترین نما و وسط نقشه)
     document.getElementById("btn-village-center").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
@@ -851,6 +855,7 @@ window.ABADINO_VILLAGE = (() => {
     cloudActive = false;
     stopAmbientAudio();
     resumeMenuBgm();
+    if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     const stage = document.getElementById("stage-village");
@@ -918,25 +923,33 @@ window.ABADINO_VILLAGE = (() => {
 
       const threePromise = loadThreeJS();
 
-      startCloudTransition(async () => {
-        if (onSwitchScreen) onSwitchScreen();
-        setupVillageHUD();
-        const stage = document.getElementById("stage-village");
-        if (stage) stage.classList.remove("hidden");
+      startCloudTransition(
+        async () => {
+          if (onSwitchScreen) onSwitchScreen();
+          setupVillageHUD();
+          const stage = document.getElementById("stage-village");
+          if (stage) stage.classList.remove("hidden");
 
-        try {
-          const THREE = await threePromise;
-          buildScene(THREE);
-          if (renderer && camera) {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            const fittedMaxDist = getDynamicMaxCamDist();
-            camDist = fittedMaxDist;
-            targetCamDist = fittedMaxDist;
+          try {
+            const THREE = await threePromise;
+            buildScene(THREE);
+            if (renderer && camera) {
+              camera.aspect = window.innerWidth / window.innerHeight;
+              camera.updateProjectionMatrix();
+              renderer.setSize(window.innerWidth, window.innerHeight);
+              const fittedMaxDist = getDynamicMaxCamDist();
+              camDist = fittedMaxDist;
+              targetCamDist = fittedMaxDist;
+            }
+          } catch (e) {}
+        },
+        () => {
+          // بلافاصله بعد از کنار رفتن کامل ابرها، حاج‌کریم خوش‌آمد می‌گوید
+          if (window.ABADINO_VILLAGE_HUD) {
+            window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData);
           }
-        } catch (e) {}
-      });
+        }
+      );
 
       lastTime = performance.now();
       if (animId) cancelAnimationFrame(animId);
