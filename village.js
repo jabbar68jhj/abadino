@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | دره‌ی مربعی کویری محصور با کوهستان سه‌بعدی (village.js)
-   ۴ طرف کوه (مربع)، گذرگاه طبیعی شرق و غرب، رودخانه پیوسته شمال،
-   زمین یک‌تکه، قفل دوربین مثل کلش و دورنمایی کامل روی صفحه عمودی
+   آبادینو | دره‌ی مربعی عظیم (۱۰ برابر) با کوهپایه‌های شیب‌دار و کوهستان سرسبز (village.js)
+   ۴ طرف کوه (مربع ۷۲۰۰×۷۲۰۰)، کوهپایه شیب‌دار، سرسبزی روی کوه‌ها،
+   گذرگاه طبیعی شرق و غرب، رودخانه پیوسته شمال و دورنمایی کامل
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -18,31 +18,31 @@ window.ABADINO_VILLAGE = (() => {
   let waterMesh = null;
   let isSceneBuilt = false;
 
-  // ابعاد مربع داخلی آبادی: ۲۲۰۰ در ۲۲۰۰ واحد
-  // شمال: z = -300 | جنوب: z = +1900 | غرب: x = -1100 | شرق: x = +1100
+  // ابعاد مربع داخلی آبادی: ۷۲۰۰ در ۷۲۰۰ واحد (بیش از ۱۰ برابر مساحت قبلی)
+  // شمال: z = -300 | جنوب: z = +6900 | غرب: x = -3600 | شرق: x = +3600
   const VALLEY_CENTER_X = 0;
-  const VALLEY_CENTER_Z = 800;
-  const VALLEY_HALF = 1100;
-  const TERRAIN_SIZE = 6400; // یک‌تکه و یکپارچه بدون هیچ درز یا دو‌تکه شدن
-  const TERRAIN_SEGS = 180;
+  const VALLEY_CENTER_Z = 3300;
+  const VALLEY_HALF = 3600;
+  const TERRAIN_SIZE = 14800; // زمین کاملاً یک‌تکه و یکپارچه
+  const TERRAIN_SEGS = 220;
 
-  // دوربین: زوم نزدیک (45) تا دورنمایی کامل کل مربع (6800)
+  // دوربین: زوم نزدیک (45) تا دورنمایی کامل کل مربع عظیم (19500)
   let targetX = 0;
-  let targetZ = 140;
-  let camDist = 420;
-  let targetCamDist = 420;
+  let targetZ = 180;
+  let camDist = 520;
+  let targetCamDist = 520;
 
-  // محدودیت حرکت دوربین داخل چهاردیواری کوه‌ها (دقیقاً مثل کلش)
-  const PAN_MIN_X = -1020;
-  const PAN_MAX_X = 1020;
+  // محدودیت حرکت دوربین داخل چهاردیواری کوه‌ها
+  const PAN_MIN_X = -3450;
+  const PAN_MAX_X = 3450;
   const PAN_MIN_Z = -180;
-  const PAN_MAX_Z = 1820;
+  const PAN_MAX_Z = 6750;
 
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let pinchStartDist = 0;
-  let pinchStartCamDist = 420;
+  let pinchStartCamDist = 520;
 
   // لایه ابرهای گذار هنگام ورود
   let cloudCanvas = null;
@@ -53,7 +53,7 @@ window.ABADINO_VILLAGE = (() => {
   let cloudPuffs = [];
   let onCloudsCoveredCallback = null;
 
-  // ---- توابع نویز برای کوه‌های طبیعی و غیرتکراری ----
+  // ---- توابع نویز برای کوه‌ها، کوهپایه‌ها و پوشش گیاهی طبیعی ----
   function hash2(x, y) {
     const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
     return h - Math.floor(h);
@@ -99,54 +99,71 @@ window.ABADINO_VILLAGE = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  // مسیر رودخانه دقیقاً در حاشیه کوه‌های روبروی دوربین (شمال)
+  // مسیر رودخانه دقیقاً در حاشیه کوه‌های شمال
   function riverCenterZ(x) {
-    const n1 = (noise2D(x * 0.0012, 11.3) - 0.5) * 95;
-    const n2 = (noise2D(x * 0.0031, 47.8) - 0.5) * 34;
+    const n1 = (noise2D(x * 0.00075, 11.3) - 0.5) * 125;
+    const n2 = (noise2D(x * 0.0021, 47.8) - 0.5) * 42;
     return -95 + n1 + n2;
   }
 
   function riverHalfWidth(x) {
-    return 28 + noise2D(x * 0.002, 5.7) * 14;
+    return 36 + noise2D(x * 0.0014, 5.7) * 18;
   }
 
-  // ارتفاع زمین در هر نقطه: دشت مربعی + کوه در ۴ طرف + گذرگاه طبیعی وسط شرق و غرب + بستر پیوسته رود
+  // ارتفاع زمین: دشت صاف + کوهپایه شیب‌دار تدریجی + کوهستان بلند + گذرگاه طبیعی شرق/غرب + بستر پیوسته رود
   function getTerrainHeight(x, z) {
-    // ۱. ناهمواری‌های ملایم دشت کویری
-    let h = (fbm(x * 0.0024, z * 0.0024, 3) - 0.5) * 7.5;
+    // ۱. ناهمواری‌های خیلی ملایم دشت کویری
+    let h = (fbm(x * 0.0016, z * 0.0016, 3) - 0.5) * 8.5;
 
-    // ۲. محاسبه فاصله از دیواره‌های چهارگانه مربع
+    // ۲. فاصله از دیواره‌های چهارگانه مربع
     const northDist = (VALLEY_CENTER_Z - VALLEY_HALF) - z; // شمال: z < -300
-    const southDist = z - (VALLEY_CENTER_Z + VALLEY_HALF); // جنوب: z > +1900
-    const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;  // غرب: x < -1100
-    const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);  // شرق: x > +1100
+    const southDist = z - (VALLEY_CENTER_Z + VALLEY_HALF); // جنوب: z > +6900
+    const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;  // غرب: x < -3600
+    const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);  // شرق: x > +3600
 
-    let mNorth = smoothstep(0, 420, northDist);
-    let mSouth = smoothstep(0, 460, southDist);
-    let mWest = smoothstep(0, 460, westDist);
-    let mEast = smoothstep(0, 460, eastDist);
+    // الف) لایه کوهپایه شیب‌دار (شروع ملایم از لبه دشت تا دامنه کوه)
+    let fNorth = smoothstep(-220, 620, northDist);
+    let fSouth = smoothstep(-280, 720, southDist);
+    let fWest = smoothstep(-280, 720, westDist);
+    let fEast = smoothstep(-280, 720, eastDist);
 
-    // ۳. باز کردن راه طبیعی (گذرگاه بین کوه) دقیقاً در وسط دیواره راست و چپ (z = VALLEY_CENTER_Z)
+    // ب) لایه کوهستان اصلی و قله‌ها (عقب‌تر از کوهپایه)
+    let mNorth = smoothstep(320, 1450, northDist);
+    let mSouth = smoothstep(380, 1600, southDist);
+    let mWest = smoothstep(380, 1600, westDist);
+    let mEast = smoothstep(380, 1600, eastDist);
+
+    // ۳. گذرگاه طبیعی دقیقاً وسط کوه‌های راست و چپ (z = VALLEY_CENTER_Z)
     const distFromPassCenter = Math.abs(z - VALLEY_CENTER_Z);
-    const passOpening = smoothstep(95, 225, distFromPassCenter);
+    const passOpening = smoothstep(180, 480, distFromPassCenter);
+    fWest *= passOpening;
+    fEast *= passOpening;
     mWest *= passOpening;
     mEast *= passOpening;
 
-    // ترکیب ارتفاع ۴ دیواره کوهستانی
+    const foothillMask = Math.max(fNorth, fSouth, fWest, fEast);
     const mountainMask = Math.max(mNorth, mSouth, mWest, mEast);
-    if (mountainMask > 0.001) {
-      const rangeVar = 0.65 + fbm(x * 0.0008, z * 0.0008, 3) * 1.1;
-      const ridge = ridgedNoise(x * 0.0017, z * 0.0017, 4);
-      const crag = fbm(x * 0.006, z * 0.006, 3) * 38;
-      h += mountainMask * (Math.pow(ridge, 1.38) * 320 * rangeVar + crag + 45);
+
+    // ارتفاع کوهپایه شیب‌دار با تپه‌های نرم
+    if (foothillMask > 0.001) {
+      const hillWave = 0.55 + fbm(x * 0.0014, z * 0.0014, 3) * 0.9;
+      h += Math.pow(foothillMask, 1.35) * 145 * hillWave;
     }
 
-    // ۴. حفر بستر رودخانه (پس از کوه‌ها تا رودخانه هرگز زیر زمین نرود و از تنگه شرق/غرب هم روان عبور کند)
+    // ارتفاع قله‌ها و صخره‌های کوهستان
+    if (mountainMask > 0.001) {
+      const rangeVar = 0.68 + fbm(x * 0.00055, z * 0.00055, 3) * 1.15;
+      const ridge = ridgedNoise(x * 0.00115, z * 0.00115, 4);
+      const crag = fbm(x * 0.0042, z * 0.0042, 3) * 65;
+      h += mountainMask * (Math.pow(ridge, 1.35) * 640 * rangeVar + crag + 80);
+    }
+
+    // ۴. حفر بستر رودخانه (پس از کوه‌ها تا رودخانه هرگز زیر زمین نرود)
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - riverCenterZ(x));
-    if (distRiver < rw + 36) {
-      const bankBlend = smoothstep(rw + 36, rw - 2, distRiver);
-      const bedDepth = -14.5;
+    if (distRiver < rw + 48) {
+      const bankBlend = smoothstep(rw + 48, rw - 2, distRiver);
+      const bedDepth = -16;
       h = h * (1 - bankBlend) + bedDepth * bankBlend;
     }
 
@@ -164,7 +181,7 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // بافت باکیفیت 1024×1024 کویر + Bump Map برای وضوح بالا در زوم
+  // بافت باکیفیت 1024×1024 کویر + Bump Map با تکرار بالا برای وضوح عالی هنگام زوم نزدیک
   function createHighResDesertTextures(THREE, maxAniso) {
     const size = 1024;
     const colorCanvas = document.createElement("canvas");
@@ -215,12 +232,12 @@ window.ABADINO_VILLAGE = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(62, 62);
+    mapTex.repeat.set(135, 135);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(62, 62);
+    bumpTex.repeat.set(135, 135);
     bumpTex.anisotropy = maxAniso;
 
     return { mapTex, bumpTex };
@@ -248,7 +265,7 @@ window.ABADINO_VILLAGE = (() => {
 
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(52, 1.4);
+    tex.repeat.set(96, 1.4);
     tex.anisotropy = maxAniso;
     return tex;
   }
@@ -269,21 +286,21 @@ window.ABADINO_VILLAGE = (() => {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcfb586);
-    scene.fog = new THREE.FogExp2(0xcfb586, 0.00009);
+    scene.fog = new THREE.FogExp2(0xcfb586, 0.000045);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 2, 32000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 65000);
 
-    const hemiLight = new THREE.HemisphereLight(0xfff6dd, 0x8a6a3d, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xfff6dd, 0x8a6a3d, 0.74);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.38);
-    sunLight.position.set(500, 750, 420);
+    sunLight.position.set(1200, 1800, 1000);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
-    sunLight.shadow.camera.near = 50;
-    sunLight.shadow.camera.far = 3200;
-    const dShadow = 1400;
+    sunLight.shadow.camera.near = 100;
+    sunLight.shadow.camera.far = 8000;
+    const dShadow = 3600;
     sunLight.shadow.camera.left = -dShadow;
     sunLight.shadow.camera.right = dShadow;
     sunLight.shadow.camera.top = dShadow;
@@ -291,7 +308,7 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // ساخت زمین یک‌تکه و یکپارچه (شامل دشت مربعی، ۴ دیواره کوهستان و ۲ گذرگاه طبیعی)
+    // ساخت زمین یک‌تکه و یکپارچه
     const { mapTex, bumpTex } = createHighResDesertTextures(THREE, maxAniso);
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
@@ -301,9 +318,10 @@ window.ABADINO_VILLAGE = (() => {
 
     const cDesert = new THREE.Color(0xe1bc74);
     const cDesertWarm = new THREE.Color(0xcfa055);
-    const cFoothill = new THREE.Color(0xb38a56);
+    const cFoothill = new THREE.Color(0xb8905c);
     const cMountainRock = new THREE.Color(0x7a6552);
-    const cPeakSnow = new THREE.Color(0xc8bfb2);
+    const cMountainGreen = new THREE.Color(0x4f7336);
+    const cPeakSnow = new THREE.Color(0xcfc6b8);
     const cGreenBank = new THREE.Color(0x528834);
     const cWetSand = new THREE.Color(0x9a7744);
     const cPassDirt = new THREE.Color(0xc49a5c);
@@ -317,24 +335,35 @@ window.ABADINO_VILLAGE = (() => {
 
       const rw = riverHalfWidth(wx);
       const distRiver = Math.abs(wz - riverCenterZ(wx));
-      const inPassX = Math.abs(wx) > VALLEY_HALF - 40;
-      const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 115;
+      const inPassX = Math.abs(wx) > VALLEY_HALF - 120;
+      const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 230;
 
-      if (y > 110) {
-        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 110) / 140));
-      } else if (y > 22) {
-        tmpCol.copy(cFoothill).lerp(cMountainRock, (y - 22) / 88);
-      } else if (distRiver < rw + 4) {
+      if (distRiver < rw + 5) {
         tmpCol.copy(cWetSand);
-      } else if (distRiver < rw + 26) {
+      } else if (distRiver < rw + 34 && y < 28) {
         // نوار باریک سبزه فقط در کنار رودخانه
-        const gBlend = 1 - Math.abs(distRiver - (rw + 14)) / 12;
+        const gBlend = 1 - Math.abs(distRiver - (rw + 18)) / 16;
         tmpCol.copy(cDesert).lerp(cGreenBank, Math.max(0, Math.min(1, gBlend * 0.92)));
+      } else if (y > 260) {
+        // بخش‌های مرتفع کوه و قله
+        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 260) / 340));
+        // سرسبزی ملایم در شیب‌های میانی کوه
+        const gNoise = fbm(wx * 0.0022, wz * 0.0022, 3);
+        if (y < 430 && gNoise > 0.54) {
+          tmpCol.lerp(cMountainGreen, Math.min(0.55, (gNoise - 0.54) * 2.2));
+        }
+      } else if (y > 16) {
+        // کوهپایه شیب‌دار با لکه‌های سرسبزی طبیعی
+        const slopeT = Math.min(1, (y - 16) / 244);
+        tmpCol.copy(cFoothill).lerp(cMountainRock, slopeT);
+        const gNoise = fbm(wx * 0.0024, wz * 0.0024, 3);
+        if (gNoise > 0.5) {
+          tmpCol.lerp(cMountainGreen, Math.min(0.68, (gNoise - 0.5) * 2.4));
+        }
       } else if (inPassX && inPassZ) {
-        // رنگ خاک کوبیده‌تر در کف گذرگاه طبیعی بین کوه‌ها
         tmpCol.copy(cPassDirt);
       } else {
-        const n = fbm(wx * 0.0025, wz * 0.0025, 2);
+        const n = fbm(wx * 0.0018, wz * 0.0018, 2);
         tmpCol.copy(cDesert).lerp(cDesertWarm, n * 0.65);
       }
 
@@ -360,15 +389,15 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(terrainMesh);
 
     // سطح آب رودخانه (همواره بالاتر از کف بستر حفرشده، پس هرگز زیر زمین نمی‌رود)
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 180, 2);
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 240, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
       const wx = wPos.getX(i) + VALLEY_CENTER_X;
       const rw = riverHalfWidth(wx);
-      const band = Math.sign(wPos.getZ(i)); // -1، 0 یا +1
-      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 10));
-      wPos.setY(i, -3.2);
+      const band = Math.sign(wPos.getZ(i));
+      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 12));
+      wPos.setY(i, -3.5);
     }
     waterGeo.computeVertexNormals();
 
@@ -384,22 +413,22 @@ window.ABADINO_VILLAGE = (() => {
     waterMesh.receiveShadow = true;
     scene.add(waterMesh);
 
-    // بوته‌های سبز فقط در حاشیه باریک رودخانه در داخل دره
-    const bushGeo = new THREE.DodecahedronGeometry(3.4, 0);
+    // بوته‌های سبز در حاشیه باریک رودخانه در کل عرض دره
+    const bushGeo = new THREE.DodecahedronGeometry(3.8, 0);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0x457828, roughness: 0.9 });
-    for (let x = -VALLEY_HALF + 40; x <= VALLEY_HALF - 40; x += 30) {
+    for (let x = -VALLEY_HALF + 80; x <= VALLEY_HALF - 80; x += 55) {
       const rz = riverCenterZ(x);
       const rw = riverHalfWidth(x);
       [-1, 1].forEach(side => {
-        if (Math.random() < 0.42) return;
-        const bx = x + (Math.random() - 0.5) * 14;
-        const bz = rz + side * (rw + 9 + Math.random() * 12);
+        if (Math.random() < 0.45) return;
+        const bx = x + (Math.random() - 0.5) * 20;
+        const bz = rz + side * (rw + 12 + Math.random() * 14);
         const by = getTerrainHeight(bx, bz);
-        if (by < -1) return;
+        if (by < -1 || by > 24) return;
         const bush = new THREE.Mesh(bushGeo, bushMat);
-        const sc = 0.65 + Math.random() * 0.9;
+        const sc = 0.7 + Math.random() * 0.95;
         bush.scale.set(sc, sc * 0.8, sc);
-        bush.position.set(bx, by + sc * 1.4, bz);
+        bush.position.set(bx, by + sc * 1.5, bz);
         bush.castShadow = true;
         scene.add(bush);
       });
@@ -501,14 +530,13 @@ window.ABADINO_VILLAGE = (() => {
     if (!camera) return;
     camDist += (targetCamDist - camDist) * 0.14;
 
-    // کاهش مه هنگام دورنمایی تا کل مربع و هر ۴ طرف کوه شفاف دیده شوند
+    // کاهش مه هنگام دورنمایی تا کل مربع عظیم و هر ۴ طرف کوه واضح دیده شوند
     if (scene && scene.fog) {
-      scene.fog.density = Math.max(0.000018, 0.00016 - (camDist / 6800) * 0.00014);
+      scene.fog.density = Math.max(0.000007, 0.00012 - (camDist / 19500) * 0.00011);
     }
 
-    // زاویه Elevated Front View در نمای نزدیک و شیب بیشتر در دورنمایی کامل برای دیدن کل مربع
-    const zoomRatio = Math.min(1, Math.max(0, (camDist - 420) / 5500));
-    const pitch = 0.62 + zoomRatio * 0.58;
+    const zoomRatio = Math.min(1, Math.max(0, (camDist - 520) / 16000));
+    const pitch = 0.62 + zoomRatio * 0.62;
 
     const camY = Math.sin(pitch) * camDist;
     const camOffsetZ = Math.cos(pitch) * camDist;
@@ -562,8 +590,8 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
-      const factor = e.deltaY > 0 ? 1.22 : 0.82;
-      targetCamDist = Math.max(45, Math.min(6800, targetCamDist * factor));
+      const factor = e.deltaY > 0 ? 1.24 : 0.8;
+      targetCamDist = Math.max(45, Math.min(19500, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
@@ -593,22 +621,22 @@ window.ABADINO_VILLAGE = (() => {
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
-        targetCamDist = Math.max(45, Math.min(6800, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+        targetCamDist = Math.max(45, Math.min(19500, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
       }
     }, { passive: true });
 
     canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
-      targetCamDist = Math.max(45, targetCamDist * 0.65);
+      targetCamDist = Math.max(45, targetCamDist * 0.62);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
-      targetCamDist = Math.min(6800, targetCamDist * 1.5);
+      targetCamDist = Math.min(19500, targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
-      targetX = 0; targetZ = VALLEY_CENTER_Z; targetCamDist = 5200;
+      targetX = 0; targetZ = VALLEY_CENTER_Z; targetCamDist = 14800;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
     document.getElementById("btn-village-back").addEventListener("click", () => {
@@ -643,7 +671,7 @@ window.ABADINO_VILLAGE = (() => {
     },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
-      targetX = 0; targetZ = 140; camDist = 420; targetCamDist = 420;
+      targetX = 0; targetZ = 180; camDist = 520; targetCamDist = 520;
 
       const threePromise = loadThreeJS();
 
