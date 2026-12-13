@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اتصال کامل به village-hud.js برای آماده‌سازی صوت و نمایش خوش‌آمدگویی حاج‌کریم
+   - اتصال امن به village-citizens.js و village-hud.js با حفظ مقیاس اصلی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -428,9 +428,7 @@ window.ABADINO_VILLAGE = (() => {
       '</svg>' +
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
-    compassBtn.addEventListener("click", () => {
-      // بدون عملکرد
-    });
+    compassBtn.addEventListener("click", () => {});
 
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
   }
@@ -507,17 +505,28 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     if (window.ABADINO_WILDLIFE) {
-      window.ABADINO_WILDLIFE.buildAll(THREE, {
-        scene,
-        valleyCenterX: centerX,
-        valleyCenterZ: centerZ,
-        valleyHalf: half,
-        habitableHalfSize,
-        getTerrainHeight: getTerrainHeightSafe,
-        riverCenterZ: riverCenterZSafe,
-        riverHalfWidth: t ? t.riverHalfWidth : null,
-        squareDistFromCenter: squareDistSafe
-      });
+      try {
+        window.ABADINO_WILDLIFE.buildAll(THREE, {
+          scene,
+          valleyCenterX: centerX,
+          valleyCenterZ: centerZ,
+          valleyHalf: half,
+          habitableHalfSize,
+          getTerrainHeight: getTerrainHeightSafe,
+          riverCenterZ: riverCenterZSafe,
+          riverHalfWidth: t ? t.riverHalfWidth : null,
+          squareDistFromCenter: squareDistSafe
+        });
+      } catch (e) {}
+    }
+
+    if (window.ABADINO_CITIZENS) {
+      try {
+        window.ABADINO_CITIZENS.buildAll(THREE, {
+          scene,
+          getTerrainHeight: getTerrainHeightSafe
+        });
+      } catch (e) {}
     }
 
     isSceneBuilt = true;
@@ -689,20 +698,32 @@ window.ABADINO_VILLAGE = (() => {
       }
 
       if (window.ABADINO_WILDLIFE) {
-        window.ABADINO_WILDLIFE.update(dt, nowSec, {
-          camDist,
-          targetX,
-          targetZ,
-          valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
-          valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0,
-          valleyHalf: t ? t.VALLEY_HALF : 50000,
-          habitableHalfSize,
-          villageBuiltRadius,
-          getTerrainHeight: getTerrainHeightSafe,
-          riverCenterZ: riverCenterZSafe,
-          riverHalfWidth: t ? t.riverHalfWidth : null,
-          squareDistFromCenter: squareDistSafe
-        });
+        try {
+          window.ABADINO_WILDLIFE.update(dt, nowSec, {
+            camDist,
+            targetX,
+            targetZ,
+            valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
+            valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0,
+            valleyHalf: t ? t.VALLEY_HALF : 50000,
+            habitableHalfSize,
+            villageBuiltRadius,
+            getTerrainHeight: getTerrainHeightSafe,
+            riverCenterZ: riverCenterZSafe,
+            riverHalfWidth: t ? t.riverHalfWidth : null,
+            squareDistFromCenter: squareDistSafe
+          });
+        } catch (e) {}
+      }
+
+      if (window.ABADINO_CITIZENS) {
+        try {
+          window.ABADINO_CITIZENS.update(dt, nowSec, {
+            camDist,
+            targetX,
+            targetZ
+          });
+        } catch (e) {}
       }
 
       renderer.render(scene, camera);
