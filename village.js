@@ -210,6 +210,7 @@ window.ABADINO_VILLAGE = (() => {
         habitableHalfSize,
         getTerrainHeight: getTerrainHeightSafe,
         riverCenterZ: riverCenterZSafe,
+        riverHalfWidth: t ? t.riverHalfWidth : null,
         squareDistFromCenter: squareDistSafe
       });
     }
@@ -366,9 +367,11 @@ window.ABADINO_VILLAGE = (() => {
           targetZ,
           valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
           valleyCenterZ: t ? t.VALLEY_CENTER_Z : 49500,
+          valleyHalf: t ? t.VALLEY_HALF : 50000,
           villageBuiltRadius,
           getTerrainHeight: getTerrainHeightSafe,
           riverCenterZ: riverCenterZSafe,
+          riverHalfWidth: t ? t.riverHalfWidth : null,
           squareDistFromCenter: squareDistSafe
         });
       }
