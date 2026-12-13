@@ -1,13 +1,12 @@
 /* =========================================================
-   آبادینو | موتور سه‌بعدی واقع‌گرایانه WebGL (Three.js) — village.js
-   نویز واقعی کوه و رود غیرتکراری، آب روان، بافت 1024 با Bump Map،
-   پر بودن کامل کادر عمودی در دورنمایی شدید و فاصله واقعی همسایه‌ها
+   آبادینو | دره‌ی مربعی کویری محصور با کوهستان سه‌بعدی (village.js)
+   ۴ طرف کوه (مربع)، گذرگاه طبیعی شرق و غرب، رودخانه پیوسته شمال،
+   زمین یک‌تکه، قفل دوربین مثل کلش و دورنمایی کامل روی صفحه عمودی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
   let api = null;
   let playerData = null;
-  let allAbadis = [];
   let canvas = null;
   let animId = null;
 
@@ -16,35 +15,36 @@ window.ABADINO_VILLAGE = (() => {
   let scene = null;
   let camera = null;
   let terrainMesh = null;
-  let outerSkirtMesh = null;
   let waterMesh = null;
-  let waterOrigZ = null;
-  let neighborGroups = [];
-  let raycaster = null;
   let isSceneBuilt = false;
 
-  let terrainCenterX = 0;
-  let terrainCenterZ = 0;
-  const TERRAIN_SIZE = 7200;
-  const TERRAIN_SEGS = 136;
-  const WATER_SEGS_X = 160;
-  const KM_TO_UNITS = 20;
+  // ابعاد مربع داخلی آبادی: ۲۲۰۰ در ۲۲۰۰ واحد
+  // شمال: z = -300 | جنوب: z = +1900 | غرب: x = -1100 | شرق: x = +1100
+  const VALLEY_CENTER_X = 0;
+  const VALLEY_CENTER_Z = 800;
+  const VALLEY_HALF = 1100;
+  const TERRAIN_SIZE = 6400; // یک‌تکه و یکپارچه بدون هیچ درز یا دو‌تکه شدن
+  const TERRAIN_SEGS = 180;
 
-  // دوربین: زوم نزدیک (42) تا دورنمایی خیلی باز (8500)
+  // دوربین: زوم نزدیک (45) تا دورنمایی کامل کل مربع (6800)
   let targetX = 0;
-  let targetZ = 20;
-  let camDist = 360;
-  let targetCamDist = 360;
-  const NORTH_LIMIT_Z = -140;
+  let targetZ = 140;
+  let camDist = 420;
+  let targetCamDist = 420;
+
+  // محدودیت حرکت دوربین داخل چهاردیواری کوه‌ها (دقیقاً مثل کلش)
+  const PAN_MIN_X = -1020;
+  const PAN_MAX_X = 1020;
+  const PAN_MIN_Z = -180;
+  const PAN_MAX_Z = 1820;
 
   let isDragging = false;
-  let dragMoved = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let pinchStartDist = 0;
-  let pinchStartCamDist = 360;
+  let pinchStartCamDist = 420;
 
-  // لایه ابرهای گذار روی صفحه قبلی
+  // لایه ابرهای گذار هنگام ورود
   let cloudCanvas = null;
   let cloudCtx = null;
   let cloudActive = false;
@@ -53,7 +53,7 @@ window.ABADINO_VILLAGE = (() => {
   let cloudPuffs = [];
   let onCloudsCoveredCallback = null;
 
-  // ---- توابع نویز واقعی (Value Noise + fBm + Ridged) برای طبیعت غیرتکراری ----
+  // ---- توابع نویز برای کوه‌های طبیعی و غیرتکراری ----
   function hash2(x, y) {
     const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
     return h - Math.floor(h);
@@ -74,9 +74,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function fbm(x, y, octaves = 4) {
-    let val = 0;
-    let amp = 0.5;
-    let freq = 1;
+    let val = 0, amp = 0.5, freq = 1;
     for (let i = 0; i < octaves; i++) {
       val += amp * noise2D(x * freq, y * freq);
       freq *= 2.07;
@@ -86,9 +84,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function ridgedNoise(x, y, octaves = 4) {
-    let val = 0;
-    let amp = 0.55;
-    let freq = 1;
+    let val = 0, amp = 0.55, freq = 1;
     for (let i = 0; i < octaves; i++) {
       const n = noise2D(x * freq, y * freq) * 2 - 1;
       val += amp * (1 - Math.abs(n));
@@ -98,44 +94,60 @@ window.ABADINO_VILLAGE = (() => {
     return val;
   }
 
-  // مسیر غیرتکراری رودخانه (با حرکت به چپ و راست، پیچ‌وخم و پهنا عوض می‌شود)
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  // مسیر رودخانه دقیقاً در حاشیه کوه‌های روبروی دوربین (شمال)
   function riverCenterZ(x) {
-    const n1 = (noise2D(x * 0.00095, 11.3) - 0.5) * 260;
-    const n2 = (noise2D(x * 0.0027, 47.8) - 0.5) * 95;
-    const n3 = (noise2D(x * 0.0061, 93.2) - 0.5) * 32;
-    return 65 + n1 + n2 + n3;
+    const n1 = (noise2D(x * 0.0012, 11.3) - 0.5) * 95;
+    const n2 = (noise2D(x * 0.0031, 47.8) - 0.5) * 34;
+    return -95 + n1 + n2;
   }
 
   function riverHalfWidth(x) {
-    return 24 + noise2D(x * 0.0018, 5.7) * 16;
+    return 28 + noise2D(x * 0.002, 5.7) * 14;
   }
 
-  // ارتفاع زمین با کوه‌های کاملاً متفاوت و غیرتکراری در طول محور X
+  // ارتفاع زمین در هر نقطه: دشت مربعی + کوه در ۴ طرف + گذرگاه طبیعی وسط شرق و غرب + بستر پیوسته رود
   function getTerrainHeight(x, z) {
-    // تپه‌ماهورها و ناهمواری‌های طبیعی دشت کویری
-    const dune = (fbm(x * 0.0022, z * 0.0022, 3) - 0.5) * 10;
-    let h = dune;
+    // ۱. ناهمواری‌های ملایم دشت کویری
+    let h = (fbm(x * 0.0024, z * 0.0024, 3) - 0.5) * 7.5;
 
-    // رشته‌کوه‌های واقعی و متنوع در شمال (z منفی)
-    if (z < -160) {
-      const distNorth = -160 - z;
-      const mask = Math.min(1, distNorth / 420);
-      const smoothMask = mask * mask * (3 - 2 * mask);
+    // ۲. محاسبه فاصله از دیواره‌های چهارگانه مربع
+    const northDist = (VALLEY_CENTER_Z - VALLEY_HALF) - z; // شمال: z < -300
+    const southDist = z - (VALLEY_CENTER_Z + VALLEY_HALF); // جنوب: z > +1900
+    const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;  // غرب: x < -1100
+    const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);  // شرق: x > +1100
 
-      // تنوع ارتفاعی در طول X تا کوه‌ها شبیه هم نباشند
-      const rangeVar = 0.55 + fbm(x * 0.00075, 2.4, 3) * 1.15;
-      const ridge = ridgedNoise(x * 0.00165, z * 0.00165, 4);
-      const crag = fbm(x * 0.0065, z * 0.0065, 3) * 36;
+    let mNorth = smoothstep(0, 420, northDist);
+    let mSouth = smoothstep(0, 460, southDist);
+    let mWest = smoothstep(0, 460, westDist);
+    let mEast = smoothstep(0, 460, eastDist);
 
-      h += smoothMask * (Math.pow(ridge, 1.45) * 260 * rangeVar + crag + 18);
+    // ۳. باز کردن راه طبیعی (گذرگاه بین کوه) دقیقاً در وسط دیواره راست و چپ (z = VALLEY_CENTER_Z)
+    const distFromPassCenter = Math.abs(z - VALLEY_CENTER_Z);
+    const passOpening = smoothstep(95, 225, distFromPassCenter);
+    mWest *= passOpening;
+    mEast *= passOpening;
+
+    // ترکیب ارتفاع ۴ دیواره کوهستانی
+    const mountainMask = Math.max(mNorth, mSouth, mWest, mEast);
+    if (mountainMask > 0.001) {
+      const rangeVar = 0.65 + fbm(x * 0.0008, z * 0.0008, 3) * 1.1;
+      const ridge = ridgedNoise(x * 0.0017, z * 0.0017, 4);
+      const crag = fbm(x * 0.006, z * 0.006, 3) * 38;
+      h += mountainMask * (Math.pow(ridge, 1.38) * 320 * rangeVar + crag + 45);
     }
 
-    // گود شدن بستر رودخانه با پهنای متغیر
+    // ۴. حفر بستر رودخانه (پس از کوه‌ها تا رودخانه هرگز زیر زمین نرود و از تنگه شرق/غرب هم روان عبور کند)
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - riverCenterZ(x));
-    if (distRiver < rw + 14) {
-      const t = 1 - distRiver / (rw + 14);
-      h -= Math.pow(t, 1.7) * 15;
+    if (distRiver < rw + 36) {
+      const bankBlend = smoothstep(rw + 36, rw - 2, distRiver);
+      const bedDepth = -14.5;
+      h = h * (1 - bankBlend) + bedDepth * bankBlend;
     }
 
     return h;
@@ -152,7 +164,7 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // بافت باکیفیت 1024×1024 شن کویری + Bump Map برای وضوح بالا در زوم نزدیک
+  // بافت باکیفیت 1024×1024 کویر + Bump Map برای وضوح بالا در زوم
   function createHighResDesertTextures(THREE, maxAniso) {
     const size = 1024;
     const colorCanvas = document.createElement("canvas");
@@ -168,7 +180,6 @@ window.ABADINO_VILLAGE = (() => {
     bg.fillStyle = "#808080";
     bg.fillRect(0, 0, size, size);
 
-    // موج‌های ریز شن کویر
     for (let y = 0; y < size; y += 12) {
       const alpha = 0.04 + (y % 24 === 0 ? 0.04 : 0);
       cg.strokeStyle = `rgba(165, 120, 52, ${alpha})`;
@@ -190,7 +201,6 @@ window.ABADINO_VILLAGE = (() => {
       bg.stroke();
     }
 
-    // دانه‌های ریز خاک و سنگ‌ریزه‌های کویری برای وضوح در زوم نزدیک
     for (let i = 0; i < 24000; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
@@ -205,18 +215,17 @@ window.ABADINO_VILLAGE = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(64, 64);
+    mapTex.repeat.set(62, 62);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(64, 64);
+    bumpTex.repeat.set(62, 62);
     bumpTex.anisotropy = maxAniso;
 
     return { mapTex, bumpTex };
   }
 
-  // بافت آب روان و شفاف رودخانه با خطوط جریان و درخشش
   function createWaterFlowTexture(THREE, maxAniso) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
@@ -229,167 +238,19 @@ window.ABADINO_VILLAGE = (() => {
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
 
-    // خطوط جریان و کف‌آب
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 130; i++) {
       const x = Math.random() * 470;
       const y = Math.random() * 250;
-      const len = 26 + Math.random() * 58;
-      g.fillStyle = Math.random() > 0.35 ? "rgba(186, 238, 255, 0.38)" : "rgba(255, 255, 255, 0.28)";
+      const len = 26 + Math.random() * 60;
+      g.fillStyle = Math.random() > 0.35 ? "rgba(186, 238, 255, 0.4)" : "rgba(255, 255, 255, 0.3)";
       g.fillRect(x, y, len, 2.6);
     }
 
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(56, 1.4);
+    tex.repeat.set(52, 1.4);
     tex.anisotropy = maxAniso;
     return tex;
-  }
-
-  function createLabelSprite(THREE, title, subtitle) {
-    const c = document.createElement("canvas");
-    c.width = 512; c.height = 144;
-    const g = c.getContext("2d");
-    g.fillStyle = "rgba(15, 18, 25, 0.88)";
-    g.strokeStyle = "#f5b942";
-    g.lineWidth = 5;
-    g.beginPath();
-    g.roundRect(12, 12, 488, 120, 28);
-    g.fill();
-    g.stroke();
-
-    g.fillStyle = "#fff6c4";
-    g.font = "bold 40px Vazirmatn, Tahoma, sans-serif";
-    g.textAlign = "center";
-    g.fillText(title, 256, 68);
-
-    g.fillStyle = "#5eead4";
-    g.font = "600 28px Vazirmatn, Tahoma, sans-serif";
-    g.fillText(subtitle, 256, 112);
-
-    const tex = new THREE.CanvasTexture(c);
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-    const sp = new THREE.Sprite(mat);
-    sp.scale.set(145, 42, 1);
-    return sp;
-  }
-
-  function updateInfiniteTerrain(cx, cz) {
-    if (!terrainMesh || !waterMesh || !THREE_LIB) return;
-    terrainCenterX = cx;
-    terrainCenterZ = cz;
-    terrainMesh.position.set(cx, 0, cz);
-    waterMesh.position.set(cx, 0, cz);
-    if (outerSkirtMesh) outerSkirtMesh.position.set(cx, -18, cz);
-
-    const pos = terrainMesh.geometry.attributes.position;
-    const colAttr = terrainMesh.geometry.attributes.color;
-
-    const cDesert = new THREE_LIB.Color(0xe1bc74);
-    const cDesertWarm = new THREE_LIB.Color(0xcfa055);
-    const cFoothill = new THREE_LIB.Color(0xb38a56);
-    const cMountainRock = new THREE_LIB.Color(0x7a6552);
-    const cPeakSnow = new THREE_LIB.Color(0xc8bfb2);
-    const cGreenBank = new THREE_LIB.Color(0x528834);
-    const cWetSand = new THREE_LIB.Color(0x9a7744);
-    const tmpCol = new THREE_LIB.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i);
-      const lz = pos.getZ(i);
-      const wx = lx + cx;
-      const wz = lz + cz;
-      const y = getTerrainHeight(wx, wz);
-      pos.setY(i, y);
-
-      const rw = riverHalfWidth(wx);
-      const distRiver = Math.abs(wz - riverCenterZ(wx));
-
-      if (y > 95) {
-        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 95) / 110));
-      } else if (y > 22) {
-        tmpCol.copy(cFoothill).lerp(cMountainRock, (y - 22) / 73);
-      } else if (distRiver < rw - 2) {
-        tmpCol.copy(cWetSand);
-      } else if (distRiver < rw + 18) {
-        const gBlend = 1 - Math.abs(distRiver - (rw + 8)) / 10;
-        tmpCol.copy(cDesert).lerp(cGreenBank, Math.max(0, Math.min(1, gBlend * 0.92)));
-      } else {
-        const n = fbm(wx * 0.0025, wz * 0.0025, 2);
-        tmpCol.copy(cDesert).lerp(cDesertWarm, n * 0.65);
-      }
-      colAttr.setXYZ(i, tmpCol.r, tmpCol.g, tmpCol.b);
-    }
-
-    pos.needsUpdate = true;
-    colAttr.needsUpdate = true;
-    terrainMesh.geometry.computeVertexNormals();
-
-    // به‌روزرسانی دقیق سطح آب رودخانه (بدون به‌هم‌ریختگی ردیف‌ها)
-    const wPos = waterMesh.geometry.attributes.position;
-    for (let i = 0; i < wPos.count; i++) {
-      const lx = wPos.getX(i);
-      const wx = lx + cx;
-      const rw = riverHalfWidth(wx);
-      const bandFactor = waterOrigZ[i]; // -1 یا 0 یا +1
-      wPos.setZ(i, riverCenterZ(wx) - cz + bandFactor * (rw + 5));
-      wPos.setY(i, -2.4);
-    }
-    wPos.needsUpdate = true;
-    waterMesh.geometry.computeVertexNormals();
-  }
-
-  function rebuildNeighborAbadis() {
-    if (!scene || !THREE_LIB || !window.ABADINO_DATA || !playerData) return;
-    neighborGroups.forEach(g => scene.remove(g));
-    neighborGroups = [];
-
-    const [myLat, myLng] = window.ABADINO_DATA.getCityCoords(playerData.province, playerData.city);
-    const adobeMat = new THREE_LIB.MeshStandardMaterial({ color: 0xb8864b, roughness: 0.92 });
-    const roofMat = new THREE_LIB.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.55 });
-
-    allAbadis.forEach(ab => {
-      if (!ab || ab.uid === playerData.uid) return;
-      const [lat, lng] = window.ABADINO_DATA.getCityCoords(ab.province, ab.city);
-      const dLatKm = (lat - myLat) * 111.32;
-      const dLngKm = (lng - myLng) * 111.32 * Math.cos((myLat * Math.PI) / 180);
-      const distKm = Math.round(Math.hypot(dLatKm, dLngKm));
-
-      let wx = dLngKm * KM_TO_UNITS;
-      let wz = -dLatKm * KM_TO_UNITS;
-      if (Math.hypot(wx, wz) < 220) {
-        const ang = (ab.uid.charCodeAt(0) % 12) * (Math.PI / 6);
-        wx = Math.cos(ang) * 260;
-        wz = Math.sin(ang) * 260;
-      }
-
-      const grp = new THREE_LIB.Group();
-      grp.position.set(wx, getTerrainHeight(wx, wz), wz);
-      grp.userData = { isNeighbor: true, neighbor: ab, distKm: Math.max(1, distKm) };
-
-      const mainKeep = new THREE_LIB.Mesh(new THREE_LIB.BoxGeometry(44, 28, 38), adobeMat);
-      mainKeep.position.set(0, 14, 0);
-      mainKeep.castShadow = true;
-      grp.add(mainKeep);
-
-      const dome = new THREE_LIB.Mesh(new THREE_LIB.SphereGeometry(12, 14, 10), roofMat);
-      dome.position.set(0, 30, 0);
-      grp.add(dome);
-
-      for (let i = 0; i < 3; i++) {
-        const house = new THREE_LIB.Mesh(new THREE_LIB.BoxGeometry(22, 14, 18), adobeMat);
-        const a = (i / 3) * Math.PI * 2;
-        house.position.set(Math.cos(a) * 46, 7, Math.sin(a) * 42);
-        grp.add(house);
-      }
-
-      const distLabel = `${ab.city} • ${api ? api.toFa(Math.max(1, distKm)) : Math.max(1, distKm)} کیلومتر`;
-      const label = createLabelSprite(THREE_LIB, `🏘️ ${ab.abadiName}`, distLabel);
-      label.position.set(0, 62, 0);
-      grp.add(label);
-
-      scene.add(grp);
-      neighborGroups.push(grp);
-    });
   }
 
   function buildScene(THREE) {
@@ -402,28 +263,27 @@ window.ABADINO_VILLAGE = (() => {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.06;
 
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd8bd8a);
-    scene.fog = new THREE.FogExp2(0xd8bd8a, 0.00014);
+    scene.background = new THREE.Color(0xcfb586);
+    scene.fog = new THREE.FogExp2(0xcfb586, 0.00009);
 
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 2, 42000);
-    raycaster = new THREE.Raycaster();
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 2, 32000);
 
     const hemiLight = new THREE.HemisphereLight(0xfff6dd, 0x8a6a3d, 0.72);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.38);
-    sunLight.position.set(320, 480, 260);
+    sunLight.position.set(500, 750, 420);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 50;
-    sunLight.shadow.camera.far = 1800;
-    const dShadow = 420;
+    sunLight.shadow.camera.far = 3200;
+    const dShadow = 1400;
     sunLight.shadow.camera.left = -dShadow;
     sunLight.shadow.camera.right = dShadow;
     sunLight.shadow.camera.top = dShadow;
@@ -431,20 +291,60 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // پهنه عظیم پس‌زمینه زیر زمین اصلی تا در دورنمایی شدید هرگز کادر خالی دیده نشود
-    const skirtGeo = new THREE.PlaneGeometry(52000, 52000);
-    skirtGeo.rotateX(-Math.PI * 0.5);
-    const skirtMat = new THREE.MeshBasicMaterial({ color: 0xd8b878 });
-    outerSkirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
-    outerSkirtMesh.position.y = -18;
-    scene.add(outerSkirtMesh);
-
-    // زمین نامحدود با بافت 1024 و Bump Map برای وضوح بالا هنگام زوم
+    // ساخت زمین یک‌تکه و یکپارچه (شامل دشت مربعی، ۴ دیواره کوهستان و ۲ گذرگاه طبیعی)
     const { mapTex, bumpTex } = createHighResDesertTextures(THREE, maxAniso);
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
-    const colors = new Float32Array(geo.attributes.position.count * 3);
+
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+
+    const cDesert = new THREE.Color(0xe1bc74);
+    const cDesertWarm = new THREE.Color(0xcfa055);
+    const cFoothill = new THREE.Color(0xb38a56);
+    const cMountainRock = new THREE.Color(0x7a6552);
+    const cPeakSnow = new THREE.Color(0xc8bfb2);
+    const cGreenBank = new THREE.Color(0x528834);
+    const cWetSand = new THREE.Color(0x9a7744);
+    const cPassDirt = new THREE.Color(0xc49a5c);
+    const tmpCol = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i) + VALLEY_CENTER_X;
+      const wz = pos.getZ(i) + VALLEY_CENTER_Z;
+      const y = getTerrainHeight(wx, wz);
+      pos.setY(i, y);
+
+      const rw = riverHalfWidth(wx);
+      const distRiver = Math.abs(wz - riverCenterZ(wx));
+      const inPassX = Math.abs(wx) > VALLEY_HALF - 40;
+      const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 115;
+
+      if (y > 110) {
+        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 110) / 140));
+      } else if (y > 22) {
+        tmpCol.copy(cFoothill).lerp(cMountainRock, (y - 22) / 88);
+      } else if (distRiver < rw + 4) {
+        tmpCol.copy(cWetSand);
+      } else if (distRiver < rw + 26) {
+        // نوار باریک سبزه فقط در کنار رودخانه
+        const gBlend = 1 - Math.abs(distRiver - (rw + 14)) / 12;
+        tmpCol.copy(cDesert).lerp(cGreenBank, Math.max(0, Math.min(1, gBlend * 0.92)));
+      } else if (inPassX && inPassZ) {
+        // رنگ خاک کوبیده‌تر در کف گذرگاه طبیعی بین کوه‌ها
+        tmpCol.copy(cPassDirt);
+      } else {
+        const n = fbm(wx * 0.0025, wz * 0.0025, 2);
+        tmpCol.copy(cDesert).lerp(cDesertWarm, n * 0.65);
+      }
+
+      colors[i * 3] = tmpCol.r;
+      colors[i * 3 + 1] = tmpCol.g;
+      colors[i * 3 + 2] = tmpCol.b;
+    }
+
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -455,17 +355,22 @@ window.ABADINO_VILLAGE = (() => {
       metalness: 0.03
     });
     terrainMesh = new THREE.Mesh(geo, terrainMat);
+    terrainMesh.position.set(VALLEY_CENTER_X, 0, VALLEY_CENTER_Z);
     terrainMesh.receiveShadow = true;
     scene.add(terrainMesh);
 
-    // سطح آب رودخانه (با ذخیره دقیق ردیف‌های عرضی: -1، 0، +1)
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, WATER_SEGS_X, 2);
+    // سطح آب رودخانه (همواره بالاتر از کف بستر حفرشده، پس هرگز زیر زمین نمی‌رود)
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 180, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
-    waterOrigZ = new Float32Array(wPos.count);
     for (let i = 0; i < wPos.count; i++) {
-      waterOrigZ[i] = Math.sign(wPos.getZ(i)); // -1، 0 یا +1
+      const wx = wPos.getX(i) + VALLEY_CENTER_X;
+      const rw = riverHalfWidth(wx);
+      const band = Math.sign(wPos.getZ(i)); // -1، 0 یا +1
+      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 10));
+      wPos.setY(i, -3.2);
     }
+    waterGeo.computeVertexNormals();
 
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x2299ba,
@@ -479,21 +384,20 @@ window.ABADINO_VILLAGE = (() => {
     waterMesh.receiveShadow = true;
     scene.add(waterMesh);
 
-    updateInfiniteTerrain(0, 0);
-
-    // بوته‌های سبز فقط در حاشیه باریک کنار رودخانه
-    const bushGeo = new THREE.DodecahedronGeometry(3.2, 0);
+    // بوته‌های سبز فقط در حاشیه باریک رودخانه در داخل دره
+    const bushGeo = new THREE.DodecahedronGeometry(3.4, 0);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0x457828, roughness: 0.9 });
-    for (let x = -900; x <= 900; x += 28) {
+    for (let x = -VALLEY_HALF + 40; x <= VALLEY_HALF - 40; x += 30) {
       const rz = riverCenterZ(x);
       const rw = riverHalfWidth(x);
       [-1, 1].forEach(side => {
         if (Math.random() < 0.42) return;
         const bx = x + (Math.random() - 0.5) * 14;
-        const bz = rz + side * (rw + 5 + Math.random() * 10);
+        const bz = rz + side * (rw + 9 + Math.random() * 12);
         const by = getTerrainHeight(bx, bz);
+        if (by < -1) return;
         const bush = new THREE.Mesh(bushGeo, bushMat);
-        const sc = 0.65 + Math.random() * 0.85;
+        const sc = 0.65 + Math.random() * 0.9;
         bush.scale.set(sc, sc * 0.8, sc);
         bush.position.set(bx, by + sc * 1.4, bz);
         bush.castShadow = true;
@@ -597,20 +501,14 @@ window.ABADINO_VILLAGE = (() => {
     if (!camera) return;
     camDist += (targetCamDist - camDist) * 0.14;
 
+    // کاهش مه هنگام دورنمایی تا کل مربع و هر ۴ طرف کوه شفاف دیده شوند
     if (scene && scene.fog) {
-      scene.fog.density = Math.max(0.000018, 0.00024 - (camDist / 8500) * 0.00022);
+      scene.fog.density = Math.max(0.000018, 0.00016 - (camDist / 6800) * 0.00014);
     }
 
-    const snap = 280;
-    const desiredCX = Math.round(targetX / snap) * snap;
-    const desiredCZ = Math.round(targetZ / snap) * snap;
-    if (desiredCX !== terrainCenterX || desiredCZ !== terrainCenterZ) {
-      updateInfiniteTerrain(desiredCX, desiredCZ);
-    }
-
-    // شیب ملایم رو به پایین (Elevated Front View) که در دورنمایی شدید کمی بیشتر متمایل می‌شود تا کل صفحه عمودی پر از زمین بماند
-    const zoomRatio = Math.min(1, Math.max(0, (camDist - 360) / 7000));
-    const pitch = 0.66 + zoomRatio * 0.36;
+    // زاویه Elevated Front View در نمای نزدیک و شیب بیشتر در دورنمایی کامل برای دیدن کل مربع
+    const zoomRatio = Math.min(1, Math.max(0, (camDist - 420) / 5500));
+    const pitch = 0.62 + zoomRatio * 0.58;
 
     const camY = Math.sin(pitch) * camDist;
     const camOffsetZ = Math.cos(pitch) * camDist;
@@ -634,46 +532,6 @@ window.ABADINO_VILLAGE = (() => {
     animId = requestAnimationFrame(animate);
   }
 
-  function showInfoCard(title, desc) {
-    const card = document.getElementById("village-ruin-card");
-    if (!card) return;
-    document.getElementById("ruin-card-title").textContent = title;
-    document.getElementById("ruin-card-desc").textContent = desc;
-    card.classList.remove("hidden");
-  }
-
-  function hideInfoCard() {
-    const card = document.getElementById("village-ruin-card");
-    if (card) card.classList.add("hidden");
-  }
-
-  function handleTap(clientX, clientY) {
-    if (!raycaster || !camera || !THREE_LIB || cloudActive) return;
-    const rect = canvas.getBoundingClientRect();
-    const mouse = new THREE_LIB.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    );
-    raycaster.setFromCamera(mouse, camera);
-
-    const hits = raycaster.intersectObjects(neighborGroups, true);
-    if (hits.length > 0) {
-      let obj = hits[0].object;
-      while (obj && !obj.userData.isNeighbor) obj = obj.parent;
-      if (obj && obj.userData.isNeighbor) {
-        const nb = obj.userData.neighbor;
-        const dKm = api ? api.toFa(obj.userData.distKm) : obj.userData.distKm;
-        if (api && api.playChime) api.playChime(523.25, 0.1);
-        showInfoCard(
-          `🏘️ آبادی ${nb.abadiName} (فقط مشاهده)`,
-          `کدخدا: ${nb.username} • ${nb.city} (${nb.province}) • فاصله واقعی: ${dKm} کیلومتر. امکان تغییر یا دستکاری آبادی همسایه وجود ندارد.`
-        );
-        return;
-      }
-    }
-    hideInfoCard();
-  }
-
   function bindControls() {
     window.addEventListener("resize", () => {
       if (renderer && camera) {
@@ -688,33 +546,29 @@ window.ABADINO_VILLAGE = (() => {
     });
 
     canvas.addEventListener("mousedown", e => {
-      isDragging = true; dragMoved = false;
+      isDragging = true;
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
-      if (Math.hypot(dx, dy) > 4) dragMoved = true;
       const panSpeed = camDist * 0.0016;
-      targetX -= dx * panSpeed;
-      targetZ = Math.max(NORTH_LIMIT_Z, targetZ - dy * panSpeed * 1.25);
+      targetX = Math.max(PAN_MIN_X, Math.min(PAN_MAX_X, targetX - dx * panSpeed));
+      targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
-    window.addEventListener("mouseup", e => {
-      if (isDragging && !dragMoved) handleTap(e.clientX, e.clientY);
-      isDragging = false;
-    });
+    window.addEventListener("mouseup", () => { isDragging = false; });
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       const factor = e.deltaY > 0 ? 1.22 : 0.82;
-      targetCamDist = Math.max(42, Math.min(8500, targetCamDist * factor));
+      targetCamDist = Math.max(45, Math.min(6800, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
       if (e.touches.length === 1) {
-        isDragging = true; dragMoved = false;
+        isDragging = true;
         dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false;
@@ -730,38 +584,31 @@ window.ABADINO_VILLAGE = (() => {
       if (e.touches.length === 1 && isDragging) {
         const dx = e.touches[0].clientX - dragStartX;
         const dy = e.touches[0].clientY - dragStartY;
-        if (Math.hypot(dx, dy) > 5) dragMoved = true;
         const panSpeed = camDist * 0.00175;
-        targetX -= dx * panSpeed;
-        targetZ = Math.max(NORTH_LIMIT_Z, targetZ - dy * panSpeed * 1.25);
+        targetX = Math.max(PAN_MIN_X, Math.min(PAN_MAX_X, targetX - dx * panSpeed));
+        targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
         dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
         const dist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
-        targetCamDist = Math.max(42, Math.min(8500, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+        targetCamDist = Math.max(45, Math.min(6800, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
       }
     }, { passive: true });
 
-    canvas.addEventListener("touchend", e => {
-      if (isDragging && !dragMoved && e.changedTouches.length === 1) {
-        handleTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
-      }
-      isDragging = false; pinchStartDist = 0;
-    });
+    canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
-      targetCamDist = Math.max(42, targetCamDist * 0.65);
+      targetCamDist = Math.max(45, targetCamDist * 0.65);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
-      targetCamDist = Math.min(8500, targetCamDist * 1.55);
+      targetCamDist = Math.min(6800, targetCamDist * 1.5);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
-      targetX = 0; targetZ = 20; targetCamDist = 360;
-      hideInfoCard();
+      targetX = 0; targetZ = VALLEY_CENTER_Z; targetCamDist = 5200;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
     document.getElementById("btn-village-back").addEventListener("click", () => {
@@ -769,7 +616,13 @@ window.ABADINO_VILLAGE = (() => {
       close();
       if (api && api.onBackToWorld) api.onBackToWorld();
     });
-    document.getElementById("btn-close-ruin-card").addEventListener("click", hideInfoCard);
+    const closeCardBtn = document.getElementById("btn-close-ruin-card");
+    if (closeCardBtn) {
+      closeCardBtn.addEventListener("click", () => {
+        const card = document.getElementById("village-ruin-card");
+        if (card) card.classList.add("hidden");
+      });
+    }
   }
 
   function close() {
@@ -777,7 +630,6 @@ window.ABADINO_VILLAGE = (() => {
     animId = null;
     cloudActive = false;
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
-    hideInfoCard();
     const stage = document.getElementById("stage-village");
     if (stage) stage.classList.add("hidden");
   }
@@ -791,8 +643,7 @@ window.ABADINO_VILLAGE = (() => {
     },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
-      allAbadis = Array.isArray(worldAbadisList) ? worldAbadisList : [];
-      targetX = 0; targetZ = 20; camDist = 360; targetCamDist = 360;
+      targetX = 0; targetZ = 140; camDist = 420; targetCamDist = 420;
 
       const threePromise = loadThreeJS();
 
@@ -806,7 +657,6 @@ window.ABADINO_VILLAGE = (() => {
         try {
           const THREE = await threePromise;
           buildScene(THREE);
-          rebuildNeighborAbadis();
           if (renderer && camera) {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
