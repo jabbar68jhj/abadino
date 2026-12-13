@@ -392,7 +392,7 @@
   <script src="map.js?v=21"></script>
   <script>
     const cacheBust = Date.now();
-    ["village-audio.js", "village-wildlife.js", "village.js"].forEach(file => {
+    ["village-audio.js", "village-wildlife.js", "village-terrain.js", "village.js"].forEach(file => {
       const s = document.createElement("script");
       s.src = file + "?t=" + cacheBust;
       s.async = false;
