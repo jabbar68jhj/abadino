@@ -1,7 +1,8 @@
 /* =========================================================
-   آبادینو | ماژول مستقل حیات‌وحش، حیوانات اهلی و وحشی (village-wildlife.js)
-   - هماهنگ با نقشه ۱۰ × ۱۰ کیلومتر
-   - شامل: اسب، آهو، کل و بز، گوسفند، گاو، شتر، شیر، یوزپلنگ/پلنگ، ۴ گونه ماهی، پرنده و پروانه
+   آبادینو | ماژول مستقل حیات‌وحش (village-wildlife.js)
+   - رفع کامل فرو رفتن پاها در زمین روی شیب‌ها و کوهپایه‌ها (تنظیم ارتفاع و شیب)
+   - انتقال شیر و یوزپلنگ/پلنگ به جنگل جنوب + افزایش تعداد حیوانات اهلی
+   - خودگریزی دقیق حیوانات از محدوده آبادی و بناهای ساخته‌شده
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -40,16 +41,23 @@ window.ABADINO_WILDLIFE = (() => {
     const hornMat = new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.48, metalness: 0.08 });
 
     const maxRiverX = valleyHalf - 2500;
-    const minValleyZ = valleyCenterZ - valleyHalf + 1800;
-    const maxValleyZ = valleyCenterZ + valleyHalf - 4600;
+    const minValleyZ = valleyCenterZ - valleyHalf + 2200;
+    const maxValleyZ = valleyCenterZ + valleyHalf - 5400;
+    const southEdgeZ = valleyCenterZ + valleyHalf;
 
     function pickOutsideHabitable() {
-      let x = (Math.random() - 0.5) * (valleyHalf * 1.84);
+      let x = (Math.random() - 0.5) * (valleyHalf * 1.78);
       let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 700) {
-        if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1200);
-        else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1200);
+      if (squareDistFromCenter(x, z) < habitableHalfSize + 1000) {
+        if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1600);
+        else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1600);
       }
+      return { x, z };
+    }
+
+    function pickInSouthForest() {
+      const x = (Math.random() - 0.5) * (valleyHalf * 1.78);
+      const z = southEdgeZ - 4600 + Math.random() * 4100;
       return { x, z };
     }
 
@@ -154,7 +162,7 @@ window.ABADINO_WILDLIFE = (() => {
       const x = (Math.random() - 0.5) * (maxRiverX * 1.9);
       const rw = typeof riverHalfWidth === "function" ? riverHalfWidth(x) : 115;
       const z = riverCenterZ(x) + (Math.random() - 0.5) * (rw * 0.9);
-      fGrp.position.set(x, -7.2 + Math.random() * 2.0, z);
+      fGrp.position.set(x, -7.8 + Math.random() * 2.0, z);
       fGrp.scale.setScalar(1.35 + Math.random() * 0.6);
       rootGroup.add(fGrp);
 
@@ -169,7 +177,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۲. اسب‌های آناتومیک (۹۰ رأس)
+    // ۲. اسب‌های اهلی و دشتی (۱۳۰ رأس)
     // =====================================================
     const horseTorsoCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 6.75, -3.55),
@@ -371,7 +379,7 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
     }
 
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 130; i++) {
       const hObj = createRealisticHorse(horseCoatMats[i % horseCoatMats.length]);
       const { x, z } = pickOutsideHabitable();
       hObj.mesh.position.set(x, getTerrainHeight(x, z), z);
@@ -545,11 +553,11 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 70; i++) {
       const a = createRealisticHornedAnimal(ibexBodyMat, ibexBellyMat, 1.62, true);
-      const x = (Math.random() - 0.5) * (valleyHalf * 1.88);
+      const x = (Math.random() - 0.5) * (valleyHalf * 1.84);
       const northRange = i % 2 === 0;
       const z = northRange
-        ? (valleyCenterZ - valleyHalf - 1600 - Math.random() * 4200)
-        : (valleyCenterZ + valleyHalf + 800 + Math.random() * 3800);
+        ? (valleyCenterZ - valleyHalf - 1200 - Math.random() * 2600)
+        : (valleyCenterZ + valleyHalf + 800 + Math.random() * 2400);
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(a.mesh);
       wildlifeList.push({
@@ -564,13 +572,13 @@ window.ABADINO_WILDLIFE = (() => {
         homeZ: z,
         angle: Math.random() * 6,
         speed: 12 + Math.random() * 8,
-        radius: 340,
+        radius: 300,
         phase: Math.random() * 10
       });
     }
 
     // =====================================================
-    // ۴. حیوانات اهلی بیشتر: گوسفند (۷۵ رأس)، گاو (۵۵ رأس)، شتر (۴۵ رأس)
+    // ۴. حیوانات اهلی بیشتر: گوسفند (۱۳۵ رأس)، گاو (۹۵ رأس)، شتر (۷۵ رأس)
     // =====================================================
     const sheepWoolMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.95 });
     const sheepFaceMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.78 });
@@ -619,7 +627,7 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
     }
 
-    for (let i = 0; i < 75; i++) {
+    for (let i = 0; i < 135; i++) {
       const sObj = createRealisticSheep();
       const { x, z } = pickOutsideHabitable();
       sObj.mesh.position.set(x, getTerrainHeight(x, z), z);
@@ -698,7 +706,7 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
     }
 
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 95; i++) {
       const cObj = createRealisticCow(cowMats[i % cowMats.length]);
       const { x, z } = pickOutsideHabitable();
       cObj.mesh.position.set(x, getTerrainHeight(x, z), z);
@@ -720,7 +728,6 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    // شتر ایرانی (۴۵ رأس)
     const camelMat = new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.78 });
     const camelHumpGeo = new THREE.SphereGeometry(1.7, 10, 10);
     const camelNeckCurve = new THREE.CatmullRomCurve3([
@@ -777,7 +784,7 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
     }
 
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 75; i++) {
       const cmObj = createRealisticCamel();
       const { x, z } = pickOutsideHabitable();
       cmObj.mesh.position.set(x, getTerrainHeight(x, z), z);
@@ -800,7 +807,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۵. حیوانات وحشی واقعی: شیر ایرانی (۳۸ رأس) و یوزپلنگ/پلنگ خال‌دار (۴۲ رأس)
+    // ۵. حیوانات وحشی در جنگل جنوب: شیر (۴۰ رأس) و یوزپلنگ/پلنگ (۴۵ رأس)
     // =====================================================
     const lionBodyMat = new THREE.MeshStandardMaterial({ color: 0xc99648, roughness: 0.72 });
     const lionManeMat = new THREE.MeshStandardMaterial({ color: 0x4f2c12, roughness: 0.92 });
@@ -917,13 +924,13 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
     }
 
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 40; i++) {
       const lObj = createBigCat(true);
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInSouthForest();
       lObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(lObj.mesh);
       wildlifeList.push({
-        type: "valley_animal",
+        type: "forest_animal",
         species: "lion",
         mesh: lObj.mesh,
         bodyPivot: lObj.bodyPivot,
@@ -934,18 +941,18 @@ window.ABADINO_WILDLIFE = (() => {
         homeZ: z,
         angle: Math.random() * 6,
         speed: 17 + Math.random() * 10,
-        radius: 480,
+        radius: 360,
         phase: Math.random() * 10
       });
     }
 
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 45; i++) {
       const chObj = createBigCat(false);
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInSouthForest();
       chObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(chObj.mesh);
       wildlifeList.push({
-        type: "valley_animal",
+        type: "forest_animal",
         species: "cheetah",
         mesh: chObj.mesh,
         bodyPivot: chObj.bodyPivot,
@@ -955,8 +962,8 @@ window.ABADINO_WILDLIFE = (() => {
         homeX: x,
         homeZ: z,
         angle: Math.random() * 6,
-        speed: 30 + Math.random() * 16,
-        radius: 620,
+        speed: 28 + Math.random() * 14,
+        radius: 420,
         phase: Math.random() * 10
       });
     }
@@ -1046,8 +1053,10 @@ window.ABADINO_WILDLIFE = (() => {
       camDist,
       targetX,
       targetZ,
+      valleyCenterX = 0,
       valleyCenterZ = 49500,
       valleyHalf = 50000,
+      habitableHalfSize = 4500,
       villageBuiltRadius = 0,
       getTerrainHeight,
       riverCenterZ,
@@ -1062,6 +1071,7 @@ window.ABADINO_WILDLIFE = (() => {
     const cullRange = Math.max(6500, camDist * 2.2);
     const cullRangeSq = cullRange * cullRange;
     const maxRiverX = valleyHalf - 2500;
+    const safeAvoidDist = Math.max(habitableHalfSize, villageBuiltRadius) + 1200;
 
     for (let i = 0; i < wildlifeList.length; i++) {
       const w = wildlifeList[i];
@@ -1081,23 +1091,38 @@ window.ABADINO_WILDLIFE = (() => {
         w.mesh.rotation.z = Math.sin(nowSec * 9 + w.phase) * 0.08;
         if (w.tailPivot) w.tailPivot.rotation.y = Math.sin(nowSec * 13 + w.phase) * 0.52;
       } else {
-        if (w.type === "valley_animal" && villageBuiltRadius > 0) {
-          if (squareDistFromCenter(w.homeX, w.homeZ) < villageBuiltRadius + 900) {
-            w.homeZ = valleyCenterZ - valleyHalf + 2400 + Math.random() * 4000;
+        // خودگریزی از محدوده آبادی و بناهای ساخته‌شده
+        if (w.type === "valley_animal") {
+          const distCenter = squareDistFromCenter(w.homeX, w.homeZ);
+          if (distCenter < safeAvoidDist) {
+            const pushAngle = Math.atan2(w.homeZ - valleyCenterZ, w.homeX - valleyCenterX);
+            w.homeX = valleyCenterX + Math.cos(pushAngle) * (safeAvoidDist + 1400);
+            w.homeZ = valleyCenterZ + Math.sin(pushAngle) * (safeAvoidDist + 1400);
           }
         }
+
         w.angle += (w.speed / w.radius) * dt;
         const nx = w.homeX + Math.cos(w.angle) * w.radius;
         const nz = w.homeZ + Math.sin(w.angle) * w.radius;
-        const ny = getTerrainHeight(nx, nz);
 
         const moveYaw = Math.atan2(nx - w.mesh.position.x, nz - w.mesh.position.z);
+        // نمونه‌برداری ارتفاع در مرکز، جلو و عقب برای جلوگیری از فرو رفتن پاها در شیب‌ها و کوهپایه
+        const stepSample = 6.5;
+        const sinY = Math.sin(moveYaw);
+        const cosY = Math.cos(moveYaw);
+        const yCenter = getTerrainHeight(nx, nz);
+        const yFront = getTerrainHeight(nx + sinY * stepSample, nz + cosY * stepSample);
+        const yBack = getTerrainHeight(nx - sinY * stepSample, nz - cosY * stepSample);
+        const slopePitch = Math.atan2(yFront - yBack, stepSample * 2);
+        const groundY = Math.max(yCenter, (yFront + yBack) * 0.5) + Math.abs(yFront - yBack) * 0.25 + 0.35;
+
         w.mesh.rotation.y = moveYaw;
-        w.mesh.position.set(nx, ny, nz);
+        w.mesh.position.set(nx, groundY, nz);
 
         const strideFreq = nowSec * (w.speed * 0.34) + w.phase;
         if (w.bodyPivot) {
           w.bodyPivot.position.y = Math.abs(Math.sin(strideFreq)) * 0.24;
+          w.bodyPivot.rotation.x = Math.max(-0.45, Math.min(0.45, -slopePitch));
           w.bodyPivot.rotation.z = Math.sin(strideFreq) * 0.035;
         }
         if (w.neckGroup) {
