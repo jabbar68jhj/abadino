@@ -1,8 +1,8 @@
 /* =========================================================
    آبادینو | ماژول مستقل زمین، کوهستان، جنگل، رودخانه و آب‌وهوا (village-terrain.js)
-   - حفظ فرم مربعی کوه‌ها با شیب طبیعی رو به پایین در سمت بیرون
-   - یکپارچگی کامل رنگ و بافت بیرون محوطه با خاک داخل دشت (بدون دورنگی)
-   - رفع کامل سفیدی کنار رودخانه و جلوگیری از Z-fighting در دورنمایی
+   - قاب کوهستان دقیقاً چهارگوش هم از داخل و هم از بیرون (بدون تلاقی و ادامه در گوشه‌ها)
+   - شیب طبیعی رو به پایین در سمت بیرون کوه‌ها
+   - یکپارچگی کامل رنگ و بافت بیرون محوطه با خاک داخل دشت
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -76,7 +76,7 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  // پروفیل کوهستان با حفظ فرم مربعی و شیب طبیعی رو به پایین در سمت بیرون
+  // پروفیل کوهستان با شیب طبیعی رو به پایین در سمت بیرون
   function mountainBand(dist, riseStart, risePeak, fallStart, fallEnd) {
     const rise = smoothstep(riseStart, risePeak, dist);
     const fall = 1 - smoothstep(fallStart, fallEnd, dist);
@@ -128,33 +128,24 @@ window.ABADINO_TERRAIN = (() => {
     const outerFlat = smoothstep(VALLEY_HALF + 12000, VALLEY_HALF + 17000, sqDist);
     h = h * (1 - outerFlat);
 
-    const northDist = (VALLEY_CENTER_Z - VALLEY_HALF) - z;
-    const southDist = z - (VALLEY_CENTER_Z + VALLEY_HALF);
-    const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;
-    const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);
+    // قاب کوهستان دقیقاً چهارگوش هم‌مرکز (هم از داخل و هم از بیرون بدون بیرون‌زدگی در گوشه‌ها)
+    const ringDist = sqDist - VALLEY_HALF;
+    let foothillMask = mountainBand(ringDist, -500, 3400, 7200, 12500);
+    let mountainMask = mountainBand(ringDist, 1400, 5400, 7400, 12000);
 
-    // فرم مربعی حفظ می‌شود و فقط در بیرون کوه شیب طبیعی به پایین دارد
-    let fNorth = mountainBand(northDist, -400, 3400, 7200, 12500);
-    let fWest = mountainBand(westDist, -600, 3200, 7000, 12200);
-    let fEast = mountainBand(eastDist, -600, 3200, 7000, 12200);
-
-    let mNorth = mountainBand(northDist, 1800, 5600, 7400, 12000);
-    let mSouth = mountainBand(southDist, 500, 4800, 7000, 11800);
-    let mWest = mountainBand(westDist, 1600, 5400, 7200, 11800);
-    let mEast = mountainBand(eastDist, 1600, 5400, 7200, 11800);
-
-    const distFromPassCenter = Math.abs(z - VALLEY_CENTER_Z);
-    const passOpening = smoothstep(420, 1100, distFromPassCenter);
-    fWest *= passOpening;
-    fEast *= passOpening;
-    mWest *= passOpening;
-    mEast *= passOpening;
+    // باز بودن گردنه‌های شرق و غرب فقط روی اضلاع شرقی و غربی
+    const absX = Math.abs(x - VALLEY_CENTER_X);
+    const absZ = Math.abs(z - VALLEY_CENTER_Z);
+    if (absX > absZ) {
+      const passOpening = smoothstep(420, 1100, absZ);
+      foothillMask *= passOpening;
+      mountainMask *= passOpening;
+    }
 
     const streamFactor = getSouthStreamFactor(x, z);
-    if (streamFactor > 0.01) mSouth *= (1 - streamFactor * 0.65);
-
-    const foothillMask = Math.max(fNorth, fWest, fEast);
-    const mountainMask = Math.max(mNorth, mSouth, mWest, mEast);
+    if (streamFactor > 0.01 && z > VALLEY_CENTER_Z) {
+      mountainMask *= (1 - streamFactor * 0.65);
+    }
 
     if (foothillMask > 0.001) {
       const hillWave = 0.55 + fbm(x * 0.00025, z * 0.00025, 3) * 0.95;
@@ -274,7 +265,6 @@ window.ABADINO_TERRAIN = (() => {
     return { mapTex, bumpTex, outerMapTex };
   }
 
-  // بافت آب بدون حاشیه سفید (لبه‌ها کاملاً شفاف و محو در رنگ خاک ساحل)
   function createWaterFlowTexture(THREE, maxAniso, repeatX = 900) {
     const c = document.createElement("canvas");
     c.width = 1024; c.height = 512;
@@ -756,7 +746,6 @@ window.ABADINO_TERRAIN = (() => {
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
     const { mapTex, bumpTex, outerMapTex } = createPolishedTerrainTextures(THREE, maxAniso);
 
-    // زمین بیرونی کاملاً هم‌رنگ و هم‌بافت خاک داخل محیط + قرارگیری در عمق امن (بدون پرپر زدن)
     const outerGroundGeo = new THREE.PlaneGeometry(800000, 800000);
     outerGroundGeo.rotateX(-Math.PI * 0.5);
     const outerGround = new THREE.Mesh(
@@ -845,7 +834,6 @@ window.ABADINO_TERRAIN = (() => {
       } else {
         const n = fbm(wx * 0.00045, wz * 0.00045, 2);
         tmpCol.copy(cDesert).lerp(cDesertWild, n * 0.72);
-        // محو شدن یکدست به رنگ زمین بیرونی در پشت کوه‌ها
         const outerEdgeBlend = smoothstep(VALLEY_HALF + 12000, VALLEY_HALF + 19000, sqDist);
         tmpCol.lerp(cOuterUnified, outerEdgeBlend);
       }
