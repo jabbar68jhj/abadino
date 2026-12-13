@@ -1,8 +1,8 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه و جنگل پهناور جنوب
-   - زمین‌های کنار محدوده ۱۰×۱۰ کمی تیره‌تر برای تشخیص محدوده غیرقابل استفاده
-   - جنگل پهناور و پرپشت دقیقاً از لبه پایین رودخانه با مرز غیرمستقیم و ادامه در عرض نقشه
-   - مه افق ملایم در اطراف دشت، کوه و دو طرف جنگل
+   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه، جاده رفت‌وآمد و آب‌وهوا
+   - جاده صاف و راست رفت‌وآمد هم‌رنگ مربع وسط از دو طرف چپ و راست با محو شدن نرم در انتها
+   - رشته‌کوه شمال با ضخامت متغیر و قله‌های کوچک و بزرگ
+   - رودخانه بزرگ جنوب با پیچ‌وخم و عرض متغیر + جنگل پهناور پرپشت
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -76,6 +76,24 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
+  // شدت حضور جاده صاف از دو طرف مربع وسط به چپ و راست با محو شدن نرم در انتها
+  function getRoadFactor(x, z, habitableHalfSize = 4500) {
+    const absX = Math.abs(x - VALLEY_CENTER_X);
+    const dz = Math.abs(z - VALLEY_CENTER_Z);
+    const roadHalfWidth = 340;
+    const roadEdgeSoft = 520;
+    const roadStartX = habitableHalfSize * 0.92;
+    const roadFadeStart = 36000;
+    const roadFadeEnd = 52000;
+
+    if (absX < roadStartX || absX > roadFadeEnd || dz > roadEdgeSoft) return 0;
+
+    const zMask = 1 - smoothstep(roadHalfWidth, roadEdgeSoft, dz);
+    const xStartMask = smoothstep(roadStartX, roadStartX + 450, absX);
+    const xEndFade = 1 - smoothstep(roadFadeStart, roadFadeEnd, absX);
+    return zMask * xStartMask * xEndFade;
+  }
+
   function riverCenterZ(x) {
     const curve1 = Math.sin(x * 0.000055) * 2600;
     const curve2 = Math.cos(x * 0.000025 + 1.2) * 1800;
@@ -89,7 +107,6 @@ window.ABADINO_TERRAIN = (() => {
     return 560 + Math.pow(wNoise, 1.15) * 1150 + wave * 340;
   }
 
-  // عمق متغیر و غیرمستقیم جنگل پهناور پایین رود (هم‌مقیاس پهنای رشته‌کوه شمال)
   function getSouthForestDepth(x) {
     const wave = Math.sin(x * 0.000048 + 0.9) * 3200;
     const organic = fbm(x * 0.000075, 41.2, 3) * 10500;
@@ -112,7 +129,12 @@ window.ABADINO_TERRAIN = (() => {
     const centerFlat = 1 - smoothstep(habitableHalfSize * 0.88, habitableHalfSize * 1.18, sqDist);
     h = h * (1 - centerFlat * 0.92) + 3.0 * (centerFlat * 0.92);
 
-    // رشته‌کوه شمال با ضخامت متغیر و قله‌های کوچک و بزرگ
+    // هموارسازی مسیر جاده رفت‌وآمد چپ و راست و محو شدن تدریجی در انتها
+    const roadF = getRoadFactor(x, z, habitableHalfSize);
+    if (roadF > 0.001) {
+      h = h * (1 - roadF * 0.92) + 2.5 * (roadF * 0.92);
+    }
+
     const spineZ =
       NORTH_MOUNTAIN_Z +
       Math.sin(x * 0.000042) * 3200 +
@@ -147,7 +169,6 @@ window.ABADINO_TERRAIN = (() => {
       h += Math.pow(rangeMask, 1.25) * mountainH;
     }
 
-    // رودخانه بزرگ جنوب با ساحل شنی و بستر عمیق
     const rz = riverCenterZ(x);
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - rz);
@@ -385,18 +406,18 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  // جنگل پهناور و پرپشت دقیقاً از لبه پایینی رودخانه جنوب با امتداد در سراسر عرض نقشه
+  // جنگل پهناور و بسیار پرپشت از لبه پایین رودخانه جنوب
   function buildSouthVastForest(THREE, scene, habitableHalfSize) {
-    const trunkGeo = new THREE.CylinderGeometry(3.8, 7.6, 44, 7);
+    const trunkGeo = new THREE.CylinderGeometry(4.0, 8.0, 46, 7);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92 });
-    const canopyGeo = new THREE.SphereGeometry(32, 10, 8);
-    const cyTierGeo = new THREE.SphereGeometry(24, 10, 8);
-    const undergrowthGeo = new THREE.SphereGeometry(16, 8, 6);
+    const canopyGeo = new THREE.SphereGeometry(34, 10, 8);
+    const cyTierGeo = new THREE.SphereGeometry(25, 10, 8);
+    const undergrowthGeo = new THREE.SphereGeometry(17, 8, 6);
     const dummy = new THREE.Object3D();
 
-    const forestSpanX = TERRAIN_SIZE * 0.92;
+    const forestSpanX = TERRAIN_SIZE * 0.94;
 
-    const oakCount = 6500;
+    const oakCount = 10500;
     const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#347021", "#5ca338", "#1c4011"), roughness: 0.78 });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
@@ -405,32 +426,32 @@ window.ABADINO_TERRAIN = (() => {
 
     for (let i = 0; i < oakCount; i++) {
       const tx = (Math.random() - 0.5) * forestSpanX;
-      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 220;
+      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 200;
       const depth = getSouthForestDepth(tx);
       const tz = startZ + Math.pow(Math.random(), 0.85) * depth;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.9 + Math.random() * 1.6;
+      const sc = 0.9 + Math.random() * 1.65;
       const rot = Math.random() * Math.PI * 2;
 
-      dummy.position.set(tx, ty + 20 * sc, tz);
+      dummy.position.set(tx, ty + 21 * sc, tz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
       oakTrunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 54 * sc, tz);
-      dummy.scale.set(sc * 1.18, sc * 0.92, sc * 1.12);
+      dummy.position.set(tx, ty + 56 * sc, tz);
+      dummy.scale.set(sc * 1.2, sc * 0.94, sc * 1.14);
       dummy.updateMatrix();
       oakC1.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 44 * sc, tz + Math.sin(rot) * 18 * sc);
-      dummy.scale.set(sc * 0.84, sc * 0.74, sc * 0.84);
+      dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 45 * sc, tz + Math.sin(rot) * 18 * sc);
+      dummy.scale.set(sc * 0.86, sc * 0.76, sc * 0.86);
       dummy.updateMatrix();
       oakC2.setMatrixAt(i, dummy.matrix);
     }
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const cypressCount = 5500;
+    const cypressCount = 8500;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#255720", "#3f8036", "#12330f"), roughness: 0.8 });
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
     const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
@@ -439,31 +460,31 @@ window.ABADINO_TERRAIN = (() => {
 
     for (let i = 0; i < cypressCount; i++) {
       const tx = (Math.random() - 0.5) * forestSpanX;
-      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 260;
+      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 240;
       const depth = getSouthForestDepth(tx);
       const tz = startZ + Math.pow(Math.random(), 0.9) * depth;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.95 + Math.random() * 1.65;
+      const sc = 0.95 + Math.random() * 1.7;
 
-      dummy.position.set(tx, ty + 22 * sc, tz);
+      dummy.position.set(tx, ty + 23 * sc, tz);
       dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 0.85, sc * 1.32, sc * 0.85);
+      dummy.scale.set(sc * 0.86, sc * 1.34, sc * 0.86);
       dummy.updateMatrix();
       cyTrunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 52 * sc, tz);
-      dummy.scale.set(sc * 1.12, sc * 1.42, sc * 1.12);
+      dummy.position.set(tx, ty + 54 * sc, tz);
+      dummy.scale.set(sc * 1.14, sc * 1.44, sc * 1.14);
       dummy.updateMatrix();
       cyT1.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, ty + 84 * sc, tz);
-      dummy.scale.set(sc * 0.72, sc * 1.36, sc * 0.72);
+      dummy.position.set(tx, ty + 88 * sc, tz);
+      dummy.scale.set(sc * 0.74, sc * 1.38, sc * 0.74);
       dummy.updateMatrix();
       cyT2.setMatrixAt(i, dummy.matrix);
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const undergrowthCount = 4500;
+    const undergrowthCount = 7000;
     const undergrowthMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6622", "#509438", "#173a10"), roughness: 0.85 });
     const undergrowth = new THREE.InstancedMesh(undergrowthGeo, undergrowthMat, undergrowthCount);
     for (let i = 0; i < undergrowthCount; i++) {
@@ -472,10 +493,10 @@ window.ABADINO_TERRAIN = (() => {
       const depth = getSouthForestDepth(ux);
       const uz = startZ + Math.random() * depth;
       const uy = getTerrainHeight(ux, uz, habitableHalfSize);
-      const sc = 0.8 + Math.random() * 1.5;
-      dummy.position.set(ux, uy + 7 * sc, uz);
+      const sc = 0.85 + Math.random() * 1.6;
+      dummy.position.set(ux, uy + 7.5 * sc, uz);
       dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 1.35, sc * 0.65, sc * 1.25);
+      dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3);
       dummy.updateMatrix();
       undergrowth.setMatrixAt(i, dummy.matrix);
     }
@@ -496,6 +517,7 @@ window.ABADINO_TERRAIN = (() => {
       const bx = (Math.random() - 0.5) * (PLAYABLE_HALF_X * 1.9);
       const bz = -34000 + Math.random() * 76000;
       if (squareDistFromCenter(bx, bz) < habitableHalfSize + 180) continue;
+      if (getRoadFactor(bx, bz, habitableHalfSize) > 0.05) continue;
       const by = getTerrainHeight(bx, bz, habitableHalfSize);
       const sc = 0.8 + Math.random() * 1.4;
       dummy.position.set(bx, by + 2.2 * sc, bz);
@@ -528,6 +550,7 @@ window.ABADINO_TERRAIN = (() => {
         ? (riverCenterZ(rx) - (riverHalfWidth(rx) + 220 + Math.random() * 900))
         : (NORTH_MOUNTAIN_Z + 12000 + Math.random() * 12000);
       if (squareDistFromCenter(rx, rz) < habitableHalfSize + 250) continue;
+      if (getRoadFactor(rx, rz, habitableHalfSize) > 0.05) continue;
       const ry = getTerrainHeight(rx, rz, habitableHalfSize);
       const sc = 0.75 + Math.random() * 2.2;
       dummy.position.set(rx, ry + sc * 2.0, rz);
@@ -639,9 +662,9 @@ window.ABADINO_TERRAIN = (() => {
     const colors = new Float32Array(pos.count * 3);
 
     const cCenterMarker = new THREE.Color(0xf2d38e);
+    const cRoadMatch = new THREE.Color(0xf2d38e);
     const cPlain = new THREE.Color(0xe1ba70);
     const cPlainSoil = new THREE.Color(0xcfa358);
-    // رنگ کمی تیره‌تر برای زمین‌های کنار محدوده ۱۰×۱۰
     const cLockedDarker = new THREE.Color(0xba9454);
     const cBeachSand = new THREE.Color(0xebd29a);
     const cRiverShoreGreen = new THREE.Color(0x5b9436);
@@ -666,6 +689,7 @@ window.ABADINO_TERRAIN = (() => {
       const southForestEnd = southForestStart + getSouthForestDepth(wx);
       const sqDist = squareDistFromCenter(wx, wz);
       const organicNoise = fbm(wx * 0.00045, wz * 0.00045, 3);
+      const roadF = getRoadFactor(wx, wz, habitableHalfSize);
 
       if (distRiver < rw - 120) {
         tmpCol.copy(cRiverBed);
@@ -673,7 +697,6 @@ window.ABADINO_TERRAIN = (() => {
         const sandT = smoothstep(rw + 300, rw - 120, distRiver);
         tmpCol.copy(cBeachSand).lerp(cRiverBed, sandT * 0.65);
       } else if (wz >= southForestStart && wz <= southForestEnd + 1800) {
-        // کف جنگل پهناور پایین رود با مرز نرم و غیرمستقیم
         const fFadeOut = 1 - smoothstep(southForestEnd - 2200, southForestEnd + 1800, wz);
         const fFadeIn = smoothstep(southForestStart - 80, southForestStart + 450, wz);
         const fBlend = fFadeIn * fFadeOut * (0.72 + organicNoise * 0.28);
@@ -697,9 +720,13 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.55);
       }
 
-      // زمین‌های کنار زمین ۱۰×۱۰ کمی تیره‌تر باشند تا بازیکنان بدانند فعلاً قابل استفاده نیستند
+      // جاده صاف هم‌رنگ مربع وسط از دو طرف چپ و راست با محو شدن نرم در انتها
+      if (roadF > 0.001) {
+        tmpCol.lerp(cRoadMatch, Math.min(1, roadF * 0.95));
+      }
+
       const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 400, PLAYABLE_HALF_X + 1600, Math.abs(wx));
-      if (sideLockBlend > 0.001 && distRiver >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd)) {
+      if (sideLockBlend > 0.001 && distRiver >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd) && roadF < 0.1) {
         tmpCol.lerp(cLockedDarker, sideLockBlend * 0.85);
       }
 
