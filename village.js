@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اتصال کامل به village-citizens.js (کاروان‌ها و آدم‌های جاده) و village-hud.js
+   - اتصال کامل به village-hud.js برای آماده‌سازی صوت و نمایش خوش‌آمدگویی حاج‌کریم
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -520,13 +520,6 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    if (window.ABADINO_CITIZENS) {
-      window.ABADINO_CITIZENS.buildAll(THREE, {
-        scene,
-        getTerrainHeight: getTerrainHeightSafe
-      });
-    }
-
     isSceneBuilt = true;
   }
 
@@ -709,14 +702,6 @@ window.ABADINO_VILLAGE = (() => {
           riverCenterZ: riverCenterZSafe,
           riverHalfWidth: t ? t.riverHalfWidth : null,
           squareDistFromCenter: squareDistSafe
-        });
-      }
-
-      if (window.ABADINO_CITIZENS) {
-        window.ABADINO_CITIZENS.update(dt, nowSec, {
-          camDist,
-          targetX,
-          targetZ
         });
       }
 
