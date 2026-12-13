@@ -1,7 +1,5 @@
 /* =========================================================
-   آبادینو | موتور سه‌بعدی با خورشید و سایه واقعی، قطب‌نمای شمال و نور رعد و برق (village.js)
-   بدون سایه ابر، بارندگی کم و طبیعی با فلش نور رعد و برق، جویبارهای باریک و آبی جنوب،
-   حذف دکمه برگشت و نام آبادی، قطب‌نمای کوچک شمال در بالا سمت چپ
+   آبادینو | موتور سه‌بعدی شفاف (بدون مه)، قطب‌نما کنار دکمه‌های زوم و صدای زنده رودخانه (village.js)
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -25,23 +23,27 @@ window.ABADINO_VILLAGE = (() => {
   let dustPoints = null;
   let isSceneBuilt = false;
 
+  // موتور صدای رودخانه (Web Audio API — فعال هنگام زوم نزدیک به رود)
+  let riverAudioCtx = null;
+  let riverGainNode = null;
+  let riverAudioReady = false;
+
   // موجودیت‌های زنده متحرک
   let wildlifeList = [];
   let birdsList = [];
   let butterfliesList = [];
   let firefliesPoints = null;
 
-  // شعاع محدوده ساخته‌شده آبادی
   let villageBuiltRadius = 0;
 
-  // وضعیت آب‌وهوا: 0 = صاف (بسیار طولانی)، 1 = ابری، 2 = بارانی، 3 = برفی
+  // وضعیت آب‌وهوا: 0 = صاف (طولانی)، 1 = ابری، 2 = بارانی، 3 = برفی
   let weatherState = 0;
-  let weatherTimer = 260; // بیش از ۴ دقیقه هوای صاف در شروع
+  let weatherTimer = 260;
   let overcastFactor = 0;
   let rainIntensity = 0;
   let snowIntensity = 0;
 
-  // متغیرهای فلش نور رعد و برق هنگام بارندگی
+  // فلش نور رعد و برق هنگام بارندگی
   let lightningTimer = 5;
   let lightningFlash = 0;
 
@@ -219,29 +221,121 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  // تنظیم رابط کاربری: حذف دکمه برگشت و نام آبادی + ساخت قطب‌نمای ظریف شمال در بالا سمت چپ
+  // ---- ساخت صدای طبیعی آب روان رودخانه با Web Audio API ----
+  function initRiverAudio() {
+    if (riverAudioReady) {
+      if (riverAudioCtx && riverAudioCtx.state === "suspended") {
+        riverAudioCtx.resume().catch(() => {});
+      }
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      riverAudioCtx = new AudioCtx();
+
+      // تولید نویز نرم (Brown/Pink) برای صدای طبیعی جریان آب
+      const sampleRate = riverAudioCtx.sampleRate;
+      const length = sampleRate * 3;
+      const buffer = riverAudioCtx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.04 * white) / 1.04;
+        lastOut = data[i];
+        data[i] *= 2.8;
+      }
+
+      const source = riverAudioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      // فیلتر صدای عمیق جریان آب
+      const lowFilter = riverAudioCtx.createBiquadFilter();
+      lowFilter.type = "lowpass";
+      lowFilter.frequency.value = 420;
+
+      // فیلتر صدای شرشر و قل‌قل سطح آب
+      const babbleFilter = riverAudioCtx.createBiquadFilter();
+      babbleFilter.type = "bandpass";
+      babbleFilter.frequency.value = 950;
+      babbleFilter.Q.value = 1.4;
+
+      const lfo = riverAudioCtx.createOscillator();
+      lfo.frequency.value = 0.35;
+      const lfoGain = riverAudioCtx.createGain();
+      lfoGain.gain.value = 260;
+      lfo.connect(lfoGain);
+      lfoGain.connect(babbleFilter.frequency);
+      lfo.start();
+
+      riverGainNode = riverAudioCtx.createGain();
+      riverGainNode.gain.value = 0;
+
+      source.connect(lowFilter);
+      source.connect(babbleFilter);
+      lowFilter.connect(riverGainNode);
+      babbleFilter.connect(riverGainNode);
+      riverGainNode.connect(riverAudioCtx.destination);
+      source.start();
+
+      riverAudioReady = true;
+    } catch (e) {}
+  }
+
+  function updateRiverAudio() {
+    if (!riverAudioReady || !riverGainNode || !riverAudioCtx) return;
+    // محاسبه فاصله دوربین تا رودخانه شمال
+    const distToRiverZ = Math.abs(targetZ - riverCenterZ(targetX));
+    let targetVol = 0;
+
+    // فقط وقتی روی رودخانه و خیلی نزدیک زوم شده باشد، صدای رودخانه به نرمی شنیده شود
+    if (camDist < 720 && distToRiverZ < 380) {
+      const zoomFactor = Math.max(0, 1 - (camDist - 40) / 680);
+      const horizFactor = Math.max(0, 1 - distToRiverZ / 380);
+      targetVol = Math.pow(zoomFactor, 1.5) * horizFactor * 0.42;
+    }
+
+    riverGainNode.gain.setTargetAtTime(targetVol, riverAudioCtx.currentTime, 0.15);
+  }
+
+  // تنظیم رابط کاربری: حذف دکمه برگشت و نام آبادی + قرار دادن دکمه «شمال» دقیقاً کنار دکمه‌های زوم با همان استایل سه‌بعدی
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
     if (backBtn && backBtn.parentElement) {
       backBtn.parentElement.style.display = "none";
     }
 
-    const stage = document.getElementById("stage-village");
-    if (!stage || document.getElementById("village-north-compass")) return;
+    // حذف نسخه قدیمی قطب‌نما در بالا سمت چپ اگر وجود داشت
+    const oldCompass = document.getElementById("village-north-compass");
+    if (oldCompass) oldCompass.remove();
 
-    const compass = document.createElement("div");
-    compass.id = "village-north-compass";
-    compass.style.cssText =
-      "position:fixed;top:14px;left:14px;z-index:45;width:40px;height:40px;border-radius:50%;" +
-      "background:rgba(16,19,26,0.78);border:1.5px solid rgba(245,185,66,0.68);" +
-      "box-shadow:0 4px 12px rgba(0,0,0,0.45);display:flex;flex-direction:column;" +
-      "align-items:center;justify-content:center;pointer-events:none;backdrop-filter:blur(4px);";
-    compass.innerHTML =
-      '<svg width="12" height="12" viewBox="0 0 24 24" style="margin-bottom:-2px;">' +
-      '<polygon points="12,2 19,20 12,15 5,20" fill="#f5b942"/>' +
+    const zoomInBtn = document.getElementById("btn-village-zoom-in");
+    if (!zoomInBtn || !zoomInBtn.parentElement) return;
+
+    const compassBtn = document.createElement("button");
+    compassBtn.id = "village-north-compass";
+    compassBtn.className = "map-ctrl-btn";
+    compassBtn.title = "جهت شمال";
+    compassBtn.style.cssText =
+      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;line-height:1;";
+    compassBtn.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 24 24">' +
+      '<polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/>' +
       '</svg>' +
-      '<span style="font-family:Vazirmatn,sans-serif;font-size:11px;font-weight:800;color:#fff6c4;line-height:1;">ش</span>';
-    stage.appendChild(compass);
+      '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
+
+    // با لمس دکمه شمال، دوربین به سمت رودخانه و کوهستان شمال می‌رود
+    compassBtn.addEventListener("click", () => {
+      initRiverAudio();
+      targetX = 0;
+      targetZ = -95;
+      targetCamDist = 420;
+      if (api && api.playChime) api.playChime(587.33, 0.08);
+    });
+
+    zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
   }
 
   function createHighResDesertTextures(THREE, maxAniso) {
@@ -401,7 +495,7 @@ window.ABADINO_VILLAGE = (() => {
   function buildSouthForestAndStreams(THREE, maxAniso) {
     const southEdgeZ = VALLEY_CENTER_Z + VALLEY_HALF;
 
-    // جویبارهای خیلی باریک و کم‌عرض با رنگ آبیِ شفاف و واضح از کوه‌های جنوب به سمت جنگل
+    // جویبارهای باریک و آبی از کوه‌های جنوب به سمت جنگل
     const streamPositions = [];
     const streamUvs = [];
     SOUTH_STREAMS_X.forEach((baseX, sIdx) => {
@@ -417,7 +511,7 @@ window.ABADINO_VILLAGE = (() => {
         const x2 = baseX + Math.sin(z2 * 0.0018 + sIdx) * 140;
         const y1 = getTerrainHeight(x1, z1) + 3.2;
         const y2 = getTerrainHeight(x2, z2) + 3.2;
-        const w = 9.5; // رگه نازک و ظریف آب آبی
+        const w = 9.5;
         streamPositions.push(
           x1 - w, y1, z1,  x1 + w, y1, z1,  x2 - w, y2, z2,
           x1 + w, y1, z1,  x2 + w, y2, z2,  x2 - w, y2, z2
@@ -675,7 +769,6 @@ window.ABADINO_VILLAGE = (() => {
     const eyePupilMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
     const noseMat = new THREE.MeshStandardMaterial({ color: 0x1f1916, roughness: 0.4 });
 
-    // ۱. ماهی‌ها در رودخانه شمال
     const fishBodyGeo = new THREE.SphereGeometry(1.6, 12, 10);
     fishBodyGeo.scale(0.65, 0.9, 2.3);
     const fishTailGeo = new THREE.ConeGeometry(1.4, 2.8, 4);
@@ -938,7 +1031,6 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  // ساخت باران رگه‌ای، برف پنبه‌ای و غبار کویر (بدون هیچ سایه ابری روی زمین)
   function buildWeatherEffects(THREE) {
     const rainCount = 2200;
     const rainGeo = new THREE.BufferGeometry();
@@ -1004,11 +1096,9 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(dustPoints);
   }
 
-  // به‌روزرسانی دقیق خورشید و سایه‌ها طبق ساعت روز + بارندگی کم و نور رعد و برق
   function updateTimeAndWeather(dt, nowSec) {
     if (!scene || !sunLight || !hemiLight) return;
 
-    // چرخه آب‌وهوا: عمدتاً صاف (۴ تا ۶ دقیقه)، و به‌ندرت ابری، بارانی یا برفی
     weatherTimer -= dt;
     if (weatherTimer <= 0) {
       if (weatherState === 0) {
@@ -1017,7 +1107,7 @@ window.ABADINO_VILLAGE = (() => {
         weatherTimer = 25 + Math.random() * 18;
       } else {
         weatherState = 0;
-        weatherTimer = 240 + Math.random() * 140; // ۴ تا ۶.۵ دقیقه هوای صاف
+        weatherTimer = 240 + Math.random() * 140;
       }
     }
 
@@ -1028,28 +1118,22 @@ window.ABADINO_VILLAGE = (() => {
     rainIntensity += (targetRain - rainIntensity) * dt * 0.55;
     snowIntensity += (targetSnow - snowIntensity) * dt * 0.55;
 
-    // فلش نور رعد و برق فقط هنگام بارندگی (خود صاعقه دیده نمی‌شود، فقط نورش روی زمین می‌افتد)
     if (rainIntensity > 0.55) {
       lightningTimer -= dt;
       if (lightningTimer <= 0) {
         lightningFlash = 1.0;
         lightningTimer = 7 + Math.random() * 12;
-        if (api && api.onLightningFlash) api.onLightningFlash(); // آماده برای اتصال فایل صوتی رعد و برق در آینده
+        if (api && api.onLightningFlash) api.onLightningFlash();
       }
     }
-    if (lightningFlash > 0) {
-      lightningFlash = Math.max(0, lightningFlash - dt * 3.8);
-    }
+    if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.8);
     if (lightningLight) {
-      // افکت چشمک طبیعی رعد و برق
       const pulse = lightningFlash > 0.45 && lightningFlash < 0.65 ? 0.2 : lightningFlash;
       lightningLight.intensity = pulse * 3.2;
     }
 
-    // موقعیت دقیق خورشید و سایه‌های اجسام بر اساس ساعت واقعی روز (شرق به غرب)
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
-    // طلوع ساعت ۶ (زاویه ۰ در شرق: +X)، ظهر ساعت ۱۲ (زاویه PI/2 بالای سر)، غروب ساعت ۱۸ (زاویه PI در غرب: -X)
     const dayAngle = ((hour - 6) / 12) * Math.PI;
     const sunElev = Math.sin(dayAngle);
     const isNight = sunElev <= 0;
@@ -1069,13 +1153,11 @@ window.ABADINO_VILLAGE = (() => {
       skyCol.copy(skyDusk).lerp(skyDay, Math.min(1, dayFactor * 2.2));
       skyCol.lerp(skyOvercast, overcastFactor * 0.5);
     }
-    // روشن شدن لحظه‌ای آسمان و مه هنگام نور رعد و برق
     if (lightningFlash > 0.05) {
       skyCol.lerp(new THREE_LIB.Color(0xdbeafe), lightningFlash * 0.45);
     }
 
     scene.background.copy(skyCol);
-    if (scene.fog) scene.fog.color.copy(skyCol);
 
     const overcastDim = 1 - overcastFactor * 0.32;
     if (isNight) {
@@ -1088,18 +1170,16 @@ window.ABADINO_VILLAGE = (() => {
     } else {
       sunLight.color.setHex(0xfff1cc);
       sunLight.intensity = Math.max(0.78, (0.88 + dayFactor * 0.62) * overcastDim);
-      // حرکت دقیق خورشید از شرق (+X) به غرب (-X) تا سایه اجسام دقیقاً مطابق زمان روز باشد
       const sunRadius = 6500;
       const sunX = VALLEY_CENTER_X + Math.cos(dayAngle) * sunRadius;
       const sunY = Math.max(550, Math.sin(dayAngle) * sunRadius);
-      const sunZ = VALLEY_CENTER_Z + 2200; // میل ملایم جنوبی (مطابق نیمکره شمالی / ایران)
+      const sunZ = VALLEY_CENTER_Z + 2200;
       sunLight.position.set(sunX, sunY, sunZ);
       hemiLight.color.setHex(0xfff6dd);
       hemiLight.groundColor.setHex(0x8a6a3d);
       hemiLight.intensity = (0.55 + dayFactor * 0.25) * overcastDim;
     }
 
-    // باران رگه‌ای
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
       rainPoints.visible = rainIntensity > 0.05;
@@ -1115,7 +1195,6 @@ window.ABADINO_VILLAGE = (() => {
       }
     }
 
-    // برف پنبه‌ای نرم
     if (snowPoints) {
       snowPoints.material.opacity = snowIntensity * 0.88;
       snowPoints.visible = snowIntensity > 0.05;
@@ -1164,7 +1243,7 @@ window.ABADINO_VILLAGE = (() => {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcfb586);
-    scene.fog = new THREE.FogExp2(0xcfb586, 0.000022);
+    // حذف کامل مه (scene.fog = null) برای جلوگیری از هرگونه هاله و افت دید در تمام سطوح زوم
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 140000);
 
@@ -1188,7 +1267,6 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // نور اختصاصی فلش رعد و برق (فقط نورش روی زمین می‌افتد)
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0);
     lightningLight.position.set(VALLEY_CENTER_X, 6000, VALLEY_CENTER_Z);
     scene.add(lightningLight);
@@ -1438,10 +1516,6 @@ window.ABADINO_VILLAGE = (() => {
     if (!camera) return;
     camDist += (targetCamDist - camDist) * 0.14;
 
-    if (scene && scene.fog) {
-      scene.fog.density = Math.max(0.000003, 0.00009 - (camDist / MAX_CAM_DIST) * 0.000086);
-    }
-
     const desiredGroundY = Math.max(0, getTerrainHeight(targetX, targetZ));
     currentLookY += (desiredGroundY - currentLookY) * 0.16;
 
@@ -1464,6 +1538,7 @@ window.ABADINO_VILLAGE = (() => {
       updateCamera();
       updateTimeAndWeather(dt, nowSec);
       updateWildlifeAndBirds(dt, nowSec);
+      updateRiverAudio();
       if (waterMesh && waterMesh.material && waterMesh.material.map) {
         waterMesh.material.map.offset.x -= dt * 0.65;
       }
@@ -1486,7 +1561,10 @@ window.ABADINO_VILLAGE = (() => {
       if (cloudCanvas) { cloudCanvas.width = window.innerWidth; cloudCanvas.height = window.innerHeight; }
     });
 
-    canvas.addEventListener("mousedown", e => { isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY; });
+    canvas.addEventListener("mousedown", e => {
+      initRiverAudio();
+      isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
+    });
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
       const dx = e.clientX - dragStartX;
@@ -1500,11 +1578,13 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
+      initRiverAudio();
       const factor = e.deltaY > 0 ? 1.25 : 0.78;
       targetCamDist = Math.max(34, Math.min(MAX_CAM_DIST, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
+      initRiverAudio();
       if (e.touches.length === 1) {
         isDragging = true; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
@@ -1531,14 +1611,17 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
+      initRiverAudio();
       targetCamDist = Math.max(34, targetCamDist * 0.62);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
+      initRiverAudio();
       targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.6);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
+      initRiverAudio();
       targetX = 0; targetZ = VALLEY_CENTER_Z; targetCamDist = 33000;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
@@ -1555,6 +1638,9 @@ window.ABADINO_VILLAGE = (() => {
     if (animId) cancelAnimationFrame(animId);
     animId = null;
     cloudActive = false;
+    if (riverGainNode && riverAudioCtx) {
+      riverGainNode.gain.setTargetAtTime(0, riverAudioCtx.currentTime, 0.05);
+    }
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     const stage = document.getElementById("stage-village");
     if (stage) stage.classList.add("hidden");
