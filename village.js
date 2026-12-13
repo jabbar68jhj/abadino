@@ -1,5 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
+   - وسعت ۱۰ × ۱۰ کیلومتر (۱۰۰٬۰۰۰ × ۱۰۰٬۰۰۰ واحد)
    - متصل به village-terrain.js، village-wildlife.js و village-audio.js
    ========================================================= */
 
@@ -18,27 +19,28 @@ window.ABADINO_VILLAGE = (() => {
   let lightningLight = null;
   let isSceneBuilt = false;
 
-  let habitableHalfSize = 2200;
+  // نصف ضلع مربع مرکزی قابل ساخت‌وساز = ۴۵۰۰ واحد (۹۰۰ × ۹۰۰ متر)
+  let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
 
   let targetX = 0;
-  let targetZ = 23700;
+  let targetZ = 49500;
   let currentLookY = 0;
-  let camDist = 1400;
-  let targetCamDist = 1400;
+  let camDist = 2400;
+  let targetCamDist = 2400;
   const MIN_CAM_DIST = 26;
-  const MAX_CAM_DIST = 115000;
+  const MAX_CAM_DIST = 210000;
 
-  const PAN_MIN_X = -29500;
-  const PAN_MAX_X = 29500;
-  const PAN_MIN_Z = -4800;
-  const PAN_MAX_Z = 52800;
+  const PAN_MIN_X = -58000;
+  const PAN_MAX_X = 58000;
+  const PAN_MIN_Z = -8000;
+  const PAN_MAX_Z = 108000;
 
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let pinchStartDist = 0;
-  let pinchStartCamDist = 1400;
+  let pinchStartCamDist = 2400;
 
   let lastShadowCamX = 999999;
   let lastShadowCamZ = 999999;
@@ -66,17 +68,17 @@ window.ABADINO_VILLAGE = (() => {
 
   function riverCenterZSafe(x) {
     const t = getTerrain();
-    return t ? t.riverCenterZ(x) : -95;
+    return t ? t.riverCenterZ(x) : -180;
   }
 
   function squareDistSafe(x, z) {
     const t = getTerrain();
-    return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z - 23700));
+    return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z - 49500));
   }
 
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
-    return t ? t.isPointBuildable(x, z, habitableHalfSize) : squareDistSafe(x, z) <= habitableHalfSize - 60;
+    return t ? t.isPointBuildable(x, z, habitableHalfSize) : squareDistSafe(x, z) <= habitableHalfSize - 100;
   }
 
   function loadThreeJS() {
@@ -121,8 +123,8 @@ window.ABADINO_VILLAGE = (() => {
     compassBtn.addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       targetX = 0;
-      targetZ = -95;
-      targetCamDist = 360;
+      targetZ = riverCenterZSafe(0);
+      targetCamDist = 520;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
 
@@ -131,15 +133,15 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight) return;
-    const shouldCastShadow = camDist < 12000;
+    const shouldCastShadow = camDist < 20000;
     if (sunLight.castShadow !== shouldCastShadow) {
       sunLight.castShadow = shouldCastShadow;
     }
     if (shouldCastShadow) {
-      const shadowHalf = Math.min(4200, Math.max(240, Math.round((camDist * 1.3) / 80) * 80));
+      const shadowHalf = Math.min(6500, Math.max(300, Math.round((camDist * 1.35) / 100) * 100));
       const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.14 ||
                           Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.14 ||
-                          Math.abs(shadowHalf - lastShadowHalf) > 140;
+                          Math.abs(shadowHalf - lastShadowHalf) > 160;
       if (movedEnough) {
         lastShadowCamX = targetX;
         lastShadowCamZ = targetZ;
@@ -160,8 +162,8 @@ window.ABADINO_VILLAGE = (() => {
 
     const t = getTerrain();
     const centerX = t ? t.VALLEY_CENTER_X : 0;
-    const centerZ = t ? t.VALLEY_CENTER_Z : 23700;
-    const half = t ? t.VALLEY_HALF : 24000;
+    const centerZ = t ? t.VALLEY_CENTER_Z : 49500;
+    const half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
@@ -174,25 +176,25 @@ window.ABADINO_VILLAGE = (() => {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd1b88a);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 360000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 520000);
 
     hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.8);
     scene.add(hemiLight);
 
     sunLight = new THREE.DirectionalLight(0xfff3d4, 1.48);
-    sunLight.position.set(2400, 3800, centerZ + 2000);
+    sunLight.position.set(4200, 6500, centerZ + 3500);
     sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 100;
-    sunLight.shadow.camera.far = 40000;
+    sunLight.shadow.camera.far = 65000;
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0);
-    lightningLight.position.set(centerX, 12000, centerZ);
+    lightningLight.position.set(centerX, 18000, centerZ);
     scene.add(lightningLight);
 
     if (t) {
@@ -302,7 +304,7 @@ window.ABADINO_VILLAGE = (() => {
     const desiredGroundY = Math.max(0, getTerrainHeightSafe(targetX, targetZ));
     currentLookY += (desiredGroundY - currentLookY) * smooth;
 
-    const zoomRatio = Math.min(1, Math.max(0, (camDist - 560) / 90000));
+    const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / 160000));
     const pitch = 0.60 + zoomRatio * 0.68;
 
     const camY = currentLookY + Math.sin(pitch) * camDist;
@@ -363,7 +365,7 @@ window.ABADINO_VILLAGE = (() => {
           targetX,
           targetZ,
           valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
-          valleyCenterZ: t ? t.VALLEY_CENTER_Z : 23700,
+          valleyCenterZ: t ? t.VALLEY_CENTER_Z : 49500,
           villageBuiltRadius,
           getTerrainHeight: getTerrainHeightSafe,
           riverCenterZ: riverCenterZSafe,
@@ -405,7 +407,7 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
-      const factor = e.deltaY > 0 ? 1.22 : 0.80;
+      const factor = e.deltaY > 0 ? 1.24 : 0.78;
       targetCamDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, targetCamDist * factor));
     }, { passive: false });
 
@@ -450,8 +452,8 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 23700;
-      targetCamDist = 3600;
+      targetZ = t ? t.VALLEY_CENTER_Z : 49500;
+      targetCamDist = 6500;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
     const closeCardBtn = document.getElementById("btn-close-ruin-card");
@@ -489,8 +491,8 @@ window.ABADINO_VILLAGE = (() => {
     },
     setHabitableHalfSize(r) {
       const t = getTerrain();
-      const maxHalf = (t ? t.VALLEY_HALF : 24000) - 1500;
-      habitableHalfSize = Math.max(1200, Math.min(maxHalf, Number(r) || 2200));
+      const maxHalf = (t ? t.VALLEY_HALF : 50000) - 3000;
+      habitableHalfSize = Math.max(2000, Math.min(maxHalf, Number(r) || 4500));
     },
     getHabitableRadius() {
       return habitableHalfSize;
@@ -519,10 +521,10 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 23700;
+      targetZ = t ? t.VALLEY_CENTER_Z : 49500;
       currentLookY = 2;
-      camDist = 1800;
-      targetCamDist = 1800;
+      camDist = 3200;
+      targetCamDist = 3200;
 
       const threePromise = loadThreeJS();
 
