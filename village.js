@@ -1,8 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - محدودیت حرکت دوربین روی زمین آزادشده (فعلاً ۱۰×۱۰ کیلومتر) + آماده‌سازی گسترش چپ/راست
-   - رفع کامل مشکل پخش صدای آب رودخانه (river.mp3) هنگام نزدیک شدن به رود
-   - مه افق ملایم برای محو شدن طبیعی زمین بی‌نهایت در آسمان
+   - شروع دوربین در دورترین حالت ممکن هنگام ورود به آبادی
+   - بازگشت متن قطب‌نما به «شمال»
+   - مه افق ملایم برای محو شدن طبیعی دو طرف جنگل، کوه و زمین بی‌نهایت
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -23,17 +23,16 @@ window.ABADINO_VILLAGE = (() => {
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
 
-  // محدوده آزادشده برای دید دوربین (فعلاً ۱۰×۱۰ کیلومتر؛ با ارتقای مرکز آبادی به چپ یا راست باز می‌شود)
   let unlockedMinX = -50000;
   let unlockedMaxX = 50000;
   const PAN_MIN_Z = -48000;
-  const PAN_MAX_Z = 54000;
+  const PAN_MAX_Z = 56000;
 
   let targetX = 0;
   let targetZ = 0;
   let currentLookY = 0;
-  let camDist = 2400;
-  let targetCamDist = 2400;
+  let camDist = 180000;
+  let targetCamDist = 180000;
   const MIN_CAM_DIST = 26;
 
   let userPitchOffset = 0;
@@ -46,7 +45,7 @@ window.ABADINO_VILLAGE = (() => {
 
   let twoFingerMode = null;
   let pinchStartDist = 0;
-  let pinchStartCamDist = 2400;
+  let pinchStartCamDist = 180000;
   let twoFingerStartY0 = 0;
   let twoFingerStartY1 = 0;
   let twoFingerPrevCenterY = 0;
@@ -58,7 +57,6 @@ window.ABADINO_VILLAGE = (() => {
   let villageBuildings = [];
   let currentRainIntensity = 0;
 
-  // صدای محیطی شب/روز و صدای اختصاصی رودخانه (river.mp3)
   let ambCtx = null;
   let ambMasterGain = null;
   let ambWindGain = null;
@@ -345,21 +343,21 @@ window.ABADINO_VILLAGE = (() => {
     const compassBtn = document.createElement("button");
     compassBtn.id = "village-north-compass";
     compassBtn.className = "map-ctrl-btn";
-    compassBtn.title = "مشاهده رودخانه بزرگ و ساحل جنوب";
+    compassBtn.title = "جهت شمال";
     compassBtn.style.cssText =
       "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;line-height:1;";
     compassBtn.innerHTML =
       '<svg width="11" height="11" viewBox="0 0 24 24">' +
       '<polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/>' +
       '</svg>' +
-      '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">رود</span>';
+      '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
     compassBtn.addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
       targetX = 0;
-      targetZ = riverCenterZSafe(0);
-      targetCamDist = 2200;
+      targetZ = -42000;
+      targetCamDist = 9000;
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
@@ -410,9 +408,9 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMappingExposure = 1.1;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd8b472);
-    // مه بسیار ملایم فقط در افق دوردست برای محو شدن طبیعی زمین بی‌نهایت
-    scene.fog = new THREE.FogExp2(0xd8b472, 0.0000018);
+    scene.background = new THREE.Color(0xd4b06c);
+    // مه ملایم افق برای محو شدن طبیعی دو طرف جنگل، کوهستان و زمین بی‌نهایت
+    scene.fog = new THREE.FogExp2(0xd4b06c, 0.0000022);
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
@@ -807,7 +805,6 @@ window.ABADINO_VILLAGE = (() => {
     setHabitableRadius(r) {
       this.setHabitableHalfSize(r);
     },
-    // برای گسترش آینده به سمت چپ یا راست پس از ارتقای مرکز آبادی
     expandTerritory(side, amount = 25000) {
       if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount);
       else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount);
@@ -837,8 +834,11 @@ window.ABADINO_VILLAGE = (() => {
       targetX = t ? t.VALLEY_CENTER_X : 0;
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
       currentLookY = 2;
-      camDist = 3200;
-      targetCamDist = 3200;
+
+      // شروع دوربین در دورترین حالت خودش
+      const startMaxDist = getDynamicMaxCamDist();
+      camDist = startMaxDist;
+      targetCamDist = startMaxDist;
       userPitchOffset = 0;
       targetPitchOffset = 0;
 
@@ -857,6 +857,9 @@ window.ABADINO_VILLAGE = (() => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            const fittedMaxDist = getDynamicMaxCamDist();
+            camDist = fittedMaxDist;
+            targetCamDist = fittedMaxDist;
           }
         } catch (e) {}
       });
