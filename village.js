@@ -1,7 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - وسعت ۱۰ × ۱۰ کیلومتر (۱۰۰٬۰۰۰ × ۱۰۰٬۰۰۰ واحد)
-   - متصل به village-terrain.js، village-wildlife.js و village-audio.js
+   - کنترل زاویه دوربین با کشیدن همزمان دو انگشت به پایین/بالا + پینچ زوم
+   - محدودیت هوشمند دورنمایی تا دیده شدن کامل کل مربع نقشه از ۴ طرف
+   - قطع آهنگ بی‌کلام هنگام ورود به آبادی + صدای ملایم و طبیعی شب و روز
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -19,7 +20,6 @@ window.ABADINO_VILLAGE = (() => {
   let lightningLight = null;
   let isSceneBuilt = false;
 
-  // نصف ضلع مربع مرکزی قابل ساخت‌وساز = ۴۵۰۰ واحد (۹۰۰ × ۹۰۰ متر)
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
 
@@ -29,7 +29,10 @@ window.ABADINO_VILLAGE = (() => {
   let camDist = 2400;
   let targetCamDist = 2400;
   const MIN_CAM_DIST = 26;
-  const MAX_CAM_DIST = 210000;
+
+  // آفست زاویه دوربین با کشیدن دو انگشت (۰ = زاویه اصلی بازی، منفی = افقی‌تر و هم‌سطح زمین‌تر)
+  let userPitchOffset = 0;
+  let targetPitchOffset = 0;
 
   const PAN_MIN_X = -58000;
   const PAN_MAX_X = 58000;
@@ -41,6 +44,7 @@ window.ABADINO_VILLAGE = (() => {
   let dragStartY = 0;
   let pinchStartDist = 0;
   let pinchStartCamDist = 2400;
+  let twoFingerPrevCenterY = 0;
 
   let lastShadowCamX = 999999;
   let lastShadowCamZ = 999999;
@@ -48,6 +52,15 @@ window.ABADINO_VILLAGE = (() => {
 
   let villageBuildings = [];
   let currentRainIntensity = 0;
+
+  // سیستم صدای محیطی ملایم شب و روز (بدون نیاز به فایل اضافی)
+  let ambCtx = null;
+  let ambMasterGain = null;
+  let ambWindGain = null;
+  let ambWindFilter = null;
+  let ambTimer = 0;
+  let ambRunning = false;
+  let bgmWasPlaying = false;
 
   let cloudCanvas = null;
   let cloudCtx = null;
@@ -79,6 +92,169 @@ window.ABADINO_VILLAGE = (() => {
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
     return t ? t.isPointBuildable(x, z, habitableHalfSize) : squareDistSafe(x, z) <= habitableHalfSize - 100;
+  }
+
+  // محاسبه دقیق حداکثر دورنمایی تا کل مربع نقشه از هر ۴ طرف کامل در صفحه قرار بگیرد
+  function getDynamicMaxCamDist() {
+    const t = getTerrain();
+    const halfSpan = (t ? t.VALLEY_HALF : 50000) + 6000;
+    const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
+    const vFovRad = (46 * Math.PI) / 180;
+    const tanHalfV = Math.tan(vFovRad * 0.5);
+    const distV = halfSpan / tanHalfV;
+    const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
+    return Math.min(340000, Math.max(145000, Math.max(distV, distH) * 1.06));
+  }
+
+  // =========================================================
+  // مدیریت قطع آهنگ بی‌کلام و پخش صدای ملایم محیط شب و روز
+  // =========================================================
+  function pauseMenuBgm() {
+    const bgm = document.getElementById("bgm-audio");
+    if (bgm && !bgm.paused) {
+      bgmWasPlaying = true;
+      bgm.pause();
+    }
+  }
+
+  function resumeMenuBgm() {
+    const bgm = document.getElementById("bgm-audio");
+    if (bgm && bgmWasPlaying) {
+      bgmWasPlaying = false;
+      bgm.play().catch(() => {});
+    }
+  }
+
+  function getAmbientVolumeScale() {
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      if (s && s.muted) return 0;
+      const m = s ? (Number(s.masterVol) || 85) / 100 : 0.85;
+      const sfx = s ? (Number(s.sfxVol) || 80) / 100 : 0.8;
+      return Math.max(0, Math.min(1, m * sfx));
+    } catch (e) {
+      return 0.7;
+    }
+  }
+
+  function ensureAmbientAudio() {
+    if (ambRunning) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!ambCtx) ambCtx = new AudioCtx();
+      if (ambCtx.state === "suspended") ambCtx.resume();
+
+      ambMasterGain = ambCtx.createGain();
+      ambMasterGain.gain.value = 0.0001;
+      ambMasterGain.connect(ambCtx.destination);
+
+      // نویز نرم برای نسیم ملایم روز و باد آرام شب
+      const bufferSize = ambCtx.sampleRate * 2;
+      const noiseBuf = ambCtx.createBuffer(1, bufferSize, ambCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.02 * white) / 1.02;
+        lastOut = data[i];
+        data[i] *= 2.5;
+      }
+
+      const noiseSrc = ambCtx.createBufferSource();
+      noiseSrc.buffer = noiseBuf;
+      noiseSrc.loop = true;
+
+      ambWindFilter = ambCtx.createBiquadFilter();
+      ambWindFilter.type = "lowpass";
+      ambWindFilter.frequency.value = 340;
+
+      ambWindGain = ambCtx.createGain();
+      ambWindGain.gain.value = 0.06;
+
+      noiseSrc.connect(ambWindFilter);
+      ambWindFilter.connect(ambWindGain);
+      ambWindGain.connect(ambMasterGain);
+      noiseSrc.start();
+
+      ambRunning = true;
+    } catch (e) {}
+  }
+
+  function stopAmbientAudio() {
+    ambRunning = false;
+    if (ambCtx) {
+      try { ambCtx.close(); } catch (e) {}
+      ambCtx = null;
+      ambMasterGain = null;
+      ambWindGain = null;
+      ambWindFilter = null;
+    }
+  }
+
+  function playGentleDayBird(vol) {
+    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
+    const now = ambCtx.currentTime;
+    const osc = ambCtx.createOscillator();
+    const g = ambCtx.createGain();
+    const baseFreq = 2200 + Math.random() * 1400;
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.19);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.018 * vol, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.connect(g);
+    g.connect(ambMasterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  function playGentleNightCricket(vol) {
+    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
+    const now = ambCtx.currentTime;
+    for (let p = 0; p < 3; p++) {
+      const t0 = now + p * 0.075;
+      const osc = ambCtx.createOscillator();
+      const g = ambCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(4200 + Math.random() * 250, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.011 * vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
+      osc.connect(g);
+      g.connect(ambMasterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.06);
+    }
+  }
+
+  function updateAmbientAudio(dt) {
+    if (!ambRunning || !ambCtx || !ambMasterGain) return;
+    const vol = getAmbientVolumeScale();
+    const now = new Date();
+    const hour = now.getHours() + now.getMinutes() / 60;
+    const isNight = Math.sin(((hour - 6) / 12) * Math.PI) <= 0;
+
+    // صدای پس‌زمینه بسیار ملایم و آرام (زیاد بلند نیست)
+    const targetMaster = vol * 0.55;
+    ambMasterGain.gain.value += (targetMaster - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
+    if (ambWindFilter) {
+      const targetFreq = isNight ? 240 : 420;
+      ambWindFilter.frequency.value += (targetFreq - ambWindFilter.frequency.value) * Math.min(1, dt * 1.5);
+    }
+
+    ambTimer -= dt;
+    if (ambTimer <= 0) {
+      if (isNight) {
+        playGentleNightCricket(vol);
+        ambTimer = 1.6 + Math.random() * 2.6;
+      } else {
+        playGentleDayBird(vol);
+        ambTimer = 2.4 + Math.random() * 3.8;
+      }
+    }
   }
 
   function loadThreeJS() {
@@ -122,9 +298,11 @@ window.ABADINO_VILLAGE = (() => {
 
     compassBtn.addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
       targetX = 0;
       targetZ = riverCenterZSafe(0);
       targetCamDist = 520;
+      targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(587.33, 0.08);
     });
 
@@ -174,9 +352,9 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMappingExposure = 1.1;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd1b88a);
+    scene.background = new THREE.Color(0xd9b87a);
 
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 520000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 680000);
 
     hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.8);
     scene.add(hemiLight);
@@ -300,13 +478,18 @@ window.ABADINO_VILLAGE = (() => {
   function updateCamera(dt) {
     if (!camera) return;
     const smooth = 1 - Math.exp(-9.5 * dt);
+    const maxDist = getDynamicMaxCamDist();
+    targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
     camDist += (targetCamDist - camDist) * smooth;
+    userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
 
     const desiredGroundY = Math.max(0, getTerrainHeightSafe(targetX, targetZ));
     currentLookY += (desiredGroundY - currentLookY) * smooth;
 
-    const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / 160000));
-    const pitch = 0.60 + zoomRatio * 0.68;
+    const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
+    const basePitch = 0.60 + zoomRatio * 0.68;
+    // اعمال تغییر زاویه دو انگشت با محدودیت امن (حداقل ۰.۱۴ رادیان تا دوربین زیر زمین نرود)
+    const pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
 
     const camY = currentLookY + Math.sin(pitch) * camDist;
     const camOffsetZ = Math.cos(pitch) * camDist;
@@ -323,6 +506,7 @@ window.ABADINO_VILLAGE = (() => {
     if (renderer && scene && camera) {
       updateCamera(dt);
       updateShadowFrustum();
+      updateAmbientAudio(dt);
 
       const t = getTerrain();
       if (t) {
@@ -394,6 +578,7 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("mousedown", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
       isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
@@ -410,18 +595,27 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
+      const maxDist = getDynamicMaxCamDist();
       const factor = e.deltaY > 0 ? 1.24 : 0.78;
-      targetCamDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, targetCamDist * factor));
+      targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist * factor));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
       if (e.touches.length === 1) {
-        isDragging = true; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+        isDragging = true;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false;
-        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
         pinchStartCamDist = targetCamDist;
+        twoFingerPrevCenterY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
       }
     }, { passive: true });
 
@@ -432,10 +626,21 @@ window.ABADINO_VILLAGE = (() => {
         const panSpeed = camDist * 0.00175;
         targetX = Math.max(PAN_MIN_X, Math.min(PAN_MAX_X, targetX - dx * panSpeed));
         targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
-        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        targetCamDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const maxDist = getDynamicMaxCamDist();
+        targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+
+        // کشیدن همزمان دو انگشت به پایین => مایل‌تر/افقی‌تر (کاهش pitch) | کشیدن به بالا => برگشت به حالت اصلی
+        const centerY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        const dyCenter = centerY - twoFingerPrevCenterY;
+        twoFingerPrevCenterY = centerY;
+        targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset - dyCenter * 0.0022));
       }
     }, { passive: true });
 
@@ -443,20 +648,24 @@ window.ABADINO_VILLAGE = (() => {
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
       targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64);
       if (api && api.playChime) api.playChime(622, 0.08);
     });
     document.getElementById("btn-village-zoom-out").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
-      targetCamDist = Math.min(MAX_CAM_DIST, targetCamDist * 1.55);
+      ensureAmbientAudio();
+      targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
     document.getElementById("btn-village-center").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
+      ensureAmbientAudio();
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
       targetZ = t ? t.VALLEY_CENTER_Z : 49500;
       targetCamDist = 6500;
+      targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
     const closeCardBtn = document.getElementById("btn-close-ruin-card");
@@ -472,6 +681,8 @@ window.ABADINO_VILLAGE = (() => {
     if (animId) cancelAnimationFrame(animId);
     animId = null;
     cloudActive = false;
+    stopAmbientAudio();
+    resumeMenuBgm();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     const stage = document.getElementById("stage-village");
@@ -521,6 +732,8 @@ window.ABADINO_VILLAGE = (() => {
     },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
+      pauseMenuBgm();
+      ensureAmbientAudio();
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
@@ -528,6 +741,8 @@ window.ABADINO_VILLAGE = (() => {
       currentLookY = 2;
       camDist = 3200;
       targetCamDist = 3200;
+      userPitchOffset = 0;
+      targetPitchOffset = 0;
 
       const threePromise = loadThreeJS();
 
