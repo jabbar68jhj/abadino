@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | اکوسیستم زنده، شب و روز واقعی، آب‌وهوای بارانی/ابری و حیات‌وحش پرجزئیات (village.js)
-   زوم کامل روی کوه‌های شمال با تنظیم هوشمند ارتفاع دوربین،
-   حیوانات و ماهی‌های پرجزئیات با چشم و دست‌وپای متحرک، پرندگان آسمان، باران و ابر
+   آبادینو | اکوسیستم زنده، شبِ مهتابیِ خوانا، سایه ابر روی زمین و حیات‌وحش (village.js)
+   بدون ابر و ستاره در جلوی دید، سایه متحرک ابر روی زمین،
+   شبِ روشن و قابل دید، زوم کامل روی کوه‌های شمال و حیات‌وحش پرجزئیات
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -19,8 +19,7 @@ window.ABADINO_VILLAGE = (() => {
   let streamMesh = null;
   let sunLight = null;
   let hemiLight = null;
-  let starsPoints = null;
-  let skyCloudsGroup = null;
+  let cloudShadowGroup = null;
   let rainPoints = null;
   let isSceneBuilt = false;
 
@@ -29,11 +28,11 @@ window.ABADINO_VILLAGE = (() => {
   let birdsList = [];
   let firefliesPoints = null;
 
-  // وضعیت آب‌وهوای پویا (0: صاف، 1: ابری، 2: بارانی)
+  // وضعیت آب‌وهوا (0: صاف با تکه‌سایه ابر، 1: کاملاً ابری، 2: بارانی)
   let weatherState = 0;
-  let weatherTimer = 28; // ثانیه تا تغییر بعدی هوا
-  let cloudCover = 0;    // 0 تا 1
-  let rainIntensity = 0; // 0 تا 1
+  let weatherTimer = 32;
+  let overcastFactor = 0; // 0 تا 1 (سایه کلی ابری روی کل آبادی)
+  let rainIntensity = 0;  // 0 تا 1
 
   // ابعاد مربع داخلی آبادی: ۱۶۰۰۰ در ۱۶۰۰۰ واحد
   const VALLEY_CENTER_X = 0;
@@ -53,7 +52,7 @@ window.ABADINO_VILLAGE = (() => {
   // زوم و حرکت آزاد روی تمام کوهپایه‌ها و کوه‌های شمال؛ قفل فقط در خط‌الرأس انتهایی کوه‌ها
   const PAN_MIN_X = -10200;
   const PAN_MAX_X = 10200;
-  const PAN_MIN_Z = -3100; // باز شده برای زوم کامل روی کوه‌های شمال
+  const PAN_MIN_Z = -3100;
   const PAN_MAX_Z = 17800;
 
   let isDragging = false;
@@ -62,7 +61,7 @@ window.ABADINO_VILLAGE = (() => {
   let pinchStartDist = 0;
   let pinchStartCamDist = 560;
 
-  // لایه ابرهای گذار هنگام ورود
+  // لایه ابرهای گذار هنگام ورود به آبادی
   let cloudCanvas = null;
   let cloudCtx = null;
   let cloudActive = false;
@@ -324,7 +323,6 @@ window.ABADINO_VILLAGE = (() => {
     return tex;
   }
 
-  // بافت خال‌دار برای یوزپلنگ ایرانی
   function createCheetahTexture(THREE) {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
@@ -340,10 +338,23 @@ window.ABADINO_VILLAGE = (() => {
     return new THREE.CanvasTexture(c);
   }
 
+  // بافت نرم برای تکه‌سایه ابر روی زمین
+  function createCloudShadowTexture(THREE) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(128, 128, 18, 128, 128, 122);
+    grad.addColorStop(0, "rgba(18, 24, 34, 0.34)");
+    grad.addColorStop(0.55, "rgba(18, 24, 34, 0.16)");
+    grad.addColorStop(1, "rgba(18, 24, 34, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  }
+
   function buildSouthForestAndStreams(THREE) {
     const southEdgeZ = VALLEY_CENTER_Z + VALLEY_HALF;
 
-    // جویبارهای کوهستانی منتهی به جنگل
     const streamPositions = [];
     const streamUvs = [];
     SOUTH_STREAMS_X.forEach((baseX, sIdx) => {
@@ -382,7 +393,6 @@ window.ABADINO_VILLAGE = (() => {
     const canopyGeo = new THREE.IcosahedronGeometry(22, 2);
     const dummy = new THREE.Object3D();
 
-    // گونه ۱: بلوط/چنار پهن‌برگ
     const oakCount = 750;
     const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#376e26", "#589c3b", "#1e4214"), roughness: 0.82 });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
@@ -421,7 +431,6 @@ window.ABADINO_VILLAGE = (() => {
     }
     [oakTrunks, oakC1, oakC2, oakC3].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
 
-    // گونه ۲: سرو ایرانی چندطبقه
     const cypressCount = 650;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#265423", "#3d7a36", "#143312"), roughness: 0.84 });
     const cyTierGeo = new THREE.DodecahedronGeometry(16, 1);
@@ -459,7 +468,6 @@ window.ABADINO_VILLAGE = (() => {
     }
     [cyTrunks, cyT1, cyT2, cyT3].forEach(m => { m.instanceMatrix.needsUpdate = true; scene.add(m); });
 
-    // گونه ۳: درختان کهن‌سال طلایی-پاییزی
     const autumnCount = 260;
     const auMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#8a6d24", "#c49a35", "#574212"), roughness: 0.85 });
     const auTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, autumnCount);
@@ -548,7 +556,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(thorns);
   }
 
-  // ---- ساخت حیات‌وحش پرجزئیات (ماهی با باله و چشم و دم متحرک، چهارپایان با سر و چشم و دست‌وپای متحرک، پرندگان آسمان) ----
   function buildWildlifeAndBirds(THREE) {
     wildlifeList = [];
     birdsList = [];
@@ -558,7 +565,7 @@ window.ABADINO_VILLAGE = (() => {
     const noseMat = new THREE.MeshStandardMaterial({ color: 0x1f1916, roughness: 0.4 });
     const cheetahMat = new THREE.MeshStandardMaterial({ map: createCheetahTexture(THREE), roughness: 0.78 });
 
-    // ۱. ماهی‌های واقعی در رودخانه (بدن دوکی، باله پشتی و کناری، چشم و دم متحرک)
+    // ۱. ماهی‌های واقعی در رودخانه
     const fishBodyGeo = new THREE.SphereGeometry(1.6, 12, 10);
     fishBodyGeo.scale(0.65, 0.9, 2.3);
     const fishTailGeo = new THREE.ConeGeometry(1.4, 2.8, 4);
@@ -571,8 +578,7 @@ window.ABADINO_VILLAGE = (() => {
     for (let i = 0; i < 55; i++) {
       const fGrp = new THREE.Group();
       const mat = i % 3 === 0 ? fishMat2 : fishMat1;
-      const body = new THREE.Mesh(fishBodyGeo, mat);
-      fGrp.add(body);
+      fGrp.add(new THREE.Mesh(fishBodyGeo, mat));
 
       const tailPivot = new THREE.Group();
       tailPivot.position.set(0, 0, -3.2);
@@ -586,7 +592,6 @@ window.ABADINO_VILLAGE = (() => {
       dorsal.rotation.x = -0.5;
       fGrp.add(dorsal);
 
-      // چشم‌های ماهی
       [-0.75, 0.75].forEach(ex => {
         const ew = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 6), eyeWhiteMat);
         ew.position.set(ex, 0.35, 2.2);
@@ -606,12 +611,10 @@ window.ABADINO_VILLAGE = (() => {
       });
     }
 
-    // تابع ساخت حیوان چهارپای ارگانیک با گردن، پوزه، گوش، چشم، دم و پاهای مفصلی متحرک
     function createSculptedAnimal(opts) {
       const { mat, scale, bulky, hasHorns, hornCurve, longTail } = opts;
       const g = new THREE.Group();
 
-      // تنه حجیم و گرد (نه مکعب)
       const torsoGeo = new THREE.SphereGeometry(bulky ? 3.8 : 2.5, 14, 10);
       torsoGeo.scale(bulky ? 0.95 : 0.78, bulky ? 0.92 : 0.85, bulky ? 1.55 : 1.85);
       const torso = new THREE.Mesh(torsoGeo, mat);
@@ -619,14 +622,11 @@ window.ABADINO_VILLAGE = (() => {
       torso.castShadow = true;
       g.add(torso);
 
-      // گردن
-      const neckGeo = new THREE.CylinderGeometry(bulky ? 2.1 : 1.1, bulky ? 2.8 : 1.5, bulky ? 2.5 : 3.6, 10);
-      const neck = new THREE.Mesh(neckGeo, mat);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(bulky ? 2.1 : 1.1, bulky ? 2.8 : 1.5, bulky ? 2.5 : 3.6, 10), mat);
       neck.position.set(0, bulky ? 6.6 : 7.4, bulky ? 4.4 : 3.6);
       neck.rotation.x = bulky ? 0.7 : 0.45;
       g.add(neck);
 
-      // سر و پوزه
       const head = new THREE.Mesh(new THREE.SphereGeometry(bulky ? 2.2 : 1.45, 12, 10), mat);
       head.position.set(0, bulky ? 7.4 : 9.1, bulky ? 5.8 : 4.8);
       g.add(head);
@@ -640,7 +640,6 @@ window.ABADINO_VILLAGE = (() => {
       nose.position.set(0, bulky ? 7.0 : 8.85, bulky ? 8.4 : 6.95);
       g.add(nose);
 
-      // چشم‌ها (سفیدی + مردمک)
       const eyeX = bulky ? 1.25 : 0.88;
       [-eyeX, eyeX].forEach(ex => {
         const ew = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), eyeWhiteMat);
@@ -650,7 +649,6 @@ window.ABADINO_VILLAGE = (() => {
         g.add(ew, ep);
       });
 
-      // گوش‌ها
       [-1, 1].forEach(s => {
         const ear = new THREE.Mesh(new THREE.SphereGeometry(bulky ? 0.75 : 0.65, 8, 8), mat);
         ear.scale.set(0.55, bulky ? 0.8 : 1.35, 0.5);
@@ -659,7 +657,6 @@ window.ABADINO_VILLAGE = (() => {
         g.add(ear);
       });
 
-      // شاخ برای آهو و بز کوهی
       if (hasHorns) {
         const hMat = new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.5 });
         [-0.55, 0.55].forEach(sx => {
@@ -677,13 +674,11 @@ window.ABADINO_VILLAGE = (() => {
         });
       }
 
-      // دم
       const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, longTail ? 4.8 : 1.8, 7), mat);
       tail.position.set(0, bulky ? 4.8 : 5.3, bulky ? -5.8 : -4.8);
       tail.rotation.x = longTail ? -0.9 : -0.4;
       g.add(tail);
 
-      // ۴ دست و پا مفصلی با پنجه/سم برای انیمیشن راه رفتن
       const legs = [];
       const legPositions = bulky
         ? [[-2.1, 3.3], [2.1, 3.3], [-2.1, -3.2], [2.1, -3.2]]
@@ -709,7 +704,6 @@ window.ABADINO_VILLAGE = (() => {
       return { mesh: g, legs };
     }
 
-    // ۲. آهو در دشت
     const gazelleMat = new THREE.MeshStandardMaterial({ color: 0xc99653, roughness: 0.82 });
     for (let i = 0; i < 22; i++) {
       const a = createSculptedAnimal({ mat: gazelleMat, scale: 1.5, bulky: false, hasHorns: true, hornCurve: false, longTail: false });
@@ -720,7 +714,6 @@ window.ABADINO_VILLAGE = (() => {
       wildlifeList.push({ type: "walk", mesh: a.mesh, legs: a.legs, homeX: x, homeZ: z, angle: Math.random() * 6, speed: 14 + Math.random() * 10, radius: 240 });
     }
 
-    // ۳. یوزپلنگ ایرانی خال‌دار
     for (let i = 0; i < 8; i++) {
       const a = createSculptedAnimal({ mat: cheetahMat, scale: 1.65, bulky: false, hasHorns: false, hornCurve: false, longTail: true });
       const x = (Math.random() - 0.5) * 12000;
@@ -730,7 +723,6 @@ window.ABADINO_VILLAGE = (() => {
       wildlifeList.push({ type: "walk", mesh: a.mesh, legs: a.legs, homeX: x, homeZ: z, angle: Math.random() * 6, speed: 26 + Math.random() * 14, radius: 380 });
     }
 
-    // ۴. بز کوهی در کوهپایه و کوه‌های شمال
     const ibexMat = new THREE.MeshStandardMaterial({ color: 0x8d877e, roughness: 0.88 });
     for (let i = 0; i < 22; i++) {
       const a = createSculptedAnimal({ mat: ibexMat, scale: 1.6, bulky: false, hasHorns: true, hornCurve: true, longTail: false });
@@ -741,7 +733,6 @@ window.ABADINO_VILLAGE = (() => {
       wildlifeList.push({ type: "walk", mesh: a.mesh, legs: a.legs, homeX: x, homeZ: z, angle: Math.random() * 6, speed: 10 + Math.random() * 7, radius: 190 });
     }
 
-    // ۵. خرس قهوه‌ای در کوه‌ها و حاشیه جنگل
     const bearMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.92 });
     for (let i = 0; i < 10; i++) {
       const a = createSculptedAnimal({ mat: bearMat, scale: 1.85, bulky: true, hasHorns: false, hornCurve: false, longTail: false });
@@ -752,7 +743,7 @@ window.ABADINO_VILLAGE = (() => {
       wildlifeList.push({ type: "walk", mesh: a.mesh, legs: a.legs, homeX: x, homeZ: z, angle: Math.random() * 6, speed: 9 + Math.random() * 6, radius: 210 });
     }
 
-    // ۶. پرندگان در حال پرواز و بال‌زدن در آسمان
+    // پرندگان در حال پرواز در آسمان
     const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
     const wingGeo = new THREE.BoxGeometry(10, 0.4, 3.6);
     wingGeo.translate(5, 0, 0);
@@ -768,8 +759,7 @@ window.ABADINO_VILLAGE = (() => {
       leftWingPivot.add(lw);
 
       const rightWingPivot = new THREE.Group();
-      const rw = new THREE.Mesh(wingGeo, birdMat);
-      rightWingPivot.add(rw);
+      rightWingPivot.add(new THREE.Mesh(wingGeo, birdMat));
 
       bGrp.add(leftWingPivot, rightWingPivot);
       const bx = (Math.random() - 0.5) * 14000;
@@ -791,43 +781,36 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  // ساخت آسمان شب (ستاره‌ها)، ابرهای سه‌بعدی و سیستم باران
-  function buildSkyAndWeather(THREE) {
-    // ۱. ستاره‌های آسمان شب
-    const starGeo = new THREE.BufferGeometry();
-    const starCount = 1200;
-    const starPos = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.random() * Math.PI * 0.42;
-      const rad = 26000;
-      starPos[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
-      starPos[i * 3 + 1] = Math.cos(phi) * rad + 2000;
-      starPos[i * 3 + 2] = VALLEY_CENTER_Z + Math.sin(phi) * Math.sin(theta) * rad;
-    }
-    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    starsPoints = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 75, transparent: true, opacity: 0 }));
-    scene.add(starsPoints);
+  // ساخت تکه‌سایه‌های نرم ابر روی زمین + ذرات باران (بدون هیچ ابر یا ستاره‌ای در آسمان و جلوی دید)
+  function buildWeatherEffects(THREE) {
+    cloudShadowGroup = new THREE.Group();
+    const shadowTex = createCloudShadowTexture(THREE);
+    const shadowGeo = new THREE.PlaneGeometry(1, 1);
+    shadowGeo.rotateX(-Math.PI * 0.5);
 
-    // ۲. ابرهای سه‌بعدی در آسمان
-    skyCloudsGroup = new THREE.Group();
-    const cGeo = new THREE.DodecahedronGeometry(260, 1);
-    const cMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 1, transparent: true, opacity: 0.78 });
-    for (let i = 0; i < 42; i++) {
-      const cluster = new THREE.Group();
-      for (let p = 0; p < 4; p++) {
-        const puff = new THREE.Mesh(cGeo, cMat);
-        puff.position.set((p - 1.5) * 190, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 140);
-        puff.scale.set(1.2 + Math.random() * 0.7, 0.45 + Math.random() * 0.25, 0.9 + Math.random() * 0.5);
-        cluster.add(puff);
-      }
-      cluster.position.set((Math.random() - 0.5) * 24000, 2600 + Math.random() * 1400, (Math.random() - 0.2) * 20000);
-      skyCloudsGroup.add(cluster);
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      const patch = new THREE.Mesh(shadowGeo, mat);
+      const w = 1400 + Math.random() * 2400;
+      const d = 1100 + Math.random() * 1900;
+      patch.scale.set(w, 1, d);
+      patch.position.set(
+        (Math.random() - 0.5) * 18000,
+        24, // مماس بالای دشت، هرگز جلوی دید دوربین را نمی‌گیرد
+        Math.random() * 16000
+      );
+      patch.userData.speed = 38 + Math.random() * 32;
+      cloudShadowGroup.add(patch);
     }
-    scene.add(skyCloudsGroup);
+    scene.add(cloudShadowGroup);
 
-    // ۳. ذرات باران سه‌بعدی
-    const rainCount = 2600;
+    // ذرات باران سه‌بعدی
+    const rainCount = 2400;
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
@@ -843,75 +826,76 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(rainPoints);
   }
 
-  // به‌روزرسانی شب و روز دقیقاً مطابق ساعت واقعی + چرخه آب‌وهوای ابری و بارانی
+  // به‌روزرسانی شب و روز واقعی (شب مهتابی و کاملاً خوانا، بدون سیاهی مطلق) + سایه ابر و باران
   function updateTimeAndWeather(dt) {
     if (!scene || !sunLight || !hemiLight) return;
 
-    // الف) چرخه آب‌وهوا (صاف -> ابری -> بارانی -> صاف)
+    // چرخه آب‌وهوا: 0 (صاف با تکه‌سایه ابر)، 1 (کل آبادی ابری)، 2 (بارانی)
     weatherTimer -= dt;
     if (weatherTimer <= 0) {
       weatherState = (weatherState + 1) % 3;
-      weatherTimer = weatherState === 0 ? 35 : (weatherState === 1 ? 20 : 22);
+      weatherTimer = weatherState === 0 ? 38 : (weatherState === 1 ? 20 : 22);
     }
-    const targetClouds = weatherState === 0 ? 0.12 : (weatherState === 1 ? 0.78 : 1.0);
+    const targetOvercast = weatherState === 0 ? 0.0 : (weatherState === 1 ? 0.85 : 1.0);
     const targetRain = weatherState === 2 ? 1.0 : 0.0;
-    cloudCover += (targetClouds - cloudCover) * dt * 0.4;
+    overcastFactor += (targetOvercast - overcastFactor) * dt * 0.45;
     rainIntensity += (targetRain - rainIntensity) * dt * 0.6;
 
-    // ب) ساعت واقعی سیستم (شب بدون نور خورشید، روز آفتابی)
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
-    // طلوع حدود ۶ صبح، ظهر ۱۲:۳۰، غروب حدود ۱۸:۳۰
     const dayAngle = ((hour - 6) / 12) * Math.PI;
-    const sunElev = Math.sin(dayAngle); // منفی در شب، مثبت در روز
-
+    const sunElev = Math.sin(dayAngle);
     const isNight = sunElev <= 0;
     const dayFactor = Math.max(0, sunElev);
-    const twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.5);
+    const twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.0);
 
     const skyDay = new THREE_LIB.Color(0xcfb586);
-    const skyDusk = new THREE_LIB.Color(0xc26d48);
-    const skyNight = new THREE_LIB.Color(0x050811);
-    const skyOvercast = new THREE_LIB.Color(0x525e6b);
+    const skyDusk = new THREE_LIB.Color(0xc27a56);
+    const skyNight = new THREE_LIB.Color(0x1f2d45); // شب مهتابی آبی-سرمه‌ای (نه سیاه مطلق)
+    const skyOvercast = new THREE_LIB.Color(0x6d7885);
 
     const skyCol = new THREE_LIB.Color();
     if (isNight) {
       skyCol.copy(skyNight).lerp(skyDusk, twilight * 0.35);
+      skyCol.lerp(skyOvercast, overcastFactor * 0.25);
     } else {
       skyCol.copy(skyDusk).lerp(skyDay, Math.min(1, dayFactor * 2.2));
-      skyCol.lerp(skyOvercast, cloudCover * 0.58);
+      skyCol.lerp(skyOvercast, overcastFactor * 0.5);
     }
 
     scene.background.copy(skyCol);
     if (scene.fog) scene.fog.color.copy(skyCol);
 
-    // در شب نور خورشید کاملاً صفر است
-    const cloudDim = 1 - cloudCover * 0.55;
-    sunLight.intensity = isNight ? 0 : Math.max(0.05, dayFactor * 1.45 * cloudDim);
-    sunLight.position.set(
-      Math.cos(dayAngle) * 4000,
-      Math.max(120, Math.sin(dayAngle) * 4200),
-      2000
-    );
-
-    // نور محیطی بسیار کم در شب (تاریکی واقعی شب)
-    hemiLight.intensity = isNight ? 0.07 : (0.35 + dayFactor * 0.45) * (1 - cloudCover * 0.25);
-
-    // نمایش ستاره‌ها در شب
-    if (starsPoints) {
-      starsPoints.material.opacity = isNight ? Math.max(0, (1 - cloudCover) * 0.92) : 0;
+    // در شب: نور مهتابی ملایم و واضح تا همه چیز به وضوح روز دیده شود، ولی کاملاً حس شب داشته باشد
+    const overcastDim = 1 - overcastFactor * 0.32;
+    if (isNight) {
+      sunLight.color.setHex(0x9ec5f8); // نور مهتابی خنک
+      sunLight.intensity = 0.62 * overcastDim;
+      sunLight.position.set(-2200, 3400, 1800);
+      hemiLight.color.setHex(0x8aa8d6);
+      hemiLight.groundColor.setHex(0x3a4659);
+      hemiLight.intensity = 0.68 * overcastDim;
+    } else {
+      sunLight.color.setHex(0xfff1cc); // نور آفتاب گرم
+      sunLight.intensity = Math.max(0.75, (0.85 + dayFactor * 0.6) * overcastDim);
+      sunLight.position.set(Math.cos(dayAngle) * 4000, Math.max(400, Math.sin(dayAngle) * 4200), 2000);
+      hemiLight.color.setHex(0xfff6dd);
+      hemiLight.groundColor.setHex(0x8a6a3d);
+      hemiLight.intensity = (0.55 + dayFactor * 0.25) * overcastDim;
     }
 
-    // حرکت ابرهای آسمان و تنظیم شفافیت آن‌ها
-    if (skyCloudsGroup) {
-      skyCloudsGroup.children.forEach((cl, idx) => {
-        cl.position.x += dt * (28 + (idx % 5) * 8);
-        if (cl.position.x > 13000) cl.position.x = -13000;
-        cl.visible = cloudCover > 0.08;
+    // حرکت تکه‌سایه‌های ابر روی زمین (در هوای صاف/نیمه‌ابری؛ در هوای کاملاً ابری کل زمین یکدست سایه می‌گیرد)
+    if (cloudShadowGroup) {
+      const patchOpacity = Math.max(0, (1 - overcastFactor) * (isNight ? 0.22 : 0.55));
+      cloudShadowGroup.children.forEach(patch => {
+        patch.position.x += patch.userData.speed * dt;
+        if (patch.position.x > 11000) patch.position.x = -11000;
+        patch.material.opacity = patchOpacity;
+        patch.visible = patchOpacity > 0.03;
       });
     }
 
-    // انیمیشن باران اطراف دوربین
+    // باران سه‌بعدی
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.65;
       rainPoints.visible = rainIntensity > 0.05;
@@ -938,7 +922,7 @@ window.ABADINO_VILLAGE = (() => {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.07;
+    renderer.toneMappingExposure = 1.08;
 
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
 
@@ -966,7 +950,6 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // ساخت زمین یک‌تکه و یکپارچه
     const { mapTex, bumpTex } = createHighResDesertTextures(THREE, maxAniso);
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
@@ -1043,7 +1026,6 @@ window.ABADINO_VILLAGE = (() => {
     terrainMesh.receiveShadow = true;
     scene.add(terrainMesh);
 
-    // سطح آب رودخانه شمال
     const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 260, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
@@ -1065,7 +1047,7 @@ window.ABADINO_VILLAGE = (() => {
     buildSouthForestAndStreams(THREE);
     buildDesertScrub(THREE);
     buildWildlifeAndBirds(THREE);
-    buildSkyAndWeather(THREE);
+    buildWeatherEffects(THREE);
 
     isSceneBuilt = true;
   }
@@ -1087,7 +1069,6 @@ window.ABADINO_VILLAGE = (() => {
         const ny = getTerrainHeight(nx, nz);
         w.mesh.rotation.y = Math.atan2(nx - w.mesh.position.x, nz - w.mesh.position.z);
         w.mesh.position.set(nx, ny, nz);
-        // انیمیشن حرکت دست و پاها هنگام راه رفتن
         if (w.legs) {
           for (let l = 0; l < w.legs.length; l++) {
             w.legs[l].pivot.rotation.x = Math.sin(nowSec * (w.speed * 0.45) + w.legs[l].phaseOffset) * 0.45;
@@ -1096,7 +1077,6 @@ window.ABADINO_VILLAGE = (() => {
       }
     }
 
-    // پرواز و بال‌زدن پرندگان در آسمان
     for (let i = 0; i < birdsList.length; i++) {
       const b = birdsList[i];
       b.angle += b.speed * dt;
@@ -1200,7 +1180,6 @@ window.ABADINO_VILLAGE = (() => {
       scene.fog.density = Math.max(0.000003, 0.00009 - (camDist / MAX_CAM_DIST) * 0.000086);
     }
 
-    // هماهنگی هوشمند ارتفاع دوربین با ارتفاع کوه (برای زوم بی‌نقص روی کوه‌های شمال و کوهپایه‌ها)
     const desiredGroundY = Math.max(0, getTerrainHeight(targetX, targetZ));
     currentLookY += (desiredGroundY - currentLookY) * 0.16;
 
