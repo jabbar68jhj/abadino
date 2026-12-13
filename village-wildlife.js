@@ -1,8 +1,7 @@
 /* =========================================================
    آبادینو | ماژول مستقل حیات‌وحش (village-wildlife.js)
-   - رفع کامل فرو رفتن پاها در زمین روی شیب‌ها و کوهپایه‌ها (تنظیم ارتفاع و شیب)
-   - انتقال شیر و یوزپلنگ/پلنگ به جنگل جنوب + افزایش تعداد حیوانات اهلی
-   - خودگریزی دقیق حیوانات از محدوده آبادی و بناهای ساخته‌شده
+   - ماهی‌ها در رودخانه بزرگ جنوب با اندازه مناسب برای دیده شدن واضح
+   - حیوانات اهلی و دشتی در دشت مرکزی و کوهپایه شمال + خودگریزی از آبادی
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -15,7 +14,7 @@ window.ABADINO_WILDLIFE = (() => {
     const {
       scene,
       valleyCenterX = 0,
-      valleyCenterZ = 49500,
+      valleyCenterZ = 0,
       valleyHalf = 50000,
       habitableHalfSize = 4500,
       getTerrainHeight,
@@ -41,70 +40,55 @@ window.ABADINO_WILDLIFE = (() => {
     const hornMat = new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.48, metalness: 0.08 });
 
     const maxRiverX = valleyHalf - 2500;
-    const minValleyZ = valleyCenterZ - valleyHalf + 2200;
-    const maxValleyZ = valleyCenterZ + valleyHalf - 5400;
-    const southEdgeZ = valleyCenterZ + valleyHalf;
+    const minValleyZ = -34000;
+    const maxValleyZ = 44000;
 
-    function pickOutsideHabitable() {
-      let x = (Math.random() - 0.5) * (valleyHalf * 1.78);
+    function pickInPlain() {
+      let x = (Math.random() - 0.5) * (valleyHalf * 1.72);
       let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
-      if (squareDistFromCenter(x, z) < habitableHalfSize + 1000) {
-        if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1600);
-        else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1600);
+      if (squareDistFromCenter(x, z) < habitableHalfSize + 1100) {
+        if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1800);
+        else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1800);
       }
       return { x, z };
     }
 
-    function pickInSouthForest() {
-      const x = (Math.random() - 0.5) * (valleyHalf * 1.78);
-      const z = southEdgeZ - 4600 + Math.random() * 4100;
-      return { x, z };
-    }
-
     // =====================================================
-    // ۱. ۱۲۰ ماهی در ۴ گونه واقعی داخل رودخانه شمال
+    // ۱. ماهی‌های بزرگ و واضح در رودخانه بزرگ جنوب
     // =====================================================
-    const fishBaseGeo = new THREE.SphereGeometry(1.5, 16, 12);
-    const fishFinGeo = new THREE.ConeGeometry(0.92, 2.05, 6);
-    const fishSpotGeo = new THREE.SphereGeometry(0.18, 6, 6);
-    const fishEyeGeo = new THREE.SphereGeometry(0.22, 8, 8);
+    const fishBaseGeo = new THREE.SphereGeometry(2.4, 16, 12);
+    const fishFinGeo = new THREE.ConeGeometry(1.45, 3.2, 6);
+    const fishSpotGeo = new THREE.SphereGeometry(0.28, 6, 6);
+    const fishEyeGeo = new THREE.SphereGeometry(0.34, 8, 8);
 
     const fishSpecies = [
       {
-        bodyMat: new THREE.MeshStandardMaterial({ color: 0x5c826b, roughness: 0.18, metalness: 0.52 }),
+        bodyMat: new THREE.MeshStandardMaterial({ color: 0x4f7d60, roughness: 0.2, metalness: 0.45 }),
         bellyMat: new THREE.MeshStandardMaterial({ color: 0xe2ece5, roughness: 0.26 }),
-        finMat: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+        finMat: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.28, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
         spotMat: new THREE.MeshBasicMaterial({ color: 0xdc2626 }),
         spots: true,
-        scale: [0.54, 0.84, 2.45]
+        scale: [0.58, 0.88, 2.55]
       },
       {
-        bodyMat: new THREE.MeshStandardMaterial({ color: 0xe39419, roughness: 0.18, metalness: 0.52 }),
+        bodyMat: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, metalness: 0.45 }),
         bellyMat: new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.26 }),
-        finMat: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.28, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+        finMat: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.28, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
         spotMat: null,
         spots: false,
-        scale: [0.70, 1.02, 2.22]
+        scale: [0.72, 1.04, 2.3]
       },
       {
-        bodyMat: new THREE.MeshStandardMaterial({ color: 0x94a6b8, roughness: 0.16, metalness: 0.58 }),
+        bodyMat: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.18, metalness: 0.5 }),
         bellyMat: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22 }),
-        finMat: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.28, transparent: true, opacity: 0.86, side: THREE.DoubleSide }),
+        finMat: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.28, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
         spotMat: null,
         spots: false,
-        scale: [0.50, 0.80, 2.55]
-      },
-      {
-        bodyMat: new THREE.MeshStandardMaterial({ color: 0x7a7246, roughness: 0.2, metalness: 0.46 }),
-        bellyMat: new THREE.MeshStandardMaterial({ color: 0xede9d0, roughness: 0.26 }),
-        finMat: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
-        spotMat: null,
-        spots: false,
-        scale: [0.62, 0.90, 2.35]
+        scale: [0.54, 0.84, 2.65]
       }
     ];
 
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 140; i++) {
       const sp = fishSpecies[i % fishSpecies.length];
       const fGrp = new THREE.Group();
 
@@ -114,14 +98,14 @@ window.ABADINO_WILDLIFE = (() => {
 
       const belly = new THREE.Mesh(fishBaseGeo, sp.bellyMat);
       belly.scale.set(sp.scale[0] * 0.85, sp.scale[1] * 0.52, sp.scale[2] * 0.88);
-      belly.position.set(0, -0.42, 0.08);
+      belly.position.set(0, -0.65, 0.12);
       fGrp.add(belly);
 
       if (sp.spots && sp.spotMat) {
         for (let s = 0; s < 4; s++) {
           [-1, 1].forEach(side => {
             const spot = new THREE.Mesh(fishSpotGeo, sp.spotMat);
-            spot.position.set(side * sp.scale[0] * 1.46, 0.22 + (s % 2) * 0.28, -1.1 + s * 0.85);
+            spot.position.set(side * sp.scale[0] * 2.32, 0.35 + (s % 2) * 0.4, -1.7 + s * 1.3);
             fGrp.add(spot);
           });
         }
@@ -129,48 +113,39 @@ window.ABADINO_WILDLIFE = (() => {
 
       [-1, 1].forEach(ex => {
         const eye = new THREE.Mesh(fishEyeGeo, darkEyeMat);
-        eye.position.set(ex * sp.scale[0] * 1.15, 0.28, sp.scale[2] * 0.72);
+        eye.position.set(ex * sp.scale[0] * 1.85, 0.45, sp.scale[2] * 1.15);
         fGrp.add(eye);
       });
 
       const dorsal = new THREE.Mesh(fishFinGeo, sp.finMat);
       dorsal.scale.set(0.18, 1.05, 1.3);
-      dorsal.position.set(0, 1.38, -0.2);
+      dorsal.position.set(0, 2.2, -0.3);
       dorsal.rotation.x = -0.55;
       fGrp.add(dorsal);
 
-      [-1, 1].forEach(side => {
-        const pec = new THREE.Mesh(fishFinGeo, sp.finMat);
-        pec.scale.set(0.16, 0.82, 0.72);
-        pec.position.set(side * 0.88, -0.42, 0.82);
-        pec.rotation.z = side * 0.95;
-        pec.rotation.x = -0.5;
-        fGrp.add(pec);
-      });
-
       const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 0, -sp.scale[2] * 1.38);
+      tailPivot.position.set(0, 0, -sp.scale[2] * 2.25);
       [-1, 1].forEach(up => {
         const lobe = new THREE.Mesh(fishFinGeo, sp.finMat);
         lobe.scale.set(0.14, 1.12, 0.82);
-        lobe.position.set(0, up * 0.48, -0.82);
+        lobe.position.set(0, up * 0.75, -1.25);
         lobe.rotation.x = up > 0 ? -1.15 : -2.0;
         tailPivot.add(lobe);
       });
       fGrp.add(tailPivot);
 
       const x = (Math.random() - 0.5) * (maxRiverX * 1.9);
-      const rw = typeof riverHalfWidth === "function" ? riverHalfWidth(x) : 115;
-      const z = riverCenterZ(x) + (Math.random() - 0.5) * (rw * 0.9);
+      const rw = typeof riverHalfWidth === "function" ? riverHalfWidth(x) : 1100;
+      const z = riverCenterZ(x) + (Math.random() - 0.5) * (rw * 1.4);
       fGrp.position.set(x, -7.8 + Math.random() * 2.0, z);
-      fGrp.scale.setScalar(1.35 + Math.random() * 0.6);
+      fGrp.scale.setScalar(2.4 + Math.random() * 1.2);
       rootGroup.add(fGrp);
 
       wildlifeList.push({
         type: "fish",
         mesh: fGrp,
         tailPivot,
-        speed: 16 + Math.random() * 20,
+        speed: 22 + Math.random() * 24,
         dir: Math.random() > 0.5 ? 1 : -1,
         phase: Math.random() * 10
       });
@@ -381,7 +356,7 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 130; i++) {
       const hObj = createRealisticHorse(horseCoatMats[i % horseCoatMats.length]);
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInPlain();
       hObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(hObj.mesh);
       wildlifeList.push({
@@ -402,7 +377,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۳. آهو (۸۵ رأس) و کل و بز کوهی (۷۰ رأس)
+    // ۳. آهو (۸۵ رأس) و کل و بز کوهی (۷۰ رأس در کوهپایه شمال)
     // =====================================================
     const hTorsoGeo = new THREE.CylinderGeometry(1.42, 1.5, 5.2, 12);
     const hCapGeo = new THREE.SphereGeometry(1.46, 12, 10);
@@ -531,7 +506,7 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 85; i++) {
       const a = createRealisticHornedAnimal(gazelleBodyMat, gazelleBellyMat, 1.52, false);
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInPlain();
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(a.mesh);
       wildlifeList.push({
@@ -553,11 +528,8 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 70; i++) {
       const a = createRealisticHornedAnimal(ibexBodyMat, ibexBellyMat, 1.62, true);
-      const x = (Math.random() - 0.5) * (valleyHalf * 1.84);
-      const northRange = i % 2 === 0;
-      const z = northRange
-        ? (valleyCenterZ - valleyHalf - 1200 - Math.random() * 2600)
-        : (valleyCenterZ + valleyHalf + 800 + Math.random() * 2400);
+      const x = (Math.random() - 0.5) * (valleyHalf * 1.78);
+      const z = -50000 + 6500 + Math.random() * 7500;
       a.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(a.mesh);
       wildlifeList.push({
@@ -578,7 +550,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۴. حیوانات اهلی بیشتر: گوسفند (۱۳۵ رأس)، گاو (۹۵ رأس)، شتر (۷۵ رأس)
+    // ۴. حیوانات اهلی: گوسفند (۱۳۵ رأس)، گاو (۹۵ رأس)، شتر (۷۵ رأس)
     // =====================================================
     const sheepWoolMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.95 });
     const sheepFaceMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.78 });
@@ -629,7 +601,7 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 135; i++) {
       const sObj = createRealisticSheep();
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInPlain();
       sObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(sObj.mesh);
       wildlifeList.push({
@@ -708,7 +680,7 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 95; i++) {
       const cObj = createRealisticCow(cowMats[i % cowMats.length]);
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInPlain();
       cObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(cObj.mesh);
       wildlifeList.push({
@@ -786,7 +758,7 @@ window.ABADINO_WILDLIFE = (() => {
 
     for (let i = 0; i < 75; i++) {
       const cmObj = createRealisticCamel();
-      const { x, z } = pickOutsideHabitable();
+      const { x, z } = pickInPlain();
       cmObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(cmObj.mesh);
       wildlifeList.push({
@@ -807,169 +779,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۵. حیوانات وحشی در جنگل جنوب: شیر (۴۰ رأس) و یوزپلنگ/پلنگ (۴۵ رأس)
-    // =====================================================
-    const lionBodyMat = new THREE.MeshStandardMaterial({ color: 0xc99648, roughness: 0.72 });
-    const lionManeMat = new THREE.MeshStandardMaterial({ color: 0x4f2c12, roughness: 0.92 });
-    const cheetahBodyMat = new THREE.MeshStandardMaterial({ color: 0xdca84e, roughness: 0.68 });
-    const spotMat = new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 0.85 });
-
-    const catTorsoGeo = new THREE.CylinderGeometry(1.32, 1.42, 5.4, 12);
-    const catCapGeo = new THREE.SphereGeometry(1.36, 12, 10);
-    const catHeadGeo = new THREE.SphereGeometry(1.08, 12, 10);
-    const catManeGeo = new THREE.DodecahedronGeometry(1.72, 1);
-    const catLegGeo = new THREE.CylinderGeometry(0.42, 0.28, 3.6, 8);
-    const catTailGeo = new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, -0.6, -1.6),
-        new THREE.Vector3(0, -0.2, -3.2)
-      ]),
-      10,
-      0.16,
-      6,
-      false
-    );
-    const catSpotGeo = new THREE.SphereGeometry(0.24, 6, 6);
-
-    function createBigCat(isLion) {
-      const g = new THREE.Group();
-      const bodyPivot = new THREE.Group();
-      g.add(bodyPivot);
-
-      const mat = isLion ? lionBodyMat : cheetahBodyMat;
-      const torso = new THREE.Mesh(catTorsoGeo, mat);
-      torso.rotation.x = Math.PI * 0.5;
-      torso.scale.set(isLion ? 0.96 : 0.76, 1.0, isLion ? 0.95 : 0.82);
-      torso.position.set(0, 4.1, 0);
-      torso.castShadow = true;
-      bodyPivot.add(torso);
-
-      const capF = new THREE.Mesh(catCapGeo, mat);
-      capF.scale.set(isLion ? 0.96 : 0.76, 0.9, 1.0);
-      capF.position.set(0, 4.15, 2.5);
-      const capB = new THREE.Mesh(catCapGeo, mat);
-      capB.scale.set(isLion ? 0.92 : 0.74, 0.9, 1.0);
-      capB.position.set(0, 4.1, -2.5);
-      bodyPivot.add(capF, capB);
-
-      if (!isLion) {
-        for (let s = 0; s < 14; s++) {
-          [-1, 1].forEach(side => {
-            const sp = new THREE.Mesh(catSpotGeo, spotMat);
-            sp.scale.set(0.4, 0.9, 0.9);
-            sp.position.set(side * 1.02, 3.7 + (s % 3) * 0.45, -2.1 + s * 0.32);
-            bodyPivot.add(sp);
-          });
-        }
-      }
-
-      const neckGroup = new THREE.Group();
-      neckGroup.position.set(0, 4.5, 3.1);
-      bodyPivot.add(neckGroup);
-
-      if (isLion) {
-        const mane = new THREE.Mesh(catManeGeo, lionManeMat);
-        mane.scale.set(0.95, 1.05, 0.95);
-        mane.position.set(0, 0.2, 0.55);
-        mane.castShadow = true;
-        neckGroup.add(mane);
-      }
-
-      const head = new THREE.Mesh(catHeadGeo, mat);
-      head.scale.set(isLion ? 0.95 : 0.78, isLion ? 0.92 : 0.76, 1.15);
-      head.position.set(0, 0.25, 1.25);
-      neckGroup.add(head);
-
-      const snout = new THREE.Mesh(horseMuzzleGeo, muzzleDarkMat);
-      snout.scale.set(0.9, 0.8, 1.1);
-      snout.position.set(0, 0.05, 2.25);
-      neckGroup.add(snout);
-
-      [-0.55, 0.55].forEach(ex => {
-        const eye = new THREE.Mesh(hEyeGeo, darkEyeMat);
-        eye.position.set(ex, 0.48, 1.9);
-        neckGroup.add(eye);
-        const ear = new THREE.Mesh(hEarGeo, mat);
-        ear.scale.set(0.65, 0.45, 0.65);
-        ear.position.set(ex * 1.05, 1.02, 0.95);
-        neckGroup.add(ear);
-      });
-
-      const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 4.35, -3.55);
-      tailPivot.add(new THREE.Mesh(catTailGeo, mat));
-      if (isLion) {
-        const tuft = new THREE.Mesh(catSpotGeo, lionManeMat);
-        tuft.scale.set(1.6, 1.6, 2.4);
-        tuft.position.set(0, -0.2, -3.35);
-        tailPivot.add(tuft);
-      }
-      bodyPivot.add(tailPivot);
-
-      const legs = [];
-      [[-0.92, 2.35, 0], [0.92, 2.35, 1.57], [-0.92, -2.4, 3.14], [0.92, -2.4, 4.71]].forEach(([lx, lz, phaseOffset]) => {
-        const pivot = new THREE.Group();
-        pivot.position.set(lx, 3.6, lz);
-        const leg = new THREE.Mesh(catLegGeo, mat);
-        leg.scale.set(isLion ? 1.05 : 0.78, 1.0, isLion ? 1.05 : 0.78);
-        leg.position.y = -1.8;
-        leg.castShadow = true;
-        pivot.add(leg);
-        bodyPivot.add(pivot);
-        legs.push({ pivot, lowerGroup: null, phaseOffset });
-      });
-
-      g.scale.setScalar(isLion ? 1.62 : 1.48);
-      return { mesh: g, bodyPivot, neckGroup, legs, tailPivot };
-    }
-
-    for (let i = 0; i < 40; i++) {
-      const lObj = createBigCat(true);
-      const { x, z } = pickInSouthForest();
-      lObj.mesh.position.set(x, getTerrainHeight(x, z), z);
-      rootGroup.add(lObj.mesh);
-      wildlifeList.push({
-        type: "forest_animal",
-        species: "lion",
-        mesh: lObj.mesh,
-        bodyPivot: lObj.bodyPivot,
-        neckGroup: lObj.neckGroup,
-        legs: lObj.legs,
-        tailPivot: lObj.tailPivot,
-        homeX: x,
-        homeZ: z,
-        angle: Math.random() * 6,
-        speed: 17 + Math.random() * 10,
-        radius: 360,
-        phase: Math.random() * 10
-      });
-    }
-
-    for (let i = 0; i < 45; i++) {
-      const chObj = createBigCat(false);
-      const { x, z } = pickInSouthForest();
-      chObj.mesh.position.set(x, getTerrainHeight(x, z), z);
-      rootGroup.add(chObj.mesh);
-      wildlifeList.push({
-        type: "forest_animal",
-        species: "cheetah",
-        mesh: chObj.mesh,
-        bodyPivot: chObj.bodyPivot,
-        neckGroup: chObj.neckGroup,
-        legs: chObj.legs,
-        tailPivot: chObj.tailPivot,
-        homeX: x,
-        homeZ: z,
-        angle: Math.random() * 6,
-        speed: 28 + Math.random() * 14,
-        radius: 420,
-        phase: Math.random() * 10
-      });
-    }
-
-    // =====================================================
-    // ۶. پرندگان و عقاب‌ها (۸۰ قطعه)
+    // ۵. پرندگان (۸۰ قطعه) و پروانه‌ها (۸۰ عدد در ساحل رودخانه جنوب)
     // =====================================================
     const birdMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 });
     const birdBodyGeo = new THREE.SphereGeometry(1.7, 10, 8);
@@ -991,7 +801,7 @@ window.ABADINO_WILDLIFE = (() => {
 
       bGrp.add(leftWingPivot, rightWingPivot);
       const bx = (Math.random() - 0.5) * (valleyHalf * 1.85);
-      const bz = valleyCenterZ - valleyHalf + Math.random() * (valleyHalf * 2);
+      const bz = -46000 + Math.random() * 94000;
       const by = 620 + Math.random() * 1500;
       bGrp.position.set(bx, by, bz);
       bGrp.scale.setScalar(2.6 + Math.random() * 1.5);
@@ -1012,12 +822,9 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    // =====================================================
-    // ۷. پروانه‌های رنگارنگ (۸۰ عدد)
-    // =====================================================
     const bfMats = [0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
-    const bfWingGeo = new THREE.PlaneGeometry(3.4, 2.6);
-    bfWingGeo.translate(1.7, 0, 0);
+    const bfWingGeo = new THREE.PlaneGeometry(3.8, 2.8);
+    bfWingGeo.translate(1.9, 0, 0);
     for (let i = 0; i < 80; i++) {
       const bfGrp = new THREE.Group();
       const bfMat = bfMats[i % bfMats.length];
@@ -1026,12 +833,9 @@ window.ABADINO_WILDLIFE = (() => {
       const rw = new THREE.Mesh(bfWingGeo, bfMat);
       bfGrp.add(lw, rw);
 
-      const nearRiver = i % 2 === 0;
       const bx = (Math.random() - 0.5) * (valleyHalf * 1.75);
-      const bz = nearRiver
-        ? (riverCenterZ(bx) + (Math.random() - 0.5) * 260)
-        : (valleyCenterZ + valleyHalf - 2800 + Math.random() * 2000);
-      const by = getTerrainHeight(bx, bz) + 12 + Math.random() * 20;
+      const bz = riverCenterZ(bx) + (Math.random() > 0.5 ? 1 : -1) * (riverHalfWidth(bx) + 320 + Math.random() * 900);
+      const by = getTerrainHeight(bx, bz) + 14 + Math.random() * 20;
       bfGrp.position.set(bx, by, bz);
       rootGroup.add(bfGrp);
 
@@ -1054,7 +858,7 @@ window.ABADINO_WILDLIFE = (() => {
       targetX,
       targetZ,
       valleyCenterX = 0,
-      valleyCenterZ = 49500,
+      valleyCenterZ = 0,
       valleyHalf = 50000,
       habitableHalfSize = 4500,
       villageBuiltRadius = 0,
@@ -1068,7 +872,7 @@ window.ABADINO_WILDLIFE = (() => {
     if (rootGroup) rootGroup.visible = showWildlife;
     if (!showWildlife) return;
 
-    const cullRange = Math.max(6500, camDist * 2.2);
+    const cullRange = Math.max(7000, camDist * 2.2);
     const cullRangeSq = cullRange * cullRange;
     const maxRiverX = valleyHalf - 2500;
     const safeAvoidDist = Math.max(habitableHalfSize, villageBuiltRadius) + 1200;
@@ -1085,19 +889,18 @@ window.ABADINO_WILDLIFE = (() => {
         w.mesh.position.x += w.dir * w.speed * dt;
         if (w.mesh.position.x > maxRiverX) w.dir = -1;
         if (w.mesh.position.x < -maxRiverX) w.dir = 1;
-        const rw = typeof riverHalfWidth === "function" ? riverHalfWidth(w.mesh.position.x) : 115;
-        w.mesh.position.z = riverCenterZ(w.mesh.position.x) + Math.sin(nowSec * 1.4 + w.phase) * (rw * 0.35);
+        const rw = typeof riverHalfWidth === "function" ? riverHalfWidth(w.mesh.position.x) : 1100;
+        w.mesh.position.z = riverCenterZ(w.mesh.position.x) + Math.sin(nowSec * 1.2 + w.phase) * (rw * 0.45);
         w.mesh.rotation.y = w.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        w.mesh.rotation.z = Math.sin(nowSec * 9 + w.phase) * 0.08;
-        if (w.tailPivot) w.tailPivot.rotation.y = Math.sin(nowSec * 13 + w.phase) * 0.52;
+        w.mesh.rotation.z = Math.sin(nowSec * 8 + w.phase) * 0.08;
+        if (w.tailPivot) w.tailPivot.rotation.y = Math.sin(nowSec * 12 + w.phase) * 0.52;
       } else {
-        // خودگریزی از محدوده آبادی و بناهای ساخته‌شده
         if (w.type === "valley_animal") {
           const distCenter = squareDistFromCenter(w.homeX, w.homeZ);
           if (distCenter < safeAvoidDist) {
             const pushAngle = Math.atan2(w.homeZ - valleyCenterZ, w.homeX - valleyCenterX);
-            w.homeX = valleyCenterX + Math.cos(pushAngle) * (safeAvoidDist + 1400);
-            w.homeZ = valleyCenterZ + Math.sin(pushAngle) * (safeAvoidDist + 1400);
+            w.homeX = valleyCenterX + Math.cos(pushAngle) * (safeAvoidDist + 1500);
+            w.homeZ = valleyCenterZ + Math.sin(pushAngle) * (safeAvoidDist + 1500);
           }
         }
 
@@ -1106,7 +909,6 @@ window.ABADINO_WILDLIFE = (() => {
         const nz = w.homeZ + Math.sin(w.angle) * w.radius;
 
         const moveYaw = Math.atan2(nx - w.mesh.position.x, nz - w.mesh.position.z);
-        // نمونه‌برداری ارتفاع در مرکز، جلو و عقب برای جلوگیری از فرو رفتن پاها در شیب‌ها و کوهپایه
         const stepSample = 6.5;
         const sinY = Math.sin(moveYaw);
         const cosY = Math.cos(moveYaw);
