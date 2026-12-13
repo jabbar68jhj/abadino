@@ -1,8 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - شروع دوربین در دورترین حالت ممکن هنگام ورود به آبادی
-   - بازگشت متن قطب‌نما به «شمال»
-   - مه افق ملایم برای محو شدن طبیعی دو طرف جنگل، کوه و زمین بی‌نهایت
+   - دکمه «شمال» بدون عملکرد (هیچ اتفاقی نمی‌افتد)
+   - دکمه نشانگر/مرکز بازگشت به حالت اصلی (دورترین نما و وسط نقشه)
+   - رفع مشکل صدای رودخانه + صدای ملایم و کمی بیشتر روز (پرنده و کلاغ) و شب (جیرجیرک و جغد)
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -61,6 +61,7 @@ window.ABADINO_VILLAGE = (() => {
   let ambMasterGain = null;
   let ambWindGain = null;
   let ambWindFilter = null;
+  let riverSynthGain = null;
   let ambTimer = 0;
   let ambRunning = false;
   let bgmWasPlaying = false;
@@ -112,7 +113,7 @@ window.ABADINO_VILLAGE = (() => {
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
-    return Math.min(340000, Math.max(150000, Math.max(distV, distH) * 1.04));
+    return Math.min(340000, Math.max(155000, Math.max(distV, distH) * 1.04));
   }
 
   function pauseMenuBgm() {
@@ -139,7 +140,7 @@ window.ABADINO_VILLAGE = (() => {
       const sfx = s ? (Number(s.sfxVol) || 80) / 100 : 0.8;
       return Math.max(0, Math.min(1, m * sfx));
     } catch (e) {
-      return 0.7;
+      return 0.75;
     }
   }
 
@@ -169,26 +170,32 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function updateRiverAudio(dt) {
-    if (!riverAudio) return;
     const volScale = getAmbientVolumeScale();
     const rz = riverCenterZSafe(targetX);
     const rw = riverHalfWidthSafe(targetX);
     const distToWaterEdge = Math.max(0, Math.abs(targetZ - rz) - rw);
 
     let targetVol = 0;
-    if (distToWaterEdge < 3200 && camDist < 8500 && volScale > 0.001) {
-      const horizFactor = 1 - Math.min(1, distToWaterEdge / 3200);
-      const zoomFactor = 1 - Math.min(1, Math.max(0, (camDist - 400) / 8100));
-      targetVol = Math.max(0, Math.min(0.65, horizFactor * zoomFactor * volScale * 0.75));
+    if (distToWaterEdge < 4200 && camDist < 12000 && volScale > 0.001) {
+      const horizFactor = 1 - Math.min(1, distToWaterEdge / 4200);
+      const zoomFactor = 1 - Math.min(1, Math.max(0, (camDist - 500) / 11500));
+      targetVol = Math.max(0, Math.min(0.68, horizFactor * zoomFactor * volScale * 0.8));
     }
 
-    if (targetVol > 0.005 && riverAudio.paused) {
-      riverAudio.play().catch(() => {});
+    if (riverAudio) {
+      if (targetVol > 0.005 && riverAudio.paused) {
+        riverAudio.play().catch(() => {});
+      }
+      const nextVol = riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 5.0);
+      riverAudio.volume = Math.max(0, Math.min(1, nextVol));
+      if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) {
+        riverAudio.pause();
+      }
     }
-    const nextVol = riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 4.5);
-    riverAudio.volume = Math.max(0, Math.min(1, nextVol));
-    if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) {
-      riverAudio.pause();
+
+    if (riverSynthGain && ambCtx) {
+      const synthTarget = targetVol * 0.22;
+      riverSynthGain.gain.value += (synthTarget - riverSynthGain.gain.value) * Math.min(1, dt * 4.5);
     }
   }
 
@@ -225,12 +232,28 @@ window.ABADINO_VILLAGE = (() => {
       ambWindFilter.frequency.value = 340;
 
       ambWindGain = ambCtx.createGain();
-      ambWindGain.gain.value = 0.055;
+      ambWindGain.gain.value = 0.06;
 
       noiseSrc.connect(ambWindFilter);
       ambWindFilter.connect(ambWindGain);
       ambWindGain.connect(ambMasterGain);
+
+      // کانال اختصاصی صدای جریان نرم آب (پشتیبان مطمئن برای نزدیکی رودخانه)
+      const riverSrc = ambCtx.createBufferSource();
+      riverSrc.buffer = noiseBuf;
+      riverSrc.loop = true;
+      const riverFilter = ambCtx.createBiquadFilter();
+      riverFilter.type = "bandpass";
+      riverFilter.frequency.value = 620;
+      riverFilter.Q.value = 0.65;
+      riverSynthGain = ambCtx.createGain();
+      riverSynthGain.gain.value = 0.0001;
+      riverSrc.connect(riverFilter);
+      riverFilter.connect(riverSynthGain);
+      riverSynthGain.connect(ambCtx.destination);
+
       noiseSrc.start();
+      riverSrc.start();
 
       ambRunning = true;
     } catch (e) {}
@@ -245,6 +268,7 @@ window.ABADINO_VILLAGE = (() => {
       ambMasterGain = null;
       ambWindGain = null;
       ambWindFilter = null;
+      riverSynthGain = null;
     }
   }
 
@@ -253,20 +277,42 @@ window.ABADINO_VILLAGE = (() => {
     const now = ambCtx.currentTime;
     const osc = ambCtx.createOscillator();
     const g = ambCtx.createGain();
-    const baseFreq = 2200 + Math.random() * 1400;
+    const baseFreq = 2100 + Math.random() * 1500;
     osc.type = "sine";
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, now + 0.08);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.19);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.28, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.9, now + 0.2);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.016 * vol, now + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    g.gain.linearRampToValueAtTime(0.022 * vol, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.23);
     osc.connect(g);
     g.connect(ambMasterGain);
     osc.start(now);
-    osc.stop(now + 0.24);
+    osc.stop(now + 0.25);
   }
 
+  // صدای ملایم کلاغ در روز
+  function playGentleCrow(vol) {
+    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
+    const now = ambCtx.currentTime;
+    for (let c = 0; c < 2; c++) {
+      const t0 = now + c * 0.24;
+      const osc = ambCtx.createOscillator();
+      const g = ambCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(480 + Math.random() * 70, t0);
+      osc.frequency.exponentialRampToValueAtTime(310, t0 + 0.14);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.014 * vol, t0 + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      osc.connect(g);
+      g.connect(ambMasterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.18);
+    }
+  }
+
+  // صدای ملایم جیرجیرک در شب
   function playGentleNightCricket(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
@@ -277,13 +323,38 @@ window.ABADINO_VILLAGE = (() => {
       osc.type = "sine";
       osc.frequency.setValueAtTime(4200 + Math.random() * 250, t0);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.010 * vol, t0 + 0.015);
+      g.gain.linearRampToValueAtTime(0.015 * vol, t0 + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
       osc.connect(g);
       g.connect(ambMasterGain);
       osc.start(t0);
       osc.stop(t0 + 0.06);
     }
+  }
+
+  // صدای ملایم جغد در شب
+  function playGentleNightOwl(vol) {
+    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
+    const now = ambCtx.currentTime;
+    const notes = [
+      { t: 0, dur: 0.24, f1: 540, f2: 470 },
+      { t: 0.34, dur: 0.36, f1: 510, f2: 410 }
+    ];
+    notes.forEach(n => {
+      const t0 = now + n.t;
+      const osc = ambCtx.createOscillator();
+      const g = ambCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(n.f1, t0);
+      osc.frequency.exponentialRampToValueAtTime(n.f2, t0 + n.dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.022 * vol, t0 + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur + 0.04);
+      osc.connect(g);
+      g.connect(ambMasterGain);
+      osc.start(t0);
+      osc.stop(t0 + n.dur + 0.05);
+    });
   }
 
   function updateAmbientAudio(dt) {
@@ -294,7 +365,7 @@ window.ABADINO_VILLAGE = (() => {
     const hour = now.getHours() + now.getMinutes() / 60;
     const isNight = Math.sin(((hour - 6) / 12) * Math.PI) <= 0;
 
-    const targetMaster = vol * 0.5;
+    const targetMaster = vol * 0.65;
     ambMasterGain.gain.value += (targetMaster - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
     if (ambWindFilter) {
       const targetFreq = isNight ? 240 : 420;
@@ -304,11 +375,21 @@ window.ABADINO_VILLAGE = (() => {
     ambTimer -= dt;
     if (ambTimer <= 0) {
       if (isNight) {
-        playGentleNightCricket(vol);
-        ambTimer = 1.6 + Math.random() * 2.6;
+        if (Math.random() < 0.28) {
+          playGentleNightOwl(vol);
+          ambTimer = 2.2 + Math.random() * 2.5;
+        } else {
+          playGentleNightCricket(vol);
+          ambTimer = 1.0 + Math.random() * 1.8;
+        }
       } else {
-        playGentleDayBird(vol);
-        ambTimer = 2.4 + Math.random() * 3.8;
+        if (Math.random() < 0.25) {
+          playGentleCrow(vol);
+          ambTimer = 2.0 + Math.random() * 2.6;
+        } else {
+          playGentleDayBird(vol);
+          ambTimer = 1.3 + Math.random() * 2.2;
+        }
       }
     }
   }
@@ -343,7 +424,7 @@ window.ABADINO_VILLAGE = (() => {
     const compassBtn = document.createElement("button");
     compassBtn.id = "village-north-compass";
     compassBtn.className = "map-ctrl-btn";
-    compassBtn.title = "جهت شمال";
+    compassBtn.title = "شمال";
     compassBtn.style.cssText =
       "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;line-height:1;";
     compassBtn.innerHTML =
@@ -353,13 +434,7 @@ window.ABADINO_VILLAGE = (() => {
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
     compassBtn.addEventListener("click", () => {
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
-      ensureAmbientAudio();
-      targetX = 0;
-      targetZ = -42000;
-      targetCamDist = 9000;
-      targetPitchOffset = 0;
-      if (api && api.playChime) api.playChime(587.33, 0.08);
+      // عمداً هیچ کاری انجام نمی‌دهد
     });
 
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
@@ -409,7 +484,6 @@ window.ABADINO_VILLAGE = (() => {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd4b06c);
-    // مه ملایم افق برای محو شدن طبیعی دو طرف جنگل، کوهستان و زمین بی‌نهایت
     scene.fog = new THREE.FogExp2(0xd4b06c, 0.0000022);
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
@@ -751,13 +825,14 @@ window.ABADINO_VILLAGE = (() => {
       targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55);
       if (api && api.playChime) api.playChime(440, 0.08);
     });
+    // دکمه GPS / نشانگر: بازگشت به حالت اصلی (دورترین نما و وسط نقشه)
     document.getElementById("btn-village-center").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
-      targetCamDist = 6500;
+      targetCamDist = getDynamicMaxCamDist();
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
@@ -835,7 +910,6 @@ window.ABADINO_VILLAGE = (() => {
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
       currentLookY = 2;
 
-      // شروع دوربین در دورترین حالت خودش
       const startMaxDist = getDynamicMaxCamDist();
       camDist = startMaxDist;
       targetCamDist = startMaxDist;
