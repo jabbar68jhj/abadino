@@ -1,17 +1,19 @@
 /* =========================================================
    آبادینو | ماژول مستقل زمین، کوهستان، جنگل، رودخانه و آب‌وهوا (village-terrain.js)
+   - وسعت دشت داخلی: ۱۰۰٬۰۰۰ × ۱۰۰٬۰۰۰ واحد = ۱۰ × ۱۰ کیلومتر (هر ۱۰ واحد = ۱ متر)
+   - کل زمین با کوهستان: ۱۲۸٬۰۰۰ × ۱۲۸٬۰۰۰ واحد
    - مربع مرکزی با رنگ زرد-خاکی کمی روشن‌تر (بدون رنگ سبز)
    - لبه‌های گود و مشخص‌تر برای رودخانه و ساحل طبیعی
-   - مدیریت ارتفاع‌سنجی، بافت‌های شارپ، کوهستان، جنگل جنوب و باران/برف/رعدوبرق
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
+  // هر ۱۰ واحد بازی = ۱ متر واقعی => ۱۰ کیلومتر = ۱۰۰٬۰۰۰ واحد (نصف ضلع = ۵۰٬۰۰۰)
   const VALLEY_CENTER_X = 0;
-  const VALLEY_CENTER_Z = 23700;
-  const VALLEY_HALF = 24000;
-  const TERRAIN_SIZE = 78000;
-  const TERRAIN_SEGS = 300;
-  const SOUTH_STREAMS_X = [-19800, -14200, -8600, -3100, 2900, 8400, 14100, 19600];
+  const VALLEY_CENTER_Z = 49500;
+  const VALLEY_HALF = 50000;
+  const TERRAIN_SIZE = 128000;
+  const TERRAIN_SEGS = 320;
+  const SOUTH_STREAMS_X = [-41000, -29500, -18000, -6500, 6500, 18000, 29500, 41000];
 
   let terrainMesh = null;
   let waterMesh = null;
@@ -77,24 +79,24 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function riverCenterZ(x) {
-    const n1 = (noise2D(x * 0.00022, 11.3) - 0.5) * 240;
-    const n2 = (noise2D(x * 0.00075, 47.8) - 0.5) * 65;
-    return -95 + n1 + n2;
+    const n1 = (noise2D(x * 0.00012, 11.3) - 0.5) * 480;
+    const n2 = (noise2D(x * 0.0004, 47.8) - 0.5) * 130;
+    return -180 + n1 + n2;
   }
 
   function riverHalfWidth(x) {
-    return 82 + noise2D(x * 0.00055, 5.7) * 34;
+    return 115 + noise2D(x * 0.0003, 5.7) * 52;
   }
 
   function getSouthStreamFactor(x, z) {
     const southEdgeZ = VALLEY_CENTER_Z + VALLEY_HALF;
-    if (z < southEdgeZ - 1900 || z > southEdgeZ + 4800) return 0;
+    if (z < southEdgeZ - 3500 || z > southEdgeZ + 7000) return 0;
     let best = 0;
     for (let i = 0; i < SOUTH_STREAMS_X.length; i++) {
-      const sx = SOUTH_STREAMS_X[i] + Math.sin(z * 0.0011 + i) * 240;
+      const sx = SOUTH_STREAMS_X[i] + Math.sin(z * 0.0006 + i) * 450;
       const dist = Math.abs(x - sx);
-      if (dist < 62) {
-        const f = 1 - dist / 62;
+      if (dist < 110) {
+        const f = 1 - dist / 110;
         if (f > best) best = f;
       }
     }
@@ -105,13 +107,13 @@ window.ABADINO_TERRAIN = (() => {
     return Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
   }
 
-  function isPointBuildable(x, z, habitableHalfSize = 2200) {
-    return squareDistFromCenter(x, z) <= habitableHalfSize - 60;
+  function isPointBuildable(x, z, habitableHalfSize = 4500) {
+    return squareDistFromCenter(x, z) <= habitableHalfSize - 100;
   }
 
-  function getTerrainHeight(x, z, habitableHalfSize = 2200) {
-    let h = (fbm(x * 0.00075, z * 0.00075, 4) - 0.5) * 26;
-    h += (fbm(x * 0.0028, z * 0.0028, 2) - 0.5) * 6;
+  function getTerrainHeight(x, z, habitableHalfSize = 4500) {
+    let h = (fbm(x * 0.0004, z * 0.0004, 4) - 0.5) * 34;
+    h += (fbm(x * 0.0016, z * 0.0016, 2) - 0.5) * 8;
 
     const sqDist = squareDistFromCenter(x, z);
     const flatBlend = 1 - smoothstep(habitableHalfSize * 0.92, habitableHalfSize * 1.22, sqDist);
@@ -122,17 +124,17 @@ window.ABADINO_TERRAIN = (() => {
     const westDist = (VALLEY_CENTER_X - VALLEY_HALF) - x;
     const eastDist = x - (VALLEY_CENTER_X + VALLEY_HALF);
 
-    let fNorth = smoothstep(-300, 3200, northDist);
-    let fWest = smoothstep(-550, 2600, westDist);
-    let fEast = smoothstep(-550, 2600, eastDist);
+    let fNorth = smoothstep(-500, 4800, northDist);
+    let fWest = smoothstep(-800, 4200, westDist);
+    let fEast = smoothstep(-800, 4200, eastDist);
 
-    let mNorth = smoothstep(2200, 6800, northDist);
-    let mSouth = smoothstep(320, 4800, southDist);
-    let mWest = smoothstep(1600, 6200, westDist);
-    let mEast = smoothstep(1600, 6200, eastDist);
+    let mNorth = smoothstep(3200, 9500, northDist);
+    let mSouth = smoothstep(500, 7500, southDist);
+    let mWest = smoothstep(2600, 9000, westDist);
+    let mEast = smoothstep(2600, 9000, eastDist);
 
     const distFromPassCenter = Math.abs(z - VALLEY_CENTER_Z);
-    const passOpening = smoothstep(240, 640, distFromPassCenter);
+    const passOpening = smoothstep(420, 1100, distFromPassCenter);
     fWest *= passOpening;
     fEast *= passOpening;
     mWest *= passOpening;
@@ -145,33 +147,33 @@ window.ABADINO_TERRAIN = (() => {
     const mountainMask = Math.max(mNorth, mSouth, mWest, mEast);
 
     if (foothillMask > 0.001) {
-      const hillWave = 0.55 + fbm(x * 0.00045, z * 0.00045, 3) * 0.95;
-      h += Math.pow(foothillMask, 1.3) * 460 * hillWave;
+      const hillWave = 0.55 + fbm(x * 0.00025, z * 0.00025, 3) * 0.95;
+      h += Math.pow(foothillMask, 1.3) * 620 * hillWave;
     }
 
     if (mountainMask > 0.001) {
-      const rangeVar = 0.68 + fbm(x * 0.00022, z * 0.00022, 3) * 1.15;
-      const ridge = ridgedNoise(x * 0.00042, z * 0.00042, 4);
-      const crag = fbm(x * 0.0018, z * 0.0018, 3) * 175;
-      h += mountainMask * (Math.pow(ridge, 1.32) * 2300 * rangeVar + crag + 240);
+      const rangeVar = 0.68 + fbm(x * 0.00014, z * 0.00014, 3) * 1.15;
+      const ridge = ridgedNoise(x * 0.00025, z * 0.00025, 4);
+      const crag = fbm(x * 0.001, z * 0.001, 3) * 220;
+      h += mountainMask * (Math.pow(ridge, 1.32) * 3200 * rangeVar + crag + 300);
     }
 
-    if (streamFactor > 0.2) h -= Math.pow(streamFactor, 1.5) * 10;
+    if (streamFactor > 0.2) h -= Math.pow(streamFactor, 1.5) * 12;
 
-    // لبه‌های گود و مشخص رودخانه: در مجاورت ساحل کمی برآمدگی/لبه مشخص و سپس شیب گود به سمت بستر
+    // لبه‌های گود و مشخص رودخانه
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - riverCenterZ(x));
-    const bankRimDist = rw + 360;
-    const outerBank = rw + 290;
-    const innerBed = rw + 105;
+    const bankRimDist = rw + 520;
+    const outerBank = rw + 420;
+    const innerBed = rw + 140;
 
     if (distRiver < bankRimDist && distRiver >= outerBank) {
       const rimFactor = 1 - Math.abs((distRiver - (outerBank + bankRimDist) * 0.5) / ((bankRimDist - outerBank) * 0.5));
-      h += Math.max(0, rimFactor) * 11;
+      h += Math.max(0, rimFactor) * 14;
     }
     if (distRiver < outerBank) {
       const bankBlend = Math.pow(smoothstep(outerBank, innerBed, distRiver), 1.35);
-      h = h * (1 - bankBlend) + (-38) * bankBlend;
+      h = h * (1 - bankBlend) + (-42) * bankBlend;
     }
 
     return h;
@@ -247,18 +249,18 @@ window.ABADINO_TERRAIN = (() => {
 
     const mapTex = new THREE.CanvasTexture(colorCanvas);
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(780, 780);
+    mapTex.repeat.set(1200, 1200);
     mapTex.anisotropy = maxAniso;
 
     const bumpTex = new THREE.CanvasTexture(bumpCanvas);
     bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(780, 780);
+    bumpTex.repeat.set(1200, 1200);
     bumpTex.anisotropy = maxAniso;
 
     return { mapTex, bumpTex };
   }
 
-  function createWaterFlowTexture(THREE, maxAniso, repeatX = 480) {
+  function createWaterFlowTexture(THREE, maxAniso, repeatX = 900) {
     const c = document.createElement("canvas");
     c.width = 1024; c.height = 512;
     const g = c.getContext("2d");
@@ -302,7 +304,7 @@ window.ABADINO_TERRAIN = (() => {
     return tex;
   }
 
-  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 340) {
+  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 640) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
     const g = c.getContext("2d");
@@ -418,24 +420,24 @@ window.ABADINO_TERRAIN = (() => {
     const streamPositions = [];
     const streamUvs = [];
     SOUTH_STREAMS_X.forEach((baseX, sIdx) => {
-      const zStart = southEdgeZ - 1700;
-      const zEnd = southEdgeZ + 4400;
-      const steps = 70;
+      const zStart = southEdgeZ - 3500;
+      const zEnd = southEdgeZ + 6800;
+      const steps = 80;
       for (let i = 0; i < steps; i++) {
         const t1 = i / steps;
         const t2 = (i + 1) / steps;
         const z1 = zStart + (zEnd - zStart) * t1;
         const z2 = zStart + (zEnd - zStart) * t2;
-        const x1 = baseX + Math.sin(z1 * 0.0011 + sIdx) * 240;
-        const x2 = baseX + Math.sin(z2 * 0.0011 + sIdx) * 240;
+        const x1 = baseX + Math.sin(z1 * 0.0006 + sIdx) * 450;
+        const x2 = baseX + Math.sin(z2 * 0.0006 + sIdx) * 450;
         const y1 = getTerrainHeight(x1, z1, habitableHalfSize) + 4.5;
         const y2 = getTerrainHeight(x2, z2, habitableHalfSize) + 4.5;
-        const w = 12;
+        const w = 18;
         streamPositions.push(
           x1 - w, y1, z1,  x1 + w, y1, z1,  x2 - w, y2, z2,
           x1 + w, y1, z1,  x2 + w, y2, z2,  x2 - w, y2, z2
         );
-        streamUvs.push(0, t1 * 36, 1, t1 * 36, 0, t2 * 36, 1, t1 * 36, 1, t2 * 36, 0, t2 * 36);
+        streamUvs.push(0, t1 * 60, 1, t1 * 60, 0, t2 * 60, 1, t1 * 60, 1, t2 * 60, 0, t2 * 60);
       }
     });
     const streamGeo = new THREE.BufferGeometry();
@@ -463,7 +465,7 @@ window.ABADINO_TERRAIN = (() => {
     const canopyGeo = new THREE.SphereGeometry(27, 10, 8);
     const dummy = new THREE.Object3D();
 
-    const oakCount = 1250;
+    const oakCount = 2400;
     const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#3d7a28", "#65ad40", "#224a16"), roughness: 0.78 });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
@@ -471,8 +473,8 @@ window.ABADINO_TERRAIN = (() => {
     oakTrunks.castShadow = oakC1.castShadow = true;
 
     for (let i = 0; i < oakCount; i++) {
-      const tx = -VALLEY_HALF + 300 + Math.random() * (VALLEY_HALF * 2 - 600);
-      const tz = southEdgeZ - 1750 + Math.random() * 2100;
+      const tx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
+      const tz = southEdgeZ - 3600 + Math.random() * 4200;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
       const sc = 0.85 + Math.random() * 1.3;
       const rot = Math.random() * Math.PI * 2;
@@ -495,7 +497,7 @@ window.ABADINO_TERRAIN = (() => {
     }
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const cypressCount = 1050;
+    const cypressCount = 2000;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6126", "#488c3e", "#173b14"), roughness: 0.8 });
     const cyTierGeo = new THREE.SphereGeometry(20, 10, 8);
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
@@ -504,8 +506,8 @@ window.ABADINO_TERRAIN = (() => {
     cyTrunks.castShadow = cyT1.castShadow = true;
 
     for (let i = 0; i < cypressCount; i++) {
-      const tx = -VALLEY_HALF + 300 + Math.random() * (VALLEY_HALF * 2 - 600);
-      const tz = southEdgeZ - 1650 + Math.random() * 2000;
+      const tx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
+      const tz = southEdgeZ - 3400 + Math.random() * 4000;
       const ty = getTerrainHeight(tx, tz, habitableHalfSize);
       const sc = 0.9 + Math.random() * 1.35;
       dummy.position.set(tx, ty + 20 * sc, tz);
@@ -526,8 +528,8 @@ window.ABADINO_TERRAIN = (() => {
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const shrineX = -2400;
-    const shrineZ = southEdgeZ - 520;
+    const shrineX = -4800;
+    const shrineZ = southEdgeZ - 1100;
     const shrineGrp = new THREE.Group();
     shrineGrp.position.set(shrineX, getTerrainHeight(shrineX, shrineZ, habitableHalfSize), shrineZ);
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5c5751, roughness: 0.88 });
@@ -549,11 +551,11 @@ window.ABADINO_TERRAIN = (() => {
     scene.add(shrineGrp);
 
     const ffGeo = new THREE.BufferGeometry();
-    const ffCount = 400;
+    const ffCount = 650;
     const ffPos = new Float32Array(ffCount * 3);
     for (let i = 0; i < ffCount; i++) {
-      const fx = -VALLEY_HALF + 600 + Math.random() * (VALLEY_HALF * 2 - 1200);
-      const fz = southEdgeZ - 1500 + Math.random() * 1800;
+      const fx = -VALLEY_HALF + 1200 + Math.random() * (VALLEY_HALF * 2 - 2400);
+      const fz = southEdgeZ - 3200 + Math.random() * 3600;
       ffPos[i * 3] = fx;
       ffPos[i * 3 + 1] = getTerrainHeight(fx, fz, habitableHalfSize) + 14 + Math.random() * 60;
       ffPos[i * 3 + 2] = fz;
@@ -576,14 +578,14 @@ window.ABADINO_TERRAIN = (() => {
     detailPropsGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    const scrubCount = 2200;
-    const bushes = new THREE.InstancedMesh(new THREE.SphereGeometry(4.0, 8, 6), new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.94 }), scrubCount);
-    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 8.2, 6), new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.94 }), scrubCount);
+    const scrubCount = 4200;
+    const bushes = new THREE.InstancedMesh(new THREE.SphereGeometry(4.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.94 }), scrubCount);
+    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 8.5, 6), new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.94 }), scrubCount);
     let placed = 0;
     for (let i = 0; i < scrubCount * 2 && placed < scrubCount; i++) {
       const bx = (Math.random() - 0.5) * (VALLEY_HALF * 1.94);
-      const bz = 260 + Math.random() * (VALLEY_HALF * 1.88);
-      if (squareDistFromCenter(bx, bz) < habitableHalfSize + 100) continue;
+      const bz = 500 + Math.random() * (VALLEY_HALF * 1.88);
+      if (squareDistFromCenter(bx, bz) < habitableHalfSize + 150) continue;
       const by = getTerrainHeight(bx, bz, habitableHalfSize);
       const sc = 0.7 + Math.random() * 1.3;
       dummy.position.set(bx, by + 1.8 * sc, bz);
@@ -606,15 +608,15 @@ window.ABADINO_TERRAIN = (() => {
     detailPropsGroup.add(bushes, thorns);
 
     const reedCoords = [];
-    for (let x = -VALLEY_HALF + 300; x <= VALLEY_HALF - 300; x += 82) {
+    for (let x = -VALLEY_HALF + 600; x <= VALLEY_HALF - 600; x += 140) {
       const rz = riverCenterZ(x);
       const rw = riverHalfWidth(x);
       [-1, 1].forEach(side => {
         if (Math.random() < 0.35) return;
-        const rx = x + (Math.random() - 0.5) * 32;
-        const rzPos = rz + side * (rw + 55 + Math.random() * 26);
+        const rx = x + (Math.random() - 0.5) * 45;
+        const rzPos = rz + side * (rw + 75 + Math.random() * 35);
         const ry = getTerrainHeight(rx, rzPos, habitableHalfSize);
-        if (ry > -6 && ry < 20) reedCoords.push({ rx, ry, rz: rzPos, sc: 0.9 + Math.random() * 0.9 });
+        if (ry > -8 && ry < 22) reedCoords.push({ rx, ry, rz: rzPos, sc: 0.9 + Math.random() * 0.9 });
       });
     }
     if (reedCoords.length > 0) {
@@ -633,19 +635,19 @@ window.ABADINO_TERRAIN = (() => {
       detailPropsGroup.add(reeds);
     }
 
-    const rockCount = 900;
-    const rockGeo = createRockGeometry(THREE, 12);
+    const rockCount = 1700;
+    const rockGeo = createRockGeometry(THREE, 14);
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x857562, roughness: 0.92, flatShading: true });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     let rPlaced = 0;
     for (let i = 0; i < rockCount * 2 && rPlaced < rockCount; i++) {
-      const rx = (Math.random() - 0.5) * 48000;
+      const rx = (Math.random() - 0.5) * 100000;
       const rz = (i % 3 === 0)
-        ? (-550 - Math.random() * 2800)
-        : (420 + Math.random() * 46400);
-      if (squareDistFromCenter(rx, rz) < habitableHalfSize + 180) continue;
+        ? (-1100 - Math.random() * 5500)
+        : (800 + Math.random() * 97000);
+      if (squareDistFromCenter(rx, rz) < habitableHalfSize + 250) continue;
       const ry = getTerrainHeight(rx, rz, habitableHalfSize);
-      const sc = 0.8 + Math.random() * 2.3;
+      const sc = 0.8 + Math.random() * 2.4;
       dummy.position.set(rx, ry + sc * 2.2, rz);
       dummy.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6, (Math.random() - 0.5) * 0.4);
       dummy.scale.set(sc * (1.1 + Math.random() * 0.4), sc * (0.65 + Math.random() * 0.35), sc);
@@ -662,13 +664,13 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function buildWeatherEffects(THREE, scene) {
-    const rainCount = 2200;
+    const rainCount = 2400;
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 2600;
-      rainPos[i * 3 + 1] = Math.random() * 1200;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 2600;
+      rainPos[i * 3] = (Math.random() - 0.5) * 3200;
+      rainPos[i * 3 + 1] = Math.random() * 1400;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 3200;
     }
     rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
     rainPoints = new THREE.Points(
@@ -683,13 +685,13 @@ window.ABADINO_TERRAIN = (() => {
     );
     scene.add(rainPoints);
 
-    const snowCount = 1600;
+    const snowCount = 1800;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
-      snowPos[i * 3] = (Math.random() - 0.5) * 2600;
-      snowPos[i * 3 + 1] = Math.random() * 1200;
-      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 2600;
+      snowPos[i * 3] = (Math.random() - 0.5) * 3200;
+      snowPos[i * 3 + 1] = Math.random() * 1400;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 3200;
     }
     snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
     snowPoints = new THREE.Points(
@@ -704,13 +706,13 @@ window.ABADINO_TERRAIN = (() => {
     );
     scene.add(snowPoints);
 
-    const dustCount = 380;
+    const dustCount = 420;
     const dustGeo = new THREE.BufferGeometry();
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 2400;
-      dustPos[i * 3 + 1] = 10 + Math.random() * 350;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2400;
+      dustPos[i * 3] = (Math.random() - 0.5) * 2800;
+      dustPos[i * 3 + 1] = 10 + Math.random() * 400;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2800;
     }
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
     dustPoints = new THREE.Points(
@@ -762,43 +764,43 @@ window.ABADINO_TERRAIN = (() => {
 
       const rw = riverHalfWidth(wx);
       const distRiver = Math.abs(wz - riverCenterZ(wx));
-      const inPassX = Math.abs(wx) > VALLEY_HALF - 280;
-      const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 280;
-      const organicNoise = fbm(wx * 0.0009, wz * 0.0009, 3);
+      const inPassX = Math.abs(wx) > VALLEY_HALF - 500;
+      const inPassZ = Math.abs(wz - VALLEY_CENTER_Z) < 550;
+      const organicNoise = fbm(wx * 0.0005, wz * 0.0005, 3);
       const streamFactor = getSouthStreamFactor(wx, wz);
       const sqDist = squareDistFromCenter(wx, wz);
 
-      const forestEdgeWave = southEdgeZ - 1850 + (organicNoise - 0.5) * 900;
-      const inSouthForest = wz > forestEdgeWave && wz < southEdgeZ + 600 && Math.abs(wx) < VALLEY_HALF + 400;
+      const forestEdgeWave = southEdgeZ - 3700 + (organicNoise - 0.5) * 1600;
+      const inSouthForest = wz > forestEdgeWave && wz < southEdgeZ + 1000 && Math.abs(wx) < VALLEY_HALF + 600;
 
-      if (distRiver < rw + 65 || streamFactor > 0.4) {
+      if (distRiver < rw + 90 || streamFactor > 0.4) {
         tmpCol.copy(cWetSand);
-      } else if (distRiver < rw + 360) {
-        const edgeBlend = smoothstep(rw + 360, rw + 65, distRiver);
+      } else if (distRiver < rw + 520) {
+        const edgeBlend = smoothstep(rw + 520, rw + 90, distRiver);
         tmpCol.copy(cDesert).lerp(cRiverBankEdge, edgeBlend);
-      } else if (distRiver < rw + 540 + (organicNoise - 0.5) * 180 && y < 180) {
-        const greenReach = rw + 540 + (organicNoise - 0.5) * 180;
-        const gBlend = smoothstep(greenReach, rw + 360, distRiver) * (0.55 + organicNoise * 0.5);
-        tmpCol.copy(y > 26 ? cFoothill : cDesert).lerp(cLushRiverGreen, Math.min(0.9, gBlend));
-      } else if (inSouthForest && y < 260) {
-        const fBlend = smoothstep(forestEdgeWave, forestEdgeWave + 750, wz) * (0.65 + organicNoise * 0.45);
+      } else if (distRiver < rw + 900 + (organicNoise - 0.5) * 320 && y < 220) {
+        const greenReach = rw + 900 + (organicNoise - 0.5) * 320;
+        const gBlend = smoothstep(greenReach, rw + 520, distRiver) * (0.55 + organicNoise * 0.5);
+        tmpCol.copy(y > 32 ? cFoothill : cDesert).lerp(cLushRiverGreen, Math.min(0.9, gBlend));
+      } else if (inSouthForest && y < 320) {
+        const fBlend = smoothstep(forestEdgeWave, forestEdgeWave + 1400, wz) * (0.65 + organicNoise * 0.45);
         tmpCol.copy(cDesert).lerp(cForestFloor, Math.min(0.88, fBlend));
-      } else if (y > 760) {
-        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 760) / 1100));
-        if (y < 1400 && organicNoise > 0.52) tmpCol.lerp(cMountainGreen, Math.min(0.6, (organicNoise - 0.52) * 2.4));
-      } else if (y > 32) {
-        const slopeT = Math.min(1, (y - 32) / 728);
+      } else if (y > 950) {
+        tmpCol.copy(cMountainRock).lerp(cPeakSnow, Math.min(1, (y - 950) / 1500));
+        if (y < 1800 && organicNoise > 0.52) tmpCol.lerp(cMountainGreen, Math.min(0.6, (organicNoise - 0.52) * 2.4));
+      } else if (y > 38) {
+        const slopeT = Math.min(1, (y - 38) / 912);
         tmpCol.copy(cFoothill).lerp(cMountainRock, slopeT);
         if (organicNoise > 0.44) tmpCol.lerp(cMountainGreen, Math.min(0.76, (organicNoise - 0.44) * 2.5));
       } else if (inPassX && inPassZ) {
         tmpCol.copy(cPassDirt);
       } else if (sqDist < habitableHalfSize * 1.04) {
         const hBlend = 1 - smoothstep(habitableHalfSize * 0.94, habitableHalfSize * 1.04, sqDist);
-        const dirtMix = fbm(wx * 0.0014, wz * 0.0014, 2) * 0.35;
+        const dirtMix = fbm(wx * 0.0008, wz * 0.0008, 2) * 0.35;
         tmpCol.copy(cHabitableLightSand).lerp(cHabitableWarmDirt, dirtMix);
         tmpCol.lerp(cDesert, 1 - hBlend);
       } else {
-        const n = fbm(wx * 0.0008, wz * 0.0008, 2);
+        const n = fbm(wx * 0.00045, wz * 0.00045, 2);
         tmpCol.copy(cDesert).lerp(cDesertWild, n * 0.72);
       }
 
@@ -826,22 +828,22 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(terrainMesh);
     scene.add(terrainMesh);
 
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 420, 2);
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 460, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
       const wx = wPos.getX(i) + VALLEY_CENTER_X;
       const rw = riverHalfWidth(wx);
       const band = Math.sign(wPos.getZ(i));
-      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 55));
-      wPos.setY(i, -2.5);
+      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 75));
+      wPos.setY(i, -3.5);
     }
     waterGeo.computeVertexNormals();
     waterMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshStandardMaterial({
         color: 0x2ca8c8,
-        map: createWaterFlowTexture(THREE, maxAniso, 480),
+        map: createWaterFlowTexture(THREE, maxAniso, 900),
         roughness: 0.12,
         metalness: 0.25,
         transparent: true,
@@ -855,7 +857,7 @@ window.ABADINO_TERRAIN = (() => {
     waterShimmerMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshBasicMaterial({
-        map: createWaterShimmerTexture(THREE, maxAniso, 340),
+        map: createWaterShimmerTexture(THREE, maxAniso, 640),
         transparent: true,
         opacity: 0.65,
         depthWrite: false
@@ -886,7 +888,7 @@ window.ABADINO_TERRAIN = (() => {
       onWeatherRainChange
     } = opts;
 
-    if (detailPropsGroup) detailPropsGroup.visible = camDist < 26000;
+    if (detailPropsGroup) detailPropsGroup.visible = camDist < 55000;
     if (firefliesPoints) firefliesPoints.position.y = Math.sin(nowSec * 1.8) * 4.0;
 
     if (waterMesh && waterMesh.material && waterMesh.material.map) {
@@ -966,7 +968,7 @@ window.ABADINO_TERRAIN = (() => {
     scene.background.copy(skyCol);
 
     const overcastDim = 1 - overcastFactor * 0.32;
-    const sunOffsetDist = Math.min(16000, Math.max(3600, camDist * 1.8));
+    const sunOffsetDist = Math.min(28000, Math.max(4500, camDist * 1.8));
     if (isNight) {
       sunLight.color.setHex(0x9ec5f8);
       sunLight.intensity = 0.62 * overcastDim;
@@ -978,7 +980,7 @@ window.ABADINO_TERRAIN = (() => {
       sunLight.color.setHex(0xfff3d4);
       sunLight.intensity = Math.max(0.86, (0.94 + dayFactor * 0.65) * overcastDim);
       const sx = targetX + Math.cos(dayAngle) * sunOffsetDist;
-      const sy = currentLookY + Math.max(520, Math.sin(dayAngle) * sunOffsetDist);
+      const sy = currentLookY + Math.max(650, Math.sin(dayAngle) * sunOffsetDist);
       const sz = targetZ + sunOffsetDist * 0.32;
       sunLight.position.set(sx, sy, sz);
       hemiLight.color.setHex(0xfff8e6);
@@ -988,13 +990,13 @@ window.ABADINO_TERRAIN = (() => {
 
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
-      rainPoints.visible = rainIntensity > 0.05 && camDist < 14000;
+      rainPoints.visible = rainIntensity > 0.05 && camDist < 22000;
       if (rainPoints.visible && camera) {
-        rainPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 450), camera.position.z);
+        rainPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 500), camera.position.z);
         const pos = rainPoints.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           let y = pos.getY(i) - dt * 1050;
-          if (y < 0) y = 1200;
+          if (y < 0) y = 1400;
           pos.setY(i, y);
         }
         pos.needsUpdate = true;
@@ -1003,14 +1005,14 @@ window.ABADINO_TERRAIN = (() => {
 
     if (snowPoints) {
       snowPoints.material.opacity = snowIntensity * 0.88;
-      snowPoints.visible = snowIntensity > 0.05 && camDist < 14000;
+      snowPoints.visible = snowIntensity > 0.05 && camDist < 22000;
       if (snowPoints.visible && camera) {
-        snowPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 450), camera.position.z);
+        snowPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 500), camera.position.z);
         const pos = snowPoints.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           let y = pos.getY(i) - dt * 135;
           let x = pos.getX(i) + Math.sin(nowSec * 1.4 + i) * dt * 28;
-          if (y < 0) y = 1200;
+          if (y < 0) y = 1400;
           pos.setY(i, y);
           pos.setX(i, x);
         }
@@ -1019,13 +1021,13 @@ window.ABADINO_TERRAIN = (() => {
     }
 
     if (dustPoints && camera) {
-      dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 5500;
+      dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 9000;
       if (dustPoints.visible) {
-        dustPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 250), camera.position.z);
+        dustPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 280), camera.position.z);
         const pos = dustPoints.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           let x = pos.getX(i) + dt * 45;
-          if (x > 1200) x = -1200;
+          if (x > 1400) x = -1400;
           pos.setX(i, x);
         }
         pos.needsUpdate = true;
