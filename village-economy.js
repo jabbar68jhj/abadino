@@ -1,1 +1,590 @@
+/* =========================================================
+   آبادینو | موتور اقتصاد، منابع، کاتالوگ سازه‌ها و ذخیره خودکار (village-economy.js)
+   ========================================================= */
+
+window.ABADINO_ECONOMY = (() => {
+  const SAVE_PREFIX = "abadino_eco_save_v1_";
+  const listeners = new Set();
+
+  // مختصات ثابت دارالحکومه (مرکز، شمال جاده اصلی) و حریم ممنوعه جاده
+  const ROAD_FORBIDDEN_HALF_Z = 340;
+  const DAROL_FIXED_POS = { x: 0, z: -760 };
+
+  const SEASONS = [
+    { id: "spring", name: "بهار", icon: "🌸", farmBonus: 1.2 },
+    { id: "summer", name: "تابستان", icon: "☀️", farmBonus: 1.0 },
+    { id: "autumn", name: "پاییز", icon: "🍂", farmBonus: 0.9 },
+    { id: "winter", name: "زمستان", icon: "❄️", farmBonus: 0.45 }
+  ];
+
+  // کاتالوگ رسمی سازه‌های آبادینو
+  const BUILDING_CATALOG = {
+    darolhokoumeh: {
+      id: "darolhokoumeh",
+      name: "دارالحکومه",
+      category: "command",
+      desc: "مرکز فرماندهی و قلب آبادی. با ارتقای آن، سقف خزانه، تعداد کارگرها و بناهای جدید باز می‌شود.",
+      fixedPos: DAROL_FIXED_POS,
+      footprint: 210,
+      radius: 1600,
+      maxCount: 1,
+      reqDarolLevel: 0,
+      cost: { coins: 200, wood: 30, brick: 30 },
+      upgradeBase: { coins: 450, wood: 60, brick: 80 },
+      xpReward: 60,
+      maxLevel: 10
+    },
+    house: {
+      id: "house",
+      name: "خانه کاه‌گلی",
+      category: "housing",
+      desc: "سرپناه ساکنان آبادی. هر سطح ظرفیت ۴ نفر جدید ایجاد می‌کند تا مسافران کاروان‌ها ساکن شوند.",
+      footprint: 120,
+      radius: 0,
+      maxCount: 40,
+      reqDarolLevel: 1,
+      cost: { coins: 120, wood: 20, brick: 25 },
+      upgradeBase: { coins: 220, wood: 35, brick: 45 },
+      popPerLevel: 4,
+      xpReward: 30,
+      maxLevel: 5
+    },
+    well: {
+      id: "well",
+      name: "چاه آب",
+      category: "water",
+      desc: "تأمین‌کننده آب خانه‌ها و مزارع در شعاع پوشش خود. با ارتقا، شعاع آبرسانی و تولید بیشتر می‌شود.",
+      footprint: 95,
+      radius: 950,
+      maxCount: 12,
+      reqDarolLevel: 1,
+      cost: { coins: 110, wood: 15, brick: 20 },
+      upgradeBase: { coins: 190, wood: 25, brick: 35 },
+      waterProd: 18,
+      xpReward: 25,
+      maxLevel: 5
+    },
+    farm: {
+      id: "farm",
+      name: "مزرعه گندم",
+      category: "food",
+      desc: "تولیدکننده گندم و نان برای اهالی آبادی. در بهار و کنار منابع آب بازدهی بالاتری دارد.",
+      footprint: 155,
+      radius: 0,
+      maxCount: 20,
+      reqDarolLevel: 1,
+      cost: { coins: 130, wood: 20, brick: 10 },
+      upgradeBase: { coins: 210, wood: 30, brick: 20 },
+      foodProd: 16,
+      xpReward: 28,
+      maxLevel: 5
+    },
+    barn: {
+      id: "barn",
+      name: "انبار آبادی",
+      category: "storage",
+      desc: "ظرفیت ذخیره یکپارچه غذا و مصالح (چوب، خشت و گندم) را افزایش می‌دهد.",
+      footprint: 140,
+      radius: 0,
+      maxCount: 10,
+      reqDarolLevel: 1,
+      cost: { coins: 140, wood: 30, brick: 25 },
+      upgradeBase: { coins: 240, wood: 45, brick: 40 },
+      storageBonus: 350,
+      xpReward: 30,
+      maxLevel: 5
+    },
+    oil_well: {
+      id: "oil_well",
+      name: "چاه نفت و سوخت",
+      category: "industry",
+      desc: "تأمین‌کننده سوخت و روشنایی شبانه آبادی و کارگاه‌ها.",
+      footprint: 120,
+      radius: 0,
+      maxCount: 8,
+      reqDarolLevel: 1,
+      cost: { coins: 180, wood: 25, brick: 25 },
+      upgradeBase: { coins: 300, wood: 40, brick: 40 },
+      fuelProd: 14,
+      xpReward: 35,
+      maxLevel: 5
+    },
+    mosque: {
+      id: "mosque",
+      name: "مسجد آبادی",
+      category: "services",
+      desc: "آرامش معنوی و رضایت اهالی را در شعاع وسیعی بالا می‌برد و نوای اذان در آبادی طنین می‌اندازد.",
+      footprint: 165,
+      radius: 1400,
+      maxCount: 4,
+      reqDarolLevel: 1,
+      cost: { coins: 260, wood: 35, brick: 55 },
+      upgradeBase: { coins: 420, wood: 55, brick: 85 },
+      satisfactionBonus: 12,
+      xpReward: 55,
+      maxLevel: 5
+    },
+    watchtower: {
+      id: "watchtower",
+      name: "برج دیده‌بانی و داروغه",
+      category: "defense",
+      desc: "امنیت خانه‌ها و انبارها را در شعاع خود در برابر راهزنان و دزدان حفظ می‌کند.",
+      footprint: 100,
+      radius: 1250,
+      maxCount: 12,
+      reqDarolLevel: 1,
+      cost: { coins: 160, wood: 30, brick: 30 },
+      upgradeBase: { coins: 260, wood: 45, brick: 50 },
+      satisfactionBonus: 6,
+      xpReward: 35,
+      maxLevel: 5
+    },
+    wall: {
+      id: "wall",
+      name: "دیوار خشتی حصار",
+      category: "defense",
+      desc: "حصار دفاعی دور آبادی برای جلوگیری از نفوذ راهزنان (قابل ارتقا به آجری و سنگی).",
+      footprint: 85,
+      radius: 0,
+      maxCount: 120,
+      reqDarolLevel: 1,
+      cost: { coins: 35, wood: 0, brick: 12 },
+      upgradeBase: { coins: 70, wood: 0, brick: 25 },
+      xpReward: 8,
+      maxLevel: 5
+    },
+    road_tile: {
+      id: "road_tile",
+      name: "سنگ‌فرش تزیینی",
+      category: "decor",
+      desc: "کوچه و مسیر سنگ‌فرش اختیاری برای زیبایی بیشتر بین بناهای آبادی.",
+      footprint: 90,
+      radius: 0,
+      maxCount: 200,
+      reqDarolLevel: 1,
+      cost: { coins: 15, wood: 0, brick: 5 },
+      upgradeBase: { coins: 30, wood: 0, brick: 10 },
+      xpReward: 4,
+      maxLevel: 3
+    }
+  };
+
+  // قیمت‌های بازارچه
+  const MARKET_ITEMS = [
+    { key: "wood", name: "چوب", icon: "🪵", buyPrice: 4, sellPrice: 2 },
+    { key: "brick", name: "خشت و آجر", icon: "🧱", buyPrice: 3, sellPrice: 2 },
+    { key: "food", name: "گندم و نان", icon: "🌾", buyPrice: 5, sellPrice: 3 },
+    { key: "water", name: "آب زلال", icon: "💧", buyPrice: 3, sellPrice: 1 },
+    { key: "fuel", name: "سوخت (نفت)", icon: "🛢️", buyPrice: 6, sellPrice: 3 }
+  ];
+
+  let currentUid = "guest";
+  let state = createDefaultState();
+
+  function createDefaultState() {
+    return {
+      coins: 1500,
+      turquoise: 25,
+      water: 200,
+      waterCap: 500,
+      fuel: 100,
+      fuelCap: 300,
+      storage: {
+        wood: 150,
+        brick: 150,
+        food: 80
+      },
+      storageCap: 500,
+      buildersTotal: 2,
+      buildersBusy: 0,
+      population: 0,
+      populationCap: 0,
+      satisfaction: 78,
+      level: 1,
+      xp: 0,
+      xpNext: 200,
+      taxRate: 10,
+      seasonIndex: 0,
+      seasonTimer: 0,
+      tutorialStep: 0, // 0: معرفی، 1: دارالحکومه، 2: خانه، 3: چاه و مزرعه و انبار، 4: پایان
+      buildings: [], // { uid, type, level, x, z, createdAt }
+      unlockedPlots: 4,
+      totalPlots: 16,
+      lastTickAt: Date.now()
+    };
+  }
+
+  function emit() {
+    listeners.forEach(fn => {
+      try { fn(state); } catch (e) {}
+    });
+  }
+
+  function subscribe(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  function getStorageUsed() {
+    return Math.round((state.storage.wood || 0) + (state.storage.brick || 0) + (state.storage.food || 0));
+  }
+
+  function getDarolLevel() {
+    const d = state.buildings.find(b => b.type === "darolhokoumeh");
+    return d ? d.level : 0;
+  }
+
+  function recalcCaps() {
+    const darolLvl = getDarolLevel();
+    let popCap = 0;
+    let storeCap = 500 + darolLvl * 150;
+    let waterCap = 500 + darolLvl * 120;
+    let fuelCap = 300 + darolLvl * 80;
+    let satBonus = 0;
+
+    state.buildings.forEach(b => {
+      const def = BUILDING_CATALOG[b.type];
+      if (!def) return;
+      if (def.popPerLevel) popCap += def.popPerLevel * b.level;
+      if (def.storageBonus) storeCap += def.storageBonus * b.level;
+      if (b.type === "well") waterCap += 120 * b.level;
+      if (b.type === "oil_well") fuelCap += 100 * b.level;
+      if (def.satisfactionBonus) satBonus += def.satisfactionBonus;
+    });
+
+    state.populationCap = popCap;
+    if (state.population > popCap) state.population = popCap;
+    state.storageCap = storeCap;
+    state.waterCap = waterCap;
+    state.fuelCap = fuelCap;
+    state.buildersTotal = 2 + Math.floor(darolLvl / 3);
+
+    const taxPenalty = Math.max(0, (state.taxRate - 10) * 1.6);
+    const resourceOk = state.water > 15 && state.storage.food > 10 ? 8 : -18;
+    state.satisfaction = Math.max(15, Math.min(100, Math.round(72 + satBonus + resourceOk - taxPenalty)));
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(SAVE_PREFIX + currentUid, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function loadForPlayer(playerData) {
+    currentUid = (playerData && playerData.uid) ? playerData.uid : "guest";
+    try {
+      const raw = localStorage.getItem(SAVE_PREFIX + currentUid);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        state = {
+          ...createDefaultState(),
+          ...parsed,
+          storage: { ...createDefaultState().storage, ...(parsed.storage || {}) },
+          buildings: Array.isArray(parsed.buildings) ? parsed.buildings : []
+        };
+      } else {
+        state = createDefaultState();
+      }
+    } catch (e) {
+      state = createDefaultState();
+    }
+    recalcCaps();
+    emit();
+    return state;
+  }
+
+  function addXP(amount) {
+    state.xp += amount;
+    while (state.xp >= state.xpNext) {
+      state.xp -= state.xpNext;
+      state.level += 1;
+      state.xpNext = Math.round(state.xpNext * 1.45);
+      state.coins += 150 * state.level;
+      state.turquoise += 5;
+    }
+  }
+
+  function canAfford(cost) {
+    if (!cost) return true;
+    if ((cost.coins || 0) > state.coins) return false;
+    if ((cost.wood || 0) > state.storage.wood) return false;
+    if ((cost.brick || 0) > state.storage.brick) return false;
+    if ((cost.food || 0) > state.storage.food) return false;
+    return true;
+  }
+
+  function spendCost(cost) {
+    if (!canAfford(cost)) return false;
+    state.coins -= (cost.coins || 0);
+    state.storage.wood -= (cost.wood || 0);
+    state.storage.brick -= (cost.brick || 0);
+    state.storage.food -= (cost.food || 0);
+    return true;
+  }
+
+  function placeBuilding(type, x, z) {
+    const def = BUILDING_CATALOG[type];
+    if (!def) return { ok: false, reason: "سازه نامعتبر است." };
+
+    const count = state.buildings.filter(b => b.type === type).length;
+    if (count >= def.maxCount) {
+      return { ok: false, reason: `حداکثر تعداد مجاز ${def.name} ساخته شده است.` };
+    }
+
+    if (type !== "darolhokoumeh" && getDarolLevel() < def.reqDarolLevel) {
+      return { ok: false, reason: "ابتدا باید دارالحکومه را بنا کنید." };
+    }
+
+    if (!canAfford(def.cost)) {
+      return { ok: false, reason: "منابع یا سکه کافی برای ساخت این بنا ندارید." };
+    }
+
+    spendCost(def.cost);
+    const b = {
+      uid: `${type}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      type,
+      level: 1,
+      x: Math.round(x),
+      z: Math.round(z),
+      createdAt: Date.now()
+    };
+    state.buildings.push(b);
+    addXP(def.xpReward || 20);
+
+    // پیشروی خودکار مراحل آموزش حاج‌کریم
+    if (state.tutorialStep === 1 && type === "darolhokoumeh") {
+      state.tutorialStep = 2;
+    } else if (state.tutorialStep === 2 && type === "house") {
+      state.tutorialStep = 3;
+    } else if (state.tutorialStep === 3) {
+      const hasWell = state.buildings.some(i => i.type === "well");
+      const hasFarm = state.buildings.some(i => i.type === "farm");
+      const hasBarn = state.buildings.some(i => i.type === "barn");
+      if (hasWell && hasFarm && hasBarn) {
+        state.tutorialStep = 4;
+        state.coins += 200;
+      }
+    }
+
+    recalcCaps();
+    save();
+    emit();
+    return { ok: true, building: b };
+  }
+
+  function moveBuilding(buildingUid, x, z) {
+    const b = state.buildings.find(i => i.uid === buildingUid);
+    if (!b || b.type === "darolhokoumeh") return false;
+    b.x = Math.round(x);
+    b.z = Math.round(z);
+    save();
+    emit();
+    return true;
+  }
+
+  function getUpgradeCost(building) {
+    const def = BUILDING_CATALOG[building.type];
+    if (!def || building.level >= def.maxLevel) return null;
+    const mult = Math.pow(1.45, building.level - 1);
+    return {
+      coins: Math.round((def.upgradeBase.coins || 100) * mult),
+      wood: Math.round((def.upgradeBase.wood || 0) * mult),
+      brick: Math.round((def.upgradeBase.brick || 0) * mult)
+    };
+  }
+
+  function upgradeBuilding(buildingUid) {
+    const b = state.buildings.find(i => i.uid === buildingUid);
+    if (!b) return { ok: false, reason: "سازه پیدا نشد." };
+    const def = BUILDING_CATALOG[b.type];
+    if (b.level >= def.maxLevel) return { ok: false, reason: "این سازه به بالاترین سطح رسیده است." };
+
+    const cost = getUpgradeCost(b);
+    if (!canAfford(cost)) return { ok: false, reason: "سکه یا مصالح کافی برای ارتقا ندارید." };
+
+    spendCost(cost);
+    b.level += 1;
+    addXP(Math.round((def.xpReward || 25) * 1.4));
+    recalcCaps();
+    save();
+    emit();
+    return { ok: true, building: b };
+  }
+
+  function buyMarketItem(key, qty = 10) {
+    const item = MARKET_ITEMS.find(i => i.key === key);
+    if (!item) return { ok: false, reason: "کالا یافت نشد." };
+    const totalPrice = item.buyPrice * qty;
+    if (state.coins < totalPrice) return { ok: false, reason: "سکه کافی ندارید." };
+
+    if (key === "water") {
+      state.water = Math.min(state.waterCap, state.water + qty);
+    } else if (key === "fuel") {
+      state.fuel = Math.min(state.fuelCap, state.fuel + qty);
+    } else {
+      const freeSpace = Math.max(0, state.storageCap - getStorageUsed());
+      if (freeSpace < qty) return { ok: false, reason: "فضای انبار پر است؛ یک انبار جدید بسازید." };
+      state.storage[key] = (state.storage[key] || 0) + qty;
+    }
+
+    state.coins -= totalPrice;
+    save();
+    emit();
+    return { ok: true };
+  }
+
+  function sellMarketItem(key, qty = 10) {
+    const item = MARKET_ITEMS.find(i => i.key === key);
+    if (!item) return { ok: false, reason: "کالا یافت نشد." };
+
+    if (key === "water") {
+      if (state.water < qty) return { ok: false, reason: "موجودی آب کافی نیست." };
+      state.water -= qty;
+    } else if (key === "fuel") {
+      if (state.fuel < qty) return { ok: false, reason: "موجودی سوخت کافی نیست." };
+      state.fuel -= qty;
+    } else {
+      if ((state.storage[key] || 0) < qty) return { ok: false, reason: "موجودی انبار کافی نیست." };
+      state.storage[key] -= qty;
+    }
+
+    state.coins += item.sellPrice * qty;
+    save();
+    emit();
+    return { ok: true };
+  }
+
+  function setTaxRate(rate) {
+    state.taxRate = Math.max(0, Math.min(25, Math.round(rate)));
+    recalcCaps();
+    save();
+    emit();
+  }
+
+  function setTutorialStep(step) {
+    state.tutorialStep = step;
+    save();
+    emit();
+  }
+
+  function getProductionRates() {
+    const season = SEASONS[state.seasonIndex] || SEASONS[0];
+    let waterPerMin = 0;
+    let foodPerMin = 0;
+    let fuelPerMin = 0;
+    let coinsPerMin = Math.round(state.population * (state.taxRate * 0.35));
+
+    state.buildings.forEach(b => {
+      const def = BUILDING_CATALOG[b.type];
+      if (!def) return;
+      if (def.waterProd) waterPerMin += def.waterProd * b.level;
+      if (def.foodProd) foodPerMin += Math.round(def.foodProd * b.level * season.farmBonus);
+      if (def.fuelProd) fuelPerMin += def.fuelProd * b.level;
+    });
+
+    const waterUse = Math.round(state.population * 0.6);
+    const foodUse = Math.round(state.population * 0.5);
+    const fuelUse = Math.round(state.population * 0.25);
+
+    return {
+      waterNet: waterPerMin - waterUse,
+      foodNet: foodPerMin - foodUse,
+      fuelNet: fuelPerMin - fuelUse,
+      coinsPerMin
+    };
+  }
+
+  // تیک اقتصادی (هر ۵ ثانیه اجرا می‌شود)
+  let ecoAccum = 0;
+  function tick(dt) {
+    ecoAccum += dt;
+    state.seasonTimer += dt;
+
+    // تغییر فصل هر ۶ دقیقه برای تست روان (در نسخه نهایی قابل تنظیم)
+    if (state.seasonTimer >= 360) {
+      state.seasonTimer = 0;
+      state.seasonIndex = (state.seasonIndex + 1) % SEASONS.length;
+      emit();
+    }
+
+    if (ecoAccum < 5) return;
+    const factor = ecoAccum / 60;
+    ecoAccum = 0;
+
+    const rates = getProductionRates();
+    state.coins = Math.max(0, Math.round(state.coins + rates.coinsPerMin * factor));
+    state.water = Math.max(0, Math.min(state.waterCap, Math.round(state.water + rates.waterNet * factor)));
+    state.fuel = Math.max(0, Math.min(state.fuelCap, Math.round(state.fuel + rates.fuelNet * factor)));
+
+    const freeStore = Math.max(0, state.storageCap - getStorageUsed());
+    const foodDelta = Math.round(rates.foodNet * factor);
+    if (foodDelta > 0) {
+      state.storage.food += Math.min(freeStore, foodDelta);
+    } else if (foodDelta < 0) {
+      state.storage.food = Math.max(0, state.storage.food + foodDelta);
+    }
+
+    // رشد واقعی جمعیت: فقط اگر خانه خالی، آب و نان وجود داشته باشد
+    if (state.population < state.populationCap && state.water > 10 && state.storage.food > 5) {
+      if (Math.random() < 0.45) {
+        state.population = Math.min(state.populationCap, state.population + 1);
+      }
+    }
+
+    recalcCaps();
+    save();
+    emit();
+  }
+
+  function getPeopleVoices() {
+    const msgs = [];
+    if (getDarolLevel() === 0) {
+      msgs.push({ speaker: "حاج‌کریم", text: "کدخدا! اول از همه دارالحکومه را در شمال جاده بنا کن تا کار آبادی جان بگیرد." });
+    }
+    if (state.populationCap === 0) {
+      msgs.push({ speaker: "مسافر کاروان", text: "جای باصفایی است، اما هنوز خانه‌ای برای سکونت ساخته نشده است." });
+    } else if (state.population < state.populationCap) {
+      msgs.push({ speaker: "کدخدای محله", text: "خانه‌های تازه آماده‌اند و مسافران کم‌کم از کاروان‌ها وارد آبادی می‌شوند." });
+    }
+    if (state.water < 40) {
+      msgs.push({ speaker: "کشاورز", text: "ذخیره آب رو به کاهش است! یک چاه آب بساز یا چاه فعلی را ارتقا بده." });
+    }
+    if (state.storage.food < 30) {
+      msgs.push({ speaker: "نانوا", text: "گندم و نان در انبار کم شده؛ مردم برای زمستان به مزرعه گندم نیاز دارند." });
+    }
+    if (getStorageUsed() > state.storageCap * 0.85) {
+      msgs.push({ speaker: "انباردار", text: "انبار آبادی تقریباً پر شده است! یک انبار جدید بساز یا مازاد را در بازارچه بفروش." });
+    }
+    if (msgs.length === 0) {
+      msgs.push({ speaker: "اهالی آبادی", text: "خدا به دستت برکت بدهد کدخدا! آبادی آرام، آباد و پررونق است." });
+    }
+    return msgs;
+  }
+
+  return {
+    ROAD_FORBIDDEN_HALF_Z,
+    DAROL_FIXED_POS,
+    SEASONS,
+    BUILDING_CATALOG,
+    MARKET_ITEMS,
+    loadForPlayer,
+    getState: () => state,
+    getStorageUsed,
+    getDarolLevel,
+    getUpgradeCost,
+    getProductionRates,
+    getPeopleVoices,
+    canAfford,
+    placeBuilding,
+    moveBuilding,
+    upgradeBuilding,
+    buyMarketItem,
+    sellMarketItem,
+    setTaxRate,
+    setTutorialStep,
+    tick,
+    subscribe,
+    save
+  };
+})();
 
