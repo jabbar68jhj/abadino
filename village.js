@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - بهینه‌سازی‌شده برای سرعت بالا روی موبایل و نورپردازی گرم و اصیل
+   - جاده کاملاً هم‌سطح زمین (حذف فرو رفتن پاها در جاده) + سرعت بالا
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -332,7 +332,7 @@ window.ABADINO_VILLAGE = (() => {
 
     const pts = [];
     for (let x = -48000; x <= 48000; x += 600) {
-      const y = getTerrainHeightSafe(x, 0) + 22;
+      const y = getTerrainHeightSafe(x, 0) + 12;
       pts.push(new THREE.Vector3(x, y, 0));
     }
     const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
@@ -340,13 +340,14 @@ window.ABADINO_VILLAGE = (() => {
     distantRoadLine = new THREE.Line(lineGeo, lineMat);
     scene.add(distantRoadLine);
 
-    const trackGeo = new THREE.PlaneGeometry(96000, 210, 240, 2);
+    // ارتفاع جاده کاملاً هم‌سطح زمین (+0.35) تنظیم شد تا پاهای کاروان و مردم زیر جاده نرود
+    const trackGeo = new THREE.PlaneGeometry(96000, 260, 320, 2);
     trackGeo.rotateX(-Math.PI * 0.5);
     const posAttr = trackGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
       const vx = posAttr.getX(i);
       const vz = posAttr.getZ(i);
-      posAttr.setY(i, getTerrainHeightSafe(vx, vz) + 6.5);
+      posAttr.setY(i, getTerrainHeightSafe(vx, vz) + 0.35);
     }
     trackGeo.computeVertexNormals();
 
@@ -354,8 +355,8 @@ window.ABADINO_VILLAGE = (() => {
       color: 0xa67c4a,
       roughness: 0.92,
       polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     caravanTrackMesh = new THREE.Mesh(trackGeo, trackMat);
     caravanTrackMesh.receiveShadow = true;
