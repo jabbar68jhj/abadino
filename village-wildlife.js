@@ -1,13 +1,13 @@
 /* =========================================================
-   آبادینو | ماژول مستقل حیات‌وحش و حیوانات اهلی (village-wildlife.js)
-   - بدون حیوانات وحشی درنده
-   - افزایش قابل توجه تعداد پرندگان (۲۴۰ قطعه) و حیوانات اهلی (اسب، گوسفند، گاو، شتر)
-   - ماهی‌های واضح در رودخانه جنوب + خودگریزی از محدوده آبادی
+   آبادینو | ماژول مستقل حیات‌وحش، حیوانات اهلی و کاروان‌های جاده (village-wildlife.js)
+   - کاروان‌های تجاری منظم روی وسط جاده رفت‌وآمد با پاهای کاملاً روی سطح جاده
+   - عدم ورود گله‌های دشت به روی خط جاده
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
   let rootGroup = null;
   let wildlifeList = [];
+  let caravanCamels = [];
   let birdsList = [];
   let butterfliesList = [];
 
@@ -31,6 +31,7 @@ window.ABADINO_WILDLIFE = (() => {
     scene.add(rootGroup);
 
     wildlifeList = [];
+    caravanCamels = [];
     birdsList = [];
     butterfliesList = [];
 
@@ -47,9 +48,14 @@ window.ABADINO_WILDLIFE = (() => {
     function pickInPlain() {
       let x = (Math.random() - 0.5) * (valleyHalf * 1.72);
       let z = minValleyZ + Math.random() * (maxValleyZ - minValleyZ);
+      // دوری از محدوده آبادی
       if (squareDistFromCenter(x, z) < habitableHalfSize + 1100) {
         if (Math.random() > 0.5) x += (x >= 0 ? 1 : -1) * (habitableHalfSize + 1800);
         else z += (z >= valleyCenterZ ? 1 : -1) * (habitableHalfSize + 1800);
+      }
+      // دوری از حریم جاده اصلی (z = 0)
+      if (Math.abs(z - valleyCenterZ) < 1200) {
+        z += (z >= valleyCenterZ ? 1 : -1) * 1400;
       }
       return { x, z };
     }
@@ -551,7 +557,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۴. حیوانات اهلی بیشتر: گوسفند (۲۴۰ رأس)، گاو (۱۶۰ رأس)، شتر (۱۲۰ رأس)
+    // ۴. حیوانات اهلی: گوسفند (۲۴۰ رأس)، گاو (۱۶۰ رأس) و شتر دشت (۹۰ رأس)
     // =====================================================
     const sheepWoolMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.95 });
     const sheepFaceMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.78 });
@@ -702,7 +708,10 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     const camelMat = new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.78 });
+    const cargoMat = new THREE.MeshStandardMaterial({ color: 0x7c3f1d, roughness: 0.85 });
+    const cargoClothMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.8 });
     const camelHumpGeo = new THREE.SphereGeometry(1.7, 10, 10);
+    const cargoBagGeo = new THREE.BoxGeometry(1.5, 2.2, 2.6);
     const camelNeckCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 7.2, 2.8),
       new THREE.Vector3(0, 6.4, 4.8),
@@ -710,7 +719,7 @@ window.ABADINO_WILDLIFE = (() => {
     ]);
     const camelNeckGeo = new THREE.TubeGeometry(camelNeckCurve, 12, 0.88, 10, false);
 
-    function createRealisticCamel() {
+    function createRealisticCamel(withCargo = false) {
       const g = new THREE.Group();
       const bodyPivot = new THREE.Group();
       g.add(bodyPivot);
@@ -725,6 +734,19 @@ window.ABADINO_WILDLIFE = (() => {
       hump.position.set(0, 8.9, -0.2);
       hump.castShadow = true;
       bodyPivot.add(hump);
+
+      if (withCargo) {
+        const blanket = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.4, 3.6), cargoClothMat);
+        blanket.position.set(0, 8.4, -0.2);
+        bodyPivot.add(blanket);
+
+        [-1.85, 1.85].forEach(sideX => {
+          const bag = new THREE.Mesh(cargoBagGeo, cargoMat);
+          bag.position.set(sideX, 7.2, -0.2);
+          bag.castShadow = true;
+          bodyPivot.add(bag);
+        });
+      }
 
       const neckGroup = new THREE.Group();
       neckGroup.position.set(0, 7.2, 2.8);
@@ -757,8 +779,9 @@ window.ABADINO_WILDLIFE = (() => {
       return { mesh: g, bodyPivot, neckGroup, legs, tailPivot: null };
     }
 
-    for (let i = 0; i < 120; i++) {
-      const cmObj = createRealisticCamel();
+    // شترهای دشت (۹۰ رأس)
+    for (let i = 0; i < 90; i++) {
+      const cmObj = createRealisticCamel(false);
       const { x, z } = pickInPlain();
       cmObj.mesh.position.set(x, getTerrainHeight(x, z), z);
       rootGroup.add(cmObj.mesh);
@@ -780,7 +803,37 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // =====================================================
-    // ۵. پرندگان بسیار بیشتر (۲۴۰ قطعه در آسمان دشت، رودخانه و جنگل)
+    // ۵. کاروان‌های تجاری منظم روی خودِ جاده (۱۰ کاروان ۳تایی)
+    // =====================================================
+    for (let c = 0; c < 10; c++) {
+      const dir = c % 2 === 0 ? 1 : -1;
+      const laneZ = valleyCenterZ + (dir > 0 ? -42 : 42);
+      const baseStartX = -42000 + c * 8800;
+      const groupSpeed = 24 + (c % 3) * 3;
+
+      for (let k = 0; k < 3; k++) {
+        const cmObj = createRealisticCamel(true);
+        const startX = baseStartX - dir * (k * 34);
+        const gy = getTerrainHeight(startX, laneZ) + 0.35;
+        cmObj.mesh.position.set(startX, gy, laneZ);
+        cmObj.mesh.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        rootGroup.add(cmObj.mesh);
+
+        caravanCamels.push({
+          mesh: cmObj.mesh,
+          bodyPivot: cmObj.bodyPivot,
+          neckGroup: cmObj.neckGroup,
+          legs: cmObj.legs,
+          dir,
+          laneZ,
+          speed: groupSpeed,
+          phase: c * 1.7 + k * 0.9
+        });
+      }
+    }
+
+    // =====================================================
+    // ۶. پرندگان آسمان (۲۴۰ قطعه) و پروانه‌ها (۹۰ قطعه)
     // =====================================================
     const birdMats = [
       new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.7 }),
@@ -883,6 +936,46 @@ window.ABADINO_WILDLIFE = (() => {
     const maxRiverX = valleyHalf - 2500;
     const safeAvoidDist = Math.max(habitableHalfSize, villageBuiltRadius) + 1200;
 
+    // به‌روزرسانی کاروان‌های تجاری روی وسط جاده
+    for (let i = 0; i < caravanCamels.length; i++) {
+      const c = caravanCamels[i];
+      let nx = c.mesh.position.x + c.dir * c.speed * dt;
+      if (nx > 47500) nx = -47500;
+      else if (nx < -47500) nx = 47500;
+
+      const dx = nx - targetX;
+      const dz = c.laneZ - targetZ;
+      const inRange = (dx * dx + dz * dz) < cullRangeSq;
+      c.mesh.visible = inRange;
+
+      const yCenter = getTerrainHeight(nx, c.laneZ);
+      const yFront = getTerrainHeight(nx + c.dir * 8, c.laneZ);
+      const yBack = getTerrainHeight(nx - c.dir * 8, c.laneZ);
+      const slopePitch = Math.atan2(yFront - yBack, 16);
+      // قرارگیری دقیق پاها روی سطح جاده (+0.4)
+      const groundY = Math.max(yCenter, (yFront + yBack) * 0.5) + 0.4;
+
+      c.mesh.position.set(nx, groundY, c.laneZ);
+      c.mesh.rotation.y = c.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+
+      if (inRange) {
+        const strideFreq = nowSec * (c.speed * 0.34) + c.phase;
+        if (c.bodyPivot) {
+          c.bodyPivot.position.y = Math.abs(Math.sin(strideFreq)) * 0.22;
+          c.bodyPivot.rotation.x = Math.max(-0.35, Math.min(0.35, -slopePitch));
+          c.bodyPivot.rotation.z = Math.sin(strideFreq) * 0.03;
+        }
+        if (c.neckGroup) {
+          c.neckGroup.rotation.x = Math.sin(strideFreq * 2) * 0.05;
+        }
+        if (c.legs) {
+          for (let l = 0; l < c.legs.length; l++) {
+            c.legs[l].pivot.rotation.x = Math.sin(strideFreq + c.legs[l].phaseOffset) * 0.42;
+          }
+        }
+      }
+    }
+
     for (let i = 0; i < wildlifeList.length; i++) {
       const w = wildlifeList[i];
       const dx = w.mesh.position.x - targetX;
@@ -907,6 +1000,10 @@ window.ABADINO_WILDLIFE = (() => {
             const pushAngle = Math.atan2(w.homeZ - valleyCenterZ, w.homeX - valleyCenterX);
             w.homeX = valleyCenterX + Math.cos(pushAngle) * (safeAvoidDist + 1500);
             w.homeZ = valleyCenterZ + Math.sin(pushAngle) * (safeAvoidDist + 1500);
+          }
+          // جلوگیری از ورود حیوانات دشت به روی خط جاده
+          if (Math.abs(w.homeZ - valleyCenterZ) < w.radius + 350) {
+            w.homeZ = valleyCenterZ + (w.homeZ >= valleyCenterZ ? 1 : -1) * (w.radius + 450);
           }
         }
 
