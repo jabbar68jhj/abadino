@@ -14,17 +14,13 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link id="main-style-link" rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=25" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="آبادینو" />
-  <script>
-    window.__ABADINO_VER = Date.now();
-    document.getElementById("main-style-link").href = "style.css?t=" + window.__ABADINO_VER;
-  </script>
 </head>
 <body>
 
@@ -49,10 +45,10 @@
     <span>در حال آماده‌سازی صدا...</span>
   </div>
 
-  <audio id="bgm-audio" src="bgm.mp3" loop preload="auto"></audio>
-  <audio id="narrator-audio" src="voice.wav" preload="auto"></audio>
-  <audio id="story-audio" src="story.mp3" preload="auto"></audio>
-  <audio id="haji-welcome-audio" src="haji_welcome.mp3" preload="auto"></audio>
+  <audio id="bgm-audio" src="bgm.mp3" loop preload="none"></audio>
+  <audio id="narrator-audio" src="voice.wav" preload="none"></audio>
+  <audio id="story-audio" src="story.mp3" preload="none"></audio>
+  <audio id="haji-welcome-audio" src="haji_welcome.mp3" preload="none"></audio>
 
   <div class="floating-top-right">
     <button id="global-back-btn" class="circle-btn hidden" title="بازگشت">→</button>
@@ -401,30 +397,17 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script>
-    const cacheBust = window.__ABADINO_VER || Date.now();
-    [
-      "data.js",
-      "story.js",
-      "map.js",
-      "village-audio.js",
-      "village-wildlife.js",
-      "village-terrain.js",
-      "village-economy.js",
-      "village-buildings.js",
-      "village-citizens.js",
-      "village-hud.js",
-      "village.js"
-    ].forEach(file => {
-      try {
-        const s = document.createElement("script");
-        s.src = file + "?t=" + cacheBust;
-        s.async = false;
-        s.onerror = () => {};
-        document.body.appendChild(s);
-      } catch (e) {}
-    });
-  </script>
+  <script src="data.js?v=25"></script>
+  <script src="story.js?v=25"></script>
+  <script src="map.js?v=25"></script>
+  <script src="village-audio.js?v=25"></script>
+  <script src="village-wildlife.js?v=25"></script>
+  <script src="village-terrain.js?v=25"></script>
+  <script src="village-economy.js?v=25"></script>
+  <script src="village-buildings.js?v=25"></script>
+  <script src="village-citizens.js?v=25"></script>
+  <script src="village-hud.js?v=25"></script>
+  <script src="village.js?v=25"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
