@@ -1,20 +1,19 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه، جاده رفت‌وآمد و آب‌وهوا
-   - ارتقا یافته با تضاد بصری بالا، کوهستان صخره‌ای-برفی برجسته و بافت خاکی پرجزئیات
+   آبادینو | ماژول زمین با نقشه تصویری باکیفیت (terrain-map.png)
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
   const VALLEY_CENTER_X = 0;
   const VALLEY_CENTER_Z = 0;
-  const NORTH_MOUNTAIN_Z = -50000;
-  const SOUTH_RIVER_Z = 50000;
+  const NORTH_MOUNTAIN_Z = -58000;
+  const SOUTH_RIVER_Z = 53400;
   const PLAYABLE_HALF_X = 50000;
 
   const TERRAIN_SIZE = 200000;
-  const TERRAIN_SEGS = 380;
+  const TERRAIN_SEGS = 220;
 
   let terrainMesh = null;
-  let waterMesh = null;
+  let detailOverlayMesh = null;
   let waterShimmerMesh = null;
   let detailPropsGroup = null;
   let rainPoints = null;
@@ -48,7 +47,7 @@ window.ABADINO_TERRAIN = (() => {
     return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
   }
 
-  function fbm(x, y, octaves = 4) {
+  function fbm(x, y, octaves = 3) {
     let val = 0, amp = 0.5, freq = 1;
     for (let i = 0; i < octaves; i++) {
       val += amp * noise2D(x * freq, y * freq);
@@ -58,7 +57,7 @@ window.ABADINO_TERRAIN = (() => {
     return val;
   }
 
-  function ridgedNoise(x, y, octaves = 4) {
+  function ridgedNoise(x, y, octaves = 3) {
     let val = 0, amp = 0.55, freq = 1;
     for (let i = 0; i < octaves; i++) {
       const n = noise2D(x * freq, y * freq) * 2 - 1;
@@ -74,7 +73,7 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  function getRoadFactor(x, z, habitableHalfSize = 4500) {
+  function getRoadFactor(x, z) {
     const absX = Math.abs(x - VALLEY_CENTER_X);
     const dz = Math.abs(z - VALLEY_CENTER_Z);
     const roadHalfWidth = 340;
@@ -92,96 +91,43 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function riverCenterZ(x) {
-    const curve1 = Math.sin(x * 0.000055) * 2600;
-    const curve2 = Math.cos(x * 0.000025 + 1.2) * 1800;
-    const organic = (fbm(x * 0.00012, 19.7, 3) - 0.5) * 2400;
-    return SOUTH_RIVER_Z + curve1 + curve2 + organic;
+    return SOUTH_RIVER_Z + Math.sin(x * 0.00006) * 420;
   }
 
   function riverHalfWidth(x) {
-    const wNoise = fbm(x * 0.000085, 8.3, 3);
-    const wave = (Math.sin(x * 0.00011 + 0.7) + 1) * 0.5;
-    return 560 + Math.pow(wNoise, 1.15) * 1150 + wave * 340;
-  }
-
-  function getSouthForestDepth(x) {
-    const wave = Math.sin(x * 0.000048 + 0.9) * 3200;
-    const organic = fbm(x * 0.000075, 41.2, 3) * 10500;
-    return 11500 + wave + organic;
+    return 1900 + Math.sin(x * 0.00009) * 260;
   }
 
   function squareDistFromCenter(x, z) {
     return Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
   }
 
-  function isPointBuildable(x, z, habitableHalfSize = 4500) {
+  function isPointBuildable(x, z) {
     return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -42000 && z <= 46000;
   }
 
-  function getTerrainHeight(x, z, habitableHalfSize = 4500) {
-    let h = (fbm(x * 0.00028, z * 0.00028, 4) - 0.5) * 26;
-    h += (fbm(x * 0.0011, z * 0.0011, 2) - 0.5) * 6;
+  function getTerrainHeight(x, z) {
+    let h = (fbm(x * 0.0003, z * 0.0003, 3) - 0.5) * 14;
 
-    const roadF = getRoadFactor(x, z, habitableHalfSize);
+    const roadF = getRoadFactor(x, z);
     if (roadF > 0.001) {
-      h = h * (1 - roadF * 0.92) + 1.0 * (roadF * 0.92);
+      h = h * (1 - roadF * 0.95);
     }
 
-    const spineZ =
-      NORTH_MOUNTAIN_Z +
-      Math.sin(x * 0.000042) * 3200 +
-      (fbm(x * 0.00008, 3.1, 3) - 0.5) * 6200;
-
-    const innerThickness = 6500 + fbm(x * 0.000075, 12.4, 3) * 12000;
-    const outerThickness = 7200 + fbm(x * 0.000075, 27.9, 3) * 12500;
-
-    const dz = z - spineZ;
-    let rangeMask = 0;
-    if (dz >= 0) {
-      rangeMask = 1 - smoothstep(innerThickness * 0.12, innerThickness, dz);
-    } else {
-      rangeMask = 1 - smoothstep(outerThickness * 0.12, outerThickness, -dz);
-    }
-
-    const foothillMask = dz >= 0
-      ? (1 - smoothstep(innerThickness * 0.45, innerThickness * 1.65, dz)) * smoothstep(0, innerThickness * 0.35, dz)
-      : 0;
-
-    if (foothillMask > 0.001) {
-      const hillWave = 0.55 + fbm(x * 0.00024, z * 0.00024, 3) * 0.95;
-      h += Math.pow(foothillMask, 1.15) * 1350 * hillWave;
-    }
-
-    if (rangeMask > 0.001) {
-      const macroPeaks = 0.42 + Math.pow(fbm(x * 0.000065, z * 0.000065, 3), 1.35) * 2.05;
-      const ridgeMain = ridgedNoise(x * 0.00025, z * 0.00025, 4);
-      const ridgeSub = ridgedNoise(x * 0.0006, z * 0.0006, 3);
-      const crag = fbm(x * 0.0012, z * 0.0012, 2) * 320;
-      const mountainH = (Math.pow(ridgeMain, 1.28) * 6100 * macroPeaks) + (ridgeSub * 1050) + crag + 280;
-      h += Math.pow(rangeMask, 1.2) * mountainH;
+    const dzMtn = Math.abs(z - NORTH_MOUNTAIN_Z);
+    if (dzMtn < 12500) {
+      const mtnMask = 1 - smoothstep(1500, 12500, dzMtn);
+      const ridge = ridgedNoise(x * 0.00026, z * 0.00026, 3);
+      h += Math.pow(mtnMask, 1.35) * (1200 + ridge * 2400);
     }
 
     const rz = riverCenterZ(x);
     const rw = riverHalfWidth(x);
     const distRiver = Math.abs(z - rz);
-
-    const beachOuter = rw + 2400;
-    const bankEdge = rw + 280;
-    const bedEdge = rw - 160;
-
-    if (distRiver < beachOuter) {
-      const beachT = smoothstep(beachOuter, bankEdge, distRiver);
-      h = h * (1 - beachT * 0.78) + 5.0 * (beachT * 0.78);
+    if (distRiver < rw + 600) {
+      const dropT = smoothstep(rw + 600, rw - 400, distRiver);
+      h = h * (1 - dropT) + (-14) * dropT;
     }
-
-    if (distRiver < bankEdge) {
-      const dropT = Math.pow(smoothstep(bankEdge, bedEdge, distRiver), 1.3);
-      h = h * (1 - dropT) + (-38) * dropT;
-    }
-
-    const edgeDist = Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
-    const edgeBlend = smoothstep(TERRAIN_SIZE * 0.44, TERRAIN_SIZE * 0.495, edgeDist);
-    h = h * (1 - edgeBlend) + (-18) * edgeBlend;
 
     return h;
   }
@@ -191,148 +137,45 @@ window.ABADINO_TERRAIN = (() => {
     obj.updateMatrix();
   }
 
-  // بافت خاکی نقاشی‌شده با سنگ‌ریزه‌های واضح و عمق بیشتر در زوم
-  function createPolishedTerrainTextures(THREE, maxAniso) {
-    const size = 1024;
-    const colorCanvas = document.createElement("canvas");
-    colorCanvas.width = colorCanvas.height = size;
-    const cg = colorCanvas.getContext("2d");
-
-    const bumpCanvas = document.createElement("canvas");
-    bumpCanvas.width = bumpCanvas.height = size;
-    const bg = bumpCanvas.getContext("2d");
-
-    cg.fillStyle = "#e8cb8e";
-    cg.fillRect(0, 0, size, size);
-    bg.fillStyle = "#808080";
-    bg.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 420; i++) {
-      const x = Math.random() * size;
-      const y = Math.random() * size;
-      const r = 18 + Math.random() * 48;
-      const grad = cg.createRadialGradient(x, y, 2, x, y, r);
-      if (Math.random() > 0.5) {
-        grad.addColorStop(0, "rgba(255, 248, 226, 0.22)");
-        grad.addColorStop(1, "rgba(255, 248, 226, 0)");
-      } else {
-        grad.addColorStop(0, "rgba(155, 110, 46, 0.22)");
-        grad.addColorStop(1, "rgba(155, 110, 46, 0)");
-      }
-      cg.fillStyle = grad;
-      cg.beginPath();
-      cg.arc(x, y, r, 0, Math.PI * 2);
-      cg.fill();
-    }
-
-    for (let i = 0; i < 6500; i++) {
-      const x = Math.random() * size;
-      const y = Math.random() * size;
-      const rx = 1.6 + Math.random() * 3.2;
-      const ry = 1.2 + Math.random() * 2.2;
-      const bright = Math.random() > 0.48;
-      cg.fillStyle = bright ? "rgba(255, 248, 232, 0.42)" : "rgba(110, 74, 30, 0.38)";
-      cg.beginPath();
-      cg.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
-      cg.fill();
-
-      bg.fillStyle = bright ? "rgba(245, 245, 245, 0.46)" : "rgba(50, 50, 50, 0.44)";
-      bg.beginPath();
-      bg.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      bg.fill();
-    }
-
-    const mapTex = new THREE.CanvasTexture(colorCanvas);
-    mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    mapTex.repeat.set(1600, 1600);
-    mapTex.anisotropy = maxAniso;
-
-    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-    bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(1600, 1600);
-    bumpTex.anisotropy = maxAniso;
-
-    const infiniteMapTex = new THREE.CanvasTexture(colorCanvas);
-    infiniteMapTex.wrapS = infiniteMapTex.wrapT = THREE.RepeatWrapping;
-    infiniteMapTex.repeat.set(13000, 13000);
-    infiniteMapTex.anisotropy = maxAniso;
-
-    return { mapTex, bumpTex, infiniteMapTex };
-  }
-
-  function createFoliageTexture(THREE, baseHex, lightHex, darkHex) {
-    const size = 256;
+  function createCloseZoomDetailTexture(THREE, maxAniso) {
+    const size = 512;
     const c = document.createElement("canvas");
     c.width = c.height = size;
     const g = c.getContext("2d");
-    g.fillStyle = darkHex;
-    g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 2200; i++) {
-      const lx = Math.random() * size;
-      const ly = Math.random() * size;
-      const rx = 3.2 + Math.random() * 4.5;
-      const ry = 1.6 + Math.random() * 2.4;
-      const ang = Math.random() * Math.PI;
-      const rPick = Math.random();
-      g.fillStyle = rPick > 0.62 ? lightHex : (rPick > 0.25 ? baseHex : darkHex);
-      g.save();
-      g.translate(lx, ly);
-      g.rotate(ang);
+
+    g.clearRect(0, 0, size, size);
+
+    for (let i = 0; i < 4200; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const rx = 1.2 + Math.random() * 2.4;
+      const ry = 0.9 + Math.random() * 1.6;
+      const bright = Math.random() > 0.48;
+      g.fillStyle = bright ? "rgba(255, 250, 225, 0.24)" : "rgba(68, 56, 26, 0.24)";
       g.beginPath();
-      g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3, 3);
-    return tex;
-  }
-
-  function createWaterFlowTexture(THREE, maxAniso, repeatX = 120) {
-    const c = document.createElement("canvas");
-    c.width = 1024; c.height = 512;
-    const g = c.getContext("2d");
-
-    const grad = g.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, "rgba(84, 208, 234, 0.0)");
-    grad.addColorStop(0.12, "rgba(38, 182, 218, 0.78)");
-    grad.addColorStop(0.45, "rgba(20, 152, 194, 0.90)");
-    grad.addColorStop(0.88, "rgba(38, 182, 218, 0.78)");
-    grad.addColorStop(1.0, "rgba(84, 208, 234, 0.0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 1024, 512);
-
-    for (let i = 0; i < 240; i++) {
-      const x = Math.random() * 900;
-      const y = 60 + Math.random() * 392;
-      const len = 70 + Math.random() * 160;
-      const w = 1.7 + Math.random() * 3.1;
-      g.fillStyle = Math.random() > 0.45 ? "rgba(180, 242, 255, 0.34)" : "rgba(10, 82, 118, 0.22)";
-      g.beginPath();
-      g.ellipse(x + len * 0.5, y, len * 0.5, w, 0, 0, Math.PI * 2);
+      g.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
       g.fill();
     }
 
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, 1);
+    tex.repeat.set(520, 440);
     tex.anisotropy = maxAniso;
     return tex;
   }
 
-  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 90) {
+  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 85) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
     const g = c.getContext("2d");
     g.clearRect(0, 0, 512, 256);
 
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 150; i++) {
       const x = Math.random() * 460;
-      const y = 40 + Math.random() * 176;
-      const len = 28 + Math.random() * 72;
-      g.strokeStyle = "rgba(235, 252, 255, 0.38)";
-      g.lineWidth = 1.6;
+      const y = 36 + Math.random() * 184;
+      const len = 30 + Math.random() * 75;
+      g.strokeStyle = "rgba(225, 250, 255, 0.42)";
+      g.lineWidth = 1.7;
       g.beginPath();
       g.moveTo(x, y);
       g.quadraticCurveTo(x + len * 0.5, y + (Math.random() - 0.5) * 8, x + len, y);
@@ -344,23 +187,6 @@ window.ABADINO_TERRAIN = (() => {
     tex.repeat.set(repeatX, 1);
     tex.anisotropy = maxAniso;
     return tex;
-  }
-
-  function createSmoothRockGeometry(THREE, radius) {
-    const geo = new THREE.IcosahedronGeometry(radius, 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      const n1 = Math.sin(vx * 0.32 + vy * 0.25) * Math.cos(vz * 0.29 - vx * 0.20);
-      const n2 = Math.sin(vy * 0.65 + vz * 0.58) * 0.1;
-      const scale = 0.86 + n1 * 0.2 + n2;
-      const flatY = vy < -radius * 0.35 ? vy * 0.58 : vy * scale;
-      pos.setXYZ(i, vx * scale, flatY, vz * scale);
-    }
-    geo.computeVertexNormals();
-    return geo;
   }
 
   function createSnowflakeTexture(THREE) {
@@ -402,158 +228,24 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  function buildSouthVastForest(THREE, scene, habitableHalfSize) {
-    const trunkGeo = new THREE.CylinderGeometry(4.0, 8.0, 46, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92 });
-    const canopyGeo = new THREE.SphereGeometry(34, 11, 9);
-    const cyTierGeo = new THREE.SphereGeometry(25, 11, 9);
-    const undergrowthGeo = new THREE.SphereGeometry(17, 9, 7);
-    const dummy = new THREE.Object3D();
-
-    const forestSpanX = TERRAIN_SIZE * 0.94;
-
-    const oakCount = 10500;
-    const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#3d8227", "#67b840", "#204a14"), roughness: 0.76 });
-    const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
-    const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    const oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    oakTrunks.castShadow = oakC1.castShadow = true;
-
-    for (let i = 0; i < oakCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX;
-      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 200;
-      const depth = getSouthForestDepth(tx);
-      const tz = startZ + Math.pow(Math.random(), 0.85) * depth;
-      const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.9 + Math.random() * 1.65;
-      const rot = Math.random() * Math.PI * 2;
-
-      dummy.position.set(tx, ty + 21 * sc, tz);
-      dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      oakTrunks.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx, ty + 56 * sc, tz);
-      dummy.scale.set(sc * 1.2, sc * 0.94, sc * 1.14);
-      dummy.updateMatrix();
-      oakC1.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 45 * sc, tz + Math.sin(rot) * 18 * sc);
-      dummy.scale.set(sc * 0.86, sc * 0.76, sc * 0.86);
-      dummy.updateMatrix();
-      oakC2.setMatrixAt(i, dummy.matrix);
-    }
-    [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
-
-    const cypressCount = 8500;
-    const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6b25", "#49963f", "#163d12"), roughness: 0.78 });
-    const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
-    const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
-    const cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
-    cyTrunks.castShadow = cyT1.castShadow = true;
-
-    for (let i = 0; i < cypressCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX;
-      const startZ = riverCenterZ(tx) + riverHalfWidth(tx) + 240;
-      const depth = getSouthForestDepth(tx);
-      const tz = startZ + Math.pow(Math.random(), 0.9) * depth;
-      const ty = getTerrainHeight(tx, tz, habitableHalfSize);
-      const sc = 0.95 + Math.random() * 1.7;
-
-      dummy.position.set(tx, ty + 23 * sc, tz);
-      dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 0.86, sc * 1.34, sc * 0.86);
-      dummy.updateMatrix();
-      cyTrunks.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx, ty + 54 * sc, tz);
-      dummy.scale.set(sc * 1.14, sc * 1.44, sc * 1.14);
-      dummy.updateMatrix();
-      cyT1.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(tx, ty + 88 * sc, tz);
-      dummy.scale.set(sc * 0.74, sc * 1.38, sc * 0.74);
-      dummy.updateMatrix();
-      cyT2.setMatrixAt(i, dummy.matrix);
-    }
-    [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
-
-    const undergrowthCount = 7000;
-    const undergrowthMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#347828", "#5cab42", "#1a4513"), roughness: 0.82 });
-    const undergrowth = new THREE.InstancedMesh(undergrowthGeo, undergrowthMat, undergrowthCount);
-    for (let i = 0; i < undergrowthCount; i++) {
-      const ux = (Math.random() - 0.5) * forestSpanX;
-      const startZ = riverCenterZ(ux) + riverHalfWidth(ux) + 180;
-      const depth = getSouthForestDepth(ux);
-      const uz = startZ + Math.random() * depth;
-      const uy = getTerrainHeight(ux, uz, habitableHalfSize);
-      const sc = 0.85 + Math.random() * 1.6;
-      dummy.position.set(ux, uy + 7.5 * sc, uz);
-      dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3);
-      dummy.updateMatrix();
-      undergrowth.setMatrixAt(i, dummy.matrix);
-    }
-    undergrowth.instanceMatrix.needsUpdate = true;
-    freezeStatic(undergrowth);
-    scene.add(undergrowth);
-  }
-
-  function buildEnvironmentDetails(THREE, scene, habitableHalfSize) {
+  function buildLightDetails(THREE, scene) {
     detailPropsGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    const scrubCount = 3800;
-    const bushes = new THREE.InstancedMesh(new THREE.SphereGeometry(5.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8f7a44, roughness: 0.92 }), scrubCount);
-    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(2.0, 10.5, 6), new THREE.MeshStandardMaterial({ color: 0x706034, roughness: 0.92 }), scrubCount);
-    let placed = 0;
-    for (let i = 0; i < scrubCount * 2 && placed < scrubCount; i++) {
-      const bx = (Math.random() - 0.5) * (PLAYABLE_HALF_X * 1.9);
-      const bz = -34000 + Math.random() * 76000;
-      if (getRoadFactor(bx, bz, habitableHalfSize) > 0.05) continue;
-      const by = getTerrainHeight(bx, bz, habitableHalfSize);
-      const sc = 0.8 + Math.random() * 1.4;
-      dummy.position.set(bx, by + 2.2 * sc, bz);
-      dummy.rotation.set(0, Math.random() * 6, 0);
-      dummy.scale.set(sc * 1.25, sc * 0.65, sc);
-      dummy.updateMatrix();
-      bushes.setMatrixAt(placed, dummy.matrix);
-
-      dummy.position.set(bx + 3.0, by + 3.8 * sc, bz - 1.6);
-      dummy.rotation.set(0.2, Math.random() * 6, -0.15);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      thorns.setMatrixAt(placed, dummy.matrix);
-      placed++;
-    }
-    bushes.count = thorns.count = placed;
-    bushes.instanceMatrix.needsUpdate = thorns.instanceMatrix.needsUpdate = true;
-    freezeStatic(bushes);
-    freezeStatic(thorns);
-    detailPropsGroup.add(bushes, thorns);
-
-    const rockCount = 2600;
-    const rockGeo = createSmoothRockGeometry(THREE, 18);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x917f6a, roughness: 0.85 });
+    const rockCount = 180;
+    const rockGeo = new THREE.IcosahedronGeometry(12, 1);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8f8572, roughness: 0.9, flatShading: true });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     let rPlaced = 0;
     for (let i = 0; i < rockCount * 2 && rPlaced < rockCount; i++) {
-      const rx = (Math.random() - 0.5) * 120000;
-      let rz;
-      if (i % 3 === 0) {
-        rz = riverCenterZ(rx) - (riverHalfWidth(rx) + 200 + Math.random() * 950);
-      } else if (i % 3 === 1) {
-        rz = NORTH_MOUNTAIN_Z + 11000 + Math.random() * 14000;
-      } else {
-        rz = -30000 + Math.random() * 70000;
-      }
-      if (getRoadFactor(rx, rz, habitableHalfSize) > 0.05) continue;
-      const ry = getTerrainHeight(rx, rz, habitableHalfSize);
-      const sc = (i % 3 === 2 ? 0.65 : 0.95) + Math.random() * 2.3;
+      const rx = (Math.random() - 0.5) * 92000;
+      const rz = -38000 + Math.random() * 82000;
+      if (getRoadFactor(rx, rz) > 0.05) continue;
+      const ry = getTerrainHeight(rx, rz);
+      const sc = 0.65 + Math.random() * 1.4;
       dummy.position.set(rx, ry + sc * 2.0, rz);
-      dummy.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6, (Math.random() - 0.5) * 0.4);
-      dummy.scale.set(sc * 1.25, sc * 0.62, sc);
+      dummy.rotation.set(Math.random(), Math.random() * 6, Math.random());
+      dummy.scale.set(sc * 1.3, sc * 0.58, sc);
       dummy.updateMatrix();
       rocks.setMatrixAt(rPlaced, dummy.matrix);
       rPlaced++;
@@ -567,7 +259,7 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function buildWeatherEffects(THREE, scene) {
-    const rainCount = 2400;
+    const rainCount = 1500;
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
@@ -588,7 +280,7 @@ window.ABADINO_TERRAIN = (() => {
     );
     scene.add(rainPoints);
 
-    const snowCount = 1800;
+    const snowCount = 1000;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
@@ -609,7 +301,7 @@ window.ABADINO_TERRAIN = (() => {
     );
     scene.add(snowPoints);
 
-    const dustCount = 420;
+    const dustCount = 200;
     const dustGeo = new THREE.BufferGeometry();
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
@@ -621,131 +313,70 @@ window.ABADINO_TERRAIN = (() => {
     dustPoints = new THREE.Points(
       dustGeo,
       new THREE.PointsMaterial({
-        map: createSoftDotTexture(THREE, "rgba(255, 236, 179, 0.75)"),
+        map: createSoftDotTexture(THREE, "rgba(255, 244, 196, 0.78)"),
         size: 10,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.4,
         depthWrite: false
       })
     );
     scene.add(dustPoints);
   }
 
-  function buildScene(THREE, scene, renderer, habitableHalfSize) {
+  function isRealDayNightEnabled() {
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      return !!(s && s.realDayNight);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function buildScene(THREE, scene, renderer) {
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
-    const { mapTex, bumpTex, infiniteMapTex } = createPolishedTerrainTextures(THREE, maxAniso);
+
+    const loader = new THREE.TextureLoader();
+    const ver = window.__ABADINO_VER || Date.now();
+    const terrainMapTex = loader.load("terrain-map.png?t=" + ver);
+    terrainMapTex.wrapS = THREE.MirroredRepeatWrapping;
+    terrainMapTex.wrapT = THREE.ClampToEdgeWrapping;
+    terrainMapTex.repeat.set(2, 1);
+    terrainMapTex.anisotropy = maxAniso;
 
     const infiniteGroundGeo = new THREE.PlaneGeometry(1800000, 1800000);
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xba9454,
-        map: infiniteMapTex,
-        roughness: 0.9,
-        metalness: 0.02,
+        color: 0x8f9648,
+        roughness: 0.95,
+        metalness: 0.0,
         polygonOffset: true,
         polygonOffsetFactor: 4,
         polygonOffsetUnits: 4
       })
     );
-    infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
+    infiniteGround.position.set(VALLEY_CENTER_X, -28, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
     scene.add(infiniteGround);
 
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
-
     const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-
-    // پالت رنگی با تضاد بالا و اصالت خاکی-طلایی
-    const cRoadMatch = new THREE.Color(0xf7db97);
-    const cPlain = new THREE.Color(0xe6bf73);         // خاک طلایی روشن و گرم
-    const cPlainSoil = new THREE.Color(0xc99a4d);     // سایه‌روشن طبیعی خاک دشت
-    const cLockedDarker = new THREE.Color(0xb38b49);
-    const cBeachSand = new THREE.Color(0xf5dda3);     // شن روشن حاشیه رودخانه
-    const cRiverShoreGreen = new THREE.Color(0x4e8f2c);
-    const cForestFloor = new THREE.Color(0x31661d);
-    const cRiverBed = new THREE.Color(0x7d6239);
-    const cFoothill = new THREE.Color(0xab8149);
-    const cMountainRock = new THREE.Color(0x635040);  // صخره تیره و خوش‌تراش کوهستان
-    const cMountainGreen = new THREE.Color(0x457a29); // سبزه دامنه‌های پای کوه
-    const cPeakSnow = new THREE.Color(0xffffff);      // برف سفید درخشان روی قله‌ها
-    const tmpCol = new THREE.Color();
-
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i) + VALLEY_CENTER_X;
       const wz = pos.getZ(i) + VALLEY_CENTER_Z;
-      const y = getTerrainHeight(wx, wz, habitableHalfSize);
-      pos.setY(i, y);
-
-      const rz = riverCenterZ(wx);
-      const rw = riverHalfWidth(wx);
-      const distRiver = Math.abs(wz - rz);
-      const southForestStart = rz + rw + 140;
-      const southForestEnd = southForestStart + getSouthForestDepth(wx);
-      const organicNoise = fbm(wx * 0.00045, wz * 0.00045, 3);
-      const ridgeDetail = ridgedNoise(wx * 0.0005, wz * 0.0005, 2);
-      const roadF = getRoadFactor(wx, wz, habitableHalfSize);
-
-      if (distRiver < rw - 120) {
-        tmpCol.copy(cRiverBed);
-      } else if (distRiver < rw + 300) {
-        const sandT = smoothstep(rw + 300, rw - 120, distRiver);
-        tmpCol.copy(cBeachSand).lerp(cRiverBed, sandT * 0.65);
-      } else if (wz >= southForestStart && wz <= southForestEnd + 1800) {
-        const fFadeOut = 1 - smoothstep(southForestEnd - 2200, southForestEnd + 1800, wz);
-        const fFadeIn = smoothstep(southForestStart - 80, southForestStart + 450, wz);
-        const fBlend = fFadeIn * fFadeOut * (0.72 + organicNoise * 0.28);
-        tmpCol.copy(cPlain).lerp(cForestFloor, Math.min(0.92, fBlend));
-      } else if (wz < rz && distRiver < rw + 2000 && y < 140) {
-        const shoreT = smoothstep(rw + 2000, rw + 300, distRiver);
-        const greenPatch = smoothstep(0.38, 0.72, organicNoise) * (1 - smoothstep(rw + 1000, rw + 2000, distRiver));
-        tmpCol.copy(cPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.75);
-      } else if (y > 1400) {
-        const snowFactor = Math.min(1, ((y - 1400) / 1800) * (0.7 + ridgeDetail * 0.6));
-        tmpCol.copy(cMountainRock).lerp(cPeakSnow, snowFactor);
-        if (y < 2200 && organicNoise > 0.5) tmpCol.lerp(cMountainGreen, Math.min(0.45, (organicNoise - 0.5) * 2.0));
-      } else if (y > 42) {
-        const slopeT = Math.min(1, (y - 42) / 1358);
-        tmpCol.copy(cFoothill).lerp(cMountainRock, slopeT);
-        if (organicNoise > 0.42) tmpCol.lerp(cMountainGreen, Math.min(0.78, (organicNoise - 0.42) * 2.4));
-      } else {
-        const n = fbm(wx * 0.0005, wz * 0.0005, 2);
-        tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.62);
-      }
-
-      if (roadF > 0.001) {
-        tmpCol.lerp(cRoadMatch, Math.min(1, roadF * 0.95));
-      }
-
-      const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 400, PLAYABLE_HALF_X + 1600, Math.abs(wx));
-      if (sideLockBlend > 0.001 && distRiver >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd) && roadF < 0.1) {
-        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.85);
-      }
-
-      const edgeDist = Math.max(Math.abs(wx - VALLEY_CENTER_X), Math.abs(wz - VALLEY_CENTER_Z));
-      const edgeColBlend = smoothstep(TERRAIN_SIZE * 0.43, TERRAIN_SIZE * 0.495, edgeDist);
-      tmpCol.lerp(cLockedDarker, edgeColBlend);
-
-      colors[i * 3] = tmpCol.r;
-      colors[i * 3 + 1] = tmpCol.g;
-      colors[i * 3 + 2] = tmpCol.b;
+      pos.setY(i, getTerrainHeight(wx, wz));
     }
-
-    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
     terrainMesh = new THREE.Mesh(
       geo,
       new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: mapTex,
-        bumpMap: bumpTex,
-        bumpScale: 2.8,
-        roughness: 0.86,
-        metalness: 0.02
+        color: 0xffffff,
+        map: terrainMapTex,
+        roughness: 0.92,
+        metalness: 0.0
       })
     );
     terrainMesh.position.set(VALLEY_CENTER_X, 0, VALLEY_CENTER_Z);
@@ -753,51 +384,59 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(terrainMesh);
     scene.add(terrainMesh);
 
-    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 520, 2);
+    const detailGeo = new THREE.PlaneGeometry(108000, 92000, 48, 48);
+    detailGeo.rotateX(-Math.PI * 0.5);
+    const dPos = detailGeo.attributes.position;
+    for (let i = 0; i < dPos.count; i++) {
+      const wx = dPos.getX(i) + VALLEY_CENTER_X;
+      const wz = dPos.getZ(i) + VALLEY_CENTER_Z;
+      dPos.setY(i, getTerrainHeight(wx, wz) + 0.15);
+    }
+    detailGeo.computeVertexNormals();
+
+    detailOverlayMesh = new THREE.Mesh(
+      detailGeo,
+      new THREE.MeshBasicMaterial({
+        map: createCloseZoomDetailTexture(THREE, maxAniso),
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      })
+    );
+    detailOverlayMesh.visible = false;
+    freezeStatic(detailOverlayMesh);
+    scene.add(detailOverlayMesh);
+
+    const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, 240, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
       const wx = wPos.getX(i) + VALLEY_CENTER_X;
       const rw = riverHalfWidth(wx);
       const band = Math.sign(wPos.getZ(i));
-      wPos.setZ(i, riverCenterZ(wx) + band * (rw + 60));
-      wPos.setY(i, -6.5);
+      wPos.setZ(i, riverCenterZ(wx) + band * (rw * 0.85));
+      wPos.setY(i, -6.0);
     }
     waterGeo.computeVertexNormals();
-
-    waterMesh = new THREE.Mesh(
-      waterGeo,
-      new THREE.MeshStandardMaterial({
-        color: 0x26b4d6,
-        map: createWaterFlowTexture(THREE, maxAniso, 120),
-        roughness: 0.12,
-        metalness: 0.18,
-        transparent: true,
-        opacity: 0.82,
-        depthWrite: false
-      })
-    );
-    waterMesh.receiveShadow = true;
-    freezeStatic(waterMesh);
-    scene.add(waterMesh);
 
     waterShimmerMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshBasicMaterial({
-        map: createWaterShimmerTexture(THREE, maxAniso, 90),
+        map: createWaterShimmerTexture(THREE, maxAniso, 85),
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.48,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2
       })
     );
-    waterShimmerMesh.position.y = 0.8;
     freezeStatic(waterShimmerMesh);
     scene.add(waterShimmerMesh);
 
-    buildSouthVastForest(THREE, scene, habitableHalfSize);
-    buildEnvironmentDetails(THREE, scene, habitableHalfSize);
+    buildLightDetails(THREE, scene);
     buildWeatherEffects(THREE, scene);
   }
 
@@ -817,14 +456,21 @@ window.ABADINO_TERRAIN = (() => {
       onWeatherRainChange
     } = opts;
 
-    if (detailPropsGroup) detailPropsGroup.visible = camDist < 65000;
+    if (detailPropsGroup) detailPropsGroup.visible = camDist < 24000;
 
-    if (waterMesh && waterMesh.material && waterMesh.material.map) {
-      waterMesh.material.map.offset.x -= dt * 0.35;
+    if (detailOverlayMesh) {
+      if (camDist < 14000) {
+        detailOverlayMesh.visible = true;
+        const zoomT = 1 - Math.min(1, Math.max(0, (camDist - 800) / 13200));
+        detailOverlayMesh.material.opacity = zoomT * 0.55;
+      } else {
+        detailOverlayMesh.visible = false;
+      }
     }
+
     if (waterShimmerMesh && waterShimmerMesh.material && waterShimmerMesh.material.map) {
-      waterShimmerMesh.material.map.offset.x -= dt * 0.58;
-      waterShimmerMesh.material.map.offset.y = Math.sin(nowSec * 0.8) * 0.025;
+      waterShimmerMesh.material.map.offset.x -= dt * 0.42;
+      waterShimmerMesh.material.map.offset.y = Math.sin(nowSec * 0.8) * 0.02;
     }
 
     if (!scene || !sunLight || !hemiLight) return;
@@ -841,7 +487,7 @@ window.ABADINO_TERRAIN = (() => {
       }
     }
 
-    const targetOvercast = weatherState === 0 ? 0.0 : (weatherState === 1 ? 0.72 : 0.9);
+    const targetOvercast = weatherState === 0 ? 0.0 : (weatherState === 1 ? 0.65 : 0.85);
     const targetRain = weatherState === 2 ? 1.0 : 0.0;
     const targetSnow = weatherState === 3 ? 1.0 : 0.0;
     overcastFactor += (targetOvercast - overcastFactor) * dt * 0.4;
@@ -866,15 +512,23 @@ window.ABADINO_TERRAIN = (() => {
       lightningLight.intensity = pulse * 3.2;
     }
 
-    const now = new Date();
-    const hour = now.getHours() + now.getMinutes() / 60;
-    const dayAngle = ((hour - 6) / 12) * Math.PI;
-    const sunElev = Math.sin(dayAngle);
-    const isNight = sunElev <= 0;
-    const dayFactor = Math.max(0, sunElev);
-    const twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.0);
+    const useRealClock = isRealDayNightEnabled();
+    let isNight = false;
+    let dayFactor = 1.0;
+    let twilight = 0.0;
+    let dayAngle = Math.PI * 0.5;
 
-    const skyDay = new THREE.Color(0xd4b06c);
+    if (useRealClock) {
+      const now = new Date();
+      const hour = now.getHours() + now.getMinutes() / 60;
+      dayAngle = ((hour - 6) / 12) * Math.PI;
+      const sunElev = Math.sin(dayAngle);
+      isNight = sunElev <= 0;
+      dayFactor = Math.max(0, sunElev);
+      twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.0);
+    }
+
+    const skyDay = new THREE.Color(0xa6c478);
     const skyDusk = new THREE.Color(0xc27a56);
     const skyNight = new THREE.Color(0x1f2d45);
     const skyOvercast = new THREE.Color(0x6d7885);
@@ -885,7 +539,7 @@ window.ABADINO_TERRAIN = (() => {
       skyCol.lerp(skyOvercast, overcastFactor * 0.25);
     } else {
       skyCol.copy(skyDusk).lerp(skyDay, Math.min(1, dayFactor * 2.2));
-      skyCol.lerp(skyOvercast, overcastFactor * 0.5);
+      skyCol.lerp(skyOvercast, overcastFactor * 0.45);
     }
     if (lightningFlash > 0.05) {
       skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
@@ -893,25 +547,25 @@ window.ABADINO_TERRAIN = (() => {
     scene.background.copy(skyCol);
     if (scene.fog) scene.fog.color.copy(skyCol);
 
-    const overcastDim = 1 - overcastFactor * 0.32;
+    const overcastDim = 1 - overcastFactor * 0.28;
     const sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
     if (isNight) {
       sunLight.color.setHex(0x9ec5f8);
-      sunLight.intensity = 0.62 * overcastDim;
+      sunLight.intensity = 0.65 * overcastDim;
       sunLight.position.set(targetX - sunOffsetDist * 0.55, currentLookY + sunOffsetDist * 0.75, targetZ + sunOffsetDist * 0.35);
       hemiLight.color.setHex(0x8aa8d6);
       hemiLight.groundColor.setHex(0x3a4659);
-      hemiLight.intensity = 0.68 * overcastDim;
+      hemiLight.intensity = 0.70 * overcastDim;
     } else {
-      sunLight.color.setHex(0xfff3d4);
-      sunLight.intensity = Math.max(0.86, (0.94 + dayFactor * 0.65) * overcastDim);
+      sunLight.color.setHex(0xfff9eb);
+      sunLight.intensity = Math.max(0.95, (0.95 + dayFactor * 0.35) * overcastDim);
       const sx = targetX + Math.cos(dayAngle) * sunOffsetDist;
-      const sy = currentLookY + Math.max(650, Math.sin(dayAngle) * sunOffsetDist);
+      const sy = currentLookY + Math.max(1200, Math.sin(dayAngle) * sunOffsetDist);
       const sz = targetZ + sunOffsetDist * 0.32;
       sunLight.position.set(sx, sy, sz);
-      hemiLight.color.setHex(0xfff8e6);
-      hemiLight.groundColor.setHex(0x8f6f42);
-      hemiLight.intensity = (0.58 + dayFactor * 0.26) * overcastDim;
+      hemiLight.color.setHex(0xffffff);
+      hemiLight.groundColor.setHex(0x9a9468);
+      hemiLight.intensity = (0.72 + dayFactor * 0.24) * overcastDim;
     }
 
     if (rainPoints) {
