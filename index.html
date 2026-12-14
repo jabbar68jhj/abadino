@@ -2,6 +2,9 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>آبادینو | سرزمین آبادی‌سازی</title>
 
@@ -11,13 +14,17 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=21" />
-    <link rel="manifest" href="manifest.json" />
+  <link id="main-style-link" rel="stylesheet" href="style.css?v=22" />
+  <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="آبادینو" />
+  <script>
+    window.__ABADINO_VER = Date.now();
+    document.getElementById("main-style-link").href = "style.css?t=" + window.__ABADINO_VER;
+  </script>
 </head>
 <body>
 
@@ -394,12 +401,12 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=21"></script>
-  <script src="story.js?v=21"></script>
-  <script src="map.js?v=21"></script>
   <script>
-    const cacheBust = Date.now();
+    const cacheBust = window.__ABADINO_VER || Date.now();
     [
+      "data.js",
+      "story.js",
+      "map.js",
       "village-audio.js",
       "village-wildlife.js",
       "village-terrain.js",
