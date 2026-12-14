@@ -1,5 +1,5 @@
 /* =========================================================
-   آبادینو | رابط کاربری باکیفیت، چیدمان دقیق و کشوی سقفی (village-hud.js)
+   آبادینو | رابط کاربری باکیفیت، گیره گوشه چپ و راهنمای راه (village-hud.js)
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -19,28 +19,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <svg viewBox="0 0 40 40">
         <defs>
           <linearGradient id="abStarGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#fff7ad"/>
-            <stop offset="48%" stop-color="#f59e0b"/>
-            <stop offset="100%" stop-color="#92400e"/>
+            <stop offset="0%" stop-color="#fff9c4"/>
+            <stop offset="45%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#78350f"/>
           </linearGradient>
         </defs>
-        <polygon points="20,3 25.2,13.6 36.8,15.3 28.4,23.5 30.4,35 20,29.5 9.6,35 11.6,23.5 3.2,15.3 14.8,13.6"
+        <polygon points="20,2.5 25.4,13.5 37.2,15.2 28.6,23.6 30.7,35.4 20,29.8 9.3,35.4 11.4,23.6 2.8,15.2 14.6,13.5"
           fill="url(#abStarGrad)" stroke="#fef3c7" stroke-width="2" stroke-linejoin="round"/>
         <polygon points="20,8 23.2,14.8 30.6,15.8 25.2,21 26.5,28.4 20,24.9 13.5,28.4 14.8,21 9.4,15.8 16.8,14.8"
-          fill="rgba(255,255,255,0.28)"/>
+          fill="rgba(255,255,255,0.32)"/>
       </svg>`,
     coin: `
       <svg viewBox="0 0 40 40">
         <defs>
           <linearGradient id="abCoinGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#fef08a"/>
-            <stop offset="50%" stop-color="#eab308"/>
-            <stop offset="100%" stop-color="#854d0e"/>
+            <stop offset="0%" stop-color="#fef9c3"/>
+            <stop offset="48%" stop-color="#eab308"/>
+            <stop offset="100%" stop-color="#713f12"/>
           </linearGradient>
         </defs>
         <circle cx="20" cy="20" r="16" fill="url(#abCoinGrad)" stroke="#fffbeb" stroke-width="2.2"/>
         <circle cx="20" cy="20" r="11" fill="none" stroke="#713f12" stroke-width="1.6" stroke-dasharray="3.5 2.5"/>
-        <rect x="18" y="13" width="4" height="14" rx="1.5" fill="#fef9c3" opacity="0.9"/>
+        <rect x="18" y="13" width="4" height="14" rx="1.5" fill="#fefce8" opacity="0.92"/>
       </svg>`,
     waterDrop: `
       <svg viewBox="0 0 40 40">
@@ -48,37 +48,37 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <linearGradient id="abWaterGrad" x1="0.2" y1="0" x2="0.8" y2="1">
             <stop offset="0%" stop-color="#e0f2fe"/>
             <stop offset="45%" stop-color="#0ea5e9"/>
-            <stop offset="100%" stop-color="#0369a1"/>
+            <stop offset="100%" stop-color="#075985"/>
           </linearGradient>
         </defs>
-        <path d="M20 4 C20 4 7 18.5 7 25.5 A13 13 0 0 0 33 25.5 C33 18.5 20 4 20 4 Z"
+        <path d="M20 3.5 C20 3.5 6.5 18.5 6.5 25.5 A13.5 13.5 0 0 0 33.5 25.5 C33.5 18.5 20 3.5 20 3.5 Z"
           fill="url(#abWaterGrad)" stroke="#f0f9ff" stroke-width="2" stroke-linejoin="round"/>
-        <ellipse cx="15.5" cy="23.5" rx="2.6" ry="5" fill="rgba(255,255,255,0.65)" transform="rotate(-16 15.5 23.5)"/>
+        <ellipse cx="15.2" cy="23.5" rx="2.7" ry="5.2" fill="rgba(255,255,255,0.7)" transform="rotate(-16 15.2 23.5)"/>
       </svg>`,
     oilDrop: `
       <svg viewBox="0 0 40 40">
         <defs>
           <linearGradient id="abOilGrad" x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0%" stop-color="#78716c"/>
+            <stop offset="0%" stop-color="#a8a29e"/>
             <stop offset="45%" stop-color="#292524"/>
             <stop offset="100%" stop-color="#0c0a09"/>
           </linearGradient>
         </defs>
-        <path d="M20 4 C20 4 7.5 18.5 7.5 25.5 A12.5 12.5 0 0 0 32.5 25.5 C32.5 18.5 20 4 20 4 Z"
-          fill="url(#abOilGrad)" stroke="#d6d3d1" stroke-width="2" stroke-linejoin="round"/>
-        <ellipse cx="15.5" cy="23.5" rx="2.4" ry="4.6" fill="rgba(255,255,255,0.28)" transform="rotate(-16 15.5 23.5)"/>
+        <path d="M20 3.5 C20 3.5 7 18.5 7 25.5 A13 13 0 0 0 33 25.5 C33 18.5 20 3.5 20 3.5 Z"
+          fill="url(#abOilGrad)" stroke="#e7e5e4" stroke-width="2" stroke-linejoin="round"/>
+        <ellipse cx="15.2" cy="23.5" rx="2.5" ry="4.8" fill="rgba(255,255,255,0.32)" transform="rotate(-16 15.2 23.5)"/>
       </svg>`,
     turquoiseGem: `
       <svg viewBox="0 0 40 40">
         <defs>
           <linearGradient id="abTurqGem" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#99f6e4"/>
+            <stop offset="0%" stop-color="#ccfbf1"/>
             <stop offset="50%" stop-color="#14b8a6"/>
             <stop offset="100%" stop-color="#115e59"/>
           </linearGradient>
         </defs>
-        <polygon points="20,4 34,14 28,35 12,35 6,14" fill="url(#abTurqGem)" stroke="#ccfbf1" stroke-width="2" stroke-linejoin="round"/>
-        <polygon points="20,9 28,15 24,29 16,29 12,15" fill="rgba(255,255,255,0.24)"/>
+        <polygon points="20,3.5 34.5,14 28.5,35.5 11.5,35.5 5.5,14" fill="url(#abTurqGem)" stroke="#f0fdfa" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="20,9 28,15 24,29 16,29 12,15" fill="rgba(255,255,255,0.28)"/>
       </svg>`,
     pop: `<svg viewBox="0 0 28 28"><circle cx="14" cy="9" r="5" fill="#fde68a" stroke="#92400e" stroke-width="1.5"/><path d="M5 24 C5 17 23 17 23 24 Z" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.5"/></svg>`,
     worker: `<svg viewBox="0 0 28 28"><path d="M6 16 A8 8 0 0 1 22 16 Z" fill="#fbbf24" stroke="#fffbeb" stroke-width="1.5"/><rect x="4" y="15" width="20" height="3.5" rx="1.5" fill="#d97706"/><circle cx="14" cy="21" r="4" fill="#fde68a"/></svg>`,
@@ -99,53 +99,57 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
 
-      /* کوچک‌تر و باکیفیت‌تر کردن دکمه‌های ناوبری پایین چپ */
+      /* دکمه‌های ناوبری پایین چپ: باکیفیت و برجسته */
       #stage-village .map-ctrl-btn {
-        width:36px !important; height:36px !important; border-radius:11px !important;
-        font-size:15px !important;
-        background:linear-gradient(180deg, #3a2716 0%, #1c1209 100%) !important;
-        border:1.8px solid #e5ad42 !important;
-        box-shadow:0 5px 14px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,245,205,0.35) !important;
+        width:35px !important; height:35px !important; border-radius:12px !important;
+        font-size:14px !important;
+        background:linear-gradient(180deg, #422b16 0%, #1a1008 100%) !important;
+        border:1.8px solid #f0b849 !important;
+        box-shadow:0 6px 15px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,248,215,0.42) !important;
+        transition:transform 0.14s ease, box-shadow 0.14s ease !important;
       }
-      #stage-village [style*="bottom:18px"] { bottom:14px !important; gap:6px !important; }
+      #stage-village .map-ctrl-btn:active {
+        transform:scale(0.92) !important;
+        box-shadow:0 2px 6px rgba(0,0,0,0.6) !important;
+      }
 
       /* نوار وضعیت دقیقاً بالا وسط */
       .ab-top-center {
-        position:fixed; top:8px; left:50%; transform:translateX(-50%);
-        display:flex; align-items:center; gap:7px;
-        padding:4px 11px; border-radius:13px;
-        background:linear-gradient(180deg, rgba(44,30,18,0.96), rgba(20,13,8,0.98));
-        border:1.8px solid #d49b38;
-        box-shadow:0 6px 18px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,242,195,0.28);
+        position:fixed; top:7px; left:50%; transform:translateX(-50%);
+        display:flex; align-items:center; gap:6.5px;
+        padding:4px 11px; border-radius:14px;
+        background:linear-gradient(180deg, rgba(46,31,18,0.96), rgba(18,12,7,0.99));
+        border:1.8px solid #dfa43b;
+        box-shadow:0 7px 20px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,245,205,0.34);
         color:#fff8e7; font-size:10.5px; font-weight:800; white-space:nowrap;
         z-index:52;
       }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; }
-      .ab-stat-chip svg { width:15px; height:15px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.6)); }
+      .ab-stat-chip svg { width:15px; height:15px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.65)); }
       .ab-sep { width:1px; height:13px; background:rgba(245,185,66,0.32); }
 
-      /* نوارهای سه‌بعدی سمت راست، پایین‌تر از نوار وضعیت وسط */
+      /* نوارهای سه‌بعدی سمت راست زیر نوار وسط */
       .ab-right-stack {
-        position:fixed; top:44px; right:10px;
+        position:fixed; top:45px; right:10px;
         display:flex; flex-direction:column; gap:5.5px; align-items:flex-end;
         z-index:50;
       }
       .ab-clash-bar {
         position:relative; width:114px; height:20px;
-        background:linear-gradient(180deg, #19120b 0%, #2b1f15 100%);
-        border:1.8px solid #6b4c2b; border-radius:8px;
-        box-shadow:0 4px 10px rgba(0,0,0,0.65), inset 0 2px 4px rgba(0,0,0,0.85);
+        background:linear-gradient(180deg, #171009 0%, #2b1e14 100%);
+        border:1.8px solid #75532e; border-radius:9px;
+        box-shadow:0 5px 12px rgba(0,0,0,0.72), inset 0 2px 5px rgba(0,0,0,0.88);
         padding:2px; display:flex; align-items:center;
       }
       .ab-clash-fill {
-        position:relative; height:100%; border-radius:5px;
+        position:relative; height:100%; border-radius:6px;
         transition:width 0.3s ease;
-        box-shadow:inset 0 -1.5px 3px rgba(0,0,0,0.35);
+        box-shadow:inset 0 -1.5px 3px rgba(0,0,0,0.35), 0 0 8px rgba(255,255,255,0.12);
       }
       .ab-clash-fill::after {
         content:""; position:absolute; top:1px; left:2px; right:2px; height:45%;
         border-radius:4px;
-        background:linear-gradient(180deg, rgba(255,255,255,0.62), rgba(255,255,255,0.05));
+        background:linear-gradient(180deg, rgba(255,255,255,0.66), rgba(255,255,255,0.06));
       }
       .ab-fill-lvl { background:linear-gradient(180deg, #38bdf8, #0284c7); }
       .ab-fill-coin { background:linear-gradient(180deg, #fde047, #ca8a04); }
@@ -160,61 +164,62 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-clash-ico {
         position:absolute; right:-9px; top:50%; transform:translateY(-50%);
         width:24px; height:24px; z-index:3;
-        filter:drop-shadow(0 3px 4px rgba(0,0,0,0.75));
+        filter:drop-shadow(0 3px 4px rgba(0,0,0,0.8));
       }
       .ab-gem-only {
         position:relative; min-width:74px; height:20px; padding:0 18px 0 8px;
-        background:linear-gradient(180deg, #102a29, #081818);
-        border:1.8px solid #14b8a6; border-radius:8px;
-        box-shadow:0 4px 10px rgba(0,0,0,0.6), inset 0 1px 2px rgba(153,246,228,0.25);
+        background:linear-gradient(180deg, #102b2a, #071717);
+        border:1.8px solid #14b8a6; border-radius:9px;
+        box-shadow:0 5px 12px rgba(0,0,0,0.68), inset 0 1px 2px rgba(153,246,228,0.3);
         display:flex; align-items:center; justify-content:center;
         font-size:10.5px; font-weight:900; color:#ccfbf1;
         text-shadow:0 1.5px 2px #000;
       }
 
-      /* کشوی سقفی گوشه بالا سمت چپ */
+      /* کشوی سقفی کاملاً گوشه بالا سمت چپ */
       .ab-drawer-corner {
-        position:fixed; top:0; left:8px; z-index:60;
+        position:fixed; top:0; left:4px; z-index:60;
         display:flex; flex-direction:column; align-items:flex-start;
         transition:transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .ab-drawer-panel {
         display:flex; flex-direction:column; gap:5px;
         padding:8px;
-        background:linear-gradient(180deg, #2b1d12, #170f09);
-        border:2px solid #d99b38; border-top:none;
+        background:linear-gradient(180deg, #2d1e12, #160e08);
+        border:2px solid #dfa43b; border-top:none;
         border-radius:0 0 14px 14px;
-        box-shadow:0 10px 26px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,240,190,0.2);
+        box-shadow:0 12px 28px rgba(0,0,0,0.78), inset 0 1px 0 rgba(255,245,205,0.25);
       }
       .ab-drawer-item {
         padding:6px 11px; border-radius:9px;
-        background:linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03));
-        border:1px solid rgba(245,185,66,0.38);
+        background:linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.03));
+        border:1px solid rgba(245,185,66,0.42);
         color:#fff7e6; font-family:inherit; font-size:11px; font-weight:800;
         cursor:pointer; text-align:right; white-space:nowrap;
+        box-shadow:0 2px 6px rgba(0,0,0,0.35);
       }
-      .ab-drawer-item:active { background:rgba(245,185,66,0.22); }
+      .ab-drawer-item:active { background:rgba(245,185,66,0.24); }
       .ab-drawer-knob {
-        margin-left:4px;
-        padding:3px 10px 4px;
-        background:linear-gradient(180deg, #e09428, #8c4b09);
+        margin-left:0;
+        padding:2px 8px 3px;
+        background:linear-gradient(180deg, #e59a2c, #874708);
         border:1.8px solid #fde68a; border-top:none;
-        border-radius:0 0 10px 10px;
-        color:#fffbeb; font-family:inherit; font-size:11px; font-weight:900;
-        cursor:pointer;
-        box-shadow:0 5px 12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.35);
+        border-radius:0 0 9px 9px;
+        color:#fffbeb; font-family:inherit; font-size:10px; font-weight:900;
+        line-height:1.1; cursor:pointer;
+        box-shadow:0 5px 12px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.4);
       }
 
-      /* مودال ساده */
+      /* مودال ساده و باکیفیت */
       .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.72); display:flex; align-items:center; justify-content:center; padding:14px; z-index:90; }
-      .ab-modal-box { width:100%; max-width:440px; max-height:80vh; overflow-y:auto; background:linear-gradient(180deg, #251b12, #15100b); border:2px solid #d49b38; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 46px rgba(0,0,0,0.8); }
+      .ab-modal-box { width:100%; max-width:440px; max-height:80vh; overflow-y:auto; background:linear-gradient(180deg, #291d13, #150f0a); border:2px solid #dfa43b; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 46px rgba(0,0,0,0.82), inset 0 1px 0 rgba(255,242,195,0.2); }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; border-bottom:1px solid rgba(245,185,66,0.25); padding-bottom:8px; }
       .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
-      .ab-close-x { width:30px; height:30px; border-radius:10px; border:1px solid rgba(245,185,66,0.4); background:rgba(255,255,255,0.06); color:#fff; cursor:pointer; font-size:14px; }
-      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.05); margin-bottom:6px; font-size:12px; }
-      .ab-btn-gold { padding:6px 11px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #d98c24, #9a550c); color:#fff; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
+      .ab-close-x { width:30px; height:30px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.07); color:#fff; cursor:pointer; font-size:14px; }
+      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.05); margin-bottom:6px; font-size:12px; }
+      .ab-btn-gold { padding:6px 11px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e09226, #96520b); color:#fff; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.45); }
       .ab-btn-dark { padding:6px 11px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
-      .ab-toast { position:fixed; top:46px; left:50%; transform:translateX(-50%); z-index:99; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
+      .ab-toast { position:fixed; top:44px; left:50%; transform:translateX(-50%); z-index:99; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
       .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
     `;
     document.head.appendChild(styleEl);
@@ -233,7 +238,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const panel = hudRoot && hudRoot.querySelector("#ab-drawer-panel");
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
     if (!corner || !panel || !arrow) return;
-    const h = panel.offsetHeight || 160;
+    const h = panel.offsetHeight || 150;
     corner.style.transform = isDrawerOpen ? "translateY(0px)" : `translateY(-${h}px)`;
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
@@ -246,7 +251,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot = document.createElement("div");
     hudRoot.id = "ab-hud-root";
     hudRoot.innerHTML = `
-      <!-- نوار وضعیت دقیقاً بالا وسط -->
       <div class="ab-top-center ab-ptr" id="ab-top-center">
         <div class="ab-stat-chip" title="جمعیت">${SVG_ICONS.pop}<span id="ab-st-pop">۰/۰</span></div>
         <div class="ab-sep"></div>
@@ -257,7 +261,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-stat-chip" title="فصل و تاریخ">${SVG_ICONS.calendar}<span id="ab-st-date">بهار • ۱ فروردین ۱۲۸۰</span></div>
       </div>
 
-      <!-- نوارهای سه‌بعدی سمت راست زیر نوار وسط -->
       <div class="ab-right-stack ab-ptr" id="ab-right-stack">
         <div class="ab-clash-bar" title="سطح">
           <div class="ab-clash-ico">${SVG_ICONS.starLevel}</div>
@@ -285,7 +288,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
-      <!-- کشوی سقفی گوشه بالا سمت چپ -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
           <button class="ab-drawer-item" data-act="settings">⚙️ تنظیمات و منو</button>
