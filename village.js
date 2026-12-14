@@ -1,7 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اتصال به economy، citizens و hud با حفظ مقیاس اصلی
-   - نمایش نشانگر خط صاف متمایز برای راه اصلی از دور و راه کاروان‌رو ظریف در زوم نزدیک
+   - راه کاملاً صاف و یکدست (بدون تکه‌تکه شدن) با عرض متناسب و ظریف
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -19,7 +18,6 @@ window.ABADINO_VILLAGE = (() => {
   let lightningLight = null;
   let isSceneBuilt = false;
 
-  // نشانگر راه اصلی از دور و راه کاروان‌رو ظریف در نزدیک
   let distantRoadLine = null;
   let caravanTrackMesh = null;
   let roadBeaconPulse = 0;
@@ -81,30 +79,11 @@ window.ABADINO_VILLAGE = (() => {
   let onCloudsCoveredCallback = null;
   let onCloudsClearedCallback = null;
 
-  function getTerrain() {
-    return window.ABADINO_TERRAIN || null;
-  }
-
-  function getTerrainHeightSafe(x, z) {
-    const t = getTerrain();
-    return t ? t.getTerrainHeight(x, z, habitableHalfSize) : 0;
-  }
-
-  function riverCenterZSafe(x) {
-    const t = getTerrain();
-    return t ? t.riverCenterZ(x) : 50000;
-  }
-
-  function riverHalfWidthSafe(x) {
-    const t = getTerrain();
-    return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100;
-  }
-
-  function squareDistSafe(x, z) {
-    const t = getTerrain();
-    return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z));
-  }
-
+  function getTerrain() { return window.ABADINO_TERRAIN || null; }
+  function getTerrainHeightSafe(x, z) { const t = getTerrain(); return t ? t.getTerrainHeight(x, z, habitableHalfSize) : 0; }
+  function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
+  function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
+  function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
     if (t && t.isPointBuildable(x, z, habitableHalfSize)) return true;
@@ -123,18 +102,11 @@ window.ABADINO_VILLAGE = (() => {
 
   function pauseMenuBgm() {
     const bgm = document.getElementById("bgm-audio");
-    if (bgm && !bgm.paused) {
-      bgmWasPlaying = true;
-      bgm.pause();
-    }
+    if (bgm && !bgm.paused) { bgmWasPlaying = true; bgm.pause(); }
   }
-
   function resumeMenuBgm() {
     const bgm = document.getElementById("bgm-audio");
-    if (bgm && bgmWasPlaying) {
-      bgmWasPlaying = false;
-      bgm.play().catch(() => {});
-    }
+    if (bgm && bgmWasPlaying) { bgmWasPlaying = false; bgm.play().catch(() => {}); }
   }
 
   function getAmbientVolumeScale() {
@@ -144,9 +116,7 @@ window.ABADINO_VILLAGE = (() => {
       const m = s ? (Number(s.masterVol) || 85) / 100 : 0.85;
       const sfx = s ? (Number(s.sfxVol) || 80) / 100 : 0.8;
       return Math.max(0, Math.min(1, m * sfx));
-    } catch (e) {
-      return 0.75;
-    }
+    } catch (e) { return 0.75; }
   }
 
   function ensureRiverAudio() {
@@ -157,19 +127,13 @@ window.ABADINO_VILLAGE = (() => {
       riverAudio.volume = 0;
     }
     if (!riverAudioUnlocked) {
-      riverAudio.play().then(() => {
-        riverAudioUnlocked = true;
-      }).catch(() => {});
+      riverAudio.play().then(() => { riverAudioUnlocked = true; }).catch(() => {});
     }
   }
 
   function stopRiverAudio() {
     if (riverAudio) {
-      try {
-        riverAudio.pause();
-        riverAudio.currentTime = 0;
-        riverAudio.volume = 0;
-      } catch (e) {}
+      try { riverAudio.pause(); riverAudio.currentTime = 0; riverAudio.volume = 0; } catch (e) {}
     }
     riverAudioUnlocked = false;
   }
@@ -188,14 +152,10 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     if (riverAudio) {
-      if (targetVol > 0.005 && riverAudio.paused) {
-        riverAudio.play().catch(() => {});
-      }
+      if (targetVol > 0.005 && riverAudio.paused) riverAudio.play().catch(() => {});
       const nextVol = riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 5.0);
       riverAudio.volume = Math.max(0, Math.min(1, nextVol));
-      if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) {
-        riverAudio.pause();
-      }
+      if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) riverAudio.pause();
     }
 
     if (riverSynthGain && ambCtx) {
@@ -258,7 +218,6 @@ window.ABADINO_VILLAGE = (() => {
 
       noiseSrc.start();
       riverSrc.start();
-
       ambRunning = true;
     } catch (e) {}
   }
@@ -268,19 +227,13 @@ window.ABADINO_VILLAGE = (() => {
     stopRiverAudio();
     if (ambCtx) {
       try { ambCtx.close(); } catch (e) {}
-      ambCtx = null;
-      ambMasterGain = null;
-      ambWindGain = null;
-      ambWindFilter = null;
-      riverSynthGain = null;
+      ambCtx = null; ambMasterGain = null; ambWindGain = null; ambWindFilter = null; riverSynthGain = null;
     }
   }
 
   function playGentleDayBird(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
-    const now = ambCtx.currentTime;
-    const osc = ambCtx.createOscillator();
-    const g = ambCtx.createGain();
+    const now = ambCtx.currentTime, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
     const baseFreq = 2100 + Math.random() * 1500;
     osc.type = "sine";
     osc.frequency.setValueAtTime(baseFreq, now);
@@ -289,29 +242,21 @@ window.ABADINO_VILLAGE = (() => {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(0.022 * vol, now + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.23);
-    osc.connect(g);
-    g.connect(ambMasterGain);
-    osc.start(now);
-    osc.stop(now + 0.25);
+    osc.connect(g); g.connect(ambMasterGain); osc.start(now); osc.stop(now + 0.25);
   }
 
   function playGentleCrow(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
     for (let c = 0; c < 2; c++) {
-      const t0 = now + c * 0.24;
-      const osc = ambCtx.createOscillator();
-      const g = ambCtx.createGain();
+      const t0 = now + c * 0.24, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
       osc.type = "sawtooth";
       osc.frequency.setValueAtTime(480 + Math.random() * 70, t0);
       osc.frequency.exponentialRampToValueAtTime(310, t0 + 0.14);
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(0.014 * vol, t0 + 0.025);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
-      osc.connect(g);
-      g.connect(ambMasterGain);
-      osc.start(t0);
-      osc.stop(t0 + 0.18);
+      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + 0.18);
     }
   }
 
@@ -319,42 +264,28 @@ window.ABADINO_VILLAGE = (() => {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
     for (let p = 0; p < 3; p++) {
-      const t0 = now + p * 0.075;
-      const osc = ambCtx.createOscillator();
-      const g = ambCtx.createGain();
+      const t0 = now + p * 0.075, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(4200 + Math.random() * 250, t0);
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(0.015 * vol, t0 + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
-      osc.connect(g);
-      g.connect(ambMasterGain);
-      osc.start(t0);
-      osc.stop(t0 + 0.06);
+      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + 0.06);
     }
   }
 
   function playGentleNightOwl(vol) {
     if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
     const now = ambCtx.currentTime;
-    const notes = [
-      { t: 0, dur: 0.24, f1: 540, f2: 470 },
-      { t: 0.34, dur: 0.36, f1: 510, f2: 410 }
-    ];
-    notes.forEach(n => {
-      const t0 = now + n.t;
-      const osc = ambCtx.createOscillator();
-      const g = ambCtx.createGain();
+    [{ t: 0, dur: 0.24, f1: 540, f2: 470 }, { t: 0.34, dur: 0.36, f1: 510, f2: 410 }].forEach(n => {
+      const t0 = now + n.t, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(n.f1, t0);
       osc.frequency.exponentialRampToValueAtTime(n.f2, t0 + n.dur);
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(0.022 * vol, t0 + 0.05);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur + 0.04);
-      osc.connect(g);
-      g.connect(ambMasterGain);
-      osc.start(t0);
-      osc.stop(t0 + n.dur + 0.05);
+      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + n.dur + 0.05);
     });
   }
 
@@ -366,31 +297,17 @@ window.ABADINO_VILLAGE = (() => {
     const hour = now.getHours() + now.getMinutes() / 60;
     const isNight = Math.sin(((hour - 6) / 12) * Math.PI) <= 0;
 
-    const targetMaster = vol * 0.65;
-    ambMasterGain.gain.value += (targetMaster - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
-    if (ambWindFilter) {
-      const targetFreq = isNight ? 240 : 420;
-      ambWindFilter.frequency.value += (targetFreq - ambWindFilter.frequency.value) * Math.min(1, dt * 1.5);
-    }
+    ambMasterGain.gain.value += (vol * 0.65 - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
+    if (ambWindFilter) ambWindFilter.frequency.value += ((isNight ? 240 : 420) - ambWindFilter.frequency.value) * Math.min(1, dt * 1.5);
 
     ambTimer -= dt;
     if (ambTimer <= 0) {
       if (isNight) {
-        if (Math.random() < 0.28) {
-          playGentleNightOwl(vol);
-          ambTimer = 2.2 + Math.random() * 2.5;
-        } else {
-          playGentleNightCricket(vol);
-          ambTimer = 1.0 + Math.random() * 1.8;
-        }
+        if (Math.random() < 0.28) { playGentleNightOwl(vol); ambTimer = 2.2 + Math.random() * 2.5; }
+        else { playGentleNightCricket(vol); ambTimer = 1.0 + Math.random() * 1.8; }
       } else {
-        if (Math.random() < 0.25) {
-          playGentleCrow(vol);
-          ambTimer = 2.0 + Math.random() * 2.6;
-        } else {
-          playGentleDayBird(vol);
-          ambTimer = 1.3 + Math.random() * 2.2;
-        }
+        if (Math.random() < 0.25) { playGentleCrow(vol); ambTimer = 2.0 + Math.random() * 2.6; }
+        else { playGentleDayBird(vol); ambTimer = 1.3 + Math.random() * 2.2; }
       }
     }
   }
@@ -406,46 +323,41 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  function hasMosqueBuilt() {
-    return villageBuildings.some(b => b.type === "mosque");
-  }
+  function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
 
   function buildRoadVisuals(THREE) {
     if (!scene) return;
     if (distantRoadLine) scene.remove(distantRoadLine);
     if (caravanTrackMesh) scene.remove(caravanTrackMesh);
 
-    // ۱. خط صاف متمایز برای تشخیص واضح راه اصلی از دور
+    // ۱. خط صاف متمایز برای تشخیص راه اصلی از دور
     const pts = [];
-    for (let x = -48000; x <= 48000; x += 2000) {
-      const y = getTerrainHeightSafe(x, 0) + 18;
+    for (let x = -48000; x <= 48000; x += 600) {
+      const y = getTerrainHeightSafe(x, 0) + 22;
       pts.push(new THREE.Vector3(x, y, 0));
     }
     const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0xe67e22,
-      transparent: true,
-      opacity: 0.92
-    });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xe67e22, transparent: true, opacity: 0.92 });
     distantRoadLine = new THREE.Line(lineGeo, lineMat);
     scene.add(distantRoadLine);
 
-    // ۲. مسیر کاروان‌رو ظریف و متناسب با اندازه کاروان‌ها در زوم نزدیک
-    const trackGeo = new THREE.PlaneGeometry(96000, 290, 64, 1);
+    // ۲. راه کاروان‌رو کاملاً صاف، یکدست و ظریف‌تر (عرض ۲۱۰، با ۲۴۰ سگمنت و polygonOffset برای حذف کامل تکه‌تکه شدن)
+    const trackGeo = new THREE.PlaneGeometry(96000, 210, 240, 2);
     trackGeo.rotateX(-Math.PI * 0.5);
     const posAttr = trackGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
       const vx = posAttr.getX(i);
       const vz = posAttr.getZ(i);
-      posAttr.setY(i, getTerrainHeightSafe(vx, vz) + 3.5);
+      posAttr.setY(i, getTerrainHeightSafe(vx, vz) + 6.5);
     }
     trackGeo.computeVertexNormals();
 
     const trackMat = new THREE.MeshStandardMaterial({
-      color: 0x9c7444,
-      roughness: 0.94,
-      transparent: true,
-      opacity: 0.55
+      color: 0xa67c4a,
+      roughness: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3
     });
     caravanTrackMesh = new THREE.Mesh(trackGeo, trackMat);
     caravanTrackMesh.receiveShadow = true;
@@ -455,10 +367,8 @@ window.ABADINO_VILLAGE = (() => {
   function updateRoadVisualsVisibility(dt) {
     if (!distantRoadLine || !caravanTrackMesh) return;
     const isFar = camDist > 16000;
-    const isNearCaravan = camDist <= 16000;
-
     distantRoadLine.visible = isFar || roadBeaconPulse > 0;
-    caravanTrackMesh.visible = isNearCaravan;
+    caravanTrackMesh.visible = !isFar;
 
     if (roadBeaconPulse > 0) {
       roadBeaconPulse = Math.max(0, roadBeaconPulse - dt);
@@ -468,9 +378,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
-    if (backBtn && backBtn.parentElement) {
-      backBtn.parentElement.style.display = "none";
-    }
+    if (backBtn && backBtn.parentElement) backBtn.parentElement.style.display = "none";
 
     const oldCompass = document.getElementById("village-north-compass");
     if (oldCompass) oldCompass.remove();
@@ -482,34 +390,24 @@ window.ABADINO_VILLAGE = (() => {
     compassBtn.id = "village-north-compass";
     compassBtn.className = "map-ctrl-btn";
     compassBtn.title = "شمال";
-    compassBtn.style.cssText =
-      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;line-height:1;";
+    compassBtn.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;line-height:1;";
     compassBtn.innerHTML =
-      '<svg width="10" height="10" viewBox="0 0 24 24">' +
-      '<polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/>' +
-      '</svg>' +
+      '<svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/></svg>' +
       '<span style="font-family:Vazirmatn,sans-serif;font-size:9px;font-weight:800;color:#fff6c4;">شمال</span>';
-
-    compassBtn.addEventListener("click", () => {});
-
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
   }
 
   function updateShadowFrustum() {
     if (!sunLight) return;
     const shouldCastShadow = camDist < 16000;
-    if (sunLight.castShadow !== shouldCastShadow) {
-      sunLight.castShadow = shouldCastShadow;
-    }
+    if (sunLight.castShadow !== shouldCastShadow) sunLight.castShadow = shouldCastShadow;
     if (shouldCastShadow) {
       const shadowHalf = Math.min(5500, Math.max(300, Math.round((camDist * 1.25) / 100) * 100));
       const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.16 ||
                           Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.16 ||
                           Math.abs(shadowHalf - lastShadowHalf) > 200;
       if (movedEnough) {
-        lastShadowCamX = targetX;
-        lastShadowCamZ = targetZ;
-        lastShadowHalf = shadowHalf;
+        lastShadowCamX = targetX; lastShadowCamZ = targetZ; lastShadowHalf = shadowHalf;
         sunLight.shadow.camera.left = -shadowHalf;
         sunLight.shadow.camera.right = shadowHalf;
         sunLight.shadow.camera.top = shadowHalf;
@@ -562,35 +460,21 @@ window.ABADINO_VILLAGE = (() => {
     lightningLight.position.set(centerX, 18000, centerZ);
     scene.add(lightningLight);
 
-    if (t) {
-      t.buildScene(THREE, scene, renderer, habitableHalfSize);
-    }
-
+    if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
     buildRoadVisuals(THREE);
 
     if (window.ABADINO_WILDLIFE) {
       try {
         window.ABADINO_WILDLIFE.buildAll(THREE, {
-          scene,
-          valleyCenterX: centerX,
-          valleyCenterZ: centerZ,
-          valleyHalf: half,
-          habitableHalfSize,
-          getTerrainHeight: getTerrainHeightSafe,
-          riverCenterZ: riverCenterZSafe,
-          riverHalfWidth: t ? t.riverHalfWidth : null,
-          squareDistFromCenter: squareDistSafe
+          scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize,
+          getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe,
+          riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe
         });
       } catch (e) {}
     }
 
     if (window.ABADINO_CITIZENS) {
-      try {
-        window.ABADINO_CITIZENS.buildAll(THREE, {
-          scene,
-          getTerrainHeight: getTerrainHeightSafe
-        });
-      } catch (e) {}
+      try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {}
     }
 
     isSceneBuilt = true;
@@ -623,43 +507,31 @@ window.ABADINO_VILLAGE = (() => {
         });
       }
     }
-    cloudActive = true;
-    cloudPhase = "in";
-    cloudProgress = 0;
+    cloudActive = true; cloudPhase = "in"; cloudProgress = 0;
   }
 
   function renderClouds(dt) {
     if (!cloudActive || !cloudCtx) return;
-    const w = cloudCanvas.width;
-    const h = cloudCanvas.height;
-    const diag = Math.hypot(w, h);
+    const w = cloudCanvas.width, h = cloudCanvas.height, diag = Math.hypot(w, h);
     cloudCtx.clearRect(0, 0, w, h);
 
     if (cloudPhase === "in") {
       cloudProgress = Math.min(1, cloudProgress + dt * 1.65);
       if (cloudProgress >= 1) {
         if (onCloudsCoveredCallback) { const cb = onCloudsCoveredCallback; onCloudsCoveredCallback = null; cb(); }
-        cloudPhase = "out";
-        cloudProgress = 0;
+        cloudPhase = "out"; cloudProgress = 0;
       }
     } else {
       cloudProgress = Math.min(1, cloudProgress + dt * 1.15);
       if (cloudProgress >= 1) {
-        cloudActive = false;
-        cloudCtx.clearRect(0, 0, w, h);
-        if (onCloudsClearedCallback) {
-          const clearedCb = onCloudsClearedCallback;
-          onCloudsClearedCallback = null;
-          clearedCb();
-        }
+        cloudActive = false; cloudCtx.clearRect(0, 0, w, h);
+        if (onCloudsClearedCallback) { const cb = onCloudsClearedCallback; onCloudsClearedCallback = null; cb(); }
         return;
       }
     }
 
     for (const p of cloudPuffs) {
-      let cx = p.nx * w;
-      let cy = p.ny * h;
-      let alpha = 0.98;
+      let cx = p.nx * w, cy = p.ny * h, alpha = 0.98;
       if (cloudPhase === "in") {
         const ease = 1 - Math.pow(1 - cloudProgress, 3);
         const off = (1 - ease) * diag * 0.65 * p.speed;
@@ -679,9 +551,7 @@ window.ABADINO_VILLAGE = (() => {
       grad.addColorStop(0.6, `rgba(218,209,194,${alpha * 0.82})`);
       grad.addColorStop(1, "rgba(180,168,150,0)");
       cloudCtx.fillStyle = grad;
-      cloudCtx.beginPath();
-      cloudCtx.arc(cx, cy, r, 0, Math.PI * 2);
-      cloudCtx.fill();
+      cloudCtx.beginPath(); cloudCtx.arc(cx, cy, r, 0, Math.PI * 2); cloudCtx.fill();
     }
   }
 
@@ -708,9 +578,7 @@ window.ABADINO_VILLAGE = (() => {
     const basePitch = 0.60 + zoomRatio * 0.68;
     const pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
 
-    const camY = currentLookY + Math.sin(pitch) * camDist;
-    const camOffsetZ = Math.cos(pitch) * camDist;
-    camera.position.set(targetX, camY, targetZ + camOffsetZ);
+    camera.position.set(targetX, currentLookY + Math.sin(pitch) * camDist, targetZ + Math.cos(pitch) * camDist);
     camera.lookAt(targetX, currentLookY, targetZ);
   }
 
@@ -725,74 +593,40 @@ window.ABADINO_VILLAGE = (() => {
       updateRoadVisualsVisibility(dt);
       updateShadowFrustum();
       updateAmbientAudio(dt);
-
-      if (window.ABADINO_ECONOMY) {
-        window.ABADINO_ECONOMY.tick(dt);
-      }
+      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
 
       const t = getTerrain();
       if (t) {
         t.update(dt, nowSec, {
-          THREE: THREE_LIB,
-          scene,
-          camera,
-          sunLight,
-          hemiLight,
-          lightningLight,
-          targetX,
-          targetZ,
-          currentLookY,
-          camDist,
-          onLightning: () => {
-            if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder();
-            if (api && api.onLightningFlash) api.onLightningFlash();
-          },
-          onWeatherRainChange: r => {
-            currentRainIntensity = r;
-          }
+          THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight,
+          targetX, targetZ, currentLookY, camDist,
+          onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
+          onWeatherRainChange: r => { currentRainIntensity = r; }
         });
       }
 
       if (window.ABADINO_AUDIO) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
         window.ABADINO_AUDIO.updateSpatial(dt, {
-          targetX,
-          targetZ,
-          camDist,
-          minCamDist: MIN_CAM_DIST,
-          riverZAtX: 9999999,
-          rainIntensity: currentRainIntensity,
-          buildings: villageBuildings
+          targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST,
+          riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings
         });
       }
 
       if (window.ABADINO_WILDLIFE) {
         try {
           window.ABADINO_WILDLIFE.update(dt, nowSec, {
-            camDist,
-            targetX,
-            targetZ,
-            valleyCenterX: t ? t.VALLEY_CENTER_X : 0,
-            valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0,
-            valleyHalf: t ? t.VALLEY_HALF : 50000,
-            habitableHalfSize,
-            villageBuiltRadius,
-            getTerrainHeight: getTerrainHeightSafe,
-            riverCenterZ: riverCenterZSafe,
-            riverHalfWidth: t ? t.riverHalfWidth : null,
-            squareDistFromCenter: squareDistSafe
+            camDist, targetX, targetZ,
+            valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0,
+            valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius,
+            getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe,
+            riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe
           });
         } catch (e) {}
       }
 
       if (window.ABADINO_CITIZENS) {
-        try {
-          window.ABADINO_CITIZENS.update(dt, nowSec, {
-            camDist,
-            targetX,
-            targetZ
-          });
-        } catch (e) {}
+        try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {}
       }
 
       renderer.render(scene, camera);
@@ -818,11 +652,9 @@ window.ABADINO_VILLAGE = (() => {
     });
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
       const panSpeed = camDist * 0.0016;
-      targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
-      targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
+      targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - (e.clientX - dragStartX) * panSpeed));
+      targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - (e.clientY - dragStartY) * panSpeed * 1.25));
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mouseup", () => { isDragging = false; });
@@ -831,82 +663,51 @@ window.ABADINO_VILLAGE = (() => {
       e.preventDefault();
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
-      const maxDist = getDynamicMaxCamDist();
-      const factor = e.deltaY > 0 ? 1.24 : 0.78;
-      targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist * factor));
+      targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), targetCamDist * (e.deltaY > 0 ? 1.24 : 0.78)));
     }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
       if (e.touches.length === 1) {
-        isDragging = true;
-        twoFingerMode = null;
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
+        isDragging = true; twoFingerMode = null;
+        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
-        isDragging = false;
-        twoFingerMode = null;
-        pinchStartDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
+        isDragging = false; twoFingerMode = null;
+        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         pinchStartCamDist = targetCamDist;
-        twoFingerStartY0 = e.touches[0].clientY;
-        twoFingerStartY1 = e.touches[1].clientY;
+        twoFingerStartY0 = e.touches[0].clientY; twoFingerStartY1 = e.touches[1].clientY;
         twoFingerPrevCenterY = (twoFingerStartY0 + twoFingerStartY1) * 0.5;
       }
     }, { passive: true });
 
     canvas.addEventListener("touchmove", e => {
       if (e.touches.length === 1 && isDragging) {
-        const dx = e.touches[0].clientX - dragStartX;
-        const dy = e.touches[0].clientY - dragStartY;
         const panSpeed = camDist * 0.00175;
-        targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
-        targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
+        targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - (e.touches[0].clientX - dragStartX) * panSpeed));
+        targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - (e.touches[0].clientY - dragStartY) * panSpeed * 1.25));
+        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        const y0 = e.touches[0].clientY;
-        const y1 = e.touches[1].clientY;
-        const centerY = (y0 + y1) * 0.5;
-
+        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        const y0 = e.touches[0].clientY, y1 = e.touches[1].clientY, centerY = (y0 + y1) * 0.5;
         if (!twoFingerMode) {
           const distDelta = Math.abs(dist - pinchStartDist);
-          const dy0 = y0 - twoFingerStartY0;
-          const dy1 = y1 - twoFingerStartY1;
-          const bothSameVert = (dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10;
+          const dy0 = y0 - twoFingerStartY0, dy1 = y1 - twoFingerStartY1;
           const avgVert = Math.abs((dy0 + dy1) * 0.5);
-
-          if (bothSameVert && avgVert > distDelta * 1.45 && avgVert > 16) {
-            twoFingerMode = "tilt";
-            twoFingerPrevCenterY = centerY;
-          } else if (distDelta > 12) {
-            twoFingerMode = "zoom";
-          }
+          if ((dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10 && avgVert > distDelta * 1.45 && avgVert > 16) {
+            twoFingerMode = "tilt"; twoFingerPrevCenterY = centerY;
+          } else if (distDelta > 12) twoFingerMode = "zoom";
         }
-
         if (twoFingerMode === "zoom") {
-          const maxDist = getDynamicMaxCamDist();
-          targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
+          targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
         } else if (twoFingerMode === "tilt") {
-          const dyCenter = centerY - twoFingerPrevCenterY;
+          targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + (centerY - twoFingerPrevCenterY) * 0.0024));
           twoFingerPrevCenterY = centerY;
-          targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + dyCenter * 0.0024));
         }
       }
     }, { passive: true });
 
-    canvas.addEventListener("touchend", () => {
-      isDragging = false;
-      pinchStartDist = 0;
-      twoFingerMode = null;
-    });
+    canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; twoFingerMode = null; });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
@@ -935,10 +736,8 @@ window.ABADINO_VILLAGE = (() => {
 
   function close() {
     if (animId) cancelAnimationFrame(animId);
-    animId = null;
-    cloudActive = false;
-    stopAmbientAudio();
-    resumeMenuBgm();
+    animId = null; cloudActive = false;
+    stopAmbientAudio(); resumeMenuBgm();
     if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
@@ -954,21 +753,11 @@ window.ABADINO_VILLAGE = (() => {
       setupVillageHUD();
       bindControls();
     },
-    setVillageBuiltRadius(r) {
-      villageBuiltRadius = Math.max(0, Number(r) || 0);
-    },
-    getHabitableHalfSize() {
-      return habitableHalfSize;
-    },
-    setHabitableHalfSize(r) {
-      habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500));
-    },
-    getHabitableRadius() {
-      return habitableHalfSize;
-    },
-    setHabitableRadius(r) {
-      this.setHabitableHalfSize(r);
-    },
+    setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
+    getHabitableHalfSize() { return habitableHalfSize; },
+    setHabitableHalfSize(r) { habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500)); },
+    getHabitableRadius() { return habitableHalfSize; },
+    setHabitableRadius(r) { this.setHabitableHalfSize(r); },
     expandTerritory(side, amount = 25000) {
       if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount);
       else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount);
@@ -977,55 +766,38 @@ window.ABADINO_VILLAGE = (() => {
     registerBuilding(id, type, x, z) {
       const idx = villageBuildings.findIndex(b => b.id === id);
       const item = { id, type, x, z };
-      if (idx >= 0) villageBuildings[idx] = item;
-      else villageBuildings.push(item);
+      if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item);
     },
-    setBuildings(list) {
-      villageBuildings = Array.isArray(list) ? list.slice() : [];
-    },
-    playCaravanSound() {
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan();
-    },
-    setLocation(lat, lon) {
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon);
-    },
+    setBuildings(list) { villageBuildings = Array.isArray(list) ? list.slice() : []; },
+    playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
+    setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {};
       pauseMenuBgm();
       ensureAmbientAudio();
 
-      if (window.ABADINO_ECONOMY) {
-        window.ABADINO_ECONOMY.loadForPlayer(playerData);
-      }
+      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) {
-        window.ABADINO_VILLAGE_HUD.init({
-          onBackToWorld: () => {
-            if (api && api.onBackToWorld) api.onBackToWorld();
-          }
-        });
+        window.ABADINO_VILLAGE_HUD.init({ onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
       }
-
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
+
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
       currentLookY = 2;
 
       const startMaxDist = getDynamicMaxCamDist();
-      camDist = startMaxDist;
-      targetCamDist = startMaxDist;
-      userPitchOffset = 0;
-      targetPitchOffset = 0;
+      camDist = startMaxDist; targetCamDist = startMaxDist;
+      userPitchOffset = 0; targetPitchOffset = 0;
 
       const threePromise = loadThreeJS();
-
       startCloudTransition(
         async () => {
           if (onSwitchScreen) onSwitchScreen();
           setupVillageHUD();
           const stage = document.getElementById("stage-village");
           if (stage) stage.classList.remove("hidden");
-
           try {
             const THREE = await threePromise;
             buildScene(THREE);
@@ -1034,16 +806,11 @@ window.ABADINO_VILLAGE = (() => {
               camera.updateProjectionMatrix();
               renderer.setSize(window.innerWidth, window.innerHeight);
               const fittedMaxDist = getDynamicMaxCamDist();
-              camDist = fittedMaxDist;
-              targetCamDist = fittedMaxDist;
+              camDist = fittedMaxDist; targetCamDist = fittedMaxDist;
             }
           } catch (e) {}
         },
-        () => {
-          if (window.ABADINO_VILLAGE_HUD) {
-            window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData);
-          }
-        }
+        () => { if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData); }
       );
 
       lastTime = performance.now();
