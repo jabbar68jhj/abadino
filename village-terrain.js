@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه، جاده رفت‌وآمد و آب‌وهوا
-   - جاده صاف و راست رفت‌وآمد هم‌رنگ مربع وسط از دو طرف چپ و راست با محو شدن نرم در انتها
+   - حذف مربع وسط و حفظ جاده رفت‌وآمد چپ و راست با محو شدن نرم در انتها
    - رشته‌کوه شمال با ضخامت متغیر و قله‌های کوچک و بزرگ
    - رودخانه بزرگ جنوب با پیچ‌وخم و عرض متغیر + جنگل پهناور پرپشت
    ========================================================= */
@@ -76,13 +76,13 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  // شدت حضور جاده صاف از دو طرف مربع وسط به چپ و راست با محو شدن نرم در انتها
+  // شدت حضور جاده صاف از دو طرف چپ و راست با محو شدن نرم در انتها
   function getRoadFactor(x, z, habitableHalfSize = 4500) {
     const absX = Math.abs(x - VALLEY_CENTER_X);
     const dz = Math.abs(z - VALLEY_CENTER_Z);
     const roadHalfWidth = 340;
     const roadEdgeSoft = 520;
-    const roadStartX = habitableHalfSize * 0.92;
+    const roadStartX = 450;
     const roadFadeStart = 36000;
     const roadFadeEnd = 52000;
 
@@ -118,16 +118,12 @@ window.ABADINO_TERRAIN = (() => {
   }
 
   function isPointBuildable(x, z, habitableHalfSize = 4500) {
-    return squareDistFromCenter(x, z) <= habitableHalfSize - 100;
+    return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -42000 && z <= 46000;
   }
 
   function getTerrainHeight(x, z, habitableHalfSize = 4500) {
     let h = (fbm(x * 0.00028, z * 0.00028, 4) - 0.5) * 30;
     h += (fbm(x * 0.0011, z * 0.0011, 2) - 0.5) * 7;
-
-    const sqDist = squareDistFromCenter(x, z);
-    const centerFlat = 1 - smoothstep(habitableHalfSize * 0.88, habitableHalfSize * 1.18, sqDist);
-    h = h * (1 - centerFlat * 0.92) + 3.0 * (centerFlat * 0.92);
 
     // هموارسازی مسیر جاده رفت‌وآمد چپ و راست و محو شدن تدریجی در انتها
     const roadF = getRoadFactor(x, z, habitableHalfSize);
@@ -406,7 +402,6 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  // جنگل پهناور و بسیار پرپشت از لبه پایین رودخانه جنوب
   function buildSouthVastForest(THREE, scene, habitableHalfSize) {
     const trunkGeo = new THREE.CylinderGeometry(4.0, 8.0, 46, 7);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92 });
@@ -516,7 +511,6 @@ window.ABADINO_TERRAIN = (() => {
     for (let i = 0; i < scrubCount * 2 && placed < scrubCount; i++) {
       const bx = (Math.random() - 0.5) * (PLAYABLE_HALF_X * 1.9);
       const bz = -34000 + Math.random() * 76000;
-      if (squareDistFromCenter(bx, bz) < habitableHalfSize + 180) continue;
       if (getRoadFactor(bx, bz, habitableHalfSize) > 0.05) continue;
       const by = getTerrainHeight(bx, bz, habitableHalfSize);
       const sc = 0.8 + Math.random() * 1.4;
@@ -549,7 +543,6 @@ window.ABADINO_TERRAIN = (() => {
       const rz = i % 2 === 0
         ? (riverCenterZ(rx) - (riverHalfWidth(rx) + 220 + Math.random() * 900))
         : (NORTH_MOUNTAIN_Z + 12000 + Math.random() * 12000);
-      if (squareDistFromCenter(rx, rz) < habitableHalfSize + 250) continue;
       if (getRoadFactor(rx, rz, habitableHalfSize) > 0.05) continue;
       const ry = getTerrainHeight(rx, rz, habitableHalfSize);
       const sc = 0.75 + Math.random() * 2.2;
@@ -661,7 +654,6 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const cCenterMarker = new THREE.Color(0xf2d38e);
     const cRoadMatch = new THREE.Color(0xf2d38e);
     const cPlain = new THREE.Color(0xe1ba70);
     const cPlainSoil = new THREE.Color(0xcfa358);
@@ -687,7 +679,6 @@ window.ABADINO_TERRAIN = (() => {
       const distRiver = Math.abs(wz - rz);
       const southForestStart = rz + rw + 140;
       const southForestEnd = southForestStart + getSouthForestDepth(wx);
-      const sqDist = squareDistFromCenter(wx, wz);
       const organicNoise = fbm(wx * 0.00045, wz * 0.00045, 3);
       const roadF = getRoadFactor(wx, wz, habitableHalfSize);
 
@@ -712,15 +703,11 @@ window.ABADINO_TERRAIN = (() => {
         const slopeT = Math.min(1, (y - 42) / 1608);
         tmpCol.copy(cFoothill).lerp(cMountainRock, slopeT);
         if (organicNoise > 0.45) tmpCol.lerp(cMountainGreen, Math.min(0.7, (organicNoise - 0.45) * 2.3));
-      } else if (sqDist < habitableHalfSize * 1.04) {
-        const mBlend = 1 - smoothstep(habitableHalfSize * 0.94, habitableHalfSize * 1.04, sqDist);
-        tmpCol.copy(cPlain).lerp(cCenterMarker, mBlend);
       } else {
         const n = fbm(wx * 0.0005, wz * 0.0005, 2);
         tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.55);
       }
 
-      // جاده صاف هم‌رنگ مربع وسط از دو طرف چپ و راست با محو شدن نرم در انتها
       if (roadF > 0.001) {
         tmpCol.lerp(cRoadMatch, Math.min(1, roadF * 0.95));
       }
