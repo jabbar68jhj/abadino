@@ -1,6 +1,7 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اتصال امن به village-citizens.js و village-hud.js با حفظ مقیاس اصلی
+   - اتصال کامل به economy، buildings، citizens و hud با حفظ مقیاس اصلی
+   - حداکثر رزولوشن و فریم‌ریت بالا + مدیریت هوشمند لمس و جایگذاری
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -40,6 +41,9 @@ window.ABADINO_VILLAGE = (() => {
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
+  let pointerDownX = 0;
+  let pointerDownY = 0;
+  let pointerMoved = false;
 
   let twoFingerMode = null;
   let pinchStartDist = 0;
@@ -428,8 +432,6 @@ window.ABADINO_VILLAGE = (() => {
       '</svg>' +
       '<span style="font-family:Vazirmatn,sans-serif;font-size:10px;font-weight:800;color:#fff6c4;">شمال</span>';
 
-    compassBtn.addEventListener("click", () => {});
-
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
   }
 
@@ -468,12 +470,12 @@ window.ABADINO_VILLAGE = (() => {
     const half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd4b06c);
@@ -481,10 +483,10 @@ window.ABADINO_VILLAGE = (() => {
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.8);
+    hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.84);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff3d4, 1.48);
+    sunLight = new THREE.DirectionalLight(0xfff3d4, 1.5);
     sunLight.position.set(4200, 6500, centerZ + 3500);
     sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target);
@@ -525,6 +527,28 @@ window.ABADINO_VILLAGE = (() => {
         window.ABADINO_CITIZENS.buildAll(THREE, {
           scene,
           getTerrainHeight: getTerrainHeightSafe
+        });
+      } catch (e) {}
+    }
+
+    if (window.ABADINO_BUILDINGS) {
+      try {
+        window.ABADINO_BUILDINGS.init(THREE, {
+          scene,
+          camera,
+          getTerrainHeight: getTerrainHeightSafe,
+          isPointBuildable: isPointBuildableSafe,
+          onBuildingSelected: b => {
+            if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.showBuildingInspectCard) {
+              window.ABADINO_VILLAGE_HUD.showBuildingInspectCard(b);
+            }
+          },
+          onPlacementDone: type => {
+            if (api && api.playChime) api.playChime(659.25, 0.13);
+            if (type === "darolhokoumeh" && window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.toast) {
+              window.ABADINO_VILLAGE_HUD.toast("دارالحکومه با شکوه بنا شد! 🏛️");
+            }
+          }
         });
       } catch (e) {}
     }
@@ -661,6 +685,10 @@ window.ABADINO_VILLAGE = (() => {
       updateShadowFrustum();
       updateAmbientAudio(dt);
 
+      if (window.ABADINO_ECONOMY) {
+        window.ABADINO_ECONOMY.tick(dt);
+      }
+
       const t = getTerrain();
       if (t) {
         t.update(dt, nowSec, {
@@ -745,18 +773,35 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("mousedown", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
-      isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
+      isDragging = true;
+      pointerMoved = false;
+      pointerDownX = dragStartX = e.clientX;
+      pointerDownY = dragStartY = e.clientY;
     });
+
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
+      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) pointerMoved = true;
+
+      if (window.ABADINO_BUILDINGS && window.ABADINO_BUILDINGS.isPlacing()) {
+        if (window.ABADINO_BUILDINGS.handleDragMove(e.clientX, e.clientY, canvas)) return;
+      }
+
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
       const panSpeed = camDist * 0.0016;
       targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
       targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
-      dragStartX = e.clientX; dragStartY = e.clientY;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
     });
-    window.addEventListener("mouseup", () => { isDragging = false; });
+
+    window.addEventListener("mouseup", e => {
+      if (isDragging && !pointerMoved && window.ABADINO_BUILDINGS) {
+        window.ABADINO_BUILDINGS.handleTap(e.clientX, e.clientY, canvas);
+      }
+      isDragging = false;
+    });
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
@@ -772,9 +817,10 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       if (e.touches.length === 1) {
         isDragging = true;
+        pointerMoved = false;
         twoFingerMode = null;
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
+        pointerDownX = dragStartX = e.touches[0].clientX;
+        pointerDownY = dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false;
         twoFingerMode = null;
@@ -791,13 +837,21 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("touchmove", e => {
       if (e.touches.length === 1 && isDragging) {
-        const dx = e.touches[0].clientX - dragStartX;
-        const dy = e.touches[0].clientY - dragStartY;
+        const tx = e.touches[0].clientX;
+        const ty = e.touches[0].clientY;
+        if (Math.hypot(tx - pointerDownX, ty - pointerDownY) > 8) pointerMoved = true;
+
+        if (window.ABADINO_BUILDINGS && window.ABADINO_BUILDINGS.isPlacing()) {
+          if (window.ABADINO_BUILDINGS.handleDragMove(tx, ty, canvas)) return;
+        }
+
+        const dx = tx - dragStartX;
+        const dy = ty - dragStartY;
         const panSpeed = camDist * 0.00175;
         targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - dx * panSpeed));
         targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - dy * panSpeed * 1.25));
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
+        dragStartX = tx;
+        dragStartY = ty;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
         const dist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
@@ -833,7 +887,10 @@ window.ABADINO_VILLAGE = (() => {
       }
     }, { passive: true });
 
-    canvas.addEventListener("touchend", () => {
+    canvas.addEventListener("touchend", e => {
+      if (isDragging && !pointerMoved && e.changedTouches && e.changedTouches[0] && window.ABADINO_BUILDINGS) {
+        window.ABADINO_BUILDINGS.handleTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY, canvas);
+      }
       isDragging = false;
       pinchStartDist = 0;
       twoFingerMode = null;
@@ -857,17 +914,10 @@ window.ABADINO_VILLAGE = (() => {
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
-      targetCamDist = getDynamicMaxCamDist();
+      targetCamDist = 3200;
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
-    const closeCardBtn = document.getElementById("btn-close-ruin-card");
-    if (closeCardBtn) {
-      closeCardBtn.addEventListener("click", () => {
-        const card = document.getElementById("village-ruin-card");
-        if (card) card.classList.add("hidden");
-      });
-    }
   }
 
   function close() {
@@ -930,9 +980,21 @@ window.ABADINO_VILLAGE = (() => {
       playerData = data || {};
       pauseMenuBgm();
       ensureAmbientAudio();
-      if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture) {
-        window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture();
+
+      if (window.ABADINO_ECONOMY) {
+        window.ABADINO_ECONOMY.loadForPlayer(playerData);
       }
+      if (window.ABADINO_VILLAGE_HUD) {
+        if (window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture) window.ABADINO_VILLAGE_HUD.prepareAudioOnGesture();
+        if (window.ABADINO_VILLAGE_HUD.init) {
+          window.ABADINO_VILLAGE_HUD.init({
+            onBackToWorld: () => {
+              if (api && api.onBackToWorld) api.onBackToWorld();
+            }
+          });
+        }
+      }
+
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
       const t = getTerrain();
       targetX = t ? t.VALLEY_CENTER_X : 0;
@@ -941,7 +1003,7 @@ window.ABADINO_VILLAGE = (() => {
 
       const startMaxDist = getDynamicMaxCamDist();
       camDist = startMaxDist;
-      targetCamDist = startMaxDist;
+      targetCamDist = 3600;
       userPitchOffset = 0;
       targetPitchOffset = 0;
 
@@ -957,13 +1019,11 @@ window.ABADINO_VILLAGE = (() => {
           try {
             const THREE = await threePromise;
             buildScene(THREE);
+            if (window.ABADINO_BUILDINGS) window.ABADINO_BUILDINGS.syncAllFromEconomy();
             if (renderer && camera) {
               camera.aspect = window.innerWidth / window.innerHeight;
               camera.updateProjectionMatrix();
               renderer.setSize(window.innerWidth, window.innerHeight);
-              const fittedMaxDist = getDynamicMaxCamDist();
-              camDist = fittedMaxDist;
-              targetCamDist = fittedMaxDist;
             }
           } catch (e) {}
         },
