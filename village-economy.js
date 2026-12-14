@@ -1,29 +1,37 @@
 /* =========================================================
-   آبادینو | موتور اقتصاد، منابع، کاتالوگ سازه‌ها و ذخیره خودکار (village-economy.js)
+   آبادینو | موتور اقتصاد، تقویم شمسی ۱۲۸۰، کاتالوگ سازه‌ها و ذخیره بهینه (village-economy.js)
    ========================================================= */
 
 window.ABADINO_ECONOMY = (() => {
   const SAVE_PREFIX = "abadino_eco_save_v1_";
   const listeners = new Set();
 
-  // مختصات ثابت دارالحکومه (مرکز، شمال جاده اصلی) و حریم ممنوعه جاده
   const ROAD_FORBIDDEN_HALF_Z = 340;
   const DAROL_FIXED_POS = { x: 0, z: -760 };
 
-  const SEASONS = [
-    { id: "spring", name: "بهار", icon: "🌸", farmBonus: 1.2 },
-    { id: "summer", name: "تابستان", icon: "☀️", farmBonus: 1.0 },
-    { id: "autumn", name: "پاییز", icon: "🍂", farmBonus: 0.9 },
-    { id: "winter", name: "زمستان", icon: "❄️", farmBonus: 0.45 }
+  const PERSIAN_MONTHS = [
+    "فروردین", "اردیبهشت", "خرداد",
+    "تیر", "مرداد", "شهریور",
+    "مهر", "آبان", "آذر",
+    "دی", "بهمن", "اسفند"
   ];
 
-  // کاتالوگ رسمی سازه‌های آبادینو
+  const SEASONS = [
+    { id: "spring", name: "بهار", farmBonus: 1.2 },
+    { id: "summer", name: "تابستان", farmBonus: 1.0 },
+    { id: "autumn", name: "پاییز", farmBonus: 0.9 },
+    { id: "winter", name: "زمستان", farmBonus: 0.45 }
+  ];
+
+  // هر فصل (۹۰ روز بازی) = ۱۲ ساعت واقعی => هر روز بازی = ۴۸۰ ثانیه (۸ دقیقه واقعی)
+  const REAL_SECONDS_PER_GAME_DAY = 480;
+
   const BUILDING_CATALOG = {
     darolhokoumeh: {
       id: "darolhokoumeh",
       name: "دارالحکومه",
       category: "command",
-      desc: "مرکز فرماندهی و قلب آبادی. با ارتقای آن، سقف خزانه، تعداد کارگرها و بناهای جدید باز می‌شود.",
+      desc: "مرکز فرماندهی و قلب آبادی. با ارتقای آن، سقف خزانه سکه، تعداد کارگرها و بناهای جدید باز می‌شود.",
       fixedPos: DAROL_FIXED_POS,
       footprint: 210,
       radius: 1600,
@@ -169,7 +177,6 @@ window.ABADINO_ECONOMY = (() => {
     }
   };
 
-  // قیمت‌های بازارچه
   const MARKET_ITEMS = [
     { key: "wood", name: "چوب", icon: "🪵", buyPrice: 4, sellPrice: 2 },
     { key: "brick", name: "خشت و آجر", icon: "🧱", buyPrice: 3, sellPrice: 2 },
@@ -180,20 +187,18 @@ window.ABADINO_ECONOMY = (() => {
 
   let currentUid = "guest";
   let state = createDefaultState();
+  let saveCooldown = 0;
 
   function createDefaultState() {
     return {
       coins: 1500,
+      coinsCap: 3000,
       turquoise: 25,
       water: 200,
       waterCap: 500,
       fuel: 100,
       fuelCap: 300,
-      storage: {
-        wood: 150,
-        brick: 150,
-        food: 80
-      },
+      storage: { wood: 150, brick: 150, food: 80 },
       storageCap: 500,
       buildersTotal: 2,
       buildersBusy: 0,
@@ -204,13 +209,16 @@ window.ABADINO_ECONOMY = (() => {
       xp: 0,
       xpNext: 200,
       taxRate: 10,
+      // تقویم شمسی شروع از ۱ فروردین ۱۲۸۰
+      year: 1280,
+      month: 1,
+      day: 1,
+      daySecAccum: 0,
       seasonIndex: 0,
-      seasonTimer: 0,
-      tutorialStep: 0, // 0: معرفی، 1: دارالحکومه، 2: خانه، 3: چاه و مزرعه و انبار، 4: پایان
-      buildings: [], // { uid, type, level, x, z, createdAt }
+      tutorialStep: 0,
+      buildings: [],
       unlockedPlots: 4,
-      totalPlots: 16,
-      lastTickAt: Date.now()
+      totalPlots: 16
     };
   }
 
@@ -234,12 +242,18 @@ window.ABADINO_ECONOMY = (() => {
     return d ? d.level : 0;
   }
 
+  function getDateString() {
+    const mName = PERSIAN_MONTHS[(state.month - 1) % 12] || "فروردین";
+    return `${state.day} ${mName} ${state.year}`;
+  }
+
   function recalcCaps() {
     const darolLvl = getDarolLevel();
     let popCap = 0;
     let storeCap = 500 + darolLvl * 150;
     let waterCap = 500 + darolLvl * 120;
     let fuelCap = 300 + darolLvl * 80;
+    let coinsCap = 3000 + darolLvl * 1500;
     let satBonus = 0;
 
     state.buildings.forEach(b => {
@@ -257,7 +271,9 @@ window.ABADINO_ECONOMY = (() => {
     state.storageCap = storeCap;
     state.waterCap = waterCap;
     state.fuelCap = fuelCap;
+    state.coinsCap = coinsCap;
     state.buildersTotal = 2 + Math.floor(darolLvl / 3);
+    state.seasonIndex = Math.floor(((state.month || 1) - 1) / 3);
 
     const taxPenalty = Math.max(0, (state.taxRate - 10) * 1.6);
     const resourceOk = state.water > 15 && state.storage.food > 10 ? 8 : -18;
@@ -299,7 +315,7 @@ window.ABADINO_ECONOMY = (() => {
       state.xp -= state.xpNext;
       state.level += 1;
       state.xpNext = Math.round(state.xpNext * 1.45);
-      state.coins += 150 * state.level;
+      state.coins = Math.min(state.coinsCap, state.coins + 150 * state.level);
       state.turquoise += 5;
     }
   }
@@ -330,11 +346,9 @@ window.ABADINO_ECONOMY = (() => {
     if (count >= def.maxCount) {
       return { ok: false, reason: `حداکثر تعداد مجاز ${def.name} ساخته شده است.` };
     }
-
     if (type !== "darolhokoumeh" && getDarolLevel() < def.reqDarolLevel) {
       return { ok: false, reason: "ابتدا باید دارالحکومه را بنا کنید." };
     }
-
     if (!canAfford(def.cost)) {
       return { ok: false, reason: "منابع یا سکه کافی برای ساخت این بنا ندارید." };
     }
@@ -351,18 +365,15 @@ window.ABADINO_ECONOMY = (() => {
     state.buildings.push(b);
     addXP(def.xpReward || 20);
 
-    // پیشروی خودکار مراحل آموزش حاج‌کریم
-    if (state.tutorialStep === 1 && type === "darolhokoumeh") {
-      state.tutorialStep = 2;
-    } else if (state.tutorialStep === 2 && type === "house") {
-      state.tutorialStep = 3;
-    } else if (state.tutorialStep === 3) {
+    if (state.tutorialStep === 1 && type === "darolhokoumeh") state.tutorialStep = 2;
+    else if (state.tutorialStep === 2 && type === "house") state.tutorialStep = 3;
+    else if (state.tutorialStep === 3) {
       const hasWell = state.buildings.some(i => i.type === "well");
       const hasFarm = state.buildings.some(i => i.type === "farm");
       const hasBarn = state.buildings.some(i => i.type === "barn");
       if (hasWell && hasFarm && hasBarn) {
         state.tutorialStep = 4;
-        state.coins += 200;
+        state.coins = Math.min(state.coinsCap, state.coins + 200);
       }
     }
 
@@ -448,7 +459,7 @@ window.ABADINO_ECONOMY = (() => {
       state.storage[key] -= qty;
     }
 
-    state.coins += item.sellPrice * qty;
+    state.coins = Math.min(state.coinsCap, state.coins + item.sellPrice * qty);
     save();
     emit();
     return { ok: true };
@@ -482,88 +493,79 @@ window.ABADINO_ECONOMY = (() => {
       if (def.fuelProd) fuelPerMin += def.fuelProd * b.level;
     });
 
-    const waterUse = Math.round(state.population * 0.6);
-    const foodUse = Math.round(state.population * 0.5);
-    const fuelUse = Math.round(state.population * 0.25);
-
     return {
-      waterNet: waterPerMin - waterUse,
-      foodNet: foodPerMin - foodUse,
-      fuelNet: fuelPerMin - fuelUse,
+      waterNet: waterPerMin - Math.round(state.population * 0.6),
+      foodNet: foodPerMin - Math.round(state.population * 0.5),
+      fuelNet: fuelPerMin - Math.round(state.population * 0.25),
       coinsPerMin
     };
   }
 
-  // تیک اقتصادی (هر ۵ ثانیه اجرا می‌شود)
   let ecoAccum = 0;
   function tick(dt) {
     ecoAccum += dt;
-    state.seasonTimer += dt;
+    saveCooldown += dt;
+    state.daySecAccum += dt;
 
-    // تغییر فصل هر ۶ دقیقه برای تست روان (در نسخه نهایی قابل تنظیم)
-    if (state.seasonTimer >= 360) {
-      state.seasonTimer = 0;
-      state.seasonIndex = (state.seasonIndex + 1) % SEASONS.length;
+    if (state.daySecAccum >= REAL_SECONDS_PER_GAME_DAY) {
+      state.daySecAccum -= REAL_SECONDS_PER_GAME_DAY;
+      state.day += 1;
+      const daysInMonth = state.month <= 6 ? 31 : (state.month <= 11 ? 30 : 29);
+      if (state.day > daysInMonth) {
+        state.day = 1;
+        state.month += 1;
+        if (state.month > 12) {
+          state.month = 1;
+          state.year += 1;
+        }
+      }
+      state.seasonIndex = Math.floor((state.month - 1) / 3);
       emit();
     }
 
-    if (ecoAccum < 5) return;
+    if (ecoAccum < 6) return;
     const factor = ecoAccum / 60;
     ecoAccum = 0;
 
     const rates = getProductionRates();
-    state.coins = Math.max(0, Math.round(state.coins + rates.coinsPerMin * factor));
+    state.coins = Math.max(0, Math.min(state.coinsCap, Math.round(state.coins + rates.coinsPerMin * factor)));
     state.water = Math.max(0, Math.min(state.waterCap, Math.round(state.water + rates.waterNet * factor)));
     state.fuel = Math.max(0, Math.min(state.fuelCap, Math.round(state.fuel + rates.fuelNet * factor)));
 
     const freeStore = Math.max(0, state.storageCap - getStorageUsed());
     const foodDelta = Math.round(rates.foodNet * factor);
-    if (foodDelta > 0) {
-      state.storage.food += Math.min(freeStore, foodDelta);
-    } else if (foodDelta < 0) {
-      state.storage.food = Math.max(0, state.storage.food + foodDelta);
-    }
+    if (foodDelta > 0) state.storage.food += Math.min(freeStore, foodDelta);
+    else if (foodDelta < 0) state.storage.food = Math.max(0, state.storage.food + foodDelta);
 
-    // رشد واقعی جمعیت: فقط اگر خانه خالی، آب و نان وجود داشته باشد
     if (state.population < state.populationCap && state.water > 10 && state.storage.food > 5) {
-      if (Math.random() < 0.45) {
-        state.population = Math.min(state.populationCap, state.population + 1);
-      }
+      if (Math.random() < 0.45) state.population = Math.min(state.populationCap, state.population + 1);
     }
 
     recalcCaps();
-    save();
     emit();
+
+    // ذخیره فقط هر ۲۵ ثانیه برای جلوگیری از تیک روی موبایل
+    if (saveCooldown >= 25) {
+      saveCooldown = 0;
+      save();
+    }
   }
 
   function getPeopleVoices() {
     const msgs = [];
-    if (getDarolLevel() === 0) {
-      msgs.push({ speaker: "حاج‌کریم", text: "کدخدا! اول از همه دارالحکومه را در شمال جاده بنا کن تا کار آبادی جان بگیرد." });
-    }
-    if (state.populationCap === 0) {
-      msgs.push({ speaker: "مسافر کاروان", text: "جای باصفایی است، اما هنوز خانه‌ای برای سکونت ساخته نشده است." });
-    } else if (state.population < state.populationCap) {
-      msgs.push({ speaker: "کدخدای محله", text: "خانه‌های تازه آماده‌اند و مسافران کم‌کم از کاروان‌ها وارد آبادی می‌شوند." });
-    }
-    if (state.water < 40) {
-      msgs.push({ speaker: "کشاورز", text: "ذخیره آب رو به کاهش است! یک چاه آب بساز یا چاه فعلی را ارتقا بده." });
-    }
-    if (state.storage.food < 30) {
-      msgs.push({ speaker: "نانوا", text: "گندم و نان در انبار کم شده؛ مردم برای زمستان به مزرعه گندم نیاز دارند." });
-    }
-    if (getStorageUsed() > state.storageCap * 0.85) {
-      msgs.push({ speaker: "انباردار", text: "انبار آبادی تقریباً پر شده است! یک انبار جدید بساز یا مازاد را در بازارچه بفروش." });
-    }
-    if (msgs.length === 0) {
-      msgs.push({ speaker: "اهالی آبادی", text: "خدا به دستت برکت بدهد کدخدا! آبادی آرام، آباد و پررونق است." });
-    }
+    if (getDarolLevel() === 0) msgs.push({ speaker: "حاج‌کریم", text: "کدخدا! اول از همه دارالحکومه را در شمال جاده بنا کن تا کار آبادی جان بگیرد." });
+    if (state.populationCap === 0) msgs.push({ speaker: "مسافر کاروان", text: "جای باصفایی است، اما هنوز خانه‌ای برای سکونت ساخته نشده است." });
+    else if (state.population < state.populationCap) msgs.push({ speaker: "کدخدای محله", text: "خانه‌های تازه آماده‌اند و مسافران کم‌کم از کاروان‌ها وارد آبادی می‌شوند." });
+    if (state.water < 40) msgs.push({ speaker: "کشاورز", text: "ذخیره آب رو به کاهش است! یک چاه آب بساز یا چاه فعلی را ارتقا بده." });
+    if (state.storage.food < 30) msgs.push({ speaker: "نانوا", text: "گندم و نان در انبار کم شده؛ مردم برای زمستان به مزرعه گندم نیاز دارند." });
+    if (msgs.length === 0) msgs.push({ speaker: "اهالی آبادی", text: "خدا به دستت برکت بدهد کدخدا! آبادی آرام، آباد و پررونق است." });
     return msgs;
   }
 
   return {
     ROAD_FORBIDDEN_HALF_Z,
     DAROL_FIXED_POS,
+    PERSIAN_MONTHS,
     SEASONS,
     BUILDING_CATALOG,
     MARKET_ITEMS,
@@ -571,6 +573,7 @@ window.ABADINO_ECONOMY = (() => {
     getState: () => state,
     getStorageUsed,
     getDarolLevel,
+    getDateString,
     getUpgradeCost,
     getProductionRates,
     getPeopleVoices,
@@ -587,4 +590,3 @@ window.ABADINO_ECONOMY = (() => {
     save
   };
 })();
-
