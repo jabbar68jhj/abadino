@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - ارتقا به کیفیت رندر بالا، سایه‌های نرم و نورپردازی زنده
+   - بهینه‌سازی‌شده برای سرعت بالا روی موبایل و نورپردازی گرم و اصیل
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -15,7 +15,6 @@ window.ABADINO_VILLAGE = (() => {
   let camera = null;
   let sunLight = null;
   let hemiLight = null;
-  let fillLight = null;
   let lightningLight = null;
   let isSceneBuilt = false;
 
@@ -94,7 +93,7 @@ window.ABADINO_VILLAGE = (() => {
   function getDynamicMaxCamDist() {
     const halfSpan = Math.max(50000, (unlockedMaxX - unlockedMinX) * 0.5) + 8000;
     const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
-    const vFovRad = (42 * Math.PI) / 180;
+    const vFovRad = (46 * Math.PI) / 180;
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
@@ -326,41 +325,6 @@ window.ABADINO_VILLAGE = (() => {
 
   function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
 
-  function createCobbleRoadTexture(THREE) {
-    const c = document.createElement("canvas");
-    c.width = 512; c.height = 128;
-    const g = c.getContext("2d");
-
-    g.fillStyle = "#c9a66b";
-    g.fillRect(0, 0, 512, 128);
-
-    // حاشیه نرم خاکی
-    const edgeGrad = g.createLinearGradient(0, 0, 0, 128);
-    edgeGrad.addColorStop(0, "rgba(104, 158, 66, 0.85)");
-    edgeGrad.addColorStop(0.14, "rgba(201, 166, 107, 0)");
-    edgeGrad.addColorStop(0.86, "rgba(201, 166, 107, 0)");
-    edgeGrad.addColorStop(1, "rgba(104, 158, 66, 0.85)");
-    g.fillStyle = edgeGrad;
-    g.fillRect(0, 0, 512, 128);
-
-    // سنگ‌فرش‌های طبیعی و گرم
-    for (let i = 0; i < 190; i++) {
-      const sx = Math.random() * 490 + 10;
-      const sy = 20 + Math.random() * 88;
-      const rx = 5 + Math.random() * 8;
-      const ry = 3.5 + Math.random() * 5;
-      g.fillStyle = Math.random() > 0.5 ? "rgba(232, 206, 156, 0.72)" : "rgba(168, 132, 82, 0.65)";
-      g.beginPath();
-      g.ellipse(sx, sy, rx, ry, (Math.random() - 0.5) * 0.4, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(320, 1);
-    return tex;
-  }
-
   function buildRoadVisuals(THREE) {
     if (!scene) return;
     if (distantRoadLine) scene.remove(distantRoadLine);
@@ -372,11 +336,11 @@ window.ABADINO_VILLAGE = (() => {
       pts.push(new THREE.Vector3(x, y, 0));
     }
     const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.92 });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xe67e22, transparent: true, opacity: 0.92 });
     distantRoadLine = new THREE.Line(lineGeo, lineMat);
     scene.add(distantRoadLine);
 
-    const trackGeo = new THREE.PlaneGeometry(96000, 230, 240, 2);
+    const trackGeo = new THREE.PlaneGeometry(96000, 210, 240, 2);
     trackGeo.rotateX(-Math.PI * 0.5);
     const posAttr = trackGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
@@ -387,9 +351,8 @@ window.ABADINO_VILLAGE = (() => {
     trackGeo.computeVertexNormals();
 
     const trackMat = new THREE.MeshStandardMaterial({
-      map: createCobbleRoadTexture(THREE),
-      roughness: 0.85,
-      metalness: 0.02,
+      color: 0xa67c4a,
+      roughness: 0.92,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3
@@ -407,7 +370,7 @@ window.ABADINO_VILLAGE = (() => {
 
     if (roadBeaconPulse > 0) {
       roadBeaconPulse = Math.max(0, roadBeaconPulse - dt);
-      distantRoadLine.material.color.setHex(roadBeaconPulse > 0 ? 0xfde047 : 0xf59e0b);
+      distantRoadLine.material.color.setHex(roadBeaconPulse > 0 ? 0xfde047 : 0xe67e22);
     }
   }
 
@@ -463,42 +426,33 @@ window.ABADINO_VILLAGE = (() => {
     const half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.12;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9fd4f5);
-    scene.fog = new THREE.FogExp2(0xb8dfc8, 0.0000018);
+    scene.background = new THREE.Color(0xd4b06c);
+    scene.fog = new THREE.FogExp2(0xd4b06c, 0.0000022);
 
-    camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 3, 950000);
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    // نور محیطی دوگانه (آسمان آبی روشن و بازتاب چمن گرم) شبیه بازی‌های استراتژیک حرفه‌ای
-    hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x5c8a3c, 0.95);
+    hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x8f6f42, 0.84);
     scene.add(hemiLight);
 
-    // نور خورشید طلایی با سایه‌های نرم
-    sunLight = new THREE.DirectionalLight(0xfff5dc, 1.65);
-    sunLight.position.set(4200, 6800, centerZ + 3600);
+    sunLight = new THREE.DirectionalLight(0xfff3d4, 1.5);
+    sunLight.position.set(4200, 6500, centerZ + 3500);
     sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 100;
     sunLight.shadow.camera.far = 65000;
-    sunLight.shadow.bias = -0.00035;
-    sunLight.shadow.radius = 2.5;
+    sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
-
-    // نور پرکننده ملایم برای جلوگیری از سیاهی مطلق پشت ساختمان‌ها
-    fillLight = new THREE.DirectionalLight(0xb8dcff, 0.38);
-    fillLight.position.set(-4000, 4200, centerZ - 3200);
-    scene.add(fillLight);
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0);
     lightningLight.position.set(centerX, 18000, centerZ);
@@ -619,8 +573,8 @@ window.ABADINO_VILLAGE = (() => {
     currentLookY += (desiredGroundY - currentLookY) * smooth;
 
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
-    const basePitch = 0.68 + zoomRatio * 0.62;
-    const pitch = Math.max(0.18, Math.min(basePitch, basePitch + userPitchOffset));
+    const basePitch = 0.60 + zoomRatio * 0.68;
+    const pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
 
     camera.position.set(targetX, currentLookY + Math.sin(pitch) * camDist, targetZ + Math.cos(pitch) * camDist);
     camera.lookAt(targetX, currentLookY, targetZ);
