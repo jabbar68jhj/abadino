@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
    - اتصال کامل به economy، buildings، citizens و hud با حفظ مقیاس اصلی
-   - حداکثر رزولوشن و فریم‌ریت بالا + مدیریت هوشمند لمس و جایگذاری
+   - بهینه‌سازی‌شده برای فریم‌ریت بالا و اجرای روان بدون تیک روی موبایل
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -437,15 +437,15 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight) return;
-    const shouldCastShadow = camDist < 22000;
+    const shouldCastShadow = camDist < 16000;
     if (sunLight.castShadow !== shouldCastShadow) {
       sunLight.castShadow = shouldCastShadow;
     }
     if (shouldCastShadow) {
-      const shadowHalf = Math.min(6500, Math.max(300, Math.round((camDist * 1.35) / 100) * 100));
-      const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.14 ||
-                          Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.14 ||
-                          Math.abs(shadowHalf - lastShadowHalf) > 160;
+      const shadowHalf = Math.min(5500, Math.max(300, Math.round((camDist * 1.25) / 100) * 100));
+      const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.16 ||
+                          Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.16 ||
+                          Math.abs(shadowHalf - lastShadowHalf) > 200;
       if (movedEnough) {
         lastShadowCamX = targetX;
         lastShadowCamZ = targetZ;
@@ -470,10 +470,10 @@ window.ABADINO_VILLAGE = (() => {
     const half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
 
@@ -491,11 +491,11 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 100;
     sunLight.shadow.camera.far = 65000;
-    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0);
