@@ -1,5 +1,5 @@
 /* =========================================================
-   آبادینو | رابط کاربری سه‌بعدی سبک کلش، کشوی سقفی افقی و تقویم ۱۲۸۰ (village-hud.js)
+   آبادینو | رابط کاربری سه‌بعدی سبک کلش، چرخش افقی، کشوی سقفی و تقویم ۱۲۸۰ (village-hud.js)
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -9,6 +9,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let hudRoot = null;
   let styleEl = null;
   let overlayEl = null;
+  let rotateGuardEl = null;
   let modalEl = null;
   let inspectCardEl = null;
   let buildDrawerEl = null;
@@ -23,10 +24,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let activeBuildCategory = "all";
   let currentPlayer = null;
   let callbacks = {};
+  let forceLandscapeBypass = false;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 
-  // آیکون‌های سه‌بعدی SVG اختصاصی (بدون ایموجی ساده)
   const SVG_ICONS = {
     level: `<svg viewBox="0 0 36 36"><defs><linearGradient id="gLvl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="50%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient></defs><polygon points="18,2 23,12 34,13 26,21 28,32 18,26 8,32 10,21 2,13 13,12" fill="url(#gLvl)" stroke="#e0f2fe" stroke-width="2"/></svg>`,
     coin: `<svg viewBox="0 0 36 36"><defs><linearGradient id="gCoin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#eab308"/><stop offset="100%" stop-color="#a16207"/></linearGradient></defs><circle cx="18" cy="18" r="15" fill="url(#gCoin)" stroke="#fffbeb" stroke-width="2"/><circle cx="18" cy="18" r="10" fill="none" stroke="#854d0e" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="18" cy="18" r="4" fill="#fef9c3"/></svg>`,
@@ -66,6 +67,65 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } catch (e) {}
   }
 
+  async function requestLandscapeLock() {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === "function") {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (e) {}
+  }
+
+  function unlockOrientationLock() {
+    try {
+      if (screen.orientation && typeof screen.orientation.unlock === "function") {
+        screen.orientation.unlock();
+      }
+    } catch (e) {}
+  }
+
+  function isPortraitDevice() {
+    if (forceLandscapeBypass) return false;
+    return window.innerHeight > window.innerWidth * 1.05;
+  }
+
+  function updateRotateGuard() {
+    if (!rotateGuardEl) return;
+    if (isPortraitDevice()) {
+      rotateGuardEl.classList.remove("ab-hidden");
+    } else {
+      rotateGuardEl.classList.add("ab-hidden");
+      requestAnimationFrame(syncDrawerPosition);
+    }
+  }
+
+  function ensureRotateGuard() {
+    if (rotateGuardEl) return;
+    const stage = document.getElementById("stage-village") || document.body;
+    rotateGuardEl = document.createElement("div");
+    rotateGuardEl.id = "ab-rotate-guard";
+    rotateGuardEl.dir = "rtl";
+    rotateGuardEl.className = "ab-hidden";
+    rotateGuardEl.innerHTML = `
+      <div class="ab-rot-card">
+        <div class="ab-rot-anim-wrap">
+          <div class="ab-rot-phone">
+            <span class="ab-rot-notch"></span>
+            <span class="ab-rot-mini-hud"></span>
+          </div>
+          <div class="ab-rot-badge">↻</div>
+        </div>
+        <div class="ab-rot-title">موبایل را بچرخانید</div>
+        <div class="ab-rot-sub">برای دید کامل آبادی و جلوگیری از هم‌پوشانی منوها، گوشی را به‌صورت <strong>افقی</strong> بگیرید.</div>
+        <button type="button" class="ab-rot-bypass" id="ab-rot-bypass-btn">ادامه در همین حالت</button>
+      </div>
+    `;
+    stage.appendChild(rotateGuardEl);
+    rotateGuardEl.querySelector("#ab-rot-bypass-btn").addEventListener("click", () => {
+      forceLandscapeBypass = true;
+      updateRotateGuard();
+    });
+  }
+
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style");
@@ -76,15 +136,61 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
 
-      /* =====================================================
-         ۱. گوشه بالا سمت راست: ۵ ردیف عمودی سه‌بعدی سبک کلش
-         ===================================================== */
+      /* اعلان چرخش گوشی از عمودی به افقی */
+      #ab-rotate-guard {
+        position:fixed; inset:0; z-index:99990;
+        background:radial-gradient(circle at 50% 40%, rgba(36,24,13,0.96), rgba(10,7,4,0.99));
+        display:flex; align-items:center; justify-content:center; padding:20px;
+        font-family:Vazirmatn,sans-serif; pointer-events:auto;
+      }
+      .ab-rot-card {
+        width:100%; max-width:340px; padding:24px 20px; border-radius:22px;
+        background:linear-gradient(180deg, #2d1e12, #170f09);
+        border:2px solid #f5b942; box-shadow:0 20px 50px rgba(0,0,0,0.85);
+        display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; color:#fff8e7;
+      }
+      .ab-rot-anim-wrap { position:relative; width:108px; height:96px; display:flex; align-items:center; justify-content:center; }
+      .ab-rot-phone {
+        width:44px; height:76px; border-radius:10px;
+        border:2.5px solid #fde68a;
+        background:linear-gradient(180deg, #1e3a5f, #0f172a);
+        box-shadow:0 0 18px rgba(245,185,66,0.35);
+        position:relative;
+        animation:abPhoneTilt 2.2s ease-in-out infinite;
+      }
+      .ab-rot-notch { position:absolute; top:5px; left:50%; transform:translateX(-50%); width:14px; height:3px; border-radius:99px; background:rgba(255,255,255,0.45); }
+      .ab-rot-mini-hud { position:absolute; inset:13px 6px; border-radius:5px; border:1px dashed rgba(153,246,228,0.5); }
+      .ab-rot-badge {
+        position:absolute; top:2px; right:4px; width:30px; height:30px; border-radius:999px;
+        background:linear-gradient(180deg, #f5b942, #b45309); color:#fff;
+        font-size:18px; font-weight:900; display:flex; align-items:center; justify-content:center;
+        box-shadow:0 4px 12px rgba(0,0,0,0.6);
+        animation:abSpinBadge 2.2s ease-in-out infinite;
+      }
+      @keyframes abPhoneTilt {
+        0%, 20% { transform:rotate(0deg) scale(1); }
+        55%, 85% { transform:rotate(-90deg) scale(1.06); }
+        100% { transform:rotate(0deg) scale(1); }
+      }
+      @keyframes abSpinBadge {
+        0%, 20% { transform:rotate(0deg); }
+        60%, 100% { transform:rotate(180deg); }
+      }
+      .ab-rot-title { font-size:18px; font-weight:900; color:#ffd97d; }
+      .ab-rot-sub { font-size:12.5px; line-height:1.8; color:#e7dcc8; }
+      .ab-rot-bypass {
+        margin-top:4px; padding:7px 14px; border-radius:11px;
+        border:1px solid rgba(245,185,66,0.4); background:rgba(255,255,255,0.06);
+        color:#fde68a; font-family:inherit; font-size:11.5px; font-weight:700; cursor:pointer;
+      }
+
+      /* بالا سمت راست: ۵ ردیف عمودی سه‌بعدی سبک کلش */
       .ab-right-stack {
-        position:fixed; top:10px; right:10px;
-        display:flex; flex-direction:column; gap:7px; align-items:flex-end;
+        position:fixed; top:10px; right:16px;
+        display:flex; flex-direction:column; gap:6px; align-items:flex-end;
       }
       .ab-clash-bar {
-        position:relative; width:136px; height:24px;
+        position:relative; width:132px; height:22px;
         background:linear-gradient(180deg, #1b140d 0%, #2c2117 100%);
         border:2px solid #5c4328; border-radius:9px;
         box-shadow:0 4px 10px rgba(0,0,0,0.65), inset 0 2px 5px rgba(0,0,0,0.85);
@@ -107,30 +213,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
       .ab-clash-val {
         position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-        padding-right:16px; font-size:11.5px; font-weight:900; color:#fff;
+        padding-right:14px; font-size:11px; font-weight:900; color:#fff;
         text-shadow:0 1.5px 2px #000, 0 0 4px rgba(0,0,0,0.9); z-index:2;
       }
       .ab-clash-ico {
         position:absolute; right:-10px; top:50%; transform:translateY(-50%);
-        width:28px; height:28px; z-index:3;
+        width:26px; height:26px; z-index:3;
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.7));
       }
       .ab-turq-badge {
-        position:relative; min-width:86px; height:24px; padding:0 24px 0 10px;
+        position:relative; min-width:84px; height:22px; padding:0 22px 0 10px;
         background:linear-gradient(180deg, #102a29, #081818);
         border:2px solid #14b8a6; border-radius:9px;
         box-shadow:0 4px 10px rgba(0,0,0,0.6), inset 0 1px 2px rgba(153,246,228,0.25);
         display:flex; align-items:center; justify-content:center;
-        font-size:12px; font-weight:900; color:#ccfbf1;
+        font-size:11.5px; font-weight:900; color:#ccfbf1;
         text-shadow:0 1.5px 2px #000;
       }
 
-      /* =====================================================
-         ۲. نوار بالا وسط (چسبیده به سقف، بدون هم‌پوشانی)
-         ===================================================== */
+      /* نوار بالا وسط */
       .ab-top-center {
         position:fixed; top:6px; left:50%; transform:translateX(-50%);
-        display:flex; align-items:center; gap:9px;
+        display:flex; align-items:center; gap:8px;
         padding:4px 12px; border-radius:14px;
         background:linear-gradient(180deg, rgba(40,28,18,0.95), rgba(20,14,9,0.98));
         border:2px solid #c99234;
@@ -138,20 +242,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
         color:#fff8e7; font-size:11px; font-weight:800; white-space:nowrap;
       }
       .ab-stat-chip { display:flex; align-items:center; gap:4px; }
-      .ab-stat-chip svg { width:17px; height:17px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.6)); }
-      .ab-sep { width:1px; height:15px; background:rgba(245,185,66,0.3); }
+      .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.6)); }
+      .ab-sep { width:1px; height:14px; background:rgba(245,185,66,0.3); }
 
-      /* =====================================================
-         ۳. کشوی افقی چسبیده به سقف (گیره با کشو پایین می‌آید)
-         ===================================================== */
+      /* کشوی افقی چسبیده به سقف با گیره متصل */
       .ab-ceiling-drawer {
-        position:fixed; top:0; left:10px; z-index:60;
+        position:fixed; top:0; left:14px; z-index:60;
         display:flex; flex-direction:column; align-items:flex-start;
         transition:transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .ab-ceiling-tray {
         display:flex; align-items:center; gap:6px;
-        padding:8px 10px;
+        padding:7px 10px;
         background:linear-gradient(180deg, #2d1e12, #181009);
         border:2px solid #d49b38; border-top:none;
         border-radius:0 0 16px 16px;
@@ -159,13 +261,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
       .ab-tray-btn {
         display:flex; flex-direction:column; align-items:center; gap:2px;
-        min-width:48px; padding:5px 6px; border-radius:11px;
+        min-width:46px; padding:4px 6px; border-radius:10px;
         background:linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.03));
         border:1.5px solid rgba(245,185,66,0.45);
-        color:#fff6dc; font-family:inherit; font-size:10px; font-weight:800;
+        color:#fff6dc; font-family:inherit; font-size:9.5px; font-weight:800;
         cursor:pointer; box-shadow:0 3px 6px rgba(0,0,0,0.4);
       }
-      .ab-tray-btn span.ico { font-size:16px; line-height:1.1; }
+      .ab-tray-btn span.ico { font-size:15px; line-height:1.1; }
       .ab-tray-btn:active { transform:scale(0.94); }
 
       .ab-ceiling-handle {
@@ -180,45 +282,37 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
 
       /* دکمه‌های پایین صفحه و مودال‌ها */
-      .ab-bot-right { position:fixed; bottom:16px; right:14px; display:flex; align-items:flex-end; gap:8px; }
-      .ab-build-main-btn { display:flex; align-items:center; gap:7px; padding:12px 18px; border-radius:16px; border:2px solid #fde68a; background:linear-gradient(180deg, #d98c24, #9a550c); color:#fffbeb; font-family:inherit; font-size:14px; font-weight:900; cursor:pointer; box-shadow:0 8px 22px rgba(0,0,0,0.55); }
-      .ab-mini-act-btn { padding:10px 12px; border-radius:14px; border:1.5px solid rgba(245,185,66,0.55); background:rgba(28,20,14,0.92); color:#fde68a; font-family:inherit; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 6px 16px rgba(0,0,0,0.45); }
-      .ab-bot-left { position:fixed; bottom:16px; left:64px; display:flex; gap:8px; }
+      .ab-bot-right { position:fixed; bottom:14px; right:14px; display:flex; align-items:flex-end; gap:8px; }
+      .ab-build-main-btn { display:flex; align-items:center; gap:7px; padding:10px 16px; border-radius:15px; border:2px solid #fde68a; background:linear-gradient(180deg, #d98c24, #9a550c); color:#fffbeb; font-family:inherit; font-size:13px; font-weight:900; cursor:pointer; box-shadow:0 8px 22px rgba(0,0,0,0.55); }
+      .ab-mini-act-btn { padding:9px 11px; border-radius:13px; border:1.5px solid rgba(245,185,66,0.55); background:rgba(28,20,14,0.92); color:#fde68a; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; box-shadow:0 6px 16px rgba(0,0,0,0.45); }
+      .ab-bot-left { position:fixed; bottom:14px; left:64px; display:flex; gap:8px; }
 
-      .ab-tut-bar { position:fixed; top:50px; left:50%; transform:translateX(-50%); max-width:86vw; padding:6px 14px; border-radius:12px; background:rgba(36,22,11,0.95); border:1.5px solid #f5b942; color:#fff6dc; font-size:11.5px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,0.5); }
+      .ab-tut-bar { position:fixed; top:46px; left:50%; transform:translateX(-50%); max-width:62vw; padding:5px 14px; border-radius:12px; background:rgba(36,22,11,0.95); border:1.5px solid #f5b942; color:#fff6dc; font-size:11px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,0.5); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-      .ab-build-sheet { position:fixed; left:0; right:0; bottom:0; background:linear-gradient(180deg, rgba(28,21,15,0.98), rgba(16,12,9,0.99)); border-top:2px solid #d49b38; border-radius:20px 20px 0 0; padding:12px 14px 18px; box-shadow:0 -12px 35px rgba(0,0,0,0.75); }
-      .ab-cat-row { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:8px; }
-      .ab-cat-btn { padding:5px 11px; border-radius:999px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.05); color:#e7dcc8; font-family:inherit; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
+      .ab-build-sheet { position:fixed; left:0; right:0; bottom:0; background:linear-gradient(180deg, rgba(28,21,15,0.98), rgba(16,12,9,0.99)); border-top:2px solid #d49b38; border-radius:20px 20px 0 0; padding:10px 14px 14px; box-shadow:0 -12px 35px rgba(0,0,0,0.75); }
+      .ab-cat-row { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:6px; }
+      .ab-cat-btn { padding:4px 10px; border-radius:999px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.05); color:#e7dcc8; font-family:inherit; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
       .ab-cat-btn.active { background:#d98c24; color:#fff; border-color:#fde68a; }
       .ab-card-row { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; }
-      .ab-bcard { min-width:136px; max-width:136px; padding:10px; border-radius:14px; background:rgba(255,255,255,0.06); border:1.5px solid rgba(245,185,66,0.35); color:#fff6e5; display:flex; flex-direction:column; gap:5px; cursor:pointer; }
+      .ab-bcard { min-width:136px; max-width:136px; padding:8px 10px; border-radius:13px; background:rgba(255,255,255,0.06); border:1.5px solid rgba(245,185,66,0.35); color:#fff6e5; display:flex; flex-direction:column; gap:4px; cursor:pointer; }
       .ab-bcard.locked { opacity:0.45; }
-      .ab-bcard-title { font-size:12.5px; font-weight:900; color:#ffd97d; }
-      .ab-bcard-cost { font-size:11px; color:#d6cbb8; line-height:1.5; }
+      .ab-bcard-title { font-size:12px; font-weight:900; color:#ffd97d; }
+      .ab-bcard-cost { font-size:10.5px; color:#d6cbb8; line-height:1.4; }
 
-      .ab-inspect-card { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); width:calc(100% - 28px); max-width:430px; background:linear-gradient(180deg, rgba(32,23,15,0.97), rgba(18,13,9,0.99)); border:2px solid #f5b942; border-radius:18px; padding:13px 15px; color:#fdf5e6; box-shadow:0 14px 36px rgba(0,0,0,0.72); }
-      .ab-inspect-actions { display:flex; gap:8px; margin-top:10px; }
-      .ab-btn-gold { flex:1; padding:9px 10px; border-radius:12px; border:1px solid #fde68a; background:linear-gradient(180deg, #d98c24, #9a550c); color:#fff; font-family:inherit; font-size:12.5px; font-weight:800; cursor:pointer; }
-      .ab-btn-dark { flex:1; padding:9px 10px; border-radius:12px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:12.5px; font-weight:800; cursor:pointer; }
+      .ab-inspect-card { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); width:calc(100% - 28px); max-width:440px; background:linear-gradient(180deg, rgba(32,23,15,0.97), rgba(18,13,9,0.99)); border:2px solid #f5b942; border-radius:18px; padding:12px 14px; color:#fdf5e6; box-shadow:0 14px 36px rgba(0,0,0,0.72); }
+      .ab-inspect-actions { display:flex; gap:8px; margin-top:8px; }
+      .ab-btn-gold { flex:1; padding:8px 10px; border-radius:11px; border:1px solid #fde68a; background:linear-gradient(180deg, #d98c24, #9a550c); color:#fff; font-family:inherit; font-size:12px; font-weight:800; cursor:pointer; }
+      .ab-btn-dark { flex:1; padding:8px 10px; border-radius:11px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:12px; font-weight:800; cursor:pointer; }
 
       .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.72); display:flex; align-items:center; justify-content:center; padding:14px; z-index:90; }
-      .ab-modal-box { width:100%; max-width:480px; max-height:84vh; overflow-y:auto; background:linear-gradient(180deg, #251b12, #15100b); border:2px solid #d49b38; border-radius:18px; padding:16px; color:#fdf5e6; box-shadow:0 18px 46px rgba(0,0,0,0.8); }
-      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(245,185,66,0.25); padding-bottom:8px; }
-      .ab-modal-title { font-size:16px; font-weight:900; color:#ffd97d; margin:0; }
-      .ab-close-x { width:32px; height:32px; border-radius:10px; border:1px solid rgba(245,185,66,0.4); background:rgba(255,255,255,0.06); color:#fff; cursor:pointer; font-size:15px; }
-      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 10px; border-radius:12px; background:rgba(255,255,255,0.05); margin-bottom:7px; font-size:12.5px; }
+      .ab-modal-box { width:100%; max-width:480px; max-height:82vh; overflow-y:auto; background:linear-gradient(180deg, #251b12, #15100b); border:2px solid #d49b38; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 46px rgba(0,0,0,0.8); }
+      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; border-bottom:1px solid rgba(245,185,66,0.25); padding-bottom:8px; }
+      .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
+      .ab-close-x { width:30px; height:30px; border-radius:10px; border:1px solid rgba(245,185,66,0.4); background:rgba(255,255,255,0.06); color:#fff; cursor:pointer; font-size:14px; }
+      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.05); margin-bottom:6px; font-size:12px; }
       .ab-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-      .ab-toast { position:fixed; top:94px; left:50%; transform:translateX(-50%); z-index:99; padding:8px 16px; border-radius:12px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:12.5px; font-weight:800; box-shadow:0 8px 24px rgba(0,0,0,0.5); }
+      .ab-toast { position:fixed; top:82px; left:50%; transform:translateX(-50%); z-index:99; padding:7px 15px; border-radius:12px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:12px; font-weight:800; box-shadow:0 8px 24px rgba(0,0,0,0.5); }
       .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
-
-      @media (max-width: 640px) {
-        .ab-clash-bar { width:112px; height:21px; }
-        .ab-clash-ico { width:24px; height:24px; right:-8px; }
-        .ab-clash-val { font-size:10.5px; }
-        .ab-top-center { font-size:10px; gap:6px; padding:4px 8px; left:42%; }
-        .ab-ceiling-tray { max-width:92vw; overflow-x:auto; }
-      }
     `;
     document.head.appendChild(styleEl);
   }
@@ -236,7 +330,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const tray = hudRoot && hudRoot.querySelector("#ab-ceiling-tray");
     const arrow = hudRoot && hudRoot.querySelector("#ab-handle-arrow");
     if (!wrap || !tray || !arrow) return;
-    const h = tray.offsetHeight || 64;
+    const h = tray.offsetHeight || 58;
     wrap.style.transform = isDrawerOpen ? "translateY(0px)" : `translateY(-${h}px)`;
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
@@ -244,12 +338,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function buildHUD() {
     if (hudRoot) return;
     injectStyles();
+    ensureRotateGuard();
     const stage = document.getElementById("stage-village") || document.body;
 
     hudRoot = document.createElement("div");
     hudRoot.id = "ab-hud-root";
     hudRoot.innerHTML = `
-      <!-- بالا سمت راست: ۵ ردیف عمودی سه‌بعدی سبک کلش -->
       <div class="ab-right-stack ab-ptr" id="ab-right-stack">
         <div class="ab-clash-bar" title="سطح و تجربه">
           <div class="ab-clash-ico">${SVG_ICONS.level}</div>
@@ -277,7 +371,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
-      <!-- بالا وسط (چسبیده به سقف، بدون هم‌پوشانی) -->
       <div class="ab-top-center ab-ptr" id="ab-top-center">
         <div class="ab-stat-chip" title="جمعیت">${SVG_ICONS.pop}<span id="ab-st-pop">۰/۰</span></div>
         <div class="ab-sep"></div>
@@ -288,7 +381,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-stat-chip" title="فصل و تاریخ شمسی">${SVG_ICONS.season}<span id="ab-st-date">بهار • ۱ فروردین ۱۲۸۰</span></div>
       </div>
 
-      <!-- کشوی افقی چسبیده به سقف با گیره متصل -->
       <div class="ab-ceiling-drawer ab-ptr" id="ab-ceiling-drawer">
         <div class="ab-ceiling-tray" id="ab-ceiling-tray">
           <button class="ab-tray-btn" data-act="menu12"><span class="ico">⚙️</span><span>منو</span></button>
@@ -331,6 +423,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toastEl = hudRoot.querySelector("#ab-toast");
 
     requestAnimationFrame(syncDrawerPosition);
+    updateRotateGuard();
 
     hudRoot.querySelector("#ab-ceiling-handle").addEventListener("click", () => {
       isDrawerOpen = !isDrawerOpen;
@@ -376,7 +469,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     inspectCardEl.classList.add("ab-hidden");
   }
 
-  // به‌روزرسانی سبک بدون بازسازی DOM برای فریم‌ریت بالا
   function renderHUD(st) {
     if (!hudRoot || !st || !window.ABADINO_ECONOMY) return;
     const eco = window.ABADINO_ECONOMY;
@@ -440,8 +532,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
 
     buildDrawerEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong style="color:#ffd97d;font-size:14px;">🔨 ساخت‌وساز آبادی</strong>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:#ffd97d;font-size:13.5px;">🔨 ساخت‌وساز آبادی</strong>
         <button class="ab-close-x" id="ab-close-build">✕</button>
       </div>
       <div class="ab-cat-row">${cats.map(c => `<button class="ab-cat-btn ${c.id === activeBuildCategory ? "active" : ""}" data-cat="${c.id}">${c.name}</button>`).join("")}</div>
@@ -451,7 +543,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           return `<div class="ab-bcard ${locked ? "locked" : ""}" data-btype="${b.id}">
             <div class="ab-bcard-title">${b.name}</div>
             <div class="ab-bcard-cost">🪙 ${toFa(b.cost.coins)} | 🪵 ${toFa(b.cost.wood)} | 🧱 ${toFa(b.cost.brick)}</div>
-            <div style="font-size:10.5px;color:#99f6e4;">${locked ? "🔒 نیازمند دارالحکومه" : "✓ آماده ساخت"}</div>
+            <div style="font-size:10px;color:#99f6e4;">${locked ? "🔒 نیازمند دارالحکومه" : "✓ آماده ساخت"}</div>
           </div>`;
         }).join("")}
       </div>
@@ -483,10 +575,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     inspectCardEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div><strong style="font-size:15px;color:#ffd97d;">${def.name}</strong><span style="font-size:11.5px;color:#99f6e4;margin-right:8px;">سطح ${toFa(building.level)}</span></div>
+        <div><strong style="font-size:14.5px;color:#ffd97d;">${def.name}</strong><span style="font-size:11px;color:#99f6e4;margin-right:8px;">سطح ${toFa(building.level)}</span></div>
         <button class="ab-close-x" id="ab-close-ins">✕</button>
       </div>
-      <p style="margin:6px 0 8px;font-size:12px;color:#e7dcc8;line-height:1.7;">${def.desc}</p>
+      <p style="margin:5px 0 7px;font-size:11.5px;color:#e7dcc8;line-height:1.6;">${def.desc}</p>
       <div class="ab-inspect-actions">
         ${upgCost ? `<button class="ab-btn-gold" id="ab-ins-upg">⬆️ ارتقا (🪙${toFa(upgCost.coins)} 🪵${toFa(upgCost.wood)} 🧱${toFa(upgCost.brick)})</button>` : `<button class="ab-btn-dark" disabled>✓ حداکثر سطح</button>`}
         ${building.type !== "darolhokoumeh" ? `<button class="ab-btn-dark" id="ab-ins-move">✥ جابه‌جایی</button>` : ""}
@@ -548,7 +640,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function openLandModal() {
     const st = window.ABADINO_ECONOMY.getState();
     openModal("🗺️ سند زمین و قلمرو", `
-      <p style="font-size:12.5px;color:#e7dcc8;line-height:1.8;">قطعات آزادشده: <strong>${toFa(st.unlockedPlots)} از ${toFa(st.totalPlots)}</strong> قطعه.</p>
+      <p style="font-size:12px;color:#e7dcc8;line-height:1.8;">قطعات آزادشده: <strong>${toFa(st.unlockedPlots)} از ${toFa(st.totalPlots)}</strong> قطعه.</p>
       <div class="ab-row-item"><span>جاده اصلی کاروان‌ها</span><strong style="color:#f87171;">ساخت ممنوع</strong></div>
       <div class="ab-row-item"><span>کوهپایه شمال</span><strong style="color:#99f6e4;">مناسب قنات، سد و معدن</strong></div>
       <div class="ab-row-item"><span>حاشیه رودخانه جنوب</span><strong style="color:#86efac;">مناسب مزرعه و نهر آب</strong></div>
@@ -561,7 +653,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openDarolModal() {
     const darol = window.ABADINO_ECONOMY.getState().buildings.find(b => b.type === "darolhokoumeh");
-    if (!darol) return openModal("🏛️ دارالحکومه", `<p style="font-size:13px;">دارالحکومه هنوز بنا نشده است! از دکمه «ساخت‌وساز» آن را بسازید.</p>`);
+    if (!darol) return openModal("🏛️ دارالحکومه", `<p style="font-size:12.5px;">دارالحکومه هنوز بنا نشده است! از دکمه «ساخت‌وساز» آن را بسازید.</p>`);
     closeModal(); showBuildingInspectCard(darol);
   }
 
@@ -604,6 +696,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function showFirstTimeWelcome(playerData, forceShow = false) {
     currentPlayer = playerData || currentPlayer;
     buildHUD();
+    updateRotateGuard();
+
     const eco = window.ABADINO_ECONOMY;
     if (!forceShow && eco && eco.getState().tutorialStep > 0) return;
     if (overlayEl) return;
@@ -611,10 +705,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const stage = document.getElementById("stage-village") || document.body;
     overlayEl = document.createElement("div");
     overlayEl.dir = "rtl";
-    overlayEl.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:flex-end;justify-content:center;padding:16px 14px 28px;background:rgba(10,6,3,0.48);transition:opacity 0.25s ease;";
-    overlayEl.innerHTML = `<div style="width:100%;max-width:540px;display:flex;gap:12px;align-items:flex-end;background:linear-gradient(180deg, rgba(44,28,15,0.97), rgba(24,15,8,0.99));border:2px solid #d49b38;border-radius:18px;padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,0.75);">
-      <div style="flex-shrink:0;width:72px;height:72px;border-radius:14px;overflow:hidden;border:2px solid #f5b942;background:#1e130a;"><img src="haji.png" alt="حاج‌کریم" style="width:100%;height:100%;object-fit:cover;object-position:top;" onerror="this.style.display='none'" /></div>
-      <div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:13px;font-weight:900;color:#ffd97d;">حاج‌کریم</span><button id="ab-haji-skip" style="font-family:inherit;font-size:12px;font-weight:800;color:#fff6dc;background:#9a550c;border:1px solid #f5b942;border-radius:10px;padding:4px 12px;cursor:pointer;">شروع کار ✓</button></div><p id="ab-haji-txt" style="margin:0;font-size:13px;line-height:1.8;color:#fdf6e7;"></p></div>
+    overlayEl.style.cssText = "position:fixed;inset:0;z-index:99990;display:flex;align-items:flex-end;justify-content:center;padding:14px;background:rgba(10,6,3,0.48);transition:opacity 0.25s ease;";
+    overlayEl.innerHTML = `<div style="width:100%;max-width:520px;display:flex;gap:12px;align-items:flex-end;background:linear-gradient(180deg, rgba(44,28,15,0.97), rgba(24,15,8,0.99));border:2px solid #d49b38;border-radius:18px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.75);">
+      <div style="flex-shrink:0;width:64px;height:64px;border-radius:13px;overflow:hidden;border:2px solid #f5b942;background:#1e130a;"><img src="haji.png" alt="حاج‌کریم" style="width:100%;height:100%;object-fit:cover;object-position:top;" onerror="this.style.display='none'" /></div>
+      <div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:12.5px;font-weight:900;color:#ffd97d;">حاج‌کریم</span><button id="ab-haji-skip" style="font-family:inherit;font-size:11.5px;font-weight:800;color:#fff6dc;background:#9a550c;border:1px solid #f5b942;border-radius:9px;padding:3px 10px;cursor:pointer;">شروع کار ✓</button></div><p id="ab-haji-txt" style="margin:0;font-size:12px;line-height:1.7;color:#fdf6e7;"></p></div>
     </div>`;
     stage.appendChild(overlayEl);
 
@@ -631,10 +725,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (vol > 0.01) { try { const a = getOrCreateAudio(); a.currentTime = 0; a.volume = vol; a.play().catch(() => {}); } catch (e) {} }
   }
 
-  function init(opts = {}) { callbacks = opts; buildHUD(); }
+  function onViewportChange() {
+    updateRotateGuard();
+    requestAnimationFrame(syncDrawerPosition);
+  }
+
+  function init(opts = {}) {
+    callbacks = opts;
+    forceLandscapeBypass = false;
+    buildHUD();
+    requestLandscapeLock();
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("orientationchange", onViewportChange);
+  }
+
   function close() {
+    window.removeEventListener("resize", onViewportChange);
+    window.removeEventListener("orientationchange", onViewportChange);
+    unlockOrientationLock();
     stopWelcomeMedia();
     if (unsubEco) { unsubEco(); unsubEco = null; }
+    if (rotateGuardEl && rotateGuardEl.parentElement) rotateGuardEl.parentElement.removeChild(rotateGuardEl);
+    rotateGuardEl = null;
     if (overlayEl && overlayEl.parentElement) overlayEl.parentElement.removeChild(overlayEl);
     overlayEl = null;
     if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
