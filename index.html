@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>آبادینو | سرزمین آبادی‌سازی</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,36 +11,13 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=22" />
-  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css?v=21" />
+    <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="آبادینو" />
-  <style>
-    .webview-mode body {
-      padding-top: env(safe-area-inset-top, 36px) !important;
-    }
-    .webview-mode #webview-banner {
-      top: env(safe-area-inset-top, 36px) !important;
-      z-index: 9999 !important;
-      font-size: 0.78rem !important;
-      line-height: 1.55 !important;
-      padding: 8px 12px !important;
-    }
-    .webview-chrome-btn {
-      display: inline-block;
-      margin-top: 6px;
-      padding: 4px 12px;
-      background: #140e09;
-      color: #fff6c4;
-      border-radius: 999px;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 0.75rem;
-    }
-  </style>
 </head>
 <body>
 
@@ -57,8 +34,7 @@
   <canvas id="ambient-bg-canvas"></canvas>
 
   <div id="webview-banner" class="webview-banner hidden">
-    <div>⚠️ برای نمایش لیست جیمیل‌های گوشی و ورود سریع، بازی را در کروم باز کنید:</div>
-    <a id="btn-open-in-chrome" class="webview-chrome-btn" href="intent://jabbar68jhj.github.io/abadino/#Intent;scheme=https;package=com.android.chrome;end">باز کردن در مرورگر کروم 🌐</a>
+    ⚠️ برای اجرای کامل و ورود با گوگل، از سه‌نقطه بالا گزینه «باز کردن در کروم (Open in Chrome)» را بزنید.
   </div>
 
   <div id="audio-loading-toast" class="audio-loading-toast hidden">
@@ -468,11 +444,7 @@
       }, 420);
     }
 
-    const isEmbeddedWebView = /Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "");
-    if (isEmbeddedWebView) {
-      document.documentElement.classList.add("webview-mode");
-      document.getElementById("webview-banner").classList.remove("hidden");
-    }
+    if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) document.getElementById("webview-banner").classList.remove("hidden");
     if (window.ABADINO_VISUALS) window.ABADINO_VISUALS.initAmbientBackground(() => settings);
 
     const bgmAudio = document.getElementById("bgm-audio"), narratorAudio = document.getElementById("narrator-audio"), storyAudio = document.getElementById("story-audio"), audioLoadingToast = document.getElementById("audio-loading-toast");
@@ -744,15 +716,6 @@
           appId: "1:858421828579:web:7d81f8afded6d81977ded6"
         });
         fbAuth = authMod.getAuth(app); fbDb = dbMod.getFirestore(app); fbProvider = new authMod.GoogleAuthProvider(); fbMods = { ...authMod, ...dbMod };
-        fbProvider.setCustomParameters({ prompt: "select_account" });
-
-        try {
-          const redirRes = await authMod.getRedirectResult(fbAuth);
-          if (redirRes && redirRes.user) {
-            passedIntro = true;
-          }
-        } catch (e) {}
-
         authMod.onAuthStateChanged(fbAuth, async (user) => {
           currentUser = user;
           authResolved = true;
@@ -788,22 +751,9 @@
     btnGoogleLogin.addEventListener("click", async () => {
       playUiChime(523, 0.1);
       if (!fbAuth) { showStatus(authStatus, "در حال اتصال به سرور گوگل...", true); await initFirebase(); return; }
-      btnGoogleLogin.disabled = true;
-      showStatus(authStatus, "در حال انتقال به صفحه انتخاب حساب گوگل...", false);
-      try {
-        if (isEmbeddedWebView) {
-          await fbMods.signInWithRedirect(fbAuth, fbProvider);
-        } else {
-          await fbMods.signInWithPopup(fbAuth, fbProvider);
-        }
-      } catch (err) {
-        try {
-          await fbMods.signInWithRedirect(fbAuth, fbProvider);
-        } catch (err2) {
-          showStatus(authStatus, "برای نمایش جیمیل‌های گوشی، از نوار بالا گزینه «باز کردن در مرورگر کروم» را بزنید.", true);
-          btnGoogleLogin.disabled = false;
-        }
-      }
+      btnGoogleLogin.disabled = true; showStatus(authStatus, "در حال اتصال به حساب گوگل...", false);
+      try { await fbMods.signInWithPopup(fbAuth, fbProvider); }
+      catch (err) { showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btnGoogleLogin.disabled = false; }
     });
 
     function ensureVillageReady() {
