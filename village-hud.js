@@ -1,9 +1,10 @@
 /* =========================================================
-   آبادینو | رابط کاربری سه‌بعدی سبک کلش، کشوی گرانیتی-نئونی و دکمه ساخت‌وساز (village-hud.js)
-   - حل کامل مشکل بیرون ماندن کشو با CSS دقیق (calc(-100% + 24px))
-   - چسباندن گیره کوچک کشو به گوشه چپ صفحه بدون هم‌پوشانی با نوار وضعیت
-   - انیمیشن باز شدن نرم و ۱.۵ برابر آهسته‌تر برای تمام پنجره‌ها و پاپ‌آپ‌ها
-   - اضافه شدن دکمه مرتب «ساخت‌وساز» در پایین سمت راست با پنجره آماده برای فهرست سازه‌ها
+   آبادینو | رابط کاربری سه‌بعدی، کشوی گرانیتی-نئونی و منوی تکمیل‌شده (village-hud.js)
+   - حذف تنظیمات صدا، گرافیک و تصویر یادگاری از منو
+   - انیمیشن ۱.۵ برابر آهسته‌تر و نرم‌تر برای باز شدن تمام پنجره‌ها
+   - ذخیره واقعی و کامل وضعیت آبادی (منابع، زمین‌ها، کاروان‌ها، همسایگان)
+   - پخش خودکار و اجباری کلیپ آموزش (tutorial.mp4) در اولین ورود + بازپخش از منو
+   - فرم گزارش اشکال آماده اتصال به پنل مدیریتی بازی + دکمه «بازگشت به صفحه اصلی»
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -18,6 +19,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let activePopover = null;
   let callbacks = {};
   let lastSavedTimeStr = "";
+  let isModalLocked = false;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 
@@ -134,26 +136,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </svg>`
   };
 
-  function getSettings() {
-    try {
-      const saved = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      return Object.assign({
-        muted: false,
-        masterVol: 85,
-        sfxVol: 80,
-        graphicsQuality: "balanced"
-      }, saved || {});
-    } catch (e) {
-      return { muted: false, masterVol: 85, sfxVol: 80, graphicsQuality: "balanced" };
-    }
-  }
-
-  function saveSettings(next) {
-    try {
-      localStorage.setItem("abadino_settings_v2", JSON.stringify(next));
-    } catch (e) {}
-  }
-
   function getCaravanData() {
     try {
       const saved = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "null");
@@ -209,6 +191,36 @@ window.ABADINO_VILLAGE_HUD = (() => {
     try { localStorage.setItem("abadino_lands_v1", JSON.stringify(data)); } catch (e) {}
   }
 
+  // سیستم ذخیره واقعی و یکپارچه بازی
+  function performFullSave() {
+    try {
+      if (window.ABADINO_ECONOMY && typeof window.ABADINO_ECONOMY.save === "function") {
+        window.ABADINO_ECONOMY.save();
+      }
+      const now = new Date();
+      lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const snapshot = {
+        savedAt: now.toISOString(),
+        savedTimeStr: lastSavedTimeStr,
+        economy: window.ABADINO_ECONOMY ? window.ABADINO_ECONOMY.getState() : null,
+        lands: getLandOwnership(),
+        caravans: getCaravanData(),
+        neighbors: getVillagesData()
+      };
+      localStorage.setItem("abadino_full_save_v1", JSON.stringify(snapshot));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function loadLastSaveMeta() {
+    try {
+      const snap = JSON.parse(localStorage.getItem("abadino_full_save_v1") || "null");
+      if (snap && snap.savedTimeStr) lastSavedTimeStr = snap.savedTimeStr;
+    } catch (e) {}
+  }
+
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style");
@@ -221,19 +233,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
       #ab-hud-root * { box-sizing:border-box; }
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
-      .ab-photo-hide { opacity:0 !important; pointer-events:none !important; }
 
-      /* انیمیشن باز شدن نرم و ۱.۵ برابر آهسته‌تر پنجره‌ها */
+      /* انیمیشن باز شدن ۱.۵ برابر آهسته‌تر و کاملاً نرم برای تمام پنجره‌ها */
       @keyframes abFadeInSlow {
         from { opacity:0; }
         to { opacity:1; }
       }
       @keyframes abPopInSlow {
-        0% { opacity:0; transform:scale(0.86) translateY(16px); }
+        0% { opacity:0; transform:scale(0.86) translateY(20px); }
         100% { opacity:1; transform:scale(1) translateY(0); }
       }
       @keyframes abPopoverInSlow {
-        0% { opacity:0; transform:translateX(-50%) scale(0.88) translateY(-10px); }
+        0% { opacity:0; transform:translateX(-50%) scale(0.88) translateY(-12px); }
         100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); }
       }
 
@@ -267,7 +278,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.75)); }
       .ab-sep { width:1.5px; height:14px; background:linear-gradient(180deg, transparent, rgba(245,185,66,0.55), transparent); }
 
-      /* نوار منابع ۵ ردیفی کلیک‌پذیر */
       .ab-right-stack {
         position:fixed; top:45px; right:12px;
         display:flex; flex-direction:column; gap:6px;
@@ -310,15 +320,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* =========================================================
-         کشوی گرانیتی-نئونی گوشه چپ (مخفی کامل در حالت بسته + گیره کوچک چسبیده به دیواره چپ)
-         ========================================================= */
+      /* کشوی گرانیتی-نئونی چسبیده به گوشه بالا سمت چپ */
       .ab-drawer-corner {
         position:fixed; top:0; left:0; z-index:65;
         direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
         transform:translate3d(0, calc(-100% + 24px), 0);
-        transition:transform 0.54s cubic-bezier(0.16, 1, 0.3, 1);
+        transition:transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
         will-change:transform;
         backface-visibility:hidden;
       }
@@ -417,7 +425,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-title { font-size:11.5px; font-weight:900; color:#fff8e7; text-shadow:0 1px 2px #000; white-space:nowrap; }
       .ab-di-sub { font-size:9.3px; font-weight:600; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-      /* گیره کوچک، ظریف و کاملاً چسبیده به دیواره سمت چپ */
       .ab-drawer-knob {
         position:relative;
         margin-left:0;
@@ -488,7 +495,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
 
-      /* پاپ‌آپ‌ها و مودال‌ها با انیمیشن ۱.۵ برابر آهسته‌تر */
+      /* پاپ‌آپ‌ها و مودال‌ها با انیمیشن ۱.۵ برابر آهسته‌تر (0.68s - 0.72s) */
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
         width:min(320px, 90vw); z-index:70;
@@ -496,7 +503,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         border:2px solid #eab346; border-radius:16px;
         padding:12px 14px; color:#fff8e7;
         box-shadow:0 16px 38px rgba(0,0,0,0.85), inset 0 1.5px 0 rgba(255,245,205,0.3);
-        animation:abPopoverInSlow 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+        animation:abPopoverInSlow 0.68s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .ab-pop-head {
         display:flex; align-items:center; justify-content:space-between;
@@ -520,14 +527,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         position:fixed; inset:0; background:rgba(8,6,4,0.76);
         display:flex; align-items:center; justify-content:center; padding:14px; z-index:90;
         backdrop-filter:blur(2px);
-        animation:abFadeInSlow 0.45s ease;
+        animation:abFadeInSlow 0.68s ease;
       }
       .ab-modal-box {
         width:100%; max-width:450px; max-height:85vh; overflow-y:auto;
         background:linear-gradient(180deg, #322215, #150f0a);
         border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6;
         box-shadow:0 20px 50px rgba(0,0,0,0.88), inset 0 1.5px 0 rgba(255,242,195,0.28);
-        animation:abPopInSlow 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+        animation:abPopInSlow 0.72s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(245,185,66,0.28); padding-bottom:9px; }
       .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
@@ -539,27 +546,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-tab-btn { flex:1; padding:7px 6px; border-radius:10px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-tab-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
 
-      .ab-menu-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+      .ab-menu-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:4px; }
       .ab-menu-card {
-        display:flex; flex-direction:column; align-items:flex-start; gap:4px;
-        padding:10px 11px; border-radius:13px;
-        background:linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.03));
-        border:1.5px solid rgba(245,185,66,0.38);
+        display:flex; flex-direction:column; align-items:flex-start; gap:5px;
+        padding:12px 11px; border-radius:13px;
+        background:linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.03));
+        border:1.5px solid rgba(245,185,66,0.42);
         color:#fff9eb; font-family:inherit; cursor:pointer; text-align:right;
-        box-shadow:0 4px 10px rgba(0,0,0,0.38);
+        box-shadow:0 5px 12px rgba(0,0,0,0.42);
+        transition:transform 0.14s ease, background 0.16s ease;
       }
       .ab-menu-card:active { transform:scale(0.96); background:rgba(245,185,66,0.2); }
-      .ab-menu-card .mc-title { font-size:12px; font-weight:900; color:#fde68a; }
-      .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; line-height:1.4; }
-      .ab-menu-card.full-row { grid-column:1 / -1; align-items:center; text-align:center; }
-      .ab-menu-card.danger { border-color:rgba(248,113,113,0.5); background:linear-gradient(180deg, rgba(185,28,28,0.28), rgba(127,29,29,0.14)); }
+      .ab-menu-card .mc-title { font-size:12.5px; font-weight:900; color:#fde68a; }
+      .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; line-height:1.45; }
+      .ab-menu-card.danger { border-color:rgba(248,113,113,0.52); background:linear-gradient(180deg, rgba(185,28,28,0.28), rgba(127,29,29,0.14)); }
       .ab-menu-card.danger .mc-title { color:#fecaca; }
 
       .ab-slider-wrap { display:flex; align-items:center; gap:8px; width:56%; }
       .ab-slider { width:100%; accent-color:#eab308; cursor:pointer; }
-      .ab-seg-group { display:flex; gap:4px; }
-      .ab-seg-btn { padding:4px 8px; border-radius:8px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
-      .ab-seg-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
 
       .ab-textarea, .ab-select, .ab-input {
         width:100%; padding:8px 10px; border-radius:11px;
@@ -567,6 +571,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px;
       }
       .ab-btn-gold { padding:7px 12px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.45); }
+      .ab-btn-gold:disabled { opacity:0.45; cursor:not-allowed; }
       .ab-btn-dark { padding:7px 12px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-btn-danger { padding:7px 12px; border-radius:10px; border:1px solid #fca5a5; background:linear-gradient(180deg, #dc2626, #991b1b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:99; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
@@ -719,7 +724,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
-  // پنجره فهرست سازه‌ها (فعلاً خالی و آماده برای افزودن تک‌تک سازه‌ها)
   function openBuildModal(cat = "residential") {
     const box = openModal("🏛️ ساخت‌وساز و عمران", `
       <div class="ab-tabs">
@@ -740,6 +744,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function buildHUD() {
     if (hudRoot) return;
     injectStyles();
+    loadLastSaveMeta();
     const stage = document.getElementById("stage-village") || document.body;
 
     isDrawerOpen = false;
@@ -785,7 +790,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
-      <!-- کشوی گرانیتی-نئونی چسبیده به گوشه بالا سمت چپ -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
           <div class="ab-drawer-header">
@@ -797,7 +801,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <span class="ab-di-ico">⚙️</span>
             <span class="ab-di-txt">
               <span class="ab-di-title">تنظیمات و منو</span>
-              <span class="ab-di-sub">صدا، گرافیک، ذخیره و خروج</span>
+              <span class="ab-di-sub">ذخیره، آموزش، گزارش و خروج</span>
             </span>
           </button>
 
@@ -840,7 +844,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </button>
       </div>
 
-      <!-- دکمه اختصاصی ساخت‌وساز در پایین سمت راست -->
       <div class="ab-build-dock ab-ptr" id="ab-build-dock">
         <button class="ab-build-btn" id="ab-btn-build">
           <span class="ab-build-ico">🏛️</span>
@@ -894,7 +897,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       });
     });
 
-    modalEl.addEventListener("click", e => { if (e.target === modalEl) closeModal(); });
+    modalEl.addEventListener("click", e => {
+      if (e.target === modalEl && !isModalLocked) closeModal();
+    });
 
     if (window.ABADINO_ECONOMY) {
       unsubEco = window.ABADINO_ECONOMY.subscribe(renderHUD);
@@ -935,15 +940,71 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-st-date").textContent = `${season.name} • ${toFa(eco.getDateString())}`;
   }
 
-  function openModal(title, html) {
+  function openModal(title, html, locked = false) {
     closePopover();
+    isModalLocked = locked;
     const box = hudRoot.querySelector("#ab-modal-box");
-    box.innerHTML = `<div class="ab-modal-head"><h3 class="ab-modal-title">${title}</h3><button class="ab-close-x" id="ab-m-close" title="بستن و ادامه بازی">✕</button></div><div>${html}</div>`;
-    box.querySelector("#ab-m-close").addEventListener("click", closeModal);
+    const closeBtnHtml = locked ? "" : `<button class="ab-close-x" id="ab-m-close" title="بستن و ادامه بازی">✕</button>`;
+    box.innerHTML = `<div class="ab-modal-head"><h3 class="ab-modal-title">${title}</h3>${closeBtnHtml}</div><div>${html}</div>`;
+    const closeBtn = box.querySelector("#ab-m-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
     modalEl.classList.remove("ab-hidden");
     return box;
   }
-  function closeModal() { if (modalEl) modalEl.classList.add("ab-hidden"); }
+  function closeModal() {
+    isModalLocked = false;
+    if (modalEl) modalEl.classList.add("ab-hidden");
+  }
+
+  // پنجره پخش ویدیوی آموزش بازی (الزامی در ورود اول + قابل مشاهده مجدد از منو)
+  function openTutorialVideoModal(isMandatory = false) {
+    const box = openModal("🎬 آموزش جامع آبادی", `
+      <div style="font-size:11.5px;color:#e7dcc8;margin-bottom:8px;line-height:1.6;">
+        ${isMandatory
+          ? "خوش آمدید! لطفاً این ویدیوی آموزشی کوتاه را تا پایان تماشا کنید تا با تمام بخش‌های آبادی آشنا شوید."
+          : "ویدیوی آموزش کامل مدیریت آبادی، منابع و ساخت‌وساز:"}
+      </div>
+      <div style="position:relative;border-radius:12px;overflow:hidden;border:1.5px solid rgba(245,185,66,0.45);background:#000;margin-bottom:10px;">
+        <video id="ab-tut-video" src="tutorial.mp4" controls playsinline style="width:100%;max-height:52vh;display:block;background:#000;"></video>
+        <div id="ab-tut-fallback" class="ab-hidden" style="padding:20px 12px;text-align:center;font-size:11.5px;color:#fde68a;line-height:1.7;">
+          فایل ویدیوی آموزش (<strong>tutorial.mp4</strong>) هنوز در پوشه بازی قرار داده نشده است.<br>
+          <span style="color:#cbd5e1;font-size:10.5px;">هر زمان فایل tutorial.mp4 را اضافه کنید، به صورت خودکار اینجا پخش می‌شود.</span>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        ${isMandatory
+          ? `<button class="ab-btn-gold" id="ab-tut-done" disabled style="width:100%;">⏳ پس از پایان ویدیو دکمه ورود فعال می‌شود...</button>`
+          : `<button class="ab-btn-dark" id="ab-tut-back">بازگشت به منو</button>`}
+      </div>
+    `, isMandatory);
+
+    const videoEl = box.querySelector("#ab-tut-video");
+    const fallbackEl = box.querySelector("#ab-tut-fallback");
+    const doneBtn = box.querySelector("#ab-tut-done");
+    const backBtn = box.querySelector("#ab-tut-back");
+
+    const unlockMandatory = () => {
+      if (!doneBtn) return;
+      doneBtn.disabled = false;
+      doneBtn.textContent = "✅ متوجه شدم، ورود به آبادی";
+      doneBtn.onclick = () => {
+        try { localStorage.setItem("abadino_tutorial_seen_v1", "1"); } catch (e) {}
+        closeModal();
+      };
+    };
+
+    if (videoEl) {
+      videoEl.addEventListener("ended", unlockMandatory);
+      videoEl.addEventListener("error", () => {
+        videoEl.classList.add("ab-hidden");
+        if (fallbackEl) fallbackEl.classList.remove("ab-hidden");
+        unlockMandatory();
+      });
+      videoEl.play().catch(() => {});
+    }
+
+    if (backBtn) backBtn.addEventListener("click", openQuickMenu);
+  }
 
   function openTreasury() {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
@@ -975,7 +1036,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       st.taxRate = val;
       box.querySelector("#ab-tax-lbl").textContent = `${toFa(val)}٪`;
       box.querySelector("#ab-tax-inc").textContent = `+${toFa(Math.round(st.population * (val * 0.45)))} سکه`;
-      if (eco.save) eco.save();
+      performFullSave();
     });
   }
 
@@ -1013,7 +1074,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       body.querySelector("#ab-pet-1").addEventListener("click", () => {
         if (st.storage.food >= 50) {
           st.coins += 80;
-          if (eco.save) eco.save();
+          performFullSave();
           toast("خواسته نانوا برآورده شد! +۸۰ سکه دریافت کردید");
         } else {
           toast(`ذخیره نان فعلی ${toFa(st.storage.food)} است (حداقل ۵۰ لازم است)`, true);
@@ -1042,14 +1103,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (st.coins < 150) { toast("سکه کافی برای جشن ندارید", true); return; }
         st.coins -= 150;
         st.satisfaction = Math.min(100, st.satisfaction + 12);
-        if (eco.save) eco.save();
+        performFullSave();
         toast("فرمان جشن عمومی صادر شد! رضایت مردم افزایش یافت");
         openDivanModal("decrees");
       });
       body.querySelector("#ab-dec-tax").addEventListener("click", () => {
         st.taxRate = 0;
         st.satisfaction = Math.min(100, st.satisfaction + 6);
-        if (eco.save) eco.save();
+        performFullSave();
         toast("مالیات بخشیده شد و مردم دعاگوی کدخدا شدند");
         openDivanModal("decrees");
       });
@@ -1121,7 +1182,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
           return;
         }
         st.coins -= 120;
-        if (eco.save) eco.save();
         cvData.outgoing.unshift({ to: dest, detail: good, time: Date.now() });
         cvData.incoming.unshift({
           id: "cv_" + Date.now(),
@@ -1131,6 +1191,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           status: "در حال حرکت در جاده دوطرفه"
         });
         saveCaravanData(cvData);
+        performFullSave();
         if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.playCaravanSound) {
           window.ABADINO_VILLAGE.playCaravanSound();
         }
@@ -1149,11 +1210,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       body.innerHTML = `<div class="ab-sec-label">موجودی سکه: ${toFa(st.coins)}</div>` + rows;
       body.querySelectorAll("[data-b]").forEach(b => b.addEventListener("click", () => {
         const r = eco.buyMarketItem(b.dataset.b, 10);
-        r.ok ? (toast("خرید انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
+        r.ok ? (performFullSave(), toast("خرید انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
       }));
       body.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => {
         const r = eco.sellMarketItem(b.dataset.s, 10);
-        r.ok ? (toast("فروش انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
+        r.ok ? (performFullSave(), toast("فروش انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
       }));
     }
 
@@ -1279,9 +1340,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
           return;
         }
         st.coins -= plot.cost;
-        if (eco.save) eco.save();
         landData.unlockedIds.push(plot.id);
         saveLandOwnership(landData);
+        performFullSave();
         if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.expandTerritory) {
           window.ABADINO_VILLAGE.expandTerritory(plot.side, 25000);
         }
@@ -1291,66 +1352,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  function captureVillagePhoto() {
-    const canvas = document.getElementById("village-canvas");
-    if (!canvas) return;
-    closeModal();
-
-    const uiParts = [
-      hudRoot.querySelector("#ab-top-center"),
-      hudRoot.querySelector("#ab-right-stack"),
-      hudRoot.querySelector("#ab-drawer-corner"),
-      hudRoot.querySelector("#ab-build-dock"),
-      document.getElementById("btn-village-zoom-in")?.parentElement
-    ].filter(Boolean);
-
-    uiParts.forEach(el => el.classList.add("ab-photo-hide"));
-
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        try {
-          const dataUrl = canvas.toDataURL("image/png");
-          const a = document.createElement("a");
-          a.href = dataUrl;
-          a.download = `abadino-photo-${Date.now()}.png`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          toast("تصویر یادگاری آبادی ذخیره شد!");
-        } catch (e) {
-          toast("امکان ذخیره تصویر در این مرورگر نبود", true);
-        } finally {
-          uiParts.forEach(el => el.classList.remove("ab-photo-hide"));
-        }
-      }, 90);
-    });
-  }
-
-  function openVillageGuide() {
-    const box = openModal("📜 راهنمای آبادی و آموزش", `
-      <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <strong style="color:#fde047;">۱. ساخت‌وساز و گسترش آبادی</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">در قطعات آزاد دشت می‌توانید خانه، مزرعه و سازه‌های مختلف بسازید. مسیر جاده اصلی کاروان‌ها قابل ساخت‌وساز نیست.</span>
-      </div>
-      <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <strong style="color:#fde047;">۲. دیوان کدخدا و رضایت مردم</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">از بخش «دیوان کدخدا» خواسته‌های اهالی را بررسی کنید و فرمان‌های جشن یا بخشش مالیات صادر نمایید.</span>
-      </div>
-      <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <strong style="color:#fde047;">۳. کاروان‌سرا و همسایگان</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">کاروان‌های در راه را رصد کنید، به آبادی‌های دیگر سفارش کالا بدهید و با کدخدایان گفت‌وگو کنید.</span>
-      </div>
-      <div style="display:flex;justify-content:flex-end;margin-top:8px;">
-        <button class="ab-btn-gold" id="ab-guide-back">بازگشت به منو</button>
-      </div>
-    `);
-    box.querySelector("#ab-guide-back").addEventListener("click", openQuickMenu);
-  }
-
   function openBugReportModal() {
     const box = openModal("🐞 ارسال گزارش اشکال / پیشنهاد", `
       <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;line-height:1.6;">
-        اگر باگی در گرافیک، صدا یا روند بازی دیدید یا پیشنهادی دارید بنویسید؛ مشخصات فنی صحنه به‌صورت خودکار پیوست می‌شود.
+        گزارش شما مستقیم برای بررسی در پنل مدیریت بازی ثبت می‌شود.
       </div>
       <select class="ab-select" id="ab-bug-type">
         <option value="bug">گزارش اشکال و باگ فنی</option>
@@ -1360,7 +1365,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <textarea class="ab-textarea" id="ab-bug-text" rows="4" placeholder="توضیح خود را اینجا بنویسید..."></textarea>
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <button class="ab-btn-dark" id="ab-bug-back">بازگشت</button>
-        <button class="ab-btn-gold" id="ab-bug-send">ارسال گزارش</button>
+        <button class="ab-btn-gold" id="ab-bug-send">ارسال به مدیریت</button>
       </div>
     `);
 
@@ -1374,6 +1379,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
 
       const payload = {
+        id: "rep_" + Date.now(),
         type,
         text,
         createdAt: new Date().toISOString(),
@@ -1388,29 +1394,32 @@ window.ABADINO_VILLAGE_HUD = (() => {
         localStorage.setItem("abadino_bug_reports", JSON.stringify(list));
       } catch (e) {}
 
+      if (typeof window.ABADINO_SEND_REPORT === "function") {
+        try { window.ABADINO_SEND_REPORT(payload); } catch (e) {}
+      }
       if (typeof callbacks.onSubmitBugReport === "function") {
         try { callbacks.onSubmitBugReport(payload); } catch (e) {}
       }
 
       closeModal();
-      toast("گزارش شما با موفقیت ثبت شد. سپاسگزاریم!");
+      toast("گزارش شما با موفقیت برای مدیریت ارسال شد!");
     });
   }
 
   function confirmBackToMainMenu() {
-    const box = openModal("🚪 بازگشت به منوی اصلی بازی", `
+    const box = openModal("🏠 بازگشت به صفحه اصلی", `
       <div style="font-size:12px;color:#f5ebd6;line-height:1.75;margin-bottom:12px;">
-        پیشرفت فعلی آبادی شما ذخیره می‌شود و به صفحه منوی اصلی بازی (بخش ورود به سرزمین، نظرسنجی و...) بازمی‌گردید. آیا مطمئن هستید؟
+        پیشرفت فعلی آبادی شما ذخیره می‌شود و به صفحه اصلی بازی بازمی‌گردید. آیا مطمئن هستید؟
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button class="ab-btn-dark" id="ab-exit-cancel">انصراف</button>
-        <button class="ab-btn-danger" id="ab-exit-confirm">بله، خروج به منوی اصلی</button>
+        <button class="ab-btn-danger" id="ab-exit-confirm">بله، بازگشت به صفحه اصلی</button>
       </div>
     `);
 
     box.querySelector("#ab-exit-cancel").addEventListener("click", openQuickMenu);
     box.querySelector("#ab-exit-confirm").addEventListener("click", () => {
-      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.save();
+      performFullSave();
       closeModal();
       if (typeof callbacks.onBackToMainMenu === "function") {
         callbacks.onBackToMainMenu();
@@ -1424,122 +1433,60 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function openQuickMenu() {
-    const st = getSettings();
-    const saveSub = lastSavedTimeStr ? `آخرین ذخیره: ${toFa(lastSavedTimeStr)}` : "ذخیره فوری پیشرفت آبادی";
+    const saveSub = lastSavedTimeStr ? `آخرین ذخیره: ${toFa(lastSavedTimeStr)}` : "ثبت کامل پیشرفت فعلی آبادی";
 
     const box = openModal("⚙️ تنظیمات و منوی بازی", `
-      <div class="ab-sec-label">تنظیمات صدا و تصویر</div>
-
-      <div class="ab-row-item">
-        <span>🔊 صدای کلی و موسیقی</span>
-        <div class="ab-slider-wrap">
-          <input type="range" min="0" max="100" value="${st.muted ? 0 : st.masterVol}" class="ab-slider" id="ab-set-master">
-          <button class="ab-btn-dark" id="ab-set-mute" style="padding:4px 8px;font-size:10.5px;">${st.muted ? "بی‌صدا" : "فعال"}</button>
-        </div>
-      </div>
-
-      <div class="ab-row-item">
-        <span>🐦 افکت‌های محیطی و اذان</span>
-        <div class="ab-slider-wrap">
-          <input type="range" min="0" max="100" value="${st.sfxVol}" class="ab-slider" id="ab-set-sfx">
-        </div>
-      </div>
-
-      <div class="ab-row-item">
-        <span>✨ کیفیت گرافیک</span>
-        <div class="ab-seg-group" id="ab-gfx-group">
-          <button class="ab-seg-btn ${st.graphicsQuality === "low" ? "active" : ""}" data-q="low">روان</button>
-          <button class="ab-seg-btn ${st.graphicsQuality === "balanced" ? "active" : ""}" data-q="balanced">متعادل</button>
-          <button class="ab-seg-btn ${st.graphicsQuality === "high" ? "active" : ""}" data-q="high">بالا</button>
-        </div>
-      </div>
-
-      <div class="ab-sec-label" style="margin-top:10px;">امکانات و منوی اصلی</div>
       <div class="ab-menu-grid">
         <button class="ab-menu-card" id="ab-q-save">
           <span class="mc-title">💾 ذخیره بازی</span>
           <span class="mc-sub">${saveSub}</span>
         </button>
 
-        <button class="ab-menu-card" id="ab-q-photo">
-          <span class="mc-title">📸 تصویر یادگاری</span>
-          <span class="mc-sub">عکس تمام‌صفحه بدون منو</span>
-        </button>
-
         <button class="ab-menu-card" id="ab-q-guide">
-          <span class="mc-title">📜 راهنمای آبادی</span>
-          <span class="mc-sub">آموزش منابع، ساخت‌وساز و رضایت</span>
+          <span class="mc-title">🎬 آموزش بازی</span>
+          <span class="mc-sub">تماشای مجدد ویدیوی راهنما</span>
         </button>
 
         <button class="ab-menu-card" id="ab-q-bug">
           <span class="mc-title">🐞 گزارش اشکال</span>
-          <span class="mc-sub">ارسال باگ یا پیشنهاد به تیم ساخت</span>
+          <span class="mc-sub">ارسال مستقیم به پنل مدیریت</span>
         </button>
 
-        <button class="ab-menu-card danger full-row" id="ab-q-mainmenu">
-          <span class="mc-title">🚪 بازگشت به منوی بازی</span>
-          <span class="mc-sub">خروج به صفحه سرزمین و نظرسنجی</span>
+        <button class="ab-menu-card danger" id="ab-q-mainmenu">
+          <span class="mc-title">🏠 بازگشت به صفحه اصلی</span>
+          <span class="mc-sub">ذخیره خودکار و خروج از آبادی</span>
         </button>
       </div>
     `);
 
-    const masterSlider = box.querySelector("#ab-set-master");
-    const sfxSlider = box.querySelector("#ab-set-sfx");
-    const muteBtn = box.querySelector("#ab-set-mute");
-
-    masterSlider.addEventListener("input", () => {
-      const cur = getSettings();
-      cur.masterVol = Number(masterSlider.value);
-      cur.muted = cur.masterVol === 0;
-      muteBtn.textContent = cur.muted ? "بی‌صدا" : "فعال";
-      saveSettings(cur);
-    });
-
-    sfxSlider.addEventListener("input", () => {
-      const cur = getSettings();
-      cur.sfxVol = Number(sfxSlider.value);
-      saveSettings(cur);
-    });
-
-    muteBtn.addEventListener("click", () => {
-      const cur = getSettings();
-      cur.muted = !cur.muted;
-      muteBtn.textContent = cur.muted ? "بی‌صدا" : "فعال";
-      masterSlider.value = cur.muted ? 0 : (cur.masterVol || 85);
-      saveSettings(cur);
-      toast(cur.muted ? "صدای بازی قطع شد" : "صدای بازی وصل شد");
-    });
-
-    box.querySelectorAll("#ab-gfx-group .ab-seg-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        box.querySelectorAll("#ab-gfx-group .ab-seg-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const cur = getSettings();
-        cur.graphicsQuality = btn.dataset.q;
-        saveSettings(cur);
-        if (window.ABADINO_VILLAGE && typeof window.ABADINO_VILLAGE.applyGraphicsQuality === "function") {
-          window.ABADINO_VILLAGE.applyGraphicsQuality(cur.graphicsQuality);
-        }
-        toast(`کیفیت گرافیک روی حالت «${btn.textContent}» تنظیم شد`);
-      });
-    });
-
     box.querySelector("#ab-q-save").addEventListener("click", () => {
-      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.save();
-      const now = new Date();
-      lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      toast("وضعیت آبادی با موفقیت ذخیره شد");
-      openQuickMenu();
+      const ok = performFullSave();
+      if (ok) {
+        toast("تمام اطلاعات آبادی با موفقیت ذخیره شد!");
+        openQuickMenu();
+      } else {
+        toast("خطا در ذخیره اطلاعات", true);
+      }
     });
 
-    box.querySelector("#ab-q-photo").addEventListener("click", captureVillagePhoto);
-    box.querySelector("#ab-q-guide").addEventListener("click", openVillageGuide);
+    box.querySelector("#ab-q-guide").addEventListener("click", () => openTutorialVideoModal(false));
     box.querySelector("#ab-q-bug").addEventListener("click", openBugReportModal);
     box.querySelector("#ab-q-mainmenu").addEventListener("click", confirmBackToMainMenu);
   }
 
   function init(opts = {}) { callbacks = opts; buildHUD(); }
-  function showFirstTimeWelcome() { buildHUD(); }
+
+  // در اولین ورود بازیکن به آبادی، پس از دیده شدن محیط، کلیپ آموزش اجباری پخش می‌شود
+  function showFirstTimeWelcome() {
+    buildHUD();
+    try {
+      const seen = localStorage.getItem("abadino_tutorial_seen_v1");
+      if (!seen) {
+        setTimeout(() => openTutorialVideoModal(true), 600);
+      }
+    } catch (e) {}
+  }
+
   function showBuildingInspectCard() {}
   function close() {
     if (unsubEco) { unsubEco(); unsubEco = null; }
