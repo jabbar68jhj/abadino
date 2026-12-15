@@ -1,6 +1,7 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - جاده کاملاً هم‌سطح زمین (حذف فرو رفتن پاها در جاده) + سرعت بالا
+   - حذف کامل نوار صاف و خط نارنجی جاده (نمایش مسیر تلفیقی و شیاردار از village-terrain.js)
+   - اعمال دقیق ممنوعیت ساخت‌وساز در مسیر کاروان‌ها
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -17,10 +18,6 @@ window.ABADINO_VILLAGE = (() => {
   let hemiLight = null;
   let lightningLight = null;
   let isSceneBuilt = false;
-
-  let distantRoadLine = null;
-  let caravanTrackMesh = null;
-  let roadBeaconPulse = 0;
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
@@ -86,7 +83,9 @@ window.ABADINO_VILLAGE = (() => {
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
   function isPointBuildableSafe(x, z) {
     const t = getTerrain();
-    if (t && t.isPointBuildable(x, z, habitableHalfSize)) return true;
+    if (t && typeof t.isPointBuildable === "function") {
+      return t.isPointBuildable(x, z, habitableHalfSize);
+    }
     return x >= unlockedMinX + 500 && x <= unlockedMaxX - 500 && z >= -42000 && z <= 46000;
   }
 
@@ -325,56 +324,6 @@ window.ABADINO_VILLAGE = (() => {
 
   function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
 
-  function buildRoadVisuals(THREE) {
-    if (!scene) return;
-    if (distantRoadLine) scene.remove(distantRoadLine);
-    if (caravanTrackMesh) scene.remove(caravanTrackMesh);
-
-    const pts = [];
-    for (let x = -48000; x <= 48000; x += 600) {
-      const y = getTerrainHeightSafe(x, 0) + 12;
-      pts.push(new THREE.Vector3(x, y, 0));
-    }
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0xe67e22, transparent: true, opacity: 0.92 });
-    distantRoadLine = new THREE.Line(lineGeo, lineMat);
-    scene.add(distantRoadLine);
-
-    // ارتفاع جاده کاملاً هم‌سطح زمین (+0.35) تنظیم شد تا پاهای کاروان و مردم زیر جاده نرود
-    const trackGeo = new THREE.PlaneGeometry(96000, 260, 320, 2);
-    trackGeo.rotateX(-Math.PI * 0.5);
-    const posAttr = trackGeo.attributes.position;
-    for (let i = 0; i < posAttr.count; i++) {
-      const vx = posAttr.getX(i);
-      const vz = posAttr.getZ(i);
-      posAttr.setY(i, getTerrainHeightSafe(vx, vz) + 0.35);
-    }
-    trackGeo.computeVertexNormals();
-
-    const trackMat = new THREE.MeshStandardMaterial({
-      color: 0xa67c4a,
-      roughness: 0.92,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4
-    });
-    caravanTrackMesh = new THREE.Mesh(trackGeo, trackMat);
-    caravanTrackMesh.receiveShadow = true;
-    scene.add(caravanTrackMesh);
-  }
-
-  function updateRoadVisualsVisibility(dt) {
-    if (!distantRoadLine || !caravanTrackMesh) return;
-    const isFar = camDist > 16000;
-    distantRoadLine.visible = isFar || roadBeaconPulse > 0;
-    caravanTrackMesh.visible = !isFar;
-
-    if (roadBeaconPulse > 0) {
-      roadBeaconPulse = Math.max(0, roadBeaconPulse - dt);
-      distantRoadLine.material.color.setHex(roadBeaconPulse > 0 ? 0xfde047 : 0xe67e22);
-    }
-  }
-
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back");
     if (backBtn && backBtn.parentElement) backBtn.parentElement.style.display = "none";
@@ -460,7 +409,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(lightningLight);
 
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
-    buildRoadVisuals(THREE);
 
     if (window.ABADINO_WILDLIFE) {
       try {
@@ -589,7 +537,6 @@ window.ABADINO_VILLAGE = (() => {
 
     if (renderer && scene && camera) {
       updateCamera(dt);
-      updateRoadVisualsVisibility(dt);
       updateShadowFrustum();
       updateAmbientAudio(dt);
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
@@ -728,7 +675,6 @@ window.ABADINO_VILLAGE = (() => {
       targetZ = t ? t.VALLEY_CENTER_Z : 0;
       targetCamDist = getDynamicMaxCamDist();
       targetPitchOffset = 0;
-      roadBeaconPulse = 3.0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
     });
   }
