@@ -1,6 +1,7 @@
 /* =========================================================
    آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌ها، شترها و گاری‌ها (village-citizens.js)
-   - سرعت طبیعی و هماهنگ با حرکت پاها (بدون لیز خوردن / حالت اسکیت)
+   - حیوانات کاروان (اسب و شتر) به سبک لوپلی چندضلعی ساده و خوش‌فرم
+   - حرکت هماهنگ بدون لیز خوردن / حالت اسکیت
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
@@ -13,11 +14,21 @@ window.ABADINO_CITIZENS = (() => {
   let terrainHeightFn = () => 2.5;
   let shared = null;
 
+  function makeLowPolyMat(THREE, colorHex, opts = {}) {
+    return new THREE.MeshStandardMaterial({
+      color: colorHex,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.78,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.08,
+      flatShading: true,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+    });
+  }
+
   function initSharedAssets(THREE) {
     if (shared) return shared;
 
     const skinTones = [0xdba982, 0xc99168, 0xe5b995, 0xb87e56].map(
-      c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 })
+      c => makeLowPolyMat(THREE, c, { roughness: 0.72 })
     );
     const robeColors = [
       0x1d4e56,
@@ -27,42 +38,84 @@ window.ABADINO_CITIZENS = (() => {
       0xd8ccb8,
       0x3b5e3c,
       0x6b3a2e
-    ].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.84 }));
+    ].map(c => makeLowPolyMat(THREE, c, { roughness: 0.84 }));
 
-    const trouserMat = new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.9 });
+    const trouserMat = makeLowPolyMat(THREE, 0x3a322c, { roughness: 0.9 });
     const turbanColors = [0xf5efe0, 0xe8d5b5, 0x1e5c63, 0x9e3428, 0xd4a23a].map(
-      c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })
+      c => makeLowPolyMat(THREE, c, { roughness: 0.85 })
     );
 
-    const guardArmorMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.35, metalness: 0.78 });
-    const guardCapeMat = new THREE.MeshStandardMaterial({ color: 0x7c1d1d, roughness: 0.86, side: THREE.DoubleSide });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.2, metalness: 0.92 });
-    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xd4a035, roughness: 0.28, metalness: 0.82 });
-    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4a2c16, roughness: 0.76 });
-    const darkLeatherMat = new THREE.MeshStandardMaterial({ color: 0x2b180b, roughness: 0.8 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.88 });
-    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x472d17, roughness: 0.9 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.45, metalness: 0.8 });
-    const beardMat = new THREE.MeshStandardMaterial({ color: 0x211711, roughness: 0.92 });
+    const guardArmorMat = makeLowPolyMat(THREE, 0x3b424c, { roughness: 0.35, metalness: 0.78 });
+    const guardCapeMat = makeLowPolyMat(THREE, 0x7c1d1d, { roughness: 0.86, doubleSide: true });
+    const steelMat = makeLowPolyMat(THREE, 0xdbe4ee, { roughness: 0.2, metalness: 0.92 });
+    const goldTrimMat = makeLowPolyMat(THREE, 0xd4a035, { roughness: 0.28, metalness: 0.82 });
+    const leatherMat = makeLowPolyMat(THREE, 0x4a2c16, { roughness: 0.76 });
+    const darkLeatherMat = makeLowPolyMat(THREE, 0x2b180b, { roughness: 0.8 });
+    const woodMat = makeLowPolyMat(THREE, 0x6e4726, { roughness: 0.88 });
+    const darkWoodMat = makeLowPolyMat(THREE, 0x472d17, { roughness: 0.9 });
+    const ironMat = makeLowPolyMat(THREE, 0x2a2d32, { roughness: 0.45, metalness: 0.8 });
+    const beardMat = makeLowPolyMat(THREE, 0x211711, { roughness: 0.92 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x14100d });
-    const sashMat = new THREE.MeshStandardMaterial({ color: 0xb83227, roughness: 0.8 });
-    const sackMat = new THREE.MeshStandardMaterial({ color: 0xc9b082, roughness: 0.94 });
-    const clayMat = new THREE.MeshStandardMaterial({ color: 0xb5633c, roughness: 0.75 });
+    const sashMat = makeLowPolyMat(THREE, 0xb83227, { roughness: 0.8 });
+    const sackMat = makeLowPolyMat(THREE, 0xc9b082, { roughness: 0.94 });
+    const clayMat = makeLowPolyMat(THREE, 0xb5633c, { roughness: 0.75 });
     const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd26a });
 
     const carpetMats = [0x9e2323, 0x1c5c63, 0xb87d24, 0x6b2240].map(
-      c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.86 })
+      c => makeLowPolyMat(THREE, c, { roughness: 0.86 })
     );
 
-    const camelMat = new THREE.MeshStandardMaterial({ color: 0xc89f65, roughness: 0.84 });
-    const camelDarkMat = new THREE.MeshStandardMaterial({ color: 0x8f6b3e, roughness: 0.88 });
+    const camelMat = makeLowPolyMat(THREE, 0xc89f65, { roughness: 0.84 });
+    const camelDarkMat = makeLowPolyMat(THREE, 0x8f6b3e, { roughness: 0.88 });
     const horseCoats = [
-      { body: new THREE.MeshStandardMaterial({ color: 0x6b381e, roughness: 0.56 }), mane: new THREE.MeshStandardMaterial({ color: 0x160e0a, roughness: 0.92 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0xeae4d8, roughness: 0.56 }), mane: new THREE.MeshStandardMaterial({ color: 0xc2bab0, roughness: 0.92 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 0.52 }), mane: new THREE.MeshStandardMaterial({ color: 0x0d0b0a, roughness: 0.92 }) },
-      { body: new THREE.MeshStandardMaterial({ color: 0x995224, roughness: 0.56 }), mane: new THREE.MeshStandardMaterial({ color: 0x3b1c0b, roughness: 0.92 }) }
+      {
+        body: makeLowPolyMat(THREE, 0x7a3e20, { roughness: 0.62 }),
+        mane: makeLowPolyMat(THREE, 0x1d130e, { roughness: 0.9 })
+      },
+      {
+        body: makeLowPolyMat(THREE, 0xe6dfd3, { roughness: 0.62 }),
+        mane: makeLowPolyMat(THREE, 0xb8afa2, { roughness: 0.9 })
+      },
+      {
+        body: makeLowPolyMat(THREE, 0x2c2522, { roughness: 0.58 }),
+        mane: makeLowPolyMat(THREE, 0x110e0d, { roughness: 0.9 })
+      },
+      {
+        body: makeLowPolyMat(THREE, 0x9e5626, { roughness: 0.62 }),
+        mane: makeLowPolyMat(THREE, 0x3d1e0c, { roughness: 0.9 })
+      }
     ];
-    const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.35 });
+    const hoofMat = makeLowPolyMat(THREE, 0x1a1410, { roughness: 0.4 });
+
+    // هندسه‌های لوپلی برای اسب و شتر
+    const lpHorseBarrel = new THREE.CylinderGeometry(1.95, 2.1, 7.2, 8);
+    lpHorseBarrel.rotateX(Math.PI * 0.5);
+    const lpHorseChest = new THREE.IcosahedronGeometry(2.1, 1);
+    const lpHorseRump = new THREE.IcosahedronGeometry(2.05, 1);
+    const lpHorseNeck = new THREE.CylinderGeometry(0.85, 1.45, 4.8, 6);
+    const lpHorseMane = new THREE.BoxGeometry(0.36, 4.5, 1.0, 1, 4, 1);
+    const lpHorseSkull = new THREE.IcosahedronGeometry(1.15, 0);
+    lpHorseSkull.scale(0.82, 0.88, 1.45);
+    const lpHorseMuzzle = new THREE.ConeGeometry(0.68, 1.9, 5);
+    lpHorseMuzzle.rotateX(Math.PI * 0.5);
+    const lpHorseEar = new THREE.ConeGeometry(0.24, 1.0, 4);
+    const lpHorseTail = new THREE.ConeGeometry(0.55, 4.6, 5);
+    const lpHorseLegUp = new THREE.CylinderGeometry(0.45, 0.32, 3.4, 6);
+    const lpHorseLegLow = new THREE.CylinderGeometry(0.28, 0.22, 3.2, 6);
+    const lpHoof = new THREE.CylinderGeometry(0.28, 0.42, 0.6, 6);
+
+    const lpCamelBody = new THREE.CylinderGeometry(2.05, 1.95, 7.0, 8);
+    lpCamelBody.rotateX(Math.PI * 0.5);
+    const lpCamelCap = new THREE.IcosahedronGeometry(2.05, 1);
+    const lpCamelHump = new THREE.IcosahedronGeometry(2.0, 1);
+    lpCamelHump.scale(0.95, 1.38, 1.32);
+    const lpCamelNeckLow = new THREE.CylinderGeometry(0.9, 1.2, 3.8, 6);
+    const lpCamelNeckUp = new THREE.CylinderGeometry(0.72, 0.9, 3.8, 6);
+    const lpCamelHead = new THREE.IcosahedronGeometry(1.15, 0);
+    lpCamelHead.scale(0.85, 0.88, 1.5);
+    const lpCamelLegUp = new THREE.CylinderGeometry(0.44, 0.3, 4.1, 6);
+    const lpCamelLegLow = new THREE.CylinderGeometry(0.28, 0.22, 4.0, 6);
+    const lpCamelFoot = new THREE.CylinderGeometry(0.48, 0.6, 0.52, 6);
 
     shared = {
       mats: {
@@ -72,71 +125,72 @@ window.ABADINO_CITIZENS = (() => {
         carpetMats, camelMat, camelDarkMat, horseCoats, hoofMat
       },
       geos: {
-        torso: new THREE.CylinderGeometry(1.48, 1.72, 4.9, 12),
-        shoulder: new THREE.SphereGeometry(0.68, 10, 8),
-        skirt: new THREE.CylinderGeometry(1.72, 2.15, 3.8, 12),
-        chestArmor: new THREE.CylinderGeometry(1.62, 1.48, 3.3, 12),
-        sash: new THREE.CylinderGeometry(1.78, 1.78, 0.8, 12),
+        torso: new THREE.CylinderGeometry(1.48, 1.72, 4.9, 10),
+        shoulder: new THREE.IcosahedronGeometry(0.68, 1),
+        skirt: new THREE.CylinderGeometry(1.72, 2.15, 3.8, 10),
+        chestArmor: new THREE.CylinderGeometry(1.62, 1.48, 3.3, 10),
+        sash: new THREE.CylinderGeometry(1.78, 1.78, 0.8, 10),
         neck: new THREE.CylinderGeometry(0.45, 0.55, 0.9, 8),
-        head: new THREE.SphereGeometry(1.14, 14, 12),
-        nose: new THREE.ConeGeometry(0.18, 0.42, 6),
+        head: new THREE.IcosahedronGeometry(1.14, 1),
+        nose: new THREE.ConeGeometry(0.18, 0.42, 5),
         eye: new THREE.SphereGeometry(0.11, 6, 6),
-        beard: new THREE.ConeGeometry(0.82, 1.25, 10),
-        turbanBase: new THREE.TorusGeometry(1.06, 0.48, 10, 16),
-        turbanTop: new THREE.SphereGeometry(0.98, 12, 10),
-        helmet: new THREE.SphereGeometry(1.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-        helmetSpike: new THREE.ConeGeometry(0.18, 1.15, 8),
-        armUpper: new THREE.CylinderGeometry(0.42, 0.35, 2.6, 10),
-        armLower: new THREE.CylinderGeometry(0.33, 0.25, 2.5, 10),
-        hand: new THREE.SphereGeometry(0.28, 8, 8),
-        legUpper: new THREE.CylinderGeometry(0.52, 0.42, 3.1, 10),
-        legLower: new THREE.CylinderGeometry(0.38, 0.29, 3.0, 10),
+        beard: new THREE.ConeGeometry(0.82, 1.25, 8),
+        turbanBase: new THREE.TorusGeometry(1.06, 0.48, 8, 12),
+        turbanTop: new THREE.IcosahedronGeometry(0.98, 1),
+        helmet: new THREE.IcosahedronGeometry(1.24, 1),
+        helmetSpike: new THREE.ConeGeometry(0.18, 1.15, 6),
+        armUpper: new THREE.CylinderGeometry(0.42, 0.35, 2.6, 8),
+        armLower: new THREE.CylinderGeometry(0.33, 0.25, 2.5, 8),
+        hand: new THREE.IcosahedronGeometry(0.28, 0),
+        legUpper: new THREE.CylinderGeometry(0.52, 0.42, 3.1, 8),
+        legLower: new THREE.CylinderGeometry(0.38, 0.29, 3.0, 8),
         boot: new THREE.BoxGeometry(0.72, 0.62, 1.45),
         cape: new THREE.PlaneGeometry(3.1, 6.4),
         swordBlade: new THREE.BoxGeometry(0.16, 4.5, 0.44),
         swordGuard: new THREE.BoxGeometry(0.26, 0.26, 1.3),
-        shield: new THREE.CylinderGeometry(1.8, 1.8, 0.2, 16),
-        shieldRim: new THREE.TorusGeometry(1.8, 0.14, 8, 16),
-        shieldBoss: new THREE.SphereGeometry(0.4, 10, 8),
-        staff: new THREE.CylinderGeometry(0.13, 0.15, 11.2, 8),
+        shield: new THREE.CylinderGeometry(1.8, 1.8, 0.2, 12),
+        shieldRim: new THREE.TorusGeometry(1.8, 0.14, 6, 12),
+        shieldBoss: new THREE.IcosahedronGeometry(0.4, 1),
+        staff: new THREE.CylinderGeometry(0.13, 0.15, 11.2, 6),
 
         cartBed: new THREE.BoxGeometry(8.4, 0.65, 13.4),
         cartSideRail: new THREE.BoxGeometry(0.42, 2.1, 13.4),
         cartFrontRail: new THREE.BoxGeometry(8.4, 2.1, 0.42),
-        cartHandle: new THREE.CylinderGeometry(0.26, 0.3, 8.6, 8),
-        wheelRim: new THREE.TorusGeometry(3.1, 0.34, 10, 20),
-        wheelIron: new THREE.TorusGeometry(3.38, 0.12, 8, 20),
-        wheelHub: new THREE.CylinderGeometry(0.68, 0.68, 0.92, 12),
-        wheelSpoke: new THREE.CylinderGeometry(0.13, 0.13, 6.0, 6),
-        barrel: new THREE.CylinderGeometry(1.38, 1.32, 3.3, 12),
-        sack: new THREE.SphereGeometry(1.7, 12, 10),
-        amphora: new THREE.CylinderGeometry(0.52, 1.12, 2.9, 12),
-        carpetRoll: new THREE.CylinderGeometry(0.8, 0.8, 6.0, 12),
+        cartHandle: new THREE.CylinderGeometry(0.26, 0.3, 8.6, 6),
+        wheelRim: new THREE.TorusGeometry(3.1, 0.34, 8, 14),
+        wheelIron: new THREE.TorusGeometry(3.38, 0.12, 6, 14),
+        wheelHub: new THREE.CylinderGeometry(0.68, 0.68, 0.92, 8),
+        wheelSpoke: new THREE.CylinderGeometry(0.13, 0.13, 6.0, 5),
+        barrel: new THREE.CylinderGeometry(1.38, 1.32, 3.3, 10),
+        sack: new THREE.IcosahedronGeometry(1.7, 1),
+        amphora: new THREE.CylinderGeometry(0.52, 1.12, 2.9, 10),
+        carpetRoll: new THREE.CylinderGeometry(0.8, 0.8, 6.0, 10),
 
-        horseBarrel: new THREE.CylinderGeometry(2.05, 2.18, 7.4, 14),
-        horseChest: new THREE.SphereGeometry(2.15, 14, 12),
-        horseRump: new THREE.SphereGeometry(2.12, 14, 12),
-        horseNeck: new THREE.CylinderGeometry(0.88, 1.5, 4.9, 12),
-        horseMane: new THREE.BoxGeometry(0.32, 4.6, 0.95),
-        horseSkull: new THREE.BoxGeometry(1.3, 1.4, 2.1),
-        horseMuzzle: new THREE.CylinderGeometry(0.48, 0.68, 1.8, 10),
-        horseEar: new THREE.ConeGeometry(0.2, 0.95, 6),
-        horseTail: new THREE.CylinderGeometry(0.22, 0.42, 4.8, 8),
-        horseLegUp: new THREE.CylinderGeometry(0.48, 0.34, 3.4, 10),
-        horseLegLow: new THREE.CylinderGeometry(0.3, 0.24, 3.2, 10),
-        hoof: new THREE.CylinderGeometry(0.28, 0.4, 0.58, 10),
+        horseBarrel: lpHorseBarrel,
+        horseChest: lpHorseChest,
+        horseRump: lpHorseRump,
+        horseNeck: lpHorseNeck,
+        horseMane: lpHorseMane,
+        horseSkull: lpHorseSkull,
+        horseMuzzle: lpHorseMuzzle,
+        horseEar: lpHorseEar,
+        horseTail: lpHorseTail,
+        horseLegUp: lpHorseLegUp,
+        horseLegLow: lpHorseLegLow,
+        hoof: lpHoof,
 
-        camelBody: new THREE.CylinderGeometry(2.1, 2.0, 7.2, 14),
-        camelHump: new THREE.SphereGeometry(2.05, 12, 12),
-        camelNeckLow: new THREE.CylinderGeometry(0.92, 1.22, 3.8, 12),
-        camelNeckUp: new THREE.CylinderGeometry(0.75, 0.92, 3.8, 12),
-        camelHead: new THREE.BoxGeometry(1.25, 1.3, 2.6),
-        camelLegUp: new THREE.CylinderGeometry(0.46, 0.32, 4.1, 10),
-        camelLegLow: new THREE.CylinderGeometry(0.3, 0.24, 4.0, 10),
-        camelFoot: new THREE.CylinderGeometry(0.48, 0.58, 0.5, 10),
+        camelBody: lpCamelBody,
+        camelCap: lpCamelCap,
+        camelHump: lpCamelHump,
+        camelNeckLow: lpCamelNeckLow,
+        camelNeckUp: lpCamelNeckUp,
+        camelHead: lpCamelHead,
+        camelLegUp: lpCamelLegUp,
+        camelLegLow: lpCamelLegLow,
+        camelFoot: lpCamelFoot,
         saddle: new THREE.BoxGeometry(3.3, 0.85, 3.7),
         cargoPack: new THREE.BoxGeometry(2.2, 3.1, 4.5),
-        lantern: new THREE.CylinderGeometry(0.42, 0.36, 1.05, 8)
+        lantern: new THREE.CylinderGeometry(0.42, 0.36, 1.05, 6)
       }
     };
     return shared;
@@ -305,6 +359,7 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, leftLeg, rightLeg, leftArm, rightArm, role };
   }
 
+  // اسب لوپلی ساده و خوش‌فرم با سوارکار
   function createDetailedHorseWithRider(THREE, hasRider = true, isGuardRider = false) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -315,58 +370,57 @@ window.ABADINO_CITIZENS = (() => {
     root.add(bodyPivot);
 
     const barrel = new THREE.Mesh(geos.horseBarrel, coat.body);
-    barrel.rotation.x = Math.PI * 0.5;
     barrel.position.y = 8.4;
     barrel.castShadow = true;
     bodyPivot.add(barrel);
 
     const chest = new THREE.Mesh(geos.horseChest, coat.body);
-    chest.position.set(0, 8.6, 3.5);
+    chest.position.set(0, 8.6, 3.4);
     const rump = new THREE.Mesh(geos.horseRump, coat.body);
-    rump.position.set(0, 8.45, -3.5);
+    rump.position.set(0, 8.45, -3.4);
     bodyPivot.add(chest, rump);
 
     const neck = new THREE.Mesh(geos.horseNeck, coat.body);
-    neck.position.set(0, 11.4, 5.1);
+    neck.position.set(0, 11.4, 5.0);
     neck.rotation.x = 0.56;
     neck.castShadow = true;
     bodyPivot.add(neck);
 
     const mane = new THREE.Mesh(geos.horseMane, coat.mane);
-    mane.position.set(0, 11.9, 4.3);
+    mane.position.set(0, 11.9, 4.25);
     mane.rotation.x = 0.56;
     bodyPivot.add(mane);
 
     const skull = new THREE.Mesh(geos.horseSkull, coat.body);
-    skull.position.set(0, 13.5, 6.7);
-    skull.rotation.x = 0.45;
+    skull.position.set(0, 13.5, 6.5);
+    skull.rotation.x = 0.42;
     bodyPivot.add(skull);
 
     const muzzle = new THREE.Mesh(geos.horseMuzzle, coat.body);
-    muzzle.position.set(0, 12.6, 8.1);
+    muzzle.position.set(0, 12.65, 7.8);
     muzzle.rotation.x = 1.95;
     bodyPivot.add(muzzle);
 
     [-0.42, 0.42].forEach(ex => {
       const ear = new THREE.Mesh(geos.horseEar, coat.body);
-      ear.position.set(ex, 14.55, 6.1);
+      ear.position.set(ex, 14.6, 6.0);
       bodyPivot.add(ear);
     });
 
     const tail = new THREE.Mesh(geos.horseTail, coat.mane);
-    tail.position.set(0, 7.2, -5.8);
-    tail.rotation.x = -0.35;
+    tail.position.set(0, 7.3, -5.4);
+    tail.rotation.x = -0.42;
     bodyPivot.add(tail);
 
     const blanket = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-    blanket.scale.set(1.25, 0.45, 1.38);
-    blanket.position.set(0, 10.55, 0);
+    blanket.scale.set(1.22, 0.45, 1.32);
+    blanket.position.set(0, 10.5, 0);
     const saddle = new THREE.Mesh(geos.saddle, mats.leatherMat);
-    saddle.position.set(0, 10.95, 0);
+    saddle.position.set(0, 10.9, 0);
     bodyPivot.add(blanket, saddle);
 
     const legs = [];
-    [[-1.25, 3.3, 0], [1.25, 3.3, 1.57], [-1.25, -3.3, 3.14], [1.25, -3.3, 4.71]].forEach(([lx, lz, phase]) => {
+    [[-1.2, 3.2, 0], [1.2, 3.2, Math.PI], [-1.2, -3.2, Math.PI], [1.2, -3.2, 0]].forEach(([lx, lz, phase]) => {
       const pivot = new THREE.Group();
       pivot.position.set(lx, 7.4, lz);
       const up = new THREE.Mesh(geos.horseLegUp, coat.body);
@@ -398,6 +452,7 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, legs, type: "horse" };
   }
 
+  // شتر لوپلی ساده و خوش‌فرم با کوهان و بار
   function createDetailedCamel(THREE, hasRider = true, hasCargo = true) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -407,44 +462,42 @@ window.ABADINO_CITIZENS = (() => {
     root.add(bodyPivot);
 
     const torso = new THREE.Mesh(geos.camelBody, mats.camelMat);
-    torso.rotation.x = Math.PI * 0.5;
     torso.position.y = 9.8;
     torso.castShadow = true;
     bodyPivot.add(torso);
 
-    const fCap = new THREE.Mesh(geos.horseChest, mats.camelMat);
-    fCap.position.set(0, 9.9, 3.4);
-    const bCap = new THREE.Mesh(geos.horseRump, mats.camelMat);
-    bCap.position.set(0, 9.8, -3.4);
+    const fCap = new THREE.Mesh(geos.camelCap, mats.camelMat);
+    fCap.position.set(0, 9.9, 3.3);
+    const bCap = new THREE.Mesh(geos.camelCap, mats.camelMat);
+    bCap.position.set(0, 9.8, -3.3);
     const hump = new THREE.Mesh(geos.camelHump, mats.camelDarkMat);
-    hump.scale.set(0.95, 1.38, 1.32);
     hump.position.set(0, 12.2, -0.2);
     bodyPivot.add(fCap, bCap, hump);
 
     const neckLow = new THREE.Mesh(geos.camelNeckLow, mats.camelMat);
-    neckLow.position.set(0, 10.6, 5.3);
+    neckLow.position.set(0, 10.6, 5.2);
     neckLow.rotation.x = 1.05;
     neckLow.castShadow = true;
     bodyPivot.add(neckLow);
 
     const neckUp = new THREE.Mesh(geos.camelNeckUp, mats.camelMat);
-    neckUp.position.set(0, 12.9, 6.8);
+    neckUp.position.set(0, 12.9, 6.7);
     neckUp.rotation.x = 0.12;
     neckUp.castShadow = true;
     bodyPivot.add(neckUp);
 
     const head = new THREE.Mesh(geos.camelHead, mats.camelMat);
-    head.position.set(0, 15.0, 7.6);
+    head.position.set(0, 15.0, 7.5);
     head.rotation.x = 0.1;
     bodyPivot.add(head);
 
     const carpet = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-    carpet.scale.set(1.5, 0.5, 1.72);
-    carpet.position.set(0, 12.6, -0.1);
+    carpet.scale.set(1.45, 0.5, 1.65);
+    carpet.position.set(0, 12.55, -0.1);
     bodyPivot.add(carpet);
 
     if (hasCargo) {
-      [-2.8, 2.8].forEach(sideX => {
+      [-2.75, 2.75].forEach(sideX => {
         const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat);
         pack.position.set(sideX, 11.2, -0.2);
         pack.castShadow = true;
@@ -452,17 +505,17 @@ window.ABADINO_CITIZENS = (() => {
 
         const roll = new THREE.Mesh(geos.carpetRoll, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
         roll.rotation.x = Math.PI * 0.5;
-        roll.position.set(sideX * 0.9, 13.1, -0.2);
+        roll.position.set(sideX * 0.9, 13.05, -0.2);
         bodyPivot.add(roll);
       });
 
       const lantern = new THREE.Mesh(geos.lantern, mats.lanternGlowMat);
-      lantern.position.set(0, 9.2, 5.5);
+      lantern.position.set(0, 9.2, 5.4);
       bodyPivot.add(lantern);
     }
 
     const legs = [];
-    [[-1.25, 3.3, 0], [1.25, 3.3, 1.57], [-1.25, -3.3, 3.14], [1.25, -3.3, 4.71]].forEach(([lx, lz, phase]) => {
+    [[-1.2, 3.2, 0], [1.2, 3.2, Math.PI], [-1.2, -3.2, Math.PI], [1.2, -3.2, 0]].forEach(([lx, lz, phase]) => {
       const pivot = new THREE.Group();
       pivot.position.set(lx, 8.6, lz);
       const up = new THREE.Mesh(geos.camelLegUp, mats.camelMat);
@@ -599,7 +652,6 @@ window.ABADINO_CITIZENS = (() => {
     caravanGroup.position.set(startX, y, laneZ);
     rootGroup.add(caravanGroup);
 
-    // سرعت طبیعی کاروان هماهنگ با قدم اسب، شتر و کارگر پیاده
     caravans.push({
       group: caravanGroup,
       units,
@@ -614,7 +666,6 @@ window.ABADINO_CITIZENS = (() => {
     const dir = Math.random() > 0.5 ? 1 : -1;
     const isGroup = Math.random() > 0.45;
     const count = isGroup ? (2 + Math.floor(Math.random() * 3)) : 1;
-    // سرعت طبیعی پیاده‌روی هماهنگ با اندازه مدل انسان
     const baseSpeed = 12 + Math.random() * 4;
     const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
     const baseZ = (dir > 0 ? -42 : 42) + (Math.random() - 0.5) * 26;
@@ -739,7 +790,6 @@ window.ABADINO_CITIZENS = (() => {
       const rw = roadWalkers[w];
       rw.x += rw.dir * rw.speed * dt;
       const gy = terrainHeightFn(rw.x, rw.z);
-      // هماهنگ‌سازی دقیق فرکانس قدم با سرعت پیاده‌روی
       const t = nowSec * (rw.speed * 0.46) + rw.phase;
 
       rw.human.mesh.position.set(rw.x, gy, rw.z);
