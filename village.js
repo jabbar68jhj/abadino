@@ -1,8 +1,7 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - مجهز به سیستم ضدلگ و مدیریت هوشمند گرافیک (Dynamic Resolution + Auto Matrix Freeze)
-   - حذف کامل نوار صاف و خط نارنجی جاده (نمایش مسیر تلفیقی و شیاردار از village-terrain.js)
-   - اعمال دقیق ممنوعیت ساخت‌وساز در مسیر کاروان‌ها
+   - اصلاح نوردهی و جلوگیری از سفید شدن تصویر روی موبایل (حذف mediump و sortObjects=false)
+   - مدیریت هوشمند رزولوشن رندر (Dynamic Resolution) بدون تغییر در رنگ و کیفیت
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -20,12 +19,10 @@ window.ABADINO_VILLAGE = (() => {
   let lightningLight = null;
   let isSceneBuilt = false;
 
-  // متغیرهای سیستم ضدلگ و تنظیم هوشمند گرافیک
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
   let currentPixelRatio = isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 1.75);
   let fpsAccumTime = 0;
   let fpsFrameCount = 0;
-  let lastOptimizeCheck = 0;
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
@@ -107,24 +104,7 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(distV, distH) * 1.04));
   }
 
-  // بهینه‌سازی خودکار اشیاء داخل صحنه برای جلوگیری از لگ حتی با مدل‌های سنگین
-  function optimizeSceneGraph() {
-    if (!scene) return;
-    scene.traverse(obj => {
-      if (obj.isMesh || obj.isInstancedMesh) {
-        obj.frustumCulled = true;
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach(m => {
-            if (m && m.precision === null) m.precision = isMobileDevice ? "mediump" : "highp";
-          });
-        }
-      }
-    });
-  }
-
-  // کنترل لحظه‌ای نرخ فریم و تنظیم خودکار رزولوشن رندر برای حذف کامل لگ
-  function monitorAndStabilizeFPS(dt, nowSec) {
+  function monitorAndStabilizeFPS(dt) {
     if (!renderer) return;
     fpsAccumTime += dt;
     fpsFrameCount++;
@@ -134,7 +114,7 @@ window.ABADINO_VILLAGE = (() => {
       fpsAccumTime = 0;
       fpsFrameCount = 0;
 
-      const minRatio = isMobileDevice ? 0.85 : 1.0;
+      const minRatio = isMobileDevice ? 0.9 : 1.0;
       const maxRatio = isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.45) : Math.min(window.devicePixelRatio || 1, 1.85);
 
       if (fps < 36 && currentPixelRatio > minRatio) {
@@ -146,11 +126,6 @@ window.ABADINO_VILLAGE = (() => {
         renderer.setPixelRatio(currentPixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight, false);
       }
-    }
-
-    if (nowSec - lastOptimizeCheck > 8) {
-      lastOptimizeCheck = nowSec;
-      optimizeSceneGraph();
     }
   }
 
@@ -402,7 +377,6 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight) return;
-    // در موبایل سایه‌ها فقط در زوم نزدیک‌تر فعال هستند تا پردازنده گرافیکی آزاد بماند
     const shadowThreshold = isMobileDevice ? 11500 : 18000;
     const shouldCastShadow = camDist < shadowThreshold;
     if (sunLight.castShadow !== shouldCastShadow) sunLight.castShadow = shouldCastShadow;
@@ -434,18 +408,15 @@ window.ABADINO_VILLAGE = (() => {
 
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !isMobileDevice,
-      powerPreference: "high-performance",
-      stencil: false,
-      depth: true
+      antialias: true,
+      powerPreference: "high-performance"
     });
     renderer.setPixelRatio(currentPixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = isMobileDevice ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.sortObjects = false;
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd4b06c);
@@ -489,7 +460,6 @@ window.ABADINO_VILLAGE = (() => {
       try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {}
     }
 
-    optimizeSceneGraph();
     isSceneBuilt = true;
   }
 
@@ -602,7 +572,7 @@ window.ABADINO_VILLAGE = (() => {
     const nowSec = now * 0.001;
 
     if (renderer && scene && camera) {
-      monitorAndStabilizeFPS(dt, nowSec);
+      monitorAndStabilizeFPS(dt);
       updateCamera(dt);
       updateShadowFrustum();
       updateAmbientAudio(dt);
