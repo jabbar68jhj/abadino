@@ -1,7 +1,8 @@
 /* =========================================================
    آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - اصلاح نوردهی و جلوگیری از سفید شدن تصویر روی موبایل (حذف mediump و sortObjects=false)
-   - مدیریت هوشمند رزولوشن رندر (Dynamic Resolution) بدون تغییر در رنگ و کیفیت
+   - حرکت کاملاً نرم دوربین (Smooth Damping + Touch Momentum) بدون لرزش و تیک
+   - حذف کامل تغییر سایز لحظه‌ای بوم در حین بازی (عامل اصلی مکث و لگ)
+   - پشتیبانی واقعی از کیفیت گرافیک (روان / متعادل / بالا) با سقف بهینه پیکسل برای موبایل
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -20,9 +21,8 @@ window.ABADINO_VILLAGE = (() => {
   let isSceneBuilt = false;
 
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-  let currentPixelRatio = isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 1.75);
-  let fpsAccumTime = 0;
-  let fpsFrameCount = 0;
+  let graphicsQuality = "balanced";
+  let currentPixelRatio = 1.2;
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
@@ -32,8 +32,14 @@ window.ABADINO_VILLAGE = (() => {
   const PAN_MIN_Z = -48000;
   const PAN_MAX_Z = 56000;
 
+  // مختصات فعلی و هدف برای حرکت کاملاً نرم (Smooth Pan + Inertia)
   let targetX = 0;
   let targetZ = 0;
+  let desiredTargetX = 0;
+  let desiredTargetZ = 0;
+  let panVelX = 0;
+  let panVelZ = 0;
+
   let currentLookY = 0;
   let camDist = 180000;
   let targetCamDist = 180000;
@@ -81,6 +87,38 @@ window.ABADINO_VILLAGE = (() => {
   let onCloudsCoveredCallback = null;
   let onCloudsClearedCallback = null;
 
+  function readSavedGraphicsQuality() {
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      if (s && (s.graphicsQuality === "low" || s.graphicsQuality === "balanced" || s.graphicsQuality === "high")) {
+        return s.graphicsQuality;
+      }
+    } catch (e) {}
+    return "balanced";
+  }
+
+  function applyGraphicsQuality(quality) {
+    graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
+    const dpr = window.devicePixelRatio || 1;
+
+    if (graphicsQuality === "low") {
+      currentPixelRatio = Math.min(dpr, 0.9);
+    } else if (graphicsQuality === "high") {
+      currentPixelRatio = Math.min(dpr, isMobileDevice ? 1.5 : 2.0);
+    } else {
+      currentPixelRatio = Math.min(dpr, isMobileDevice ? 1.2 : 1.5);
+    }
+
+    if (renderer) {
+      renderer.setPixelRatio(currentPixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.shadowMap.enabled = graphicsQuality !== "low";
+    }
+    if (sunLight) {
+      sunLight.castShadow = graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 15000 : 10000);
+    }
+  }
+
   function getTerrain() { return window.ABADINO_TERRAIN || null; }
   function getTerrainHeightSafe(x, z) { const t = getTerrain(); return t ? t.getTerrainHeight(x, z, habitableHalfSize) : 0; }
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
@@ -102,31 +140,6 @@ window.ABADINO_VILLAGE = (() => {
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
     return Math.min(340000, Math.max(155000, Math.max(distV, distH) * 1.04));
-  }
-
-  function monitorAndStabilizeFPS(dt) {
-    if (!renderer) return;
-    fpsAccumTime += dt;
-    fpsFrameCount++;
-
-    if (fpsAccumTime >= 1.2) {
-      const fps = fpsFrameCount / fpsAccumTime;
-      fpsAccumTime = 0;
-      fpsFrameCount = 0;
-
-      const minRatio = isMobileDevice ? 0.9 : 1.0;
-      const maxRatio = isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.45) : Math.min(window.devicePixelRatio || 1, 1.85);
-
-      if (fps < 36 && currentPixelRatio > minRatio) {
-        currentPixelRatio = Math.max(minRatio, currentPixelRatio - 0.15);
-        renderer.setPixelRatio(currentPixelRatio);
-        renderer.setSize(window.innerWidth, window.innerHeight, false);
-      } else if (fps > 54 && currentPixelRatio < maxRatio) {
-        currentPixelRatio = Math.min(maxRatio, currentPixelRatio + 0.1);
-        renderer.setPixelRatio(currentPixelRatio);
-        renderer.setSize(window.innerWidth, window.innerHeight, false);
-      }
-    }
   }
 
   function pauseMenuBgm() {
@@ -377,14 +390,18 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight) return;
-    const shadowThreshold = isMobileDevice ? 11500 : 18000;
+    if (graphicsQuality === "low") {
+      if (sunLight.castShadow) sunLight.castShadow = false;
+      return;
+    }
+    const shadowThreshold = graphicsQuality === "high" ? 15000 : 10000;
     const shouldCastShadow = camDist < shadowThreshold;
     if (sunLight.castShadow !== shouldCastShadow) sunLight.castShadow = shouldCastShadow;
     if (shouldCastShadow) {
-      const shadowHalf = Math.min(4800, Math.max(280, Math.round((camDist * 1.2) / 100) * 100));
-      const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.18 ||
-                          Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.18 ||
-                          Math.abs(shadowHalf - lastShadowHalf) > 250;
+      const shadowHalf = Math.min(4400, Math.max(280, Math.round((camDist * 1.15) / 100) * 100));
+      const movedEnough = Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.22 ||
+                          Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.22 ||
+                          Math.abs(shadowHalf - lastShadowHalf) > 300;
       if (movedEnough) {
         lastShadowCamX = targetX; lastShadowCamZ = targetZ; lastShadowHalf = shadowHalf;
         sunLight.shadow.camera.left = -shadowHalf;
@@ -400,6 +417,7 @@ window.ABADINO_VILLAGE = (() => {
   function buildScene(THREE) {
     if (isSceneBuilt) return;
     THREE_LIB = THREE;
+    graphicsQuality = readSavedGraphicsQuality();
 
     const t = getTerrain();
     const centerX = t ? t.VALLEY_CENTER_X : 0;
@@ -408,12 +426,11 @@ window.ABADINO_VILLAGE = (() => {
 
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
-      powerPreference: "high-performance"
+      antialias: !isMobileDevice,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true
     });
-    renderer.setPixelRatio(currentPixelRatio);
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = graphicsQuality !== "low";
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -431,7 +448,7 @@ window.ABADINO_VILLAGE = (() => {
     sunLight.position.set(4200, 6500, centerZ + 3500);
     sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target);
-    sunLight.castShadow = true;
+    sunLight.castShadow = graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 768 : 1024;
     sunLight.shadow.mapSize.width = shadowRes;
     sunLight.shadow.mapSize.height = shadowRes;
@@ -443,6 +460,8 @@ window.ABADINO_VILLAGE = (() => {
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0);
     lightningLight.position.set(centerX, 18000, centerZ);
     scene.add(lightningLight);
+
+    applyGraphicsQuality(graphicsQuality);
 
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
 
@@ -540,14 +559,29 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateCamera(dt) {
     if (!camera) return;
-    const smooth = 1 - Math.exp(-9.5 * dt);
+
+    // اینرسی ملایم پس از رها کردن انگشت
+    if (!isDragging && (Math.abs(panVelX) > 0.5 || Math.abs(panVelZ) > 0.5)) {
+      desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + panVelX * dt));
+      desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + panVelZ * dt));
+      const friction = Math.exp(-7.5 * dt);
+      panVelX *= friction;
+      panVelZ *= friction;
+    }
+
+    // حرکت نرم و بدون تیک دوربین روی مختصات هدف
+    const panSmooth = 1 - Math.exp(-15 * dt);
+    targetX += (desiredTargetX - targetX) * panSmooth;
+    targetZ += (desiredTargetZ - targetZ) * panSmooth;
+
+    const smooth = 1 - Math.exp(-10.5 * dt);
     const maxDist = getDynamicMaxCamDist();
     targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
     camDist += (targetCamDist - camDist) * smooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
 
     const desiredNear = Math.max(3, Math.min(4000, camDist * 0.025));
-    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.18) {
+    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.22) {
       lastCamNear = desiredNear;
       camera.near = desiredNear;
       camera.far = Math.max(380000, camDist * 6.0);
@@ -567,12 +601,11 @@ window.ABADINO_VILLAGE = (() => {
 
   let lastTime = performance.now();
   function animate(now) {
-    const dt = Math.min(0.05, (now - lastTime) * 0.001);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now;
     const nowSec = now * 0.001;
 
     if (renderer && scene && camera) {
-      monitorAndStabilizeFPS(dt);
       updateCamera(dt);
       updateShadowFrustum();
       updateAmbientAudio(dt);
@@ -632,13 +665,19 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("mousedown", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
-      isDragging = true; dragStartX = e.clientX; dragStartY = e.clientY;
+      isDragging = true;
+      panVelX = 0; panVelZ = 0;
+      dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
       const panSpeed = camDist * 0.0016;
-      targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - (e.clientX - dragStartX) * panSpeed));
-      targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - (e.clientY - dragStartY) * panSpeed * 1.25));
+      const dx = -(e.clientX - dragStartX) * panSpeed;
+      const dz = -(e.clientY - dragStartY) * panSpeed * 1.25;
+      desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + dx));
+      desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + dz));
+      panVelX = dx * 18;
+      panVelZ = dz * 18;
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mouseup", () => { isDragging = false; });
@@ -655,9 +694,11 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       if (e.touches.length === 1) {
         isDragging = true; twoFingerMode = null;
+        panVelX = 0; panVelZ = 0;
         dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false; twoFingerMode = null;
+        panVelX = 0; panVelZ = 0;
         pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         pinchStartCamDist = targetCamDist;
         twoFingerStartY0 = e.touches[0].clientY; twoFingerStartY1 = e.touches[1].clientY;
@@ -668,8 +709,12 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("touchmove", e => {
       if (e.touches.length === 1 && isDragging) {
         const panSpeed = camDist * 0.00175;
-        targetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, targetX - (e.touches[0].clientX - dragStartX) * panSpeed));
-        targetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, targetZ - (e.touches[0].clientY - dragStartY) * panSpeed * 1.25));
+        const dx = -(e.touches[0].clientX - dragStartX) * panSpeed;
+        const dz = -(e.touches[0].clientY - dragStartY) * panSpeed * 1.25;
+        desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + dx));
+        desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + dz));
+        panVelX = dx * 20;
+        panVelZ = dz * 20;
         dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
         const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
@@ -709,8 +754,9 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
       ensureAmbientAudio();
       const t = getTerrain();
-      targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 0;
+      desiredTargetX = t ? t.VALLEY_CENTER_X : 0;
+      desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0;
+      panVelX = 0; panVelZ = 0;
       targetCamDist = getDynamicMaxCamDist();
       targetPitchOffset = 0;
       if (api && api.playChime) api.playChime(523.25, 0.1);
@@ -736,6 +782,7 @@ window.ABADINO_VILLAGE = (() => {
       setupVillageHUD();
       bindControls();
     },
+    applyGraphicsQuality,
     setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
     getHabitableHalfSize() { return habitableHalfSize; },
     setHabitableHalfSize(r) { habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500)); },
@@ -766,8 +813,9 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
 
       const t = getTerrain();
-      targetX = t ? t.VALLEY_CENTER_X : 0;
-      targetZ = t ? t.VALLEY_CENTER_Z : 0;
+      targetX = desiredTargetX = t ? t.VALLEY_CENTER_X : 0;
+      targetZ = desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0;
+      panVelX = 0; panVelZ = 0;
       currentLookY = 2;
 
       const startMaxDist = getDynamicMaxCamDist();
@@ -787,8 +835,7 @@ window.ABADINO_VILLAGE = (() => {
             if (renderer && camera) {
               camera.aspect = window.innerWidth / window.innerHeight;
               camera.updateProjectionMatrix();
-              renderer.setPixelRatio(currentPixelRatio);
-              renderer.setSize(window.innerWidth, window.innerHeight, false);
+              applyGraphicsQuality(readSavedGraphicsQuality());
               const fittedMaxDist = getDynamicMaxCamDist();
               camDist = fittedMaxDist; targetCamDist = fittedMaxDist;
             }
