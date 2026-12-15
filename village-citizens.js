@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌ها، شترها و گاری‌ها (village-citizens.js)
-   - انسان‌ها با مدل پرحجم و پرجزئیات (ExtrudeGeometry + کره‌ها و حلقه‌های باکیفیت)
-   - تراز دقیق کف چکمه‌ها، سم‌ها و چرخ گاری‌ها روی زمین (بدون معلق ماندن یا فرو رفتن)
+   - مدل‌های پرجزئیات آدم‌ها با هندسه‌ها و متریال‌های اشتراکی (بدون لگ روی موبایل)
+   - حرکت دوطرفه کاروان‌ها داخل جاده: از راست به چپ در لاین بالا (-78) و از چپ به راست در لاین پایین (+78)
    - اسب‌ها، شترها و گاری‌های پربار با جعبه و طاقه‌های ابریشم
    ========================================================= */
 
@@ -18,7 +18,7 @@ window.ABADINO_CITIZENS = (() => {
   function lpMat(THREE, colorHex, opts = {}) {
     return new THREE.MeshStandardMaterial({
       color: colorHex,
-      roughness: opts.roughness !== undefined ? opts.roughness : 1,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.9,
       metalness: opts.metalness !== undefined ? opts.metalness : 0.04,
       flatShading: true,
       side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
@@ -27,6 +27,35 @@ window.ABADINO_CITIZENS = (() => {
 
   function initSharedAssets(THREE) {
     if (shared) return shared;
+
+    const tunicMats = ["#d8c39c", "#2a5c63", "#94362e", "#c48f35", "#384b73", "#456944", "#784434"].map(
+      c => lpMat(THREE, c, { roughness: 0.88 })
+    );
+    const turbanMats = ["#e7dcc5", "#f2ead7", "#d9c298", "#1f5c63", "#9e3428"].map(
+      c => lpMat(THREE, c, { roughness: 0.88 })
+    );
+    const skinPairs = [
+      { main: lpMat(THREE, "#bd805e", { roughness: 0.82 }), light: lpMat(THREE, "#d99b73", { roughness: 0.82 }) },
+      { main: lpMat(THREE, "#c98d69", { roughness: 0.82 }), light: lpMat(THREE, "#e2a782", { roughness: 0.82 }) },
+      { main: lpMat(THREE, "#a96e4d", { roughness: 0.82 }), light: lpMat(THREE, "#c48764", { roughness: 0.82 }) }
+    ];
+
+    const vestMat = lpMat(THREE, "#765039", { roughness: 0.88 });
+    const guardVestMat = lpMat(THREE, "#374151", { roughness: 0.55, metalness: 0.5 });
+    const trimMat = lpMat(THREE, "#b58a54", { roughness: 0.85 });
+    const trousersMat = lpMat(THREE, "#806044", { roughness: 0.9 });
+    const sashMat = lpMat(THREE, "#873f35", { roughness: 0.86 });
+    const hairMat = lpMat(THREE, "#34251f", { roughness: 0.94 });
+    const bootMat = lpMat(THREE, "#493326", { roughness: 0.86 });
+    const metalMat = lpMat(THREE, "#77766f", { roughness: 0.48, metalness: 0.55 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x211b18 });
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf4eadb });
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x30251d,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false
+    });
 
     const leatherMat = lpMat(THREE, 0x5c371c, { roughness: 0.85 });
     const woodMat = lpMat(THREE, 0x784e2a, { roughness: 0.92 });
@@ -40,7 +69,6 @@ window.ABADINO_CITIZENS = (() => {
     const guardCapeMat = lpMat(THREE, 0x991b1b, { roughness: 0.9, doubleSide: true });
     const sackMat = lpMat(THREE, 0xd4bc8e, { roughness: 0.95 });
     const clayMat = lpMat(THREE, 0xbd683e, { roughness: 0.8 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x211810 });
     const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd26a });
 
     const carpetMats = [0xa82525, 0x1f676e, 0xc48627, 0x752646].map(c => lpMat(THREE, c));
@@ -88,12 +116,47 @@ window.ABADINO_CITIZENS = (() => {
 
     shared = {
       icoGeo: new THREE.IcosahedronGeometry(1, 0),
+      sphereGeo: new THREE.SphereGeometry(1, 8, 6),
+      sphereHeadGeo: new THREE.SphereGeometry(1, 10, 8),
       mats: {
-        leatherMat, woodMat, darkWoodMat, crateMat, crateTrimMat, ironMat,
-        steelMat, goldTrimMat, guardArmorMat, guardCapeMat, sackMat, clayMat,
-        eyeMat, lanternGlowMat, carpetMats, silkMats, horsePalettes, camelPalette
+        tunicMats, turbanMats, skinPairs, vestMat, guardVestMat, trimMat,
+        trousersMat, sashMat, hairMat, bootMat, metalMat, eyeMat, eyeWhiteMat,
+        shadowMat, leatherMat, woodMat, darkWoodMat, crateMat, crateTrimMat,
+        ironMat, steelMat, goldTrimMat, guardArmorMat, guardCapeMat, sackMat,
+        clayMat, lanternGlowMat, carpetMats, silkMats, horsePalettes, camelPalette
       },
       geos: {
+        shadowCircle: new THREE.CircleGeometry(0.72, 12),
+        trouserLeg: new THREE.CylinderGeometry(0.205, 0.155, 1.12, 7),
+        trouserFold: new THREE.BoxGeometry(0.23, 0.025, 0.018),
+        ankleWrap: new THREE.CylinderGeometry(0.16, 0.15, 0.18, 7),
+        bootSole: new THREE.BoxGeometry(0.35, 0.045, 0.48),
+
+        tunic: new THREE.CylinderGeometry(0.43, 0.59, 1.65, 9, 1, false),
+        collar: new THREE.TorusGeometry(0.205, 0.045, 5, 10),
+        placket: new THREE.BoxGeometry(0.055, 0.67, 0.025),
+        vestPanel: new THREE.BoxGeometry(0.30, 1.20, 0.105),
+        vestPiping: new THREE.BoxGeometry(0.035, 1.13, 0.025),
+        waistBelt: new THREE.TorusGeometry(0.47, 0.075, 5, 12),
+        sashTail: new THREE.BoxGeometry(0.20, 0.63, 0.075),
+        sashBuckle: new THREE.BoxGeometry(0.25, 0.12, 0.045),
+        pouch: new THREE.BoxGeometry(0.22, 0.28, 0.16),
+        pouchFlap: new THREE.BoxGeometry(0.22, 0.09, 0.035),
+
+        sleeve: new THREE.CylinderGeometry(0.19, 0.145, 0.66, 7),
+        forearm: new THREE.CylinderGeometry(0.12, 0.105, 0.36, 6),
+        neck: new THREE.CylinderGeometry(0.17, 0.19, 0.30, 7),
+
+        turbanBand: new THREE.TorusGeometry(0.405, 0.052, 5, 12),
+        turbanFold: new THREE.BoxGeometry(0.12, 0.24, 0.035),
+        helmetSpike: new THREE.ConeGeometry(0.08, 0.38, 6),
+
+        cape: new THREE.PlaneGeometry(1.15, 2.2),
+        swordBlade: new THREE.BoxGeometry(0.06, 1.75, 0.16),
+        swordGuard: new THREE.BoxGeometry(0.10, 0.10, 0.50),
+        shield: new THREE.CylinderGeometry(0.68, 0.68, 0.10, 8),
+        staff: new THREE.CylinderGeometry(0.05, 0.06, 3.8, 5),
+
         cartBed: new THREE.BoxGeometry(8.8, 0.65, 14.2),
         cartSideRail: new THREE.BoxGeometry(0.42, 2.2, 14.2),
         cartFrontRail: new THREE.BoxGeometry(8.8, 2.2, 0.42),
@@ -129,6 +192,26 @@ window.ABADINO_CITIZENS = (() => {
     return mesh;
   }
 
+  function addEllipsoid(THREE, parent, x, y, z, sx, sy, sz, material, useHeadGeo = false, rz = 0) {
+    const s = initSharedAssets(THREE);
+    const mesh = new THREE.Mesh(useHeadGeo ? s.sphereHeadGeo : s.sphereGeo, material);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    if (rz) mesh.rotation.z = rz;
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function addShared(geometry, material, parent, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function addPolyBone(THREE, parent, length, radius, material) {
     const mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(radius * 0.7, radius, length, 5),
@@ -140,281 +223,158 @@ window.ABADINO_CITIZENS = (() => {
     return mesh;
   }
 
-  // ساخت شخصیت پرحجم و پرجزئیات (دقیقاً مطابق کد ارسالی + اصلاح تراز کف پا روی زمین)
+  // ساخت شخصیت پرجزئیات و سبک‌سازی‌شده (با هندسه‌های مشترک بدون لگ روی گوشی)
   function createDetailedHuman(THREE, role = "merchant") {
-    const T = THREE;
-    const s = initSharedAssets(T);
+    const s = initSharedAssets(THREE);
+    const { mats, geos } = s;
 
-    const tunicPool = ["#d8c39c", "#2a5c63", "#94362e", "#c48f35", "#384b73", "#456944", "#784434"];
-    const turbanPool = ["#e7dcc5", "#f2ead7", "#d9c298", "#1f5c63", "#9e3428"];
-    const skinPool = ["#bd805e", "#c98d69", "#a96e4d"];
+    const skinPair = mats.skinPairs[Math.floor(Math.random() * mats.skinPairs.length)];
+    const skin = skinPair.main;
+    const skinLight = skinPair.light;
+    const tunicMat = role === "guard"
+      ? mats.guardArmorMat
+      : mats.tunicMats[Math.floor(Math.random() * mats.tunicMats.length)];
+    const vestMat = role === "guard" ? mats.guardVestMat : mats.vestMat;
+    const trimMat = role === "guard" ? mats.goldTrimMat : mats.trimMat;
+    const turbanMat = mats.turbanMats[Math.floor(Math.random() * mats.turbanMats.length)];
 
-    const palette = {
-      tunic: role === "guard" ? "#4b5563" : tunicPool[Math.floor(Math.random() * tunicPool.length)],
-      vest: role === "guard" ? "#374151" : "#765039",
-      trim: role === "guard" ? "#eab308" : "#b58a54",
-      trousers: "#806044",
-      sash: "#873f35",
-      skin: skinPool[Math.floor(Math.random() * skinPool.length)],
-      skinLight: "#d99b73",
-      hair: "#34251f",
-      turban: turbanPool[Math.floor(Math.random() * turbanPool.length)],
-      boot: "#493326",
-      metal: "#77766f"
-    };
-
-    const root = new T.Group();
+    const root = new THREE.Group();
     root.scale.setScalar(3.2);
 
-    const material = (color, roughness = 0.88, extra = {}) =>
-      new T.MeshStandardMaterial({ color, roughness, ...extra });
-
-    const M = {
-      tunic: material(palette.tunic),
-      vest: material(palette.vest),
-      trim: material(palette.trim),
-      trousers: material(palette.trousers),
-      sash: material(palette.sash),
-      skin: material(palette.skin),
-      skinLight: material(palette.skinLight),
-      hair: material(palette.hair),
-      turban: material(palette.turban),
-      boot: material(palette.boot),
-      metal: material(palette.metal, 0.48, { metalness: 0.55 }),
-      eye: material("#211b18", 0.35),
-      eyeWhite: material("#f4eadb", 0.4),
-      shadow: new T.MeshBasicMaterial({
-        color: "#30251d",
-        transparent: true,
-        opacity: 0.18,
-        depthWrite: false
-      })
-    };
-
-    const addMesh = (parent, geometry, mat, name) => {
-      const mesh = new T.Mesh(geometry, mat);
-      if (name) mesh.name = name;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-      return mesh;
-    };
-
-    const ellipsoid = (parent, name, x, y, z, sx, sy, sz, mat, segments = 20) => {
-      const mesh = addMesh(parent, new T.SphereGeometry(1, segments, 16), mat, name);
-      mesh.position.set(x, y, z);
-      mesh.scale.set(sx, sy, sz);
-      return mesh;
-    };
-
-    const box = (parent, name, x, y, z, sx, sy, sz, mat, bevel = 0) => {
-      let geometry;
-      if (bevel > 0) {
-        const shape = new T.Shape();
-        const w = sx / 2;
-        const h = sy / 2;
-        const r = Math.min(bevel, w * 0.45, h * 0.45);
-        shape.moveTo(-w + r, -h);
-        shape.lineTo(w - r, -h);
-        shape.quadraticCurveTo(w, -h, w, -h + r);
-        shape.lineTo(w, h - r);
-        shape.quadraticCurveTo(w, h, w - r, h);
-        shape.lineTo(-w + r, h);
-        shape.quadraticCurveTo(-w, h, -w, h - r);
-        shape.lineTo(-w, -h + r);
-        shape.quadraticCurveTo(-w, -h, -w + r, -h);
-
-        geometry = new T.ExtrudeGeometry(shape, {
-          depth: sz,
-          bevelEnabled: true,
-          bevelSegments: 2,
-          steps: 1,
-          bevelSize: r * 0.18,
-          bevelThickness: r * 0.18,
-          curveSegments: 4
-        });
-        geometry.translate(0, 0, -sz / 2);
-      } else {
-        geometry = new T.BoxGeometry(sx, sy, sz);
-      }
-      const mesh = addMesh(parent, geometry, mat, name);
-      mesh.position.set(x, y, z);
-      return mesh;
-    };
-
-    const limb = (parent, name, a, b, radiusTop, radiusBottom, mat, radial = 14) => {
-      const A = new T.Vector3(...a);
-      const B = new T.Vector3(...b);
-      const direction = new T.Vector3().subVectors(B, A);
-      const mesh = addMesh(
-        parent,
-        new T.CylinderGeometry(radiusTop, radiusBottom, direction.length(), radial, 1),
-        mat,
-        name
-      );
-      mesh.position.copy(A).add(B).multiplyScalar(0.5);
-      mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), direction.normalize());
-      return mesh;
-    };
-
-    // سایه زیر پا روی سطح زمین
-    const shadow = addMesh(root, new T.CircleGeometry(0.72, 32), M.shadow, "soft_contact_shadow");
+    const shadow = new THREE.Mesh(geos.shadowCircle, mats.shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.025;
     shadow.scale.set(1, 0.56, 1);
-    shadow.castShadow = false;
+    root.add(shadow);
 
-    // گروه بدن با اصلاح ارتفاع (-1.14) تا کف چکمه‌ها دقیقاً روی زمین باشد
-    const bodyGroup = new T.Group();
+    const bodyGroup = new THREE.Group();
     bodyGroup.position.y = -1.14;
     root.add(bodyGroup);
 
     // پاها
-    const hips = new T.Group();
+    const hips = new THREE.Group();
     hips.position.set(0, 2.55, 0);
     bodyGroup.add(hips);
 
     const legPivots = [];
     [-1, 1].forEach((side, index) => {
-      const pivot = new T.Group();
+      const pivot = new THREE.Group();
       pivot.position.set(side * 0.27, 0, 0);
       hips.add(pivot);
       legPivots.push(pivot);
 
-      limb(pivot, "loose_trouser_leg", [0, 0, 0], [0, -1.12, 0], 0.205, 0.155, M.trousers, 16);
-      ellipsoid(pivot, "knee_fold", 0, -0.55, 0.015, 0.19, 0.22, 0.18, M.trousers);
+      addShared(geos.trouserLeg, mats.trousersMat, pivot, 0, -0.56, 0);
+      addEllipsoid(THREE, pivot, 0, -0.55, 0.015, 0.19, 0.22, 0.18, mats.trousersMat);
 
       for (let k = 0; k < 2; k++) {
-        const fold = box(pivot, "trouser_fold", 0, -0.78 - k * 0.09, 0.142, 0.23, 0.025, 0.018, M.trim);
-        fold.rotation.z = (index ? -1 : 1) * 0.08;
+        addShared(geos.trouserFold, trimMat, pivot, 0, -0.78 - k * 0.09, 0.142, 0, 0, (index ? -1 : 1) * 0.08);
       }
 
-      limb(pivot, "ankle_wrap", [0, -1.02, 0], [0, -1.20, 0], 0.16, 0.15, M.trim, 12);
+      addShared(geos.ankleWrap, trimMat, pivot, 0, -1.11, 0);
 
-      const foot = new T.Group();
+      const foot = new THREE.Group();
       foot.position.set(0, -1.22, 0.12);
       pivot.add(foot);
 
-      ellipsoid(foot, "leather_boot", 0, -0.06, 0.12, 0.19, 0.14, 0.34, M.boot);
-      ellipsoid(foot, "boot_toe", 0, -0.075, 0.34, 0.18, 0.105, 0.18, M.boot);
-      box(foot, "boot_sole", 0, -0.17, 0.17, 0.35, 0.045, 0.48, M.trim);
+      addEllipsoid(THREE, foot, 0, -0.06, 0.12, 0.19, 0.14, 0.34, mats.bootMat);
+      addEllipsoid(THREE, foot, 0, -0.075, 0.34, 0.18, 0.105, 0.18, mats.bootMat);
+      addShared(geos.bootSole, trimMat, foot, 0, -0.17, 0.17);
     });
 
     // تنه و پیراهن
-    const torso = new T.Group();
+    const torso = new THREE.Group();
     torso.position.y = 3.25;
     bodyGroup.add(torso);
 
-    const tunic = addMesh(torso, new T.CylinderGeometry(0.43, 0.59, 1.65, 24, 4, false), M.tunic, "long_traditional_tunic");
-    tunic.position.y = 0.05;
+    const tunic = addShared(geos.tunic, tunicMat, torso, 0, 0.05, 0);
     tunic.scale.z = 0.78;
 
-    ellipsoid(torso, "shoulder_cloth", 0, 0.77, 0, 0.55, 0.32, 0.43, M.tunic);
-
-    const collar = addMesh(torso, new T.TorusGeometry(0.205, 0.045, 8, 24), M.trim, "embroidered_collar");
-    collar.position.set(0, 0.91, 0);
-    collar.rotation.x = Math.PI / 2;
-
-    box(torso, "front_tunic_placket", 0, 0.48, 0.414, 0.055, 0.67, 0.025, M.trim);
+    addEllipsoid(THREE, torso, 0, 0.77, 0, 0.55, 0.32, 0.43, tunicMat);
+    addShared(geos.collar, trimMat, torso, 0, 0.91, 0, Math.PI / 2, 0, 0);
+    addShared(geos.placket, trimMat, torso, 0, 0.48, 0.414);
 
     for (let i = 0; i < 3; i++) {
-      ellipsoid(torso, "small_tunic_button", 0, 0.69 - i * 0.2, 0.438, 0.035, 0.035, 0.018, M.metal, 12);
+      addEllipsoid(THREE, torso, 0, 0.69 - i * 0.2, 0.438, 0.035, 0.035, 0.018, mats.metalMat);
     }
 
     // جلیقه چرمی
-    const vestLeft = box(torso, "leather_vest_left", -0.235, 0.22, 0.405, 0.30, 1.20, 0.105, M.vest, 0.055);
-    vestLeft.rotation.z = -0.035;
-    const vestRight = box(torso, "leather_vest_right", 0.235, 0.22, 0.405, 0.30, 1.20, 0.105, M.vest, 0.055);
-    vestRight.rotation.z = 0.035;
+    addShared(geos.vestPanel, vestMat, torso, -0.235, 0.22, 0.405, 0, 0, -0.035);
+    addShared(geos.vestPanel, vestMat, torso, 0.235, 0.22, 0.405, 0, 0, 0.035);
 
     [-1, 1].forEach(side => {
-      const piping = box(torso, "vest_decorative_piping", side * 0.37, 0.22, 0.47, 0.035, 1.13, 0.025, M.trim);
-      piping.rotation.z = side * 0.035;
+      addShared(geos.vestPiping, trimMat, torso, side * 0.37, 0.22, 0.47, 0, 0, side * 0.035);
     });
 
     for (let i = 0; i < 3; i++) {
-      ellipsoid(torso, "vest_brass_button", 0, 0.48 - i * 0.28, 0.472, 0.045, 0.045, 0.025, M.metal, 12);
+      addEllipsoid(THREE, torso, 0, 0.48 - i * 0.28, 0.472, 0.045, 0.045, 0.025, mats.metalMat);
     }
 
     // شال و کمربند
-    const belt = addMesh(torso, new T.TorusGeometry(0.47, 0.075, 8, 32), M.sash, "wrapped_waist_sash");
-    belt.position.y = -0.46;
-    belt.rotation.x = Math.PI / 2;
+    const belt = addShared(geos.waistBelt, mats.sashMat, torso, 0, -0.46, 0, Math.PI / 2, 0, 0);
     belt.scale.set(1, 0.78, 1);
-
-    const sashEnd = box(torso, "hanging_sash_tail", 0.31, -0.83, 0.48, 0.20, 0.63, 0.075, M.sash, 0.035);
-    sashEnd.rotation.z = -0.17;
-    box(torso, "sash_gold_buckle", -0.04, -0.47, 0.49, 0.25, 0.12, 0.045, M.metal, 0.025);
+    addShared(geos.sashTail, mats.sashMat, torso, 0.31, -0.83, 0.48, 0, 0, -0.17);
+    addShared(geos.sashBuckle, mats.metalMat, torso, -0.04, -0.47, 0.49);
 
     if (role === "guard") {
-      const cape = addMesh(torso, new T.PlaneGeometry(1.15, 2.2), s.mats.guardCapeMat, "guard_cape");
-      cape.position.set(0, -0.15, -0.48);
-      cape.rotation.x = 0.14;
+      addShared(geos.cape, mats.guardCapeMat, torso, 0, -0.15, -0.48, 0.14, 0, 0);
     }
 
     // دست‌ها و بازوها
     const armPivots = [];
     [-1, 1].forEach(side => {
-      const shoulder = new T.Group();
+      const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.52, 0.70, 0);
       torso.add(shoulder);
       armPivots.push(shoulder);
 
-      ellipsoid(shoulder, "shoulder_cap", 0, 0, 0, 0.22, 0.25, 0.22, M.vest);
-      limb(shoulder, "loose_tunic_sleeve", [0, -0.08, 0], [side * 0.08, -0.72, 0.015], 0.19, 0.145, M.tunic, 16);
-      ellipsoid(shoulder, "sleeve_cuff", side * 0.08, -0.72, 0.015, 0.15, 0.105, 0.15, M.trim);
-      limb(shoulder, "forearm", [side * 0.08, -0.76, 0.015], [side * 0.10, -1.10, 0.10], 0.12, 0.105, M.skin, 14);
-      ellipsoid(shoulder, "hand", side * 0.10, -1.16, 0.12, 0.115, 0.14, 0.105, M.skinLight);
-      ellipsoid(shoulder, "thumb", side * 0.20, -1.14, 0.17, 0.055, 0.095, 0.06, M.skin);
+      addEllipsoid(THREE, shoulder, 0, 0, 0, 0.22, 0.25, 0.22, vestMat);
+      addShared(geos.sleeve, tunicMat, shoulder, side * 0.04, -0.40, 0.008, 0, 0, side * 0.12);
+      addEllipsoid(THREE, shoulder, side * 0.08, -0.72, 0.015, 0.15, 0.105, 0.15, trimMat);
+      addShared(geos.forearm, skin, shoulder, side * 0.09, -0.93, 0.058, 0.24, 0, 0);
+      addEllipsoid(THREE, shoulder, side * 0.10, -1.16, 0.12, 0.115, 0.14, 0.105, skinLight);
+      addEllipsoid(THREE, shoulder, side * 0.20, -1.14, 0.17, 0.055, 0.095, 0.06, skin);
     });
 
     // گردن و سر
-    const neck = addMesh(bodyGroup, new T.CylinderGeometry(0.17, 0.19, 0.30, 16), M.skin, "neck");
-    neck.position.set(0, 4.25, 0);
+    addShared(geos.neck, skin, bodyGroup, 0, 4.25, 0);
 
-    const headPivot = new T.Group();
+    const headPivot = new THREE.Group();
     headPivot.position.set(0, 4.86, 0.015);
     bodyGroup.add(headPivot);
 
-    ellipsoid(headPivot, "head", 0, 0, 0, 0.43, 0.53, 0.39, M.skinLight, 24);
-    ellipsoid(headPivot, "ear_left", -0.425, -0.04, 0, 0.105, 0.16, 0.105, M.skin);
-    ellipsoid(headPivot, "ear_right", 0.425, -0.04, 0, 0.105, 0.16, 0.105, M.skin);
-    ellipsoid(headPivot, "nose_bridge", 0, -0.035, 0.365, 0.085, 0.16, 0.10, M.skinLight, 16);
-    ellipsoid(headPivot, "nose_tip", 0, -0.12, 0.43, 0.105, 0.075, 0.09, M.skin, 16);
+    addEllipsoid(THREE, headPivot, 0, 0, 0, 0.43, 0.53, 0.39, skinLight, true);
+    addEllipsoid(THREE, headPivot, -0.425, -0.04, 0, 0.105, 0.16, 0.105, skin);
+    addEllipsoid(THREE, headPivot, 0.425, -0.04, 0, 0.105, 0.16, 0.105, skin);
+    addEllipsoid(THREE, headPivot, 0, -0.035, 0.365, 0.085, 0.16, 0.10, skinLight);
+    addEllipsoid(THREE, headPivot, 0, -0.12, 0.43, 0.105, 0.075, 0.09, skin);
 
     [-1, 1].forEach(side => {
-      ellipsoid(headPivot, "eye_white", side * 0.17, 0.085, 0.333, 0.095, 0.078, 0.035, M.eyeWhite, 16);
-      ellipsoid(headPivot, "eye_pupil", side * 0.17, 0.083, 0.365, 0.040, 0.052, 0.022, M.eye, 12);
-      const brow = ellipsoid(headPivot, "expressive_eyebrow", side * 0.17, 0.205, 0.345, 0.12, 0.035, 0.035, M.hair, 12);
-      brow.rotation.z = side * -0.10;
+      addEllipsoid(THREE, headPivot, side * 0.17, 0.085, 0.333, 0.095, 0.078, 0.035, mats.eyeWhiteMat);
+      addEllipsoid(THREE, headPivot, side * 0.17, 0.083, 0.365, 0.040, 0.052, 0.022, mats.eyeMat);
+      addEllipsoid(THREE, headPivot, side * 0.17, 0.205, 0.345, 0.12, 0.035, 0.035, mats.hairMat, false, side * -0.10);
     });
 
     // سبیل، ریش و مو
-    ellipsoid(headPivot, "moustache_left", -0.105, -0.205, 0.37, 0.15, 0.075, 0.075, M.hair, 16).rotation.z = -0.18;
-    ellipsoid(headPivot, "moustache_right", 0.105, -0.205, 0.37, 0.15, 0.075, 0.075, M.hair, 16).rotation.z = 0.18;
-    ellipsoid(headPivot, "beard_main", 0, -0.39, 0.20, 0.30, 0.26, 0.25, M.hair, 20);
-    ellipsoid(headPivot, "beard_tip", 0, -0.55, 0.23, 0.17, 0.17, 0.16, M.hair, 16);
-    ellipsoid(headPivot, "hair_cap", 0, 0.36, -0.02, 0.43, 0.18, 0.38, M.hair, 18);
+    addEllipsoid(THREE, headPivot, -0.105, -0.205, 0.37, 0.15, 0.075, 0.075, mats.hairMat, false, -0.18);
+    addEllipsoid(THREE, headPivot, 0.105, -0.205, 0.37, 0.15, 0.075, 0.075, mats.hairMat, false, 0.18);
+    addEllipsoid(THREE, headPivot, 0, -0.39, 0.20, 0.30, 0.26, 0.25, mats.hairMat);
+    addEllipsoid(THREE, headPivot, 0, -0.55, 0.23, 0.17, 0.17, 0.16, mats.hairMat);
+    addEllipsoid(THREE, headPivot, 0, 0.36, -0.02, 0.43, 0.18, 0.38, mats.hairMat);
 
     // دستار سنتی یا کلاه‌خود نگهبان
     if (role === "guard") {
-      ellipsoid(headPivot, "helmet_dome", 0, 0.32, 0, 0.48, 0.36, 0.44, s.mats.steelMat, 20);
-      const spike = addMesh(headPivot, new T.ConeGeometry(0.08, 0.38, 12), s.mats.goldTrimMat, "helmet_spike");
-      spike.position.set(0, 0.80, 0);
+      addEllipsoid(THREE, headPivot, 0, 0.32, 0, 0.48, 0.36, 0.44, mats.steelMat, true);
+      addShared(geos.helmetSpike, mats.goldTrimMat, headPivot, 0, 0.80, 0);
     } else {
-      ellipsoid(headPivot, "turban_base", 0, 0.48, -0.015, 0.49, 0.25, 0.43, M.turban, 24);
-      ellipsoid(headPivot, "turban_crown", 0, 0.62, -0.015, 0.37, 0.20, 0.35, M.turban, 20);
-      const turbanBand = addMesh(headPivot, new T.TorusGeometry(0.405, 0.052, 8, 32), M.trim, "turban_trim");
-      turbanBand.position.set(0, 0.49, 0);
-      turbanBand.rotation.x = Math.PI / 2;
-      const turbanFold = box(headPivot, "turban_fold", -0.18, 0.59, 0.31, 0.12, 0.24, 0.035, M.trim, 0.025);
-      turbanFold.rotation.z = -0.35;
+      addEllipsoid(THREE, headPivot, 0, 0.48, -0.015, 0.49, 0.25, 0.43, turbanMat, true);
+      addEllipsoid(THREE, headPivot, 0, 0.62, -0.015, 0.37, 0.20, 0.35, turbanMat);
+      addShared(geos.turbanBand, trimMat, headPivot, 0, 0.49, 0, Math.PI / 2, 0, 0);
+      addShared(geos.turbanFold, trimMat, headPivot, -0.18, 0.59, 0.31, 0, 0, -0.35);
     }
 
     // کیف ابزار کنار کمر
-    const pouch = box(torso, "leather_tool_pouch", -0.40, -0.62, 0.43, 0.22, 0.28, 0.16, M.vest, 0.035);
-    pouch.rotation.z = -0.12;
-    box(torso, "pouch_flap", -0.40, -0.50, 0.53, 0.22, 0.09, 0.035, M.trim, 0.02);
+    addShared(geos.pouch, vestMat, torso, -0.40, -0.62, 0.43, 0, 0, -0.12);
+    addShared(geos.pouchFlap, trimMat, torso, -0.40, -0.50, 0.53);
 
     // ابزار نقش‌ها
     const leftArm = armPivots[0];
@@ -423,21 +383,16 @@ window.ABADINO_CITIZENS = (() => {
     const rightLeg = legPivots[1];
 
     if (role === "guard") {
-      const swordGroup = new T.Group();
+      const swordGroup = new THREE.Group();
       swordGroup.position.set(0.10, -1.16, 0.18);
       swordGroup.rotation.x = 0.92;
-      const blade = addMesh(swordGroup, new T.BoxGeometry(0.06, 1.75, 0.16), s.mats.steelMat, "sword_blade");
-      blade.position.y = 0.85;
-      addMesh(swordGroup, new T.BoxGeometry(0.10, 0.10, 0.50), s.mats.goldTrimMat, "sword_guard");
+      addShared(geos.swordBlade, mats.steelMat, swordGroup, 0, 0.85, 0);
+      addShared(geos.swordGuard, mats.goldTrimMat, swordGroup, 0, 0, 0);
       rightArm.add(swordGroup);
 
-      const shield = addMesh(leftArm, new T.CylinderGeometry(0.68, 0.68, 0.10, 16), s.mats.guardArmorMat, "shield");
-      shield.rotation.z = Math.PI * 0.5;
-      shield.position.set(-0.24, -0.95, 0.18);
+      addShared(geos.shield, mats.guardArmorMat, leftArm, -0.24, -0.95, 0.18, 0, 0, Math.PI * 0.5);
     } else if (role === "merchant") {
-      const staff = addMesh(rightArm, new T.CylinderGeometry(0.05, 0.06, 3.8, 10), s.mats.woodMat, "staff");
-      staff.position.set(0.10, -0.65, 0.22);
-      staff.rotation.x = 0.12;
+      addShared(geos.staff, mats.woodMat, rightArm, 0.10, -0.65, 0.22, 0.12, 0, 0);
     } else if (role === "worker") {
       leftArm.rotation.x = 0.55;
       rightArm.rotation.x = 0.55;
@@ -775,9 +730,12 @@ window.ABADINO_CITIZENS = (() => {
     if (h.head) h.head.rotation.z = Math.sin(t * 0.5) * 0.018;
   }
 
+  // حرکت دوطرفه کاروان‌ها داخل جاده:
+  // کاروان‌هایی که از راست می‌آیند (dir = -1) -> لاین بالایی جاده (z = -78)
+  // کاروان‌هایی که از چپ می‌آیند (dir = 1) -> لاین پایینی جاده (z = +78)
   function spawnCaravan(THREE, startX, dir = 1, size = "large") {
     const caravanGroup = new THREE.Group();
-    const laneZ = dir > 0 ? -55 : 55;
+    const laneZ = dir < 0 ? -78 : 78;
     const units = [];
 
     caravanGroup.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
@@ -830,13 +788,14 @@ window.ABADINO_CITIZENS = (() => {
     const count = isGroup ? (2 + Math.floor(Math.random() * 2)) : 1;
     const baseSpeed = 12 + Math.random() * 4;
     const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
-    const baseZ = (dir > 0 ? -28 : 28) + (Math.random() - 0.5) * 18;
+    // رهگذران هم در حاشیه لاین جهت خودشان حرکت می‌کنند (از راست در بالا، از چپ در پایین)
+    const baseZ = (dir < 0 ? -125 : 125) + (Math.random() - 0.5) * 24;
 
     for (let i = 0; i < count; i++) {
       const role = Math.random() > 0.72 ? "guard" : (Math.random() > 0.45 ? "merchant" : "worker");
       const human = createDetailedHuman(THREE, role);
       const wx = startX - dir * i * 11 + (Math.random() - 0.5) * 3;
-      const wz = baseZ + (Math.random() - 0.5) * 10;
+      const wz = baseZ + (Math.random() - 0.5) * 12;
       const wy = terrainHeightFn(wx, wz) + 0.35;
 
       human.mesh.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
@@ -870,10 +829,10 @@ window.ABADINO_CITIZENS = (() => {
     roadWalkers = [];
 
     spawnCaravan(THREE, -2400, 1, "large");
-    spawnCaravan(THREE, 17500, -1, "small");
+    spawnCaravan(THREE, 2400, -1, "large");
     spawnTimer = 38;
 
-    for (let k = 0; k < 10; k++) {
+    for (let k = 0; k < 12; k++) {
       const spreadX = (Math.random() - 0.5) * 76000;
       spawnRoadWalkers(THREE, spreadX);
     }
@@ -888,18 +847,18 @@ window.ABADINO_CITIZENS = (() => {
     if (!rootGroup.visible) return;
 
     spawnTimer -= dt;
-    if (spawnTimer <= 0 && caravans.length < 3) {
+    if (spawnTimer <= 0 && caravans.length < 4) {
       const dir = Math.random() > 0.5 ? 1 : -1;
       const size = Math.random() > 0.45 ? "large" : "small";
       const startX = dir > 0 ? -48000 : 48000;
       spawnCaravan(threeRef, startX, dir, size);
-      spawnTimer = 46 + Math.random() * 28;
+      spawnTimer = 42 + Math.random() * 26;
     }
 
     walkerSpawnTimer -= dt;
-    if (walkerSpawnTimer <= 0 && roadWalkers.length < 24) {
+    if (walkerSpawnTimer <= 0 && roadWalkers.length < 28) {
       spawnRoadWalkers(threeRef, null);
-      walkerSpawnTimer = 3.2 + Math.random() * 3.0;
+      walkerSpawnTimer = 3.0 + Math.random() * 2.8;
     }
 
     for (let i = caravans.length - 1; i >= 0; i--) {
