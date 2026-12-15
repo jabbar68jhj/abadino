@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | رابط کاربری سه‌بعدی سبک کلش، جزئیات جمعیت/کارگر/رضایت و کشوی گوشه چپ (village-hud.js)
-   - پنجره کامل تنظیمات و منو (صدا، گرافیک، ذخیره بازی، تهیه ویدیو از آبادی، تصویر یادگاری، راهنما، گزارش اشکال، بازگشت به منوی اصلی)
-   - دکمه ضربدر (✕) در بالای تمام پنجره‌ها برای بازگشت و ادامه بازی
+   - حذف گزینه تهیه ویدیو و چیدمان متقارن منو
+   - اتصال مستقیم تنظیمات گرافیک (روان / متعادل / بالا) به موتور رندر village.js
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -10,20 +10,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let modalEl = null;
   let popoverEl = null;
   let toastEl = null;
-  let recPillEl = null;
   let toastTimer = null;
   let unsubEco = null;
   let isDrawerOpen = false;
   let activePopover = null;
   let callbacks = {};
   let lastSavedTimeStr = "";
-
-  // متغیرهای ضبط ویدیو از آبادی
-  let mediaRecorder = null;
-  let recordedChunks = [];
-  let isRecordingVideo = false;
-  let recTimerInterval = null;
-  let recSeconds = 0;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 
@@ -230,7 +222,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* کشوی سقفی با ترنسفورم GPU کاملاً روان و بی‌تیک */
       .ab-drawer-corner {
         position:fixed; top:0; left:4px; z-index:65;
         direction:ltr;
@@ -271,21 +262,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         line-height:1.1; cursor:pointer;
         box-shadow:0 6px 14px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,255,255,0.5);
       }
-
-      /* نشانگر ضبط ویدیو */
-      .ab-rec-pill {
-        position:fixed; top:48px; left:50%; transform:translateX(-50%);
-        z-index:85; display:flex; align-items:center; gap:8px;
-        padding:6px 12px; border-radius:999px;
-        background:rgba(127, 29, 29, 0.94); border:1.5px solid #fca5a5;
-        color:#fff; font-size:11.5px; font-weight:800;
-        box-shadow:0 8px 22px rgba(0,0,0,0.65);
-      }
-      .ab-rec-dot {
-        width:9px; height:9px; border-radius:50%; background:#ef4444;
-        box-shadow:0 0 8px #ef4444; animation:abPulseRec 1s infinite;
-      }
-      @keyframes abPulseRec { 0%,100%{opacity:1} 50%{opacity:0.35} }
 
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
@@ -333,6 +309,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-menu-card:active { transform:scale(0.96); background:rgba(245,185,66,0.2); }
       .ab-menu-card .mc-title { font-size:12px; font-weight:900; color:#fde68a; }
       .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; line-height:1.4; }
+      .ab-menu-card.full-row { grid-column:1 / -1; align-items:center; text-align:center; }
       .ab-menu-card.danger { border-color:rgba(248,113,113,0.5); background:linear-gradient(180deg, rgba(185,28,28,0.28), rgba(127,29,29,0.14)); }
       .ab-menu-card.danger .mc-title { color:#fecaca; }
 
@@ -524,12 +501,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </button>
       </div>
 
-      <div class="ab-rec-pill ab-ptr ab-hidden" id="ab-rec-pill">
-        <span class="ab-rec-dot"></span>
-        <span id="ab-rec-time">در حال فیلم‌برداری از آبادی • ۰۰:۰۰</span>
-        <button class="ab-btn-dark" id="ab-rec-stop" style="padding:3px 9px;font-size:10.5px;">توقف و ذخیره</button>
-      </div>
-
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
 
       <div class="ab-modal-bg ab-ptr ab-hidden" id="ab-modal-bg">
@@ -542,14 +513,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     modalEl = hudRoot.querySelector("#ab-modal-bg");
     popoverEl = hudRoot.querySelector("#ab-popover");
     toastEl = hudRoot.querySelector("#ab-toast");
-    recPillEl = hudRoot.querySelector("#ab-rec-pill");
 
     syncDrawer(true);
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
-    hudRoot.querySelector("#ab-rec-stop").addEventListener("click", stopVillageVideoRecording);
 
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
@@ -639,79 +608,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
   }
 
-  // قابلیت تهیه ویدیو از صحنه سه‌بعدی آبادی
-  function startVillageVideoRecording() {
-    const canvas = document.getElementById("village-canvas");
-    if (!canvas || typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
-      toast("مرورگر این دستگاه از ضبط مستقیم ویدیو پشتیبانی نمی‌کند", true);
-      return;
-    }
-    if (isRecordingVideo) {
-      stopVillageVideoRecording();
-      return;
-    }
-
-    try {
-      const stream = canvas.captureStream(30);
-      const mimeTypes = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
-      const chosenMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || "";
-      recordedChunks = [];
-      mediaRecorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
-
-      mediaRecorder.ondataavailable = e => {
-        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-      };
-
-      mediaRecorder.onstop = () => {
-        clearInterval(recTimerInterval);
-        isRecordingVideo = false;
-        if (recPillEl) recPillEl.classList.add("ab-hidden");
-        if (!recordedChunks.length) return;
-
-        const blob = new Blob(recordedChunks, { type: chosenMime || "video/webm" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `abadino-village-${Date.now()}.webm`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        toast("ویدیوی آبادی آماده و دانلود شد!");
-      };
-
-      closeModal();
-      isRecordingVideo = true;
-      recSeconds = 0;
-      mediaRecorder.start(250);
-
-      if (recPillEl) {
-        recPillEl.classList.remove("ab-hidden");
-        hudRoot.querySelector("#ab-rec-time").textContent = "در حال فیلم‌برداری از آبادی • ۰۰:۰۰";
-      }
-
-      recTimerInterval = setInterval(() => {
-        recSeconds++;
-        const mm = String(Math.floor(recSeconds / 60)).padStart(2, "0");
-        const ss = String(recSeconds % 60).padStart(2, "0");
-        const timeEl = hudRoot && hudRoot.querySelector("#ab-rec-time");
-        if (timeEl) timeEl.textContent = `در حال فیلم‌برداری از آبادی • ${toFa(mm)}:${toFa(ss)}`;
-        if (recSeconds >= 30) stopVillageVideoRecording();
-      }, 1000);
-
-      toast("فیلم‌برداری آغاز شد (حداکثر ۳۰ ثانیه)");
-    } catch (e) {
-      toast("خطا در شروع فیلم‌برداری از صحنه", true);
-    }
-  }
-
-  function stopVillageVideoRecording() {
-    if (mediaRecorder && isRecordingVideo && mediaRecorder.state !== "inactive") {
-      mediaRecorder.stop();
-    }
-  }
-
-  // قابلیت ثبت تصویر یادگاری تمیز بدون منو
   function captureVillagePhoto() {
     const canvas = document.getElementById("village-canvas");
     if (!canvas) return;
@@ -746,7 +642,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // زیرپنجره راهنمای آبادی و آموزش
   function openVillageGuide() {
     const box = openModal("📜 راهنمای آبادی و آموزش", `
       <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
@@ -768,7 +663,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelector("#ab-guide-back").addEventListener("click", openQuickMenu);
   }
 
-  // زیرپنجره ارسال گزارش اشکال و پیشنهاد
   function openBugReportModal() {
     const box = openModal("🐞 ارسال گزارش اشکال / پیشنهاد", `
       <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;line-height:1.6;">
@@ -819,7 +713,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // پنجره تایید بازگشت به منوی اصلی بازی
   function confirmBackToMainMenu() {
     const box = openModal("🚪 بازگشت به منوی اصلی بازی", `
       <div style="font-size:12px;color:#f5ebd6;line-height:1.75;margin-bottom:12px;">
@@ -846,7 +739,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // پنجره اصلی تنظیمات و منو
   function openQuickMenu() {
     const st = getSettings();
     const saveSub = lastSavedTimeStr ? `آخرین ذخیره: ${toFa(lastSavedTimeStr)}` : "ذخیره فوری پیشرفت آبادی";
@@ -885,11 +777,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <span class="mc-sub">${saveSub}</span>
         </button>
 
-        <button class="ab-menu-card" id="ab-q-video">
-          <span class="mc-title">🎥 تهیه ویدیو از آبادی</span>
-          <span class="mc-sub">${isRecordingVideo ? "توقف ضبط فعلی" : "ضبط ویدیو از نمای آبادی"}</span>
-        </button>
-
         <button class="ab-menu-card" id="ab-q-photo">
           <span class="mc-title">📸 تصویر یادگاری</span>
           <span class="mc-sub">عکس تمام‌صفحه بدون منو</span>
@@ -905,7 +792,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <span class="mc-sub">ارسال باگ یا پیشنهاد به تیم ساخت</span>
         </button>
 
-        <button class="ab-menu-card danger" id="ab-q-mainmenu">
+        <button class="ab-menu-card danger full-row" id="ab-q-mainmenu">
           <span class="mc-title">🚪 بازگشت به منوی بازی</span>
           <span class="mc-sub">خروج به صفحه سرزمین و نظرسنجی</span>
         </button>
@@ -946,6 +833,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
         const cur = getSettings();
         cur.graphicsQuality = btn.dataset.q;
         saveSettings(cur);
+        if (window.ABADINO_VILLAGE && typeof window.ABADINO_VILLAGE.applyGraphicsQuality === "function") {
+          window.ABADINO_VILLAGE.applyGraphicsQuality(cur.graphicsQuality);
+        }
         toast(`کیفیت گرافیک روی حالت «${btn.textContent}» تنظیم شد`);
       });
     });
@@ -958,7 +848,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       openQuickMenu();
     });
 
-    box.querySelector("#ab-q-video").addEventListener("click", startVillageVideoRecording);
     box.querySelector("#ab-q-photo").addEventListener("click", captureVillagePhoto);
     box.querySelector("#ab-q-guide").addEventListener("click", openVillageGuide);
     box.querySelector("#ab-q-bug").addEventListener("click", openBugReportModal);
@@ -969,7 +858,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function showFirstTimeWelcome() { buildHUD(); }
   function showBuildingInspectCard() {}
   function close() {
-    if (isRecordingVideo) stopVillageVideoRecording();
     if (unsubEco) { unsubEco(); unsubEco = null; }
     if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
     hudRoot = null;
