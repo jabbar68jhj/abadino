@@ -11,6 +11,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let toastTimer = null;
   let unsubEco = null;
   let isDrawerOpen = false;
+  let drawerHasInteracted = false;
   let activePopover = null;
   let callbacks = {};
 
@@ -70,18 +71,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
           fill="url(#abOilG)" stroke="#e7e5e4" stroke-width="2.2" stroke-linejoin="round"/>
         <ellipse cx="15.5" cy="24.5" rx="2.6" ry="5" fill="rgba(255,255,255,0.34)" transform="rotate(-16 15.5 24.5)"/>
       </svg>`,
-    turquoiseGem: `
-      <svg viewBox="0 0 42 42">
-        <defs>
-          <linearGradient id="abTurqG" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#ccfbf1"/>
-            <stop offset="48%" stop-color="#14b8a6"/>
-            <stop offset="100%" stop-color="#115e59"/>
-          </linearGradient>
-        </defs>
-        <polygon points="21,3 36,14 30,37 12,37 6,14" fill="url(#abTurqG)" stroke="#f0fdfa" stroke-width="2.2" stroke-linejoin="round"/>
-        <polygon points="21,8.5 29.5,15.5 25.5,30.5 16.5,30.5 12.5,15.5" fill="rgba(255,255,255,0.3)"/>
-      </svg>`,
     pop: `
       <svg viewBox="0 0 30 30">
         <circle cx="11" cy="10" r="4.5" fill="#fde68a" stroke="#78350f" stroke-width="1.5"/>
@@ -89,7 +78,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <circle cx="20.5" cy="11.5" r="3.6" fill="#fef08a" stroke="#78350f" stroke-width="1.3"/>
         <path d="M15.5 24.5 C15.5 19.5 26.5 19.5 26.5 24.5 Z" fill="#d97706" stroke="#fef3c7" stroke-width="1.3"/>
       </svg>`,
-    // آیکون کاملاً واضح کارگر/بنا (چکش بنایی برجسته سبک کلش)
     worker: `
       <svg viewBox="0 0 32 32">
         <defs>
@@ -178,7 +166,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-right-stack {
         position:fixed; top:45px; right:12px;
         display:flex; flex-direction:column; gap:6px;
-        align-items:flex-start; /* در RTL یعنی چسبیده به لبه راست */
+        align-items:flex-start;
         z-index:50;
       }
       .ab-clash-bar {
@@ -214,22 +202,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* فیروزه دقیقاً زیر نفت و هم‌راستا با لبه راست */
-      .ab-gem-only {
-        position:relative; width:82px; height:21px; padding:0 18px 0 8px;
-        background:linear-gradient(180deg, #123634 0%, #071919 100%);
-        border:2px solid #2dd4bf; border-radius:9px;
-        box-shadow:0 5px 12px rgba(0,0,0,0.75), inset 0 1.5px 0 rgba(204,251,241,0.38);
-        display:flex; align-items:center; justify-content:center;
-        font-size:11px; font-weight:900; color:#ccfbf1;
-        text-shadow:0 1.5px 2px #000;
-      }
-
-      /* کشوی سقفی دقیقاً در گوشه بالا سمت چپ (فلش مشکی) */
+      /* کشوی سقفی دقیقاً در گوشه بالا سمت چپ */
       .ab-drawer-corner {
         position:fixed; top:0; left:4px; z-index:65;
-        direction:ltr; /* قفل کردن گیره دقیقاً در لبه چپ صفحه */
+        direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
+        transform:translateY(-168px);
+      }
+      .ab-drawer-corner.animated {
         transition:transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .ab-drawer-panel {
@@ -311,12 +291,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2500);
   }
 
-  function syncDrawer() {
+  function syncDrawer(withAnim = true) {
     const corner = hudRoot && hudRoot.querySelector("#ab-drawer-corner");
     const panel = hudRoot && hudRoot.querySelector("#ab-drawer-panel");
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
     if (!corner || !panel || !arrow) return;
-    const h = panel.offsetHeight || 155;
+
+    if (withAnim && drawerHasInteracted) {
+      corner.classList.add("animated");
+    } else {
+      corner.classList.remove("animated");
+    }
+
+    const h = panel.offsetHeight || 168;
     corner.style.transform = isDrawerOpen ? "translateY(0px)" : `translateY(-${h}px)`;
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
@@ -412,6 +399,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     injectStyles();
     const stage = document.getElementById("stage-village") || document.body;
 
+    isDrawerOpen = false;
+    drawerHasInteracted = false;
+
     hudRoot = document.createElement("div");
     hudRoot.id = "ab-hud-root";
     hudRoot.innerHTML = `
@@ -448,10 +438,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-clash-fill ab-fill-oil" id="ab-bar-oil" style="width:33%;"></div>
           <div class="ab-clash-val" id="ab-val-oil">۱۰۰</div>
         </div>
-        <div class="ab-gem-only" title="فیروزه">
-          <div class="ab-clash-ico">${SVG_ICONS.turquoiseGem}</div>
-          <span id="ab-val-gem">۲۵</span>
-        </div>
       </div>
 
       <!-- کشوی سقفی گوشه بالا سمت چپ -->
@@ -481,7 +467,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl = hudRoot.querySelector("#ab-popover");
     toastEl = hudRoot.querySelector("#ab-toast");
 
-    requestAnimationFrame(syncDrawer);
+    syncDrawer(false);
+    requestAnimationFrame(() => syncDrawer(false));
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
@@ -489,14 +476,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
+      drawerHasInteracted = true;
       isDrawerOpen = !isDrawerOpen;
-      syncDrawer();
+      syncDrawer(true);
     });
 
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => {
       btn.addEventListener("click", () => {
+        drawerHasInteracted = true;
         isDrawerOpen = false;
-        syncDrawer();
+        syncDrawer(true);
         const act = btn.dataset.act;
         if (act === "market") openMarket();
         else if (act === "treasury") openTreasury();
@@ -533,8 +522,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     hudRoot.querySelector("#ab-bar-oil").style.width = `${Math.max(8, fuelPct)}%`;
     hudRoot.querySelector("#ab-val-oil").textContent = toFa(st.fuel);
-
-    hudRoot.querySelector("#ab-val-gem").textContent = toFa(st.turquoise);
 
     const freeBuilders = Math.max(0, st.buildersTotal - st.buildersBusy);
     hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population)}/${toFa(st.populationCap)}`;
