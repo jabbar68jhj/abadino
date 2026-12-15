@@ -1,9 +1,8 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال، رودخانه، مسیر فرضی کاروان و آب‌وهوا
-   - کوه‌ها قهوه‌ای تیره‌تر و خاکستری سنگی (کاملاً مجزا از خاک دشت)
-   - کوه‌پایه‌ها با رنگ میانی بین خاک دشت و کوه‌ها و شیب تدریجی
-   - در نمای دور هیچ خط یا سفره‌ای به عنوان جاده دیده نمی‌شود؛ در زوم نزدیک شیار چرخ و رد پا ظاهر می‌شود
-   - مسیر فرضی کاروان‌ها غیرقابل ساخت‌وساز است (موقع کاشتن سازه قرمز می‌زند)
+   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال با برف، رودخانه، جاده تلفیقی و آب‌وهوا
+   - جاده وسط با عرض نصف‌شده، رنگ خاکی کمی متفاوت و لبه‌های نامنظم و محو (تلفیق‌شده با زمین)
+   - کوه‌های قهوه‌ای تیره و خاکستری با برف روی نوک قله‌ها و بخش‌هایی از میانه کوه
+   - مسیر فرضی کاروان‌ها غیرقابل ساخت‌وساز است
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -79,12 +78,12 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  // محدوده فرضی مسیر عبور کاروان‌ها (برای جلوگیری از ساخت‌وساز و قرار دادن شیارها)
+  // محدوده مسیر عبور کاروان‌ها (عرض نصف‌شده نسبت به قبل)
   function getRoadFactor(x, z) {
     const absX = Math.abs(x - VALLEY_CENTER_X);
     const dz = Math.abs(z - VALLEY_CENTER_Z);
-    const roadHalfWidth = 175;
-    const roadEdgeSoft = 240;
+    const roadHalfWidth = 88;
+    const roadEdgeSoft = 135;
     const roadFadeStart = 38000;
     const roadFadeEnd = 51000;
 
@@ -126,7 +125,6 @@ window.ABADINO_TERRAIN = (() => {
     return Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
   }
 
-  // مسیر فرضی کاروان‌ها غیرقابل ساخت‌وساز است (هنگام کاشتن سازه قرمز می‌زند)
   function isPointBuildable(x, z) {
     if (getRoadFactor(x, z) > 0.08) return false;
     return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -42000 && z <= 46000;
@@ -141,7 +139,6 @@ window.ABADINO_TERRAIN = (() => {
       h += sqBorder * 14;
     }
 
-    // کوه‌پایه پهن‌تر و با شیب ملایم‌تر قبل از رشته‌کوه شمال
     const foothillStartZ = -18000;
     const foothillPeakZ = -46000;
     if (z < foothillStartZ) {
@@ -411,61 +408,93 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  // ساخت شیارهای چرخ گاری و رد پای کاروان‌ها (فقط در زوم نزدیک دیده می‌شوند، بدون خط سفره‌ای در دورنما)
-  function buildRoadTracks(THREE, scene) {
+  // ساخت مسیر خاکی تلفیق‌شده با زمین (عرض نصف‌شده، لبه‌های نامنظم و محو، شیار چرخ و رد پا)
+  function buildRoadTracks(THREE, scene, maxAniso) {
     roadTracksGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    const rutGeo = new THREE.PlaneGeometry(58, 4.2);
-    rutGeo.rotateX(-Math.PI * 0.5);
-    const rutMat = new THREE.MeshBasicMaterial({
-      color: 0x7a572a,
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2
+    // بافت خاکی با لبه‌های نامنظم و محو برای تلفیق کامل با زمین (بدون خط صاف و بدون رنگ سفید)
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 512, 256);
+
+    for (let x = 0; x < 512; x += 2) {
+      const topEdge = 46 + Math.sin(x * 0.045) * 14 + Math.cos(x * 0.11) * 8;
+      const botEdge = 210 + Math.cos(x * 0.05) * 14 + Math.sin(x * 0.09) * 8;
+      const grad = g.createLinearGradient(0, topEdge, 0, botEdge);
+      grad.addColorStop(0.0, "rgba(138, 102, 54, 0.0)");
+      grad.addColorStop(0.22, "rgba(138, 102, 54, 0.26)");
+      grad.addColorStop(0.5, "rgba(128, 92, 46, 0.34)");
+      grad.addColorStop(0.78, "rgba(138, 102, 54, 0.26)");
+      grad.addColorStop(1.0, "rgba(138, 102, 54, 0.0)");
+      g.fillStyle = grad;
+      g.fillRect(x, topEdge, 2, botEdge - topEdge);
+    }
+
+    // شیارهای چرخ گاری روی بافت
+    const rutYs = [86, 100, 156, 170];
+    rutYs.forEach(ry => {
+      g.strokeStyle = "rgba(92, 62, 28, 0.32)";
+      g.lineWidth = 4.5;
+      g.beginPath();
+      for (let x = 0; x <= 512; x += 16) {
+        const y = ry + Math.sin(x * 0.04 + ry) * 3.5;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
     });
 
-    const printGeo = new THREE.CircleGeometry(2.3, 6);
+    const roadTex = new THREE.CanvasTexture(c);
+    roadTex.wrapS = THREE.RepeatWrapping;
+    roadTex.wrapT = THREE.ClampToEdgeWrapping;
+    roadTex.repeat.set(160, 1);
+    roadTex.anisotropy = maxAniso;
+
+    // نوار خاکی با عرض نصف‌شده (185 واحد کل عرض، محوشونده در لبه‌ها)
+    const ribbonGeo = new THREE.PlaneGeometry(92000, 185, 220, 1);
+    ribbonGeo.rotateX(-Math.PI * 0.5);
+    const rPos = ribbonGeo.attributes.position;
+    for (let i = 0; i < rPos.count; i++) {
+      const wx = rPos.getX(i);
+      const wz = rPos.getZ(i);
+      rPos.setY(i, getTerrainHeight(wx, wz) + 0.35);
+    }
+    ribbonGeo.computeVertexNormals();
+
+    const roadRibbon = new THREE.Mesh(
+      ribbonGeo,
+      new THREE.MeshBasicMaterial({
+        map: roadTex,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
+      })
+    );
+    freezeStatic(roadRibbon);
+    roadTracksGroup.add(roadRibbon);
+
+    // رد پای اسب‌ها، شترها و رهگذران در طول مسیر نصف‌شده
+    const printGeo = new THREE.CircleGeometry(1.8, 6);
     printGeo.rotateX(-Math.PI * 0.5);
     const printMat = new THREE.MeshBasicMaterial({
       color: 0x694922,
       transparent: true,
-      opacity: 0.30,
+      opacity: 0.28,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2
+      polygonOffsetFactor: -3
     });
 
-    // ۴ خط شیار چرخ گاری در لاین‌های رفت و برگشت کاروان‌ها
-    const rutLanes = [-102, -88, 88, 102];
-    const rutCount = 2600;
-    const ruts = new THREE.InstancedMesh(rutGeo, rutMat, rutCount);
-    let rIdx = 0;
-
-    for (let i = 0; i < rutCount; i++) {
-      const rx = (Math.random() - 0.5) * 86000;
-      const laneZ = rutLanes[i % rutLanes.length] + (Math.random() - 0.5) * 6;
-      const ry = getTerrainHeight(rx, laneZ) + 0.25;
-      dummy.position.set(rx, ry, laneZ);
-      dummy.rotation.set(0, (Math.random() - 0.5) * 0.08, 0);
-      dummy.scale.set(0.8 + Math.random() * 0.9, 1, 0.75 + Math.random() * 0.6);
-      dummy.updateMatrix();
-      ruts.setMatrixAt(rIdx++, dummy.matrix);
-    }
-    ruts.instanceMatrix.needsUpdate = true;
-    freezeStatic(ruts);
-    roadTracksGroup.add(ruts);
-
-    // رد پای اسب‌ها، شترها و رهگذران در طول مسیر
-    const printCount = 3200;
+    const printCount = 2600;
     const prints = new THREE.InstancedMesh(printGeo, printMat, printCount);
     for (let i = 0; i < printCount; i++) {
       const px = (Math.random() - 0.5) * 86000;
-      const pz = (Math.random() - 0.5) * 240;
-      const py = getTerrainHeight(px, pz) + 0.25;
-      const sc = 0.65 + Math.random() * 1.1;
+      const pz = (Math.random() - 0.5) * 125;
+      const py = getTerrainHeight(px, pz) + 0.45;
+      const sc = 0.65 + Math.random() * 1.0;
       dummy.position.set(px, py, pz);
       dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
       dummy.scale.set(sc * 1.2, 1, sc * 0.85);
@@ -749,7 +778,6 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // خاک دشت
     const cSquareEdge = new THREE.Color(0x9e763c);
     const cPlain = new THREE.Color(0xc9a462);
     const cPlainSoil = new THREE.Color(0xb89050);
@@ -759,12 +787,13 @@ window.ABADINO_TERRAIN = (() => {
     const cForestFloor = new THREE.Color(0x366322);
     const cRiverBed = new THREE.Color(0x7d643c);
 
-    // کوه‌پایه (رنگ میانی بین خاک دشت و قهوه‌ای کوه‌ها) + کوه‌های قهوه‌ای تیره‌تر و خاکستری سنگی
+    // کوه‌پایه + کوه‌های قهوه‌ای تیره و خاکستری + برف روی قله‌ها و میانه کوه‌ها
     const cFoothillMid = new THREE.Color(0x9a774b);
     const cFoothillGreen = new THREE.Color(0x5a7538);
     const cMountainBrown = new THREE.Color(0x5e4028);
     const cMountainDarkBrown = new THREE.Color(0x4d3421);
     const cMountainGray = new THREE.Color(0x63646b);
+    const cMountainSnow = new THREE.Color(0xf2f0eb);
 
     const tmpCol = new THREE.Color();
     const mtnCol = new THREE.Color();
@@ -803,17 +832,25 @@ window.ABADINO_TERRAIN = (() => {
         const n = noise2D(wx * 0.0005, wz * 0.0005);
         tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.55);
 
-        // کوه‌پایه با رنگ میانی بین خاک دشت و کوه‌های قهوه‌ای
         const foothillBlend = smoothstep(25, 450, y);
         const greenPatch = smoothstep(0.42, 0.78, organicNoise) * (1 - smoothstep(450, 1400, y));
         fhCol.copy(cFoothillMid).lerp(cFoothillGreen, greenPatch * 0.32);
         tmpCol.lerp(fhCol, foothillBlend);
 
-        // کوه‌ها کاملاً قهوه‌ای تیره‌تر و مجزا از دشت با رگه‌های خاکستری سنگی
         const mtnBlend = smoothstep(380, 1550, y);
         const rockMix = noise2D(wx * 0.00032, wz * 0.00032);
         mtnCol.copy(cMountainBrown).lerp(cMountainDarkBrown, smoothstep(0.3, 0.8, organicNoise) * 0.6);
         mtnCol.lerp(cMountainGray, smoothstep(0.45, 0.85, rockMix) * 0.55);
+
+        // برف روی نوک قله‌ها و لکه‌های برفی در میانه کوه‌ها
+        const snowNoise = fbm(wx * 0.00038, wz * 0.00038, 3);
+        const peakSnow = smoothstep(2850, 4150, y);
+        const midSnowPatch = smoothstep(1850, 2900, y) * smoothstep(0.56, 0.78, snowNoise) * 0.65;
+        const totalSnow = Math.min(0.95, Math.max(peakSnow, midSnowPatch));
+        if (totalSnow > 0.01) {
+          mtnCol.lerp(cMountainSnow, totalSnow);
+        }
+
         tmpCol.lerp(mtnCol, mtnBlend);
       } else {
         const n = noise2D(wx * 0.0005, wz * 0.0005);
@@ -902,7 +939,7 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(waterShimmerMesh);
     scene.add(waterShimmerMesh);
 
-    buildRoadTracks(THREE, scene);
+    buildRoadTracks(THREE, scene, maxAniso);
     buildSouthVastForest(THREE, scene, habitableHalfSize);
     buildEnvironmentDetails(THREE, scene, habitableHalfSize);
     buildWeatherEffects(THREE, scene);
@@ -925,8 +962,7 @@ window.ABADINO_TERRAIN = (() => {
     } = opts;
 
     if (detailPropsGroup) detailPropsGroup.visible = camDist < 55000;
-    // شیارها و رد پای کاروان‌ها فقط هنگام زوم نزدیک دیده می‌شوند (در دورنما کاملاً مخفی)
-    if (roadTracksGroup) roadTracksGroup.visible = camDist < 14000;
+    if (roadTracksGroup) roadTracksGroup.visible = camDist < 16000;
 
     if (waterMesh && waterMesh.material && waterMesh.material.map) {
       waterMesh.material.map.offset.x -= dt * 0.42;
