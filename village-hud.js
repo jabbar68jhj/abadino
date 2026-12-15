@@ -1,7 +1,8 @@
 /* =========================================================
-   آبادینو | رابط کاربری سه‌بعدی سبک کلش، جزئیات جمعیت/کارگر/رضایت و کشوی گوشه چپ (village-hud.js)
-   - حذف گزینه تهیه ویدیو و چیدمان متقارن منو
-   - اتصال مستقیم تنظیمات گرافیک (روان / متعادل / بالا) به موتور رندر village.js
+   آبادینو | رابط کاربری سه‌بعدی سبک کلش، کشوی گرانیتی-نئونی و پنجره‌های کامل (village-hud.js)
+   - کشوی گوشه بالا با طراحی گرانیتی تیره، کادرهای برجسته و درخشش نئونی طلایی-فیروزه‌ای
+   - ۵ گزینه کشو: تنظیمات و منو، دیوان کدخدا، کاروان‌سرا و تجارت، آبادی‌ها و همسایگان، نقشه زمین‌های آبادی
+   - نوار منابع ۵ ردیفی (سطح، سکه، آب، نفت، خزانه و انبار) با جزئیات کامل روی کلیک هر مورد
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -73,6 +74,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
           fill="url(#abOilG)" stroke="#e7e5e4" stroke-width="2.2" stroke-linejoin="round"/>
         <ellipse cx="15.5" cy="24.5" rx="2.6" ry="5" fill="rgba(255,255,255,0.34)" transform="rotate(-16 15.5 24.5)"/>
       </svg>`,
+    warehouse: `
+      <svg viewBox="0 0 42 42">
+        <defs>
+          <linearGradient id="abBoxG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fcd34d"/>
+            <stop offset="50%" stop-color="#d97706"/>
+            <stop offset="100%" stop-color="#78350f"/>
+          </linearGradient>
+        </defs>
+        <polygon points="21,4 37,12.5 37,29.5 21,38 5,29.5 5,12.5" fill="url(#abBoxG)" stroke="#fef3c7" stroke-width="2.2" stroke-linejoin="round"/>
+        <polyline points="5,12.5 21,21 37,12.5" fill="none" stroke="#fef3c7" stroke-width="2"/>
+        <line x1="21" y1="21" x2="21" y2="38" stroke="#fef3c7" stroke-width="2"/>
+      </svg>`,
     pop: `
       <svg viewBox="0 0 30 30">
         <circle cx="11" cy="10" r="4.5" fill="#fde68a" stroke="#78350f" stroke-width="1.5"/>
@@ -139,6 +153,61 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } catch (e) {}
   }
 
+  function getCaravanData() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "null");
+      if (saved && Array.isArray(saved.incoming)) return saved;
+    } catch (e) {}
+    return {
+      incoming: [
+        { id: "cv1", from: "آبادی نیشابور", cargo: "۸۰ تخته چوب گردو و ۴۰ خشت پخته", etaMin: 6, status: "در مسیر جاده شرقی" },
+        { id: "cv2", from: "کاروان‌سرای سبزوار", cargo: "۶۰ گونی گندم و ۱۵ طاقه ابریشم", etaMin: 14, status: "عبور از گردنه" }
+      ],
+      outgoing: []
+    };
+  }
+
+  function saveCaravanData(data) {
+    try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(data)); } catch (e) {}
+  }
+
+  function getVillagesData() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null");
+      if (saved && Array.isArray(saved.list)) return saved;
+    } catch (e) {}
+    return {
+      list: [
+        { id: "v1", name: "فیروزآباد", chief: "کدخدا بهرام", level: 4, pop: 68, status: "هم‌پیمان", online: true, specialty: "چوب و نجاری" },
+        { id: "v2", name: "نیشابور کهن", chief: "کدخدا سهراب", level: 6, pop: 112, status: "بی‌طرف", online: true, specialty: "فیروزه و ابریشم" },
+        { id: "v3", name: "سبزوار", chief: "کدخدا فرهاد", level: 3, pop: 45, status: "بی‌طرف", online: false, specialty: "گندم و نان" },
+        { id: "v4", name: "جاجرم", chief: "کدخدا رستم", level: 5, pop: 84, status: "هم‌پیمان", online: true, specialty: "خشت و سفال" },
+        { id: "v5", name: "اسفراین", chief: "کدخدا کاوه", level: 2, pop: 29, status: "بی‌طرف", online: false, specialty: "دام و پشم" }
+      ],
+      chats: {
+        v1: [
+          { from: "کدخدا بهرام", text: "درود بر کدخدای آبادینو! اگر چوب نیاز داشتید کاروان بفرستیم.", time: "۱۰:۲۰" }
+        ]
+      }
+    };
+  }
+
+  function saveVillagesData(data) {
+    try { localStorage.setItem("abadino_neighbors_v1", JSON.stringify(data)); } catch (e) {}
+  }
+
+  function getLandOwnership() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("abadino_lands_v1") || "null");
+      if (saved && Array.isArray(saved.unlockedIds)) return saved;
+    } catch (e) {}
+    return { unlockedIds: ["center_core", "north_plain", "south_plain"] };
+  }
+
+  function saveLandOwnership(data) {
+    try { localStorage.setItem("abadino_lands_v1", JSON.stringify(data)); } catch (e) {}
+  }
+
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style");
@@ -183,6 +252,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.75)); }
       .ab-sep { width:1.5px; height:14px; background:linear-gradient(180deg, transparent, rgba(245,185,66,0.55), transparent); }
 
+      /* نوار منابع ۵ ردیفی کلیک‌پذیر */
       .ab-right-stack {
         position:fixed; top:45px; right:12px;
         display:flex; flex-direction:column; gap:6px;
@@ -190,12 +260,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         z-index:50;
       }
       .ab-clash-bar {
-        position:relative; width:116px; height:21px;
+        position:relative; width:118px; height:21px;
         background:linear-gradient(180deg, #130c07 0%, #2a1d13 100%);
         border:2px solid #8a6234; border-radius:9px;
         box-shadow:0 5px 12px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.92), 0 0 0 1px rgba(0,0,0,0.5);
         padding:2px; display:flex; align-items:center;
+        cursor:pointer; transition:transform 0.12s ease, border-color 0.15s ease;
       }
+      .ab-clash-bar:active { transform:scale(0.95); border-color:#fde047; }
       .ab-clash-fill {
         position:relative; height:100%; border-radius:6px;
         transition:width 0.3s ease;
@@ -210,10 +282,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-fill-coin { background:linear-gradient(180deg, #fde047, #ca8a04); }
       .ab-fill-water { background:linear-gradient(180deg, #67e8f9, #0284c7); }
       .ab-fill-oil { background:linear-gradient(180deg, #a8a29e, #292524); }
+      .ab-fill-storage { background:linear-gradient(180deg, #f59e0b, #92400e); }
 
       .ab-clash-val {
         position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-        padding-right:12px; font-size:10.5px; font-weight:900; color:#fff;
+        padding-right:12px; font-size:10px; font-weight:900; color:#fff;
         text-shadow:0 1.5px 2px #000, 0 0 4px #000; z-index:2;
       }
       .ab-clash-ico {
@@ -222,50 +295,168 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
+      /* =========================================================
+         کشوی گرانیتی-نئونی خاص و پرجزئیات (Granite + Neon Cyber-Royal)
+         ========================================================= */
       .ab-drawer-corner {
-        position:fixed; top:0; left:4px; z-index:65;
+        position:fixed; top:0; left:6px; z-index:65;
         direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
-        transform:translate3d(0, -172px, 0);
-        transition:transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+        transform:translate3d(0, -320px, 0);
+        transition:transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
         will-change:transform;
         backface-visibility:hidden;
       }
       .ab-drawer-corner.open {
         transform:translate3d(0, 0, 0);
       }
+
+      /* بدنه کشو با بافت گرانیتی، قاب دوگانه طلایی-نئونی و نورپردازی داخلی */
       .ab-drawer-panel {
         direction:rtl;
-        display:flex; flex-direction:column; gap:5px;
-        padding:8px;
-        background:linear-gradient(180deg, #382515, #180f08);
-        border:2px solid #eab346; border-top:none;
-        border-radius:0 0 14px 14px;
-        box-shadow:0 14px 30px rgba(0,0,0,0.82), inset 0 1px 0 rgba(255,245,205,0.28);
+        position:relative;
+        width:228px;
+        display:flex; flex-direction:column; gap:7px;
+        padding:11px 10px 12px;
+        background:
+          radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.14), transparent 55%),
+          radial-gradient(circle at 85% 80%, rgba(245, 158, 11, 0.16), transparent 60%),
+          repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 6px),
+          linear-gradient(180deg, #242124 0%, #151316 55%, #0c0b0d 100%);
+        border:2px solid #eab308;
+        border-top:none;
+        border-radius:0 0 18px 18px;
+        box-shadow:
+          0 18px 38px rgba(0, 0, 0, 0.92),
+          0 0 18px rgba(234, 179, 8, 0.32),
+          0 0 28px rgba(56, 189, 248, 0.22),
+          inset 0 0 0 1.5px rgba(56, 189, 248, 0.45),
+          inset 0 -8px 18px rgba(0, 0, 0, 0.7);
       }
-      .ab-drawer-item {
-        padding:7px 12px; border-radius:10px;
-        background:linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03));
-        border:1.5px solid rgba(245,185,66,0.48);
-        color:#fff8e7; font-family:inherit; font-size:11.5px; font-weight:800;
-        cursor:pointer; text-align:right; white-space:nowrap;
-        box-shadow:0 3px 7px rgba(0,0,0,0.4);
-      }
-      .ab-drawer-item:active { background:rgba(245,185,66,0.26); transform:scale(0.97); }
-      .ab-drawer-knob {
-        margin-left:0;
-        padding:3px 10px 4px;
-        background:linear-gradient(180deg, #f0a535 0%, #a85a0c 60%, #7c3f06 100%);
-        border:2px solid #fef08a; border-top:none;
-        border-radius:0 0 11px 11px;
-        color:#fffbeb; font-family:inherit; font-size:11px; font-weight:900;
-        line-height:1.1; cursor:pointer;
-        box-shadow:0 6px 14px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,255,255,0.5);
+      .ab-drawer-panel::before {
+        content:""; position:absolute; left:14px; right:14px; bottom:3px; height:2px;
+        border-radius:999px;
+        background:linear-gradient(90deg, transparent, #38bdf8, #fde047, #38bdf8, transparent);
+        box-shadow:0 0 8px #38bdf8;
       }
 
+      .ab-drawer-header {
+        display:flex; align-items:center; justify-content:space-between;
+        padding:2px 4px 6px;
+        border-bottom:1px solid rgba(250, 204, 21, 0.28);
+        font-size:10.5px; font-weight:900; color:#fde047;
+        text-shadow:0 0 8px rgba(250, 204, 21, 0.55);
+      }
+      .ab-drawer-badge {
+        padding:1px 6px; border-radius:6px;
+        background:rgba(56, 189, 248, 0.16);
+        border:1px solid rgba(56, 189, 248, 0.55);
+        color:#7dd3fc; font-size:9px;
+        box-shadow:0 0 8px rgba(56, 189, 248, 0.35);
+      }
+
+      /* کارت‌های گرانیتی-نئونی هر گزینه کشو */
+      .ab-drawer-item {
+        position:relative;
+        display:flex; align-items:center; gap:9px;
+        padding:8px 10px 8px 9px;
+        border-radius:12px;
+        background:
+          linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.015) 50%, rgba(0,0,0,0.35) 100%),
+          linear-gradient(180deg, #2d292e 0%, #19171a 100%);
+        border:1.5px solid rgba(234, 179, 8, 0.45);
+        box-shadow:
+          0 5px 12px rgba(0, 0, 0, 0.65),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2),
+          inset 0 0 10px rgba(0, 0, 0, 0.55);
+        color:#fffbeb; font-family:inherit;
+        cursor:pointer; text-align:right;
+        overflow:hidden;
+        transition:transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      /* نوار نئونی عمودی کنار هر گزینه */
+      .ab-drawer-item::before {
+        content:""; position:absolute; top:6px; bottom:6px; right:3px; width:3px;
+        border-radius:999px;
+        background:var(--neon-col, #38bdf8);
+        box-shadow:0 0 8px var(--neon-col, #38bdf8), 0 0 14px var(--neon-col, #38bdf8);
+      }
+
+      /* درخشش مورب ظریف روی سطح گرانیتی */
+      .ab-drawer-item::after {
+        content:""; position:absolute; inset:0;
+        background:linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.09) 50%, transparent 65%);
+        pointer-events:none;
+      }
+
+      .ab-drawer-item:active {
+        transform:scale(0.96);
+        border-color:var(--neon-col, #fde047);
+        box-shadow:
+          0 0 14px var(--neon-col, rgba(250,204,21,0.55)),
+          inset 0 0 12px rgba(255,255,255,0.14);
+      }
+
+      .ab-di-ico {
+        width:28px; height:28px; flex-shrink:0;
+        display:flex; align-items:center; justify-content:center;
+        border-radius:9px; font-size:15px;
+        background:radial-gradient(circle at 30% 30%, rgba(255,255,255,0.16), rgba(0,0,0,0.55));
+        border:1px solid rgba(255,255,255,0.22);
+        box-shadow:0 0 10px rgba(0,0,0,0.6), inset 0 0 6px var(--neon-col, rgba(56,189,248,0.35));
+      }
+      .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
+      .ab-di-title {
+        font-size:11.5px; font-weight:900; color:#fff8e7;
+        text-shadow:0 1px 2px #000;
+        white-space:nowrap;
+      }
+      .ab-di-sub {
+        font-size:9.3px; font-weight:600; color:#cbd5e1;
+        white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      }
+
+      /* گیره کشو با طراحی مدال گرانیتی-نئونی برجسته */
+      .ab-drawer-knob {
+        position:relative;
+        margin-left:8px;
+        padding:5px 14px 6px;
+        display:flex; align-items:center; gap:5px;
+        background:
+          radial-gradient(circle at 50% 0%, rgba(254, 240, 138, 0.35), transparent 70%),
+          linear-gradient(180deg, #29252c 0%, #161418 65%, #0b0a0c 100%);
+        border:2px solid #facc15;
+        border-top:none;
+        border-radius:0 0 14px 14px;
+        color:#fef08a; font-family:inherit; font-size:11px; font-weight:900;
+        line-height:1; cursor:pointer;
+        box-shadow:
+          0 8px 18px rgba(0, 0, 0, 0.85),
+          0 0 14px rgba(250, 204, 21, 0.45),
+          0 0 22px rgba(56, 189, 248, 0.28),
+          inset 0 -2px 5px rgba(56, 189, 248, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        transition:transform 0.14s ease, box-shadow 0.18s ease;
+      }
+      .ab-drawer-knob:active {
+        transform:translateY(1px) scale(0.95);
+        box-shadow:0 4px 12px rgba(0,0,0,0.8), 0 0 20px rgba(56,189,248,0.75);
+      }
+      .ab-knob-dot {
+        width:6px; height:6px; border-radius:50%;
+        background:#38bdf8;
+        box-shadow:0 0 8px #38bdf8, 0 0 12px #38bdf8;
+      }
+      #ab-drawer-arrow {
+        color:#fde047;
+        text-shadow:0 0 8px rgba(253, 224, 71, 0.8);
+      }
+
+      /* پاپ‌آپ‌ها و مودال‌ها */
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
-        width:min(310px, 88vw); z-index:70;
+        width:min(320px, 90vw); z-index:70;
         background:linear-gradient(180deg, #332214 0%, #191009 100%);
         border:2px solid #eab346; border-radius:16px;
         padding:12px 14px; color:#fff8e7;
@@ -277,8 +468,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
       .ab-pop-title { font-size:13.5px; font-weight:900; color:#fde047; display:flex; align-items:center; gap:6px; }
       .ab-pop-close {
-        width:24px; height:24px; border-radius:8px; border:1px solid rgba(245,185,66,0.45);
-        background:rgba(255,255,255,0.08); color:#fff; font-size:12px; cursor:pointer;
+        width:26px; height:26px; border-radius:8px; border:1px solid rgba(245,185,66,0.45);
+        background:rgba(255,255,255,0.08); color:#fff; font-size:13px; font-weight:900; cursor:pointer;
       }
       .ab-pop-row {
         display:flex; justify-content:space-between; align-items:center;
@@ -290,13 +481,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-pop-note { margin-top:7px; font-size:11px; color:#e7dcc8; line-height:1.65; background:rgba(0,0,0,0.25); padding:6px 8px; border-radius:9px; }
 
       .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.76); display:flex; align-items:center; justify-content:center; padding:14px; z-index:90; backdrop-filter:blur(2px); }
-      .ab-modal-box { width:100%; max-width:440px; max-height:84vh; overflow-y:auto; background:linear-gradient(180deg, #322215, #150f0a); border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 50px rgba(0,0,0,0.88), inset 0 1.5px 0 rgba(255,242,195,0.28); }
+      .ab-modal-box { width:100%; max-width:450px; max-height:85vh; overflow-y:auto; background:linear-gradient(180deg, #322215, #150f0a); border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 50px rgba(0,0,0,0.88), inset 0 1.5px 0 rgba(255,242,195,0.28); }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(245,185,66,0.28); padding-bottom:9px; }
       .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
       .ab-close-x { width:32px; height:32px; border-radius:10px; border:1.5px solid rgba(245,185,66,0.55); background:linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04)); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; display:flex; align-items:center; justify-content:center; }
       .ab-close-x:active { transform:scale(0.92); }
       .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:12px; background:rgba(255,255,255,0.055); border:1px solid rgba(245,185,66,0.16); margin-bottom:7px; font-size:12px; }
       .ab-sec-label { font-size:11px; font-weight:800; color:#facc15; margin:6px 2px 6px; opacity:0.9; }
+      .ab-tabs { display:flex; gap:6px; margin-bottom:10px; }
+      .ab-tab-btn { flex:1; padding:7px 6px; border-radius:10px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-tab-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
+
       .ab-menu-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
       .ab-menu-card {
         display:flex; flex-direction:column; align-items:flex-start; gap:4px;
@@ -319,14 +514,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-seg-btn { padding:4px 8px; border-radius:8px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
       .ab-seg-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
 
-      .ab-textarea, .ab-select {
-        width:100%; padding:9px 10px; border-radius:11px;
-        background:rgba(12,8,5,0.75); border:1.5px solid rgba(245,185,66,0.4);
+      .ab-textarea, .ab-select, .ab-input {
+        width:100%; padding:8px 10px; border-radius:11px;
+        background:rgba(12,8,5,0.78); border:1.5px solid rgba(245,185,66,0.4);
         color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px;
       }
-      .ab-btn-gold { padding:7px 13px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.45); }
-      .ab-btn-dark { padding:7px 13px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
-      .ab-btn-danger { padding:7px 13px; border-radius:10px; border:1px solid #fca5a5; background:linear-gradient(180deg, #dc2626, #991b1b); color:#fff; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
+      .ab-btn-gold { padding:7px 12px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.45); }
+      .ab-btn-dark { padding:7px 12px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-btn-danger { padding:7px 12px; border-radius:10px; border:1px solid #fca5a5; background:linear-gradient(180deg, #dc2626, #991b1b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:99; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
       .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
     `;
@@ -347,7 +542,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
     if (!corner || !panel || !arrow) return;
 
-    const h = panel.offsetHeight || 172;
+    const h = panel.offsetHeight || 320;
     if (instant) {
       corner.style.transition = "none";
       corner.style.transform = isDrawerOpen ? "translate3d(0, 0, 0)" : `translate3d(0, -${h}px, 0)`;
@@ -446,6 +641,48 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl.classList.remove("ab-hidden");
   }
 
+  function openResourceModal(resKey) {
+    if (!window.ABADINO_ECONOMY) return;
+    const eco = window.ABADINO_ECONOMY;
+    const st = eco.getState();
+
+    if (resKey === "storage") {
+      openTreasury();
+      return;
+    }
+
+    if (resKey === "level") {
+      openModal(`⭐ سطح آبادی (سطح ${toFa(st.level)})`, `
+        <div class="ab-row-item"><span>امتیاز تجربه فعلی</span><strong>${toFa(st.xp)} / ${toFa(st.xpNext)}</strong></div>
+        <div class="ab-row-item"><span>تعداد بناهای فعال</span><strong>${toFa((st.buildings || []).length)} سازه</strong></div>
+        <div class="ab-row-item"><span>ظرفیت کارگران</span><strong>${toFa(st.buildersTotal)} بنا</strong></div>
+        <div class="ab-pop-note">با ساخت بناهای جدید، تکمیل سفارش کاروان‌ها و رضایت بالای مردم، امتیاز تجربه کسب کرده و سطح آبادی ارتقا می‌یابد.</div>
+      `);
+    } else if (resKey === "coins") {
+      const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
+      openModal("🪙 خزانه سکه و مالیات", `
+        <div class="ab-row-item"><span>موجودی خزانه</span><strong>${toFa(st.coins)} / ${toFa(st.coinsCap)} سکه</strong></div>
+        <div class="ab-row-item"><span>درآمد مالیات روزانه</span><strong class="ab-tag-pos">+${toFa(dailyTax)} سکه</strong></div>
+        <div class="ab-row-item"><span>نرخ فعلی مالیات</span><strong>${toFa(st.taxRate)}٪</strong></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+          <button class="ab-btn-gold" id="ab-go-treasury">مدیریت خزانه و تغییر مالیات</button>
+        </div>
+      `).querySelector("#ab-go-treasury").addEventListener("click", openTreasury);
+    } else if (resKey === "water") {
+      openModal("💧 ذخایر آب زلال", `
+        <div class="ab-row-item"><span>ذخیره فعلی آب</span><strong>${toFa(st.water)} / ${toFa(st.waterCap)} واحد</strong></div>
+        <div class="ab-row-item"><span>مصرف روزانه اهالی و مزارع</span><strong class="ab-tag-neg">-${toFa(Math.max(2, Math.round(st.population * 0.4)))} واحد</strong></div>
+        <div class="ab-pop-note">آب از قنات و چاه‌های آبادی تامین می‌شود. کمبود آب باعث کاهش سریع رضایت و توقف رشد جمعیت می‌شود.</div>
+      `);
+    } else if (resKey === "oil") {
+      openModal("🛢️ ذخایر نفت و سوخت", `
+        <div class="ab-row-item"><span>ذخیره فعلی نفت</span><strong>${toFa(st.fuel)} / ${toFa(st.fuelCap)} بشکه</strong></div>
+        <div class="ab-row-item"><span>وضعیت مصرف</span><strong>روشنایی شب و کارگاه‌ها</strong></div>
+        <div class="ab-pop-note">در فصل زمستان مصرف سوخت برای گرم کردن خانه‌ها و کارگاه‌ها افزایش می‌یابد. از کاروان‌سرا می‌توانید نفت بخرید.</div>
+      `);
+    }
+  }
+
   function buildHUD() {
     if (hudRoot) return;
     injectStyles();
@@ -467,36 +704,84 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </div>
 
       <div class="ab-right-stack ab-ptr" id="ab-right-stack">
-        <div class="ab-clash-bar" title="سطح">
+        <div class="ab-clash-bar" data-res="level" title="جزئیات سطح">
           <div class="ab-clash-ico">${SVG_ICONS.starLevel}</div>
           <div class="ab-clash-fill ab-fill-lvl" id="ab-bar-lvl" style="width:20%;"></div>
           <div class="ab-clash-val" id="ab-val-lvl">سطح ۱</div>
         </div>
-        <div class="ab-clash-bar" title="سکه">
+        <div class="ab-clash-bar" data-res="coins" title="جزئیات سکه">
           <div class="ab-clash-ico">${SVG_ICONS.coin}</div>
           <div class="ab-clash-fill ab-fill-coin" id="ab-bar-coin" style="width:50%;"></div>
           <div class="ab-clash-val" id="ab-val-coin">۱۵۰۰</div>
         </div>
-        <div class="ab-clash-bar" title="آب">
+        <div class="ab-clash-bar" data-res="water" title="جزئیات آب">
           <div class="ab-clash-ico">${SVG_ICONS.waterDrop}</div>
           <div class="ab-clash-fill ab-fill-water" id="ab-bar-water" style="width:40%;"></div>
           <div class="ab-clash-val" id="ab-val-water">۲۰۰</div>
         </div>
-        <div class="ab-clash-bar" title="نفت">
+        <div class="ab-clash-bar" data-res="oil" title="جزئیات نفت">
           <div class="ab-clash-ico">${SVG_ICONS.oilDrop}</div>
           <div class="ab-clash-fill ab-fill-oil" id="ab-bar-oil" style="width:33%;"></div>
           <div class="ab-clash-val" id="ab-val-oil">۱۰۰</div>
         </div>
+        <div class="ab-clash-bar" data-res="storage" title="خزانه و انبار">
+          <div class="ab-clash-ico">${SVG_ICONS.warehouse}</div>
+          <div class="ab-clash-fill ab-fill-storage" id="ab-bar-storage" style="width:25%;"></div>
+          <div class="ab-clash-val" id="ab-val-storage">انبار ۲۵٪</div>
+        </div>
       </div>
 
+      <!-- کشوی گرانیتی-نئونی گوشه بالا سمت چپ -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
-          <button class="ab-drawer-item" data-act="settings">⚙️ تنظیمات و منو</button>
-          <button class="ab-drawer-item" data-act="market">🏪 بازارچه</button>
-          <button class="ab-drawer-item" data-act="treasury">⚖️ خزانه و انبار</button>
-          <button class="ab-drawer-item" data-act="map">🗺️ نقشه ایران</button>
+          <div class="ab-drawer-header">
+            <span>🏛️ دیوان و فرماندهی</span>
+            <span class="ab-drawer-badge">آبادینو</span>
+          </div>
+
+          <button class="ab-drawer-item" data-act="settings" style="--neon-col:#38bdf8;">
+            <span class="ab-di-ico">⚙️</span>
+            <span class="ab-di-txt">
+              <span class="ab-di-title">تنظیمات و منو</span>
+              <span class="ab-di-sub">صدا، گرافیک، ذخیره و خروج</span>
+            </span>
+          </button>
+
+          <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;">
+            <span class="ab-di-ico">📜</span>
+            <span class="ab-di-txt">
+              <span class="ab-di-title">دیوان کدخدا</span>
+              <span class="ab-di-sub">عریضه مردم، محله‌ها و فرمان‌ها</span>
+            </span>
+          </button>
+
+          <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;">
+            <span class="ab-di-ico">🐫</span>
+            <span class="ab-di-txt">
+              <span class="ab-di-title">کاروان‌سرا و تجارت</span>
+              <span class="ab-di-sub">اعزام کاروان، سفارش و بازارچه</span>
+            </span>
+          </button>
+
+          <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;">
+            <span class="ab-di-ico">🏘️</span>
+            <span class="ab-di-txt">
+              <span class="ab-di-title">آبادی‌ها و همسایگان</span>
+              <span class="ab-di-sub">فهرست آبادی‌ها، پیمان و گفت‌وگو</span>
+            </span>
+          </button>
+
+          <button class="ab-drawer-item" data-act="territory" style="--neon-col:#c084fc;">
+            <span class="ab-di-ico">🗺️</span>
+            <span class="ab-di-txt">
+              <span class="ab-di-title">نقشه زمین‌های آبادی</span>
+              <span class="ab-di-sub">زمین‌های آزاد و قطعات قفل‌شده</span>
+            </span>
+          </button>
         </div>
-        <button class="ab-drawer-knob" id="ab-drawer-knob" title="کشوی بالا">
+
+        <button class="ab-drawer-knob" id="ab-drawer-knob" title="منوی فرماندهی">
+          <span class="ab-knob-dot"></span>
           <span id="ab-drawer-arrow">▼</span>
         </button>
       </div>
@@ -520,6 +805,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
 
+    hudRoot.querySelectorAll(".ab-clash-bar").forEach(bar => {
+      bar.addEventListener("click", () => openResourceModal(bar.dataset.res));
+    });
+
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
       isDrawerOpen = !isDrawerOpen;
@@ -531,10 +820,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
         isDrawerOpen = false;
         syncDrawer(false);
         const act = btn.dataset.act;
-        if (act === "market") openMarket();
-        else if (act === "treasury") openTreasury();
-        else if (act === "map") { if (callbacks.onBackToWorld) callbacks.onBackToWorld(); }
-        else if (act === "settings") openQuickMenu();
+        if (act === "settings") openQuickMenu();
+        else if (act === "divan") openDivanModal();
+        else if (act === "caravan") openCaravanModal("incoming");
+        else if (act === "villages") openVillagesModal();
+        else if (act === "territory") openTerritoryMapModal();
       });
     });
 
@@ -553,6 +843,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const coinPct = Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100));
     const waterPct = Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100));
     const fuelPct = Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100));
+    const storageUsed = eco.getStorageUsed ? eco.getStorageUsed() : 0;
+    const storagePct = Math.min(100, Math.round((storageUsed / Math.max(1, st.storageCap)) * 100));
     const season = eco.SEASONS[st.seasonIndex] || eco.SEASONS[0];
 
     hudRoot.querySelector("#ab-bar-lvl").style.width = `${Math.max(10, xpPct)}%`;
@@ -566,6 +858,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     hudRoot.querySelector("#ab-bar-oil").style.width = `${Math.max(8, fuelPct)}%`;
     hudRoot.querySelector("#ab-val-oil").textContent = toFa(st.fuel);
+
+    hudRoot.querySelector("#ab-bar-storage").style.width = `${Math.max(8, storagePct)}%`;
+    hudRoot.querySelector("#ab-val-storage").textContent = `انبار ${toFa(storagePct)}٪`;
 
     const freeBuilders = Math.max(0, st.buildersTotal - st.buildersBusy);
     hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population)}/${toFa(st.populationCap)}`;
@@ -584,28 +879,357 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
   function closeModal() { if (modalEl) modalEl.classList.add("ab-hidden"); }
 
-  function openMarket() {
-    const eco = window.ABADINO_ECONOMY, st = eco.getState();
-    const rows = eco.MARKET_ITEMS.map(item => `
-      <div class="ab-row-item">
-        <div><strong>${item.name}</strong><div style="font-size:10.5px;color:#d6cbb8;">خرید: ${toFa(item.buyPrice * 10)} | فروش: ${toFa(item.sellPrice * 10)}</div></div>
-        <div style="display:flex;gap:5px;">
-          <button class="ab-btn-gold" data-b="${item.key}">خرید ۱۰</button>
-          <button class="ab-btn-dark" data-s="${item.key}">فروش ۱۰</button>
-        </div>
-      </div>`).join("");
-    const box = openModal(`بازارچه (سکه: ${toFa(st.coins)})`, rows);
-    box.querySelectorAll("[data-b]").forEach(b => b.addEventListener("click", () => { const r = eco.buyMarketItem(b.dataset.b, 10); r.ok ? (toast("خرید انجام شد"), openMarket()) : toast(r.reason, true); }));
-    box.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => { const r = eco.sellMarketItem(b.dataset.s, 10); r.ok ? (toast("فروش انجام شد"), openMarket()) : toast(r.reason, true); }));
-  }
-
+  // ۱. پنجره کامل خزانه و انبار (همراه با تنظیم مالیات)
   function openTreasury() {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
-    openModal("خزانه و انبار", `
-      <div class="ab-row-item"><span>چوب: ${toFa(st.storage.wood)} | خشت: ${toFa(st.storage.brick)} | نان: ${toFa(st.storage.food)}</span></div>
-      <div class="ab-row-item"><span>ظرفیت کل انبار</span><strong>${toFa(eco.getStorageUsed())} / ${toFa(st.storageCap)}</strong></div>
-      <div class="ab-row-item"><span>نرخ مالیات</span><strong>${toFa(st.taxRate)}٪</strong></div>
+    const used = eco.getStorageUsed();
+    const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
+
+    const box = openModal("📦 خزانه، انبار و مالیات", `
+      <div class="ab-sec-label">موجودی کالاهای انبار (${toFa(used)} / ${toFa(st.storageCap)})</div>
+      <div class="ab-row-item"><span>🪵 چوب و الوار</span><strong>${toFa(st.storage.wood)} واحد</strong></div>
+      <div class="ab-row-item"><span>🧱 خشت و آجر</span><strong>${toFa(st.storage.brick)} واحد</strong></div>
+      <div class="ab-row-item"><span>🍞 گندم و نان</span><strong>${toFa(st.storage.food)} واحد</strong></div>
+
+      <div class="ab-sec-label" style="margin-top:10px;">مدیریت مالیات آبادی</div>
+      <div class="ab-row-item">
+        <span>نرخ مالیات: <strong id="ab-tax-lbl">${toFa(st.taxRate)}٪</strong></span>
+        <div class="ab-slider-wrap">
+          <input type="range" min="0" max="25" value="${st.taxRate}" class="ab-slider" id="ab-tax-slider">
+        </div>
+      </div>
+      <div class="ab-row-item">
+        <span>درآمد تخمینی روزانه</span>
+        <strong class="ab-tag-pos" id="ab-tax-inc">+${toFa(dailyTax)} سکه</strong>
+      </div>
     `);
+
+    const slider = box.querySelector("#ab-tax-slider");
+    slider.addEventListener("input", () => {
+      const val = Number(slider.value);
+      st.taxRate = val;
+      box.querySelector("#ab-tax-lbl").textContent = `${toFa(val)}٪`;
+      box.querySelector("#ab-tax-inc").textContent = `+${toFa(Math.round(st.population * (val * 0.45)))} سکه`;
+      if (eco.save) eco.save();
+    });
+  }
+
+  // ۲. دیوان کدخدا (ارتباط زنده مردم با کدخدا)
+  function openDivanModal(tab = "petitions") {
+    const eco = window.ABADINO_ECONOMY, st = eco.getState();
+    const box = openModal("📜 دیوان کدخدا و صدای مردم", `
+      <div class="ab-tabs">
+        <button class="ab-tab-btn ${tab === "petitions" ? "active" : ""}" data-t="petitions">عریضه اهالی</button>
+        <button class="ab-tab-btn ${tab === "mood" ? "active" : ""}" data-t="mood">حال‌وهوای محله‌ها</button>
+        <button class="ab-tab-btn ${tab === "decrees" ? "active" : ""}" data-t="decrees">فرمان کدخدا</button>
+      </div>
+      <div id="ab-divan-body"></div>
+    `);
+
+    const body = box.querySelector("#ab-divan-body");
+    if (tab === "petitions") {
+      body.innerHTML = `
+        <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:6px;">
+          <div style="display:flex;justify-content:space-between;width:100%;">
+            <strong style="color:#fde047;">🥖 استاد باقر (نانوای محله)</strong>
+            <span style="font-size:10px;color:#86efac;">پاداش: +۸۰ سکه و رضایت</span>
+          </div>
+          <p style="margin:0;font-size:11px;color:#e7dcc8;line-height:1.6;">«کدخدا به سلامت باد! انبار گندم برای روزهای آینده کمی خلوت است. اگر ذخیره نان را بالای ۵۰ برسانید، دل اهالی قرص می‌شود.»</p>
+          <button class="ab-btn-gold" id="ab-pet-1">رسیدگی و تایید</button>
+        </div>
+        <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:6px;">
+          <div style="display:flex;justify-content:space-between;width:100%;">
+            <strong style="color:#fde047;">🐫 سرکاروان جاده ابریشم</strong>
+            <span style="font-size:10px;color:#86efac;">پاداش: +۱۲۰ سکه</span>
+          </div>
+          <p style="margin:0;font-size:11px;color:#e7dcc8;line-height:1.6;">«راه دوطرفه آبادی بسیار هموار شده است. اگر از کاروان‌سرا سفارشی ثبت کنید، در دور بعدی بار ویژه می‌آوریم.»</p>
+          <button class="ab-btn-dark" id="ab-pet-2">رفتن به کاروان‌سرا</button>
+        </div>
+      `;
+      body.querySelector("#ab-pet-1").addEventListener("click", () => {
+        if (st.storage.food >= 50) {
+          st.coins += 80;
+          if (eco.save) eco.save();
+          toast("خواسته نانوا برآورده شد! +۸۰ سکه دریافت کردید");
+        } else {
+          toast(`ذخیره نان فعلی ${toFa(st.storage.food)} است (حداقل ۵۰ لازم است)`, true);
+        }
+      });
+      body.querySelector("#ab-pet-2").addEventListener("click", () => openCaravanModal("send"));
+    } else if (tab === "mood") {
+      body.innerHTML = `
+        <div class="ab-row-item"><span>🍞 امنیت غذایی و نان</span><strong class="${st.storage.food > 15 ? "ab-tag-pos" : "ab-tag-neg"}">${st.storage.food > 15 ? "مطلوب" : "نیازمند توجه"}</strong></div>
+        <div class="ab-row-item"><span>💧 آب شرب و قنات</span><strong class="${st.water > 20 ? "ab-tag-pos" : "ab-tag-neg"}">${st.water > 20 ? "زلال و کافی" : "کم‌آبی"}</strong></div>
+        <div class="ab-row-item"><span>⚖️ عدالت مالیاتی</span><strong class="${st.taxRate <= 10 ? "ab-tag-pos" : "ab-tag-neg"}">${st.taxRate <= 10 ? "منصفانه" : "سنگین"}</strong></div>
+        <div class="ab-row-item"><span>😊 رضایت کلی مردم</span><strong>${toFa(st.satisfaction)}٪</strong></div>
+      `;
+    } else {
+      body.innerHTML = `
+        <div class="ab-row-item">
+          <div><strong>🎉 جشن و اطعام عمومی</strong><div style="font-size:10px;color:#d6cbb8;">هزینه: ۱۵۰ سکه • افزایش چشمگیر رضایت</div></div>
+          <button class="ab-btn-gold" id="ab-dec-feast">صدور فرمان</button>
+        </div>
+        <div class="ab-row-item">
+          <div><strong>🕊️ بخشش مالیات امروز</strong><div style="font-size:10px;color:#d6cbb8;">کاهش موقت مالیات به ۰٪ برای محبوبیت</div></div>
+          <button class="ab-btn-dark" id="ab-dec-tax">صدور فرمان</button>
+        </div>
+      `;
+      body.querySelector("#ab-dec-feast").addEventListener("click", () => {
+        if (st.coins < 150) { toast("سکه کافی برای جشن ندارید", true); return; }
+        st.coins -= 150;
+        st.satisfaction = Math.min(100, st.satisfaction + 12);
+        if (eco.save) eco.save();
+        toast("فرمان جشن عمومی صادر شد! رضایت مردم افزایش یافت");
+        openDivanModal("decrees");
+      });
+      body.querySelector("#ab-dec-tax").addEventListener("click", () => {
+        st.taxRate = 0;
+        st.satisfaction = Math.min(100, st.satisfaction + 6);
+        if (eco.save) eco.save();
+        toast("مالیات بخشیده شد و مردم دعاگوی کدخدا شدند");
+        openDivanModal("decrees");
+      });
+    }
+
+    box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openDivanModal(b.dataset.t)));
+  }
+
+  // ۳. کاروان‌سرا و تجارت (کاروان‌های در راه + اعزام و سفارش کالا + بازارچه)
+  function openCaravanModal(tab = "incoming") {
+    const eco = window.ABADINO_ECONOMY, st = eco.getState();
+    const cvData = getCaravanData();
+    const vData = getVillagesData();
+
+    const box = openModal("🐫 کاروان‌سرا و تجارت کلان", `
+      <div class="ab-tabs">
+        <button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">کاروان‌های در راه</button>
+        <button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام و سفارش</button>
+        <button class="ab-tab-btn ${tab === "market" ? "active" : ""}" data-t="market">بازارچه محلی</button>
+      </div>
+      <div id="ab-cv-body"></div>
+    `);
+
+    const body = box.querySelector("#ab-cv-body");
+    if (tab === "incoming") {
+      const inList = cvData.incoming.map(c => `
+        <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
+          <div style="display:flex;justify-content:space-between;width:100%;">
+            <strong style="color:#fde047;">🐫 کاروان از ${c.from}</strong>
+            <span style="font-size:10.5px;color:#38bdf8;">حدود ${toFa(c.etaMin)} دقیقه دیگر</span>
+          </div>
+          <div style="font-size:11px;color:#e7dcc8;">محموله همراه: <strong>${c.cargo}</strong></div>
+          <div style="font-size:10px;color:#94a3b8;">وضعیت مسیر: ${c.status}</div>
+        </div>
+      `).join("");
+
+      const outList = cvData.outgoing.length
+        ? cvData.outgoing.map(o => `
+            <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:3px;">
+              <strong style="color:#86efac;">📤 کاروان اعزامی به ${o.to}</strong>
+              <span style="font-size:11px;color:#e7dcc8;">سفارش/محموله: ${o.detail}</span>
+            </div>`).join("")
+        : `<div style="font-size:11px;color:#94a3b8;padding:4px;">هنوز کاروانی از طرف شما اعزام نشده است.</div>`;
+
+      body.innerHTML = `
+        <div class="ab-sec-label">کاروان‌هایی که به سمت آبادینو می‌آیند</div>
+        ${inList}
+        <div class="ab-sec-label" style="margin-top:8px;">کاروان‌های اعزامی شما</div>
+        ${outList}
+      `;
+    } else if (tab === "send") {
+      const villageOpts = vData.list.map(v => `<option value="${v.name}">${v.name} (${v.specialty})</option>`).join("");
+      body.innerHTML = `
+        <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">مقصد را انتخاب کنید و کاروان تجاری برای سفارش کالا یا ارسال بار راه بیندازید:</div>
+        <select class="ab-select" id="ab-cv-dest">${villageOpts}</select>
+        <select class="ab-select" id="ab-cv-good">
+          <option value="سفارش ۵۰ واحد چوب (هزینه: ۱۲۰ سکه)">سفارش ۵۰ واحد چوب (هزینه: ۱۲۰ سکه)</option>
+          <option value="سفارش ۵۰ واحد خشت (هزینه: ۱۰۰ سکه)">سفارش ۵۰ واحد خشت (هزینه: ۱۰۰ سکه)</option>
+          <option value="سفارش ۶۰ واحد گندم و نان (هزینه: ۱۴۰ سکه)">سفارش ۶۰ واحد گندم و نان (هزینه: ۱۴۰ سکه)</option>
+          <option value="سفارش ۴۰ بشکه نفت (هزینه: ۱۶۰ سکه)">سفارش ۴۰ بشکه نفت (هزینه: ۱۶۰ سکه)</option>
+        </select>
+        <button class="ab-btn-gold" id="ab-cv-launch" style="width:100%;">🐫 راه‌اندازی و اعزام کاروان</button>
+      `;
+
+      body.querySelector("#ab-cv-launch").addEventListener("click", () => {
+        const dest = body.querySelector("#ab-cv-dest").value;
+        const good = body.querySelector("#ab-cv-good").value;
+        if (st.coins < 120) {
+          toast("سکه کافی برای هزینه راه‌اندازی کاروان ندارید", true);
+          return;
+        }
+        st.coins -= 120;
+        if (eco.save) eco.save();
+        cvData.outgoing.unshift({ to: dest, detail: good, time: Date.now() });
+        cvData.incoming.unshift({
+          id: "cv_" + Date.now(),
+          from: dest,
+          cargo: good.replace(/\(.*\)/, "").trim(),
+          etaMin: 8,
+          status: "در حال حرکت در جاده دوطرفه"
+        });
+        saveCaravanData(cvData);
+        if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.playCaravanSound) {
+          window.ABADINO_VILLAGE.playCaravanSound();
+        }
+        toast(`کاروان به مقصد ${dest} راه افتاد!`);
+        openCaravanModal("incoming");
+      });
+    } else {
+      const rows = eco.MARKET_ITEMS.map(item => `
+        <div class="ab-row-item">
+          <div><strong>${item.name}</strong><div style="font-size:10.5px;color:#d6cbb8;">خرید: ${toFa(item.buyPrice * 10)} | فروش: ${toFa(item.sellPrice * 10)}</div></div>
+          <div style="display:flex;gap:5px;">
+            <button class="ab-btn-gold" data-b="${item.key}">خرید ۱۰</button>
+            <button class="ab-btn-dark" data-s="${item.key}">فروش ۱۰</button>
+          </div>
+        </div>`).join("");
+      body.innerHTML = `<div class="ab-sec-label">موجودی سکه: ${toFa(st.coins)}</div>` + rows;
+      body.querySelectorAll("[data-b]").forEach(b => b.addEventListener("click", () => {
+        const r = eco.buyMarketItem(b.dataset.b, 10);
+        r.ok ? (toast("خرید انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
+      }));
+      body.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => {
+        const r = eco.sellMarketItem(b.dataset.s, 10);
+        r.ok ? (toast("فروش انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
+      }));
+    }
+
+    box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
+  }
+
+  // ۴. فهرست کل آبادی‌ها، تعامل و چت محدود با کدخدایان
+  function openVillagesModal(selectedId = null) {
+    const vData = getVillagesData();
+
+    if (selectedId) {
+      const v = vData.list.find(x => x.id === selectedId);
+      if (!v) return;
+      const msgs = vData.chats[v.id] || [];
+      const chatHtml = msgs.length
+        ? msgs.map(m => `<div style="padding:5px 8px;border-radius:9px;background:rgba(255,255,255,0.06);margin-bottom:5px;font-size:11px;"><strong style="color:#fde047;">${m.from}:</strong> ${m.text} <span style="font-size:9px;color:#94a3b8;">(${m.time})</span></div>`).join("")
+        : `<div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">هنوز پیامی ردوبدل نشده است.</div>`;
+
+      const box = openModal(`🏘️ آبادی ${v.name} (${v.chief})`, `
+        <div class="ab-row-item">
+          <span>سطح ${toFa(v.level)} • جمعیت ${toFa(v.pop)} نفر</span>
+          <strong class="${v.status === "هم‌پیمان" ? "ab-tag-pos" : ""}">${v.status}</strong>
+        </div>
+        <div class="ab-row-item"><span>تولید شاخص</span><strong>${v.specialty}</strong></div>
+
+        <div style="display:flex;gap:6px;margin:8px 0;">
+          <button class="ab-btn-gold" id="ab-v-ally" style="flex:1;">🤝 ${v.status === "هم‌پیمان" ? "تجدید پیمان" : "درخواست پیمان دوستی"}</button>
+          <button class="ab-btn-dark" id="ab-v-trade" style="flex:1;">🐫 درخواست مبادله کالا</button>
+        </div>
+
+        <div class="ab-sec-label">گفت‌وگوی محدود با ${v.chief}</div>
+        <div style="max-height:130px;overflow-y:auto;margin-bottom:6px;">${chatHtml}</div>
+        <div style="display:flex;gap:6px;">
+          <input class="ab-input" id="ab-v-msg" maxlength="90" placeholder="پیام کوتاه خود را بنویسید (حداکثر ۹۰ حرف)..." style="margin:0;">
+          <button class="ab-btn-gold" id="ab-v-send">ارسال</button>
+        </div>
+        <div style="margin-top:8px;">
+          <button class="ab-btn-dark" id="ab-v-back">بازگشت به فهرست آبادی‌ها</button>
+        </div>
+      `);
+
+      box.querySelector("#ab-v-ally").addEventListener("click", () => {
+        v.status = "هم‌پیمان";
+        saveVillagesData(vData);
+        toast(`پیمان دوستی با آبادی ${v.name} ثبت شد!`);
+        openVillagesModal(v.id);
+      });
+      box.querySelector("#ab-v-trade").addEventListener("click", () => {
+        openCaravanModal("send");
+      });
+      box.querySelector("#ab-v-send").addEventListener("click", () => {
+        const txt = (box.querySelector("#ab-v-msg").value || "").trim();
+        if (!txt) return;
+        const now = new Date();
+        const tStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        if (!vData.chats[v.id]) vData.chats[v.id] = [];
+        vData.chats[v.id].push({ from: "شما (کدخدا)", text: txt, time: tStr });
+        saveVillagesData(vData);
+        openVillagesModal(v.id);
+      });
+      box.querySelector("#ab-v-back").addEventListener("click", () => openVillagesModal(null));
+      return;
+    }
+
+    const listHtml = vData.list.map(v => `
+      <div class="ab-row-item" style="cursor:pointer;" data-vid="${v.id}">
+        <div>
+          <strong style="color:#fde68a;">${v.online ? "🟢" : "⚪"} ${v.name}</strong>
+          <div style="font-size:10.5px;color:#d6cbb8;">${v.chief} • سطح ${toFa(v.level)} • ${v.specialty}</div>
+        </div>
+        <button class="ab-btn-dark">تعامل ◀</button>
+      </div>
+    `).join("");
+
+    const box = openModal("🏘️ فهرست آبادی‌های سرزمین", `
+      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">روی هر آبادی ضربه بزنید تا پیمان ببندید، کالا مبادله کنید یا پیام بفرستید:</div>
+      ${listHtml}
+    `);
+    box.querySelectorAll("[data-vid]").forEach(el => {
+      el.addEventListener("click", () => openVillagesModal(el.dataset.vid));
+    });
+  }
+
+  // ۵. نقشه زمین‌های خریداری‌شده و قفل‌شده همین دشت
+  function openTerritoryMapModal() {
+    const eco = window.ABADINO_ECONOMY, st = eco.getState();
+    const landData = getLandOwnership();
+    const plots = [
+      { id: "west_far", name: "دشت باختری (غربی)", side: "left", cost: 600, desc: "اراضی حاصل‌خیز سمت چپ دره" },
+      { id: "center_core", name: "میدان و هسته مرکزی", side: "center", cost: 0, desc: "زمین اصلی آبادی (آزاد و فعال)" },
+      { id: "east_far", name: "دشت خاوری (شرقی)", side: "right", cost: 600, desc: "اراضی وسیع سمت راست دره" },
+      { id: "north_plain", name: "دامنه کوه‌پایه شمال", side: "center", cost: 0, desc: "مناسب معدن سنگ و برج دیده‌بانی (آزاد)" },
+      { id: "road_zone", name: "حریم جاده کاروان‌ها", side: "road", cost: 0, desc: "مسیر عبور کاروان‌ها (غیرقابل ساخت)" },
+      { id: "south_plain", name: "ساحل شمالی رودخانه", side: "center", cost: 0, desc: "مناسب مزارع گندم و باغ‌ها (آزاد)" }
+    ];
+
+    const gridHtml = plots.map(p => {
+      const isRoad = p.side === "road";
+      const isUnlocked = isRoad || landData.unlockedIds.includes(p.id);
+      const borderCol = isRoad ? "rgba(251,146,60,0.55)" : (isUnlocked ? "rgba(74,222,128,0.6)" : "rgba(148,163,184,0.35)");
+      const bgCol = isRoad ? "rgba(154,52,18,0.22)" : (isUnlocked ? "rgba(20,83,45,0.28)" : "rgba(15,23,42,0.55)");
+
+      return `
+        <div style="padding:9px;border-radius:12px;border:1.5px solid ${borderCol};background:${bgCol};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+          <div style="font-size:11.5px;font-weight:900;color:${isRoad ? "#fdba74" : (isUnlocked ? "#86efac" : "#cbd5e1")};">
+            ${isRoad ? "🐫" : (isUnlocked ? "🔓" : "🔒")} ${p.name}
+          </div>
+          <div style="font-size:9.8px;color:#e2e8f0;line-height:1.45;">${p.desc}</div>
+          ${!isUnlocked ? `<button class="ab-btn-gold" data-buy-land="${p.id}" style="padding:4px 8px;font-size:10px;margin-top:2px;">خرید زمین (${toFa(p.cost)} سکه)</button>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    const box = openModal("🗺️ نقشه زمین‌های آبادی", `
+      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">وضعیت مالکیت قطعات زمین همین دشت (موجودی: <strong>${toFa(st.coins)} سکه</strong>):</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+        ${gridHtml}
+      </div>
+    `);
+
+    box.querySelectorAll("[data-buy-land]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const plot = plots.find(x => x.id === btn.dataset.buyLand);
+        if (!plot) return;
+        if (st.coins < plot.cost) {
+          toast("سکه کافی برای خرید این قطعه زمین ندارید", true);
+          return;
+        }
+        st.coins -= plot.cost;
+        if (eco.save) eco.save();
+        landData.unlockedIds.push(plot.id);
+        saveLandOwnership(landData);
+        if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.expandTerritory) {
+          window.ABADINO_VILLAGE.expandTerritory(plot.side, 25000);
+        }
+        toast(`قطعه «${plot.name}» خریداری و آزاد شد!`);
+        openTerritoryMapModal();
+      });
+    });
   }
 
   function captureVillagePhoto() {
@@ -646,15 +1270,15 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const box = openModal("📜 راهنمای آبادی و آموزش", `
       <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
         <strong style="color:#fde047;">۱. ساخت‌وساز و گسترش آبادی</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">در دشت اطراف میدان مرکزی می‌توانید خانه، مزرعه و سازه‌های مختلف بسازید. مسیر جاده اصلی کاروان‌ها قابل ساخت‌وساز نیست.</span>
+        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">در قطعات آزاد دشت می‌توانید خانه، مزرعه و سازه‌های مختلف بسازید. مسیر جاده اصلی کاروان‌ها قابل ساخت‌وساز نیست.</span>
       </div>
       <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <strong style="color:#fde047;">۲. جمعیت و رضایت مردم</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">با ساخت خانه کاه‌گلی و تامین آب و نان، مسافران کاروان‌ها ساکن می‌شوند. وجود مسجد، امنیت و مالیات منصفانه رضایت را بالا می‌برد.</span>
+        <strong style="color:#fde047;">۲. دیوان کدخدا و رضایت مردم</strong>
+        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">از بخش «دیوان کدخدا» خواسته‌های اهالی را بررسی کنید و فرمان‌های جشن یا بخشش مالیات صادر نمایید.</span>
       </div>
       <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <strong style="color:#fde047;">۳. کاروان‌های تجاری و بازارچه</strong>
-        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">کاروان‌ها از جاده دوطرفه وسط دره عبور می‌کنند. از بخش «بازارچه» در کشوی بالا می‌توانید کالاها را بخرید یا بفروشید.</span>
+        <strong style="color:#fde047;">۳. کاروان‌سرا و همسایگان</strong>
+        <span style="font-size:11px;color:#e7dcc8;line-height:1.7;">کاروان‌های در راه را رصد کنید، به آبادی‌های دیگر سفارش کالا بدهید و با کدخدایان گفت‌وگو کنید.</span>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px;">
         <button class="ab-btn-gold" id="ab-guide-back">بازگشت به منو</button>
