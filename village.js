@@ -1,8 +1,7 @@
 /* =========================================================
-   آبادینو | موتور هماهنگ‌کننده صحنه سه‌بعدی آبادی (village.js)
-   - حرکت کاملاً نرم دوربین (Smooth Damping + Touch Momentum) بدون لرزش و تیک
-   - حذف کامل تغییر سایز لحظه‌ای بوم در حین بازی (عامل اصلی مکث و لگ)
-   - پشتیبانی واقعی از کیفیت گرافیک (روان / متعادل / بالا) با سقف بهینه پیکسل برای موبایل
+   آبادینو | موتور صحنه سه‌بعدی آبادی + سیستم ساخت‌وساز و دارالحکومه (village.js)
+   - مدل سه‌بعدی پرجزئیات دارالحکومه (حیاط، ۴ برج گوشه، ۴ دروازه، عمارت دوطبقه، حوض و پرچم متحرک)
+   - سیستم جانمایی زنده (Preview) با تشخیص زمین مجاز/غیرمجاز و ذخیره دائمی سازه‌ها
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -32,7 +31,6 @@ window.ABADINO_VILLAGE = (() => {
   const PAN_MIN_Z = -48000;
   const PAN_MAX_Z = 56000;
 
-  // مختصات فعلی و هدف برای حرکت کاملاً نرم (Smooth Pan + Inertia)
   let targetX = 0;
   let targetZ = 0;
   let desiredTargetX = 0;
@@ -52,6 +50,8 @@ window.ABADINO_VILLAGE = (() => {
   let isDragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
+  let pointerDownX = 0;
+  let pointerDownY = 0;
 
   let twoFingerMode = null;
   let pinchStartDist = 0;
@@ -65,7 +65,12 @@ window.ABADINO_VILLAGE = (() => {
   let lastShadowHalf = -1;
 
   let villageBuildings = [];
+  let placedMeshes = [];
+  let animatedFlags = [];
   let currentRainIntensity = 0;
+
+  // وضعیت جانمایی سازه (Placement Mode)
+  let placementState = null;
 
   let ambCtx = null;
   let ambMasterGain = null;
@@ -124,7 +129,16 @@ window.ABADINO_VILLAGE = (() => {
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
+
   function isPointBuildableSafe(x, z) {
+    // جلوگیری از ساخت روی رودخانه
+    const rz = riverCenterZSafe(x);
+    const rw = riverHalfWidthSafe(x);
+    if (Math.abs(z - rz) < rw + 320) return false;
+
+    // جلوگیری از ساخت روی حریم جاده مرکزی
+    if (Math.abs(z) < 420) return false;
+
     const t = getTerrain();
     if (t && typeof t.isPointBuildable === "function") {
       return t.isPointBuildable(x, z, habitableHalfSize);
@@ -140,6 +154,337 @@ window.ABADINO_VILLAGE = (() => {
     const distV = halfSpan / tanHalfV;
     const distH = halfSpan / Math.max(0.22, tanHalfV * aspect);
     return Math.min(340000, Math.max(155000, Math.max(distV, distH) * 1.04));
+  }
+
+  // =========================================================
+  // سازنده مدل سه‌بعدی پرجزئیات «دارالحکومه» (ارگ حکومتی ایرانی)
+  // =========================================================
+  function createDarolHokomehMesh(THREE, isPreview = false) {
+    const root = new THREE.Group();
+    const opacity = isPreview ? 0.72 : 1.0;
+    const transparent = isPreview;
+
+    const mkMat = (color, opts = {}) => new THREE.MeshStandardMaterial(Object.assign({
+      color,
+      roughness: 0.82,
+      metalness: 0.08,
+      transparent,
+      opacity
+    }, opts));
+
+    const matStone = mkMat(0x9b8b76, { roughness: 0.9 });
+    const matCourtyard = mkMat(0xdec69c, { roughness: 0.88 });
+    const matMudBrick = mkMat(0xd4ad74, { roughness: 0.84 });
+    const matBrick = mkMat(0xb67a48, { roughness: 0.78 });
+    const matDarkWood = mkMat(0x4b2e19, { roughness: 0.75 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.35, metalness: 0.25, emissive: 0x0369a1, emissiveIntensity: 0.22 });
+    const matGold = mkMat(0xf59e0b, { roughness: 0.35, metalness: 0.55 });
+    const matWindowGlow = mkMat(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 0.85, roughness: 0.3 });
+    const matGarden = mkMat(0x3f7d32, { roughness: 0.9 });
+    const matCypress = mkMat(0x1f5c2e, { roughness: 0.85 });
+    const matFlame = mkMat(0xffa928, { emissive: 0xff6b00, emissiveIntensity: 1.4, roughness: 0.2 });
+    const matFlag = mkMat(0x16a34a, { roughness: 0.6, side: THREE.DoubleSide });
+
+    const addBox = (w, h, d, x, y, z, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (!isPreview) { m.castShadow = true; m.receiveShadow = true; }
+      root.add(m);
+      return m;
+    };
+
+    // ۱. سکوی سنگی و کف حیاط بزرگ ارگ (۳۸۰×۳۸۰)
+    addBox(400, 18, 400, 0, 9, 0, matStone);
+    addBox(368, 4, 368, 0, 20, 0, matCourtyard);
+
+    // ۲. دیوارهای حصار دور حیاط با شکاف برای ۴ دروازه در چهار جهت اصلی
+    const wallY = 44;
+    const wallH = 44;
+    const wallT = 16;
+    const segLen = 120;
+    const halfW = 180;
+
+    // دیوارهای شمال و جنوب (چپ و راست دروازه)
+    [-halfW, halfW].forEach(zPos => {
+      addBox(segLen, wallH, wallT, -110, wallY, zPos, matMudBrick);
+      addBox(segLen, wallH, wallT, 110, wallY, zPos, matMudBrick);
+      // کنگره‌های تزئینی روی دیوار
+      for (let cx = -155; cx <= -65; cx += 22) addBox(12, 10, wallT + 2, cx, wallY + 26, zPos, matBrick);
+      for (let cx = 65; cx <= 155; cx += 22) addBox(12, 10, wallT + 2, cx, wallY + 26, zPos, matBrick);
+    });
+
+    // دیوارهای شرق و غرب (بالا و پایین دروازه)
+    [-halfW, halfW].forEach(xPos => {
+      addBox(wallT, wallH, segLen, xPos, wallY, -110, matMudBrick);
+      addBox(wallT, wallH, segLen, xPos, wallY, 110, matMudBrick);
+      for (let cz = -155; cz <= -65; cz += 22) addBox(wallT + 2, 10, 12, xPos, wallY + 26, cz, matBrick);
+      for (let cz = 65; cz <= 155; cz += 22) addBox(wallT + 2, 10, 12, xPos, wallY + 26, cz, matBrick);
+    });
+
+    // ۳. چهار برج دیده‌بانی مدور در چهار گوشه حیاط + مشعل نگهبانی
+    const towerCoords = [[-184, -184], [184, -184], [-184, 184], [184, 184]];
+    towerCoords.forEach(([tx, tz]) => {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(24, 29, 96, 12), matMudBrick);
+      body.position.set(tx, 66, tz);
+      if (!isPreview) { body.castShadow = true; body.receiveShadow = true; }
+      root.add(body);
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(29, 25, 16, 12), matBrick);
+      crown.position.set(tx, 118, tz);
+      if (!isPreview) crown.castShadow = true;
+      root.add(crown);
+
+      // مشعل روی بام برج
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 16, 7), matFlame);
+      flame.position.set(tx, 134, tz);
+      root.add(flame);
+    });
+
+    // ۴. چهار دروازه در چهار جهت اصلی (سردر جنوبی باشکوه‌تر با کاشی فیروزه‌ای)
+    const buildGate = (gx, gz, rotY, isMain) => {
+      const g = new THREE.Group();
+      g.position.set(gx, 22, gz);
+      g.rotation.y = rotY;
+      const gH = isMain ? 74 : 58;
+      const gW = isMain ? 78 : 66;
+
+      const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(18, gH, 24), matBrick);
+      leftPillar.position.set(-gW * 0.5 + 9, gH * 0.5, 0);
+      const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(18, gH, 24), matBrick);
+      rightPillar.position.set(gW * 0.5 - 9, gH * 0.5, 0);
+      const topArch = new THREE.Mesh(new THREE.BoxGeometry(gW + 6, 20, 26), matBrick);
+      topArch.position.set(0, gH - 6, 0);
+      const tileBand = new THREE.Mesh(new THREE.BoxGeometry(gW - 8, 9, 28), matTurquoise);
+      tileBand.position.set(0, gH - 6, 0);
+      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 36, gH * 0.55, 6), matDarkWood);
+      doorWood.position.set(0, gH * 0.28, 0);
+
+      [leftPillar, rightPillar, topArch, tileBand, doorWood].forEach(mesh => {
+        if (!isPreview) { mesh.castShadow = true; mesh.receiveShadow = true; }
+        g.add(mesh);
+      });
+      root.add(g);
+    };
+
+    buildGate(0, halfW, 0, true);          // دروازه اصلی جنوب
+    buildGate(0, -halfW, Math.PI, false);  // دروازه شمال
+    buildGate(halfW, 0, Math.PI * 0.5, false);  // دروازه شرق
+    buildGate(-halfW, 0, -Math.PI * 0.5, false); // دروازه غرب
+
+    // ۵. عمارت اصلی چندبخشی وسط حیاط (دوطبقه + ایوان ستون‌دار + حجره‌ها + گنبد فیروزه‌ای + بادگیر)
+    addBox(166, 12, 134, 0, 28, -14, matStone); // سکوی عمارت
+    addBox(144, 44, 96, 0, 56, -24, matMudBrick); // بدنه اصلی همکف
+    // حجره‌های جانبی چپ و راست
+    addBox(34, 38, 72, -84, 53, -18, matBrick);
+    addBox(34, 38, 72, 84, 53, -18, matBrick);
+
+    // ایوان ستون‌دار جلوی عمارت
+    addBox(118, 8, 34, 0, 74, 36, matBrick);
+    [-46, -16, 16, 46].forEach(px => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.5, 42, 8), matDarkWood);
+      col.position.set(px, 53, 46);
+      if (!isPreview) col.castShadow = true;
+      root.add(col);
+    });
+
+    // طبقه دوم (تالار شاه‌نشین)
+    addBox(96, 36, 68, 0, 96, -24, matMudBrick);
+    addBox(102, 6, 74, 0, 116, -24, matTurquoise); // کتیبه فیروزه‌ای
+
+    // پنجره‌های نورانی ارسی
+    [-34, 0, 34].forEach(wx => {
+      addBox(14, 18, 4, wx, 95, 11, matWindowGlow);
+      addBox(14, 18, 4, wx, 56, 25, matWindowGlow);
+    });
+
+    // گنبد فیروزه‌ای شاه‌نشین + گلدسته طلایی
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), matTurquoise);
+    dome.position.set(0, 118, -24);
+    if (!isPreview) dome.castShadow = true;
+    root.add(dome);
+
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(4, 18, 8), matGold);
+    finial.position.set(0, 155, -24);
+    root.add(finial);
+
+    // بادگیر سنتی پشت عمارت
+    addBox(24, 58, 18, 42, 108, -60, matBrick);
+    addBox(28, 6, 22, 42, 138, -60, matMudBrick);
+
+    // پرچم‌های متحرک در باد
+    const addFlag = (fx, fy, fz) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 6), matGold);
+      pole.position.set(fx, fy + 17, fz);
+      root.add(pole);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(24, 13, 4, 1), matFlag);
+      cloth.position.set(fx + 12, fy + 26, fz);
+      root.add(cloth);
+      if (!isPreview) animatedFlags.push({ mesh: cloth, phase: Math.random() * 6.28 });
+    };
+    addFlag(-46, 116, 6);
+    addFlag(46, 116, 6);
+
+    // ۶. حوض هشت‌ضلعی فیروزه‌ای و چهارباغ در حیاط
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(34, 36, 7, 8), matStone);
+    poolRim.position.set(0, 24, 102);
+    root.add(poolRim);
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(29, 29, 8, 8), matTurquoise);
+    poolWater.position.set(0, 24.5, 102);
+    root.add(poolWater);
+
+    // ۴ باغچه متقارن همراه با درخت سرو
+    [[-95, 102], [95, 102], [-125, -110], [125, -110]].forEach(([bx, bz]) => {
+      addBox(54, 4, 42, bx, 23, bz, matGarden);
+      const tree = new THREE.Mesh(new THREE.ConeGeometry(10, 38, 7), matCypress);
+      tree.position.set(bx, 44, bz);
+      if (!isPreview) tree.castShadow = true;
+      root.add(tree);
+    });
+
+    // حلقه راهنمای جانمایی (فقط در حالت Preview)
+    if (isPreview) {
+      const ringGeo = new THREE.RingGeometry(230, 255, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.position.y = 6;
+      ring.name = "previewRing";
+      root.add(ring);
+    }
+
+    return root;
+  }
+
+  function loadSavedPlacedBuildings() {
+    try {
+      const list = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function savePlacedBuildingsList(list) {
+    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
+  }
+
+  function clearAllPlacedMeshes() {
+    if (scene) {
+      placedMeshes.forEach(m => scene.remove(m));
+    }
+    placedMeshes = [];
+    animatedFlags = [];
+  }
+
+  function spawnBuildingInScene(b) {
+    if (!scene || !THREE_LIB || !b) return;
+    let mesh = null;
+    if (b.type === "darol_hokomeh") {
+      mesh = createDarolHokomehMesh(THREE_LIB, false);
+    }
+    if (!mesh) return;
+    const y = getTerrainHeightSafe(b.x, b.z);
+    mesh.position.set(b.x, y, b.z);
+    scene.add(mesh);
+    placedMeshes.push(mesh);
+  }
+
+  function restorePlacedBuildings() {
+    clearAllPlacedMeshes();
+    const list = loadSavedPlacedBuildings();
+    villageBuildings = list.slice();
+    list.forEach(spawnBuildingInScene);
+  }
+
+  function updatePlacementPreviewPos(x, z) {
+    if (!placementState || !placementState.mesh) return;
+    const clampedX = Math.max(unlockedMinX + 600, Math.min(unlockedMaxX - 600, x));
+    const clampedZ = Math.max(PAN_MIN_Z + 600, Math.min(PAN_MAX_Z - 600, z));
+    const y = getTerrainHeightSafe(clampedX, clampedZ);
+    const valid = isPointBuildableSafe(clampedX, clampedZ);
+
+    placementState.x = clampedX;
+    placementState.z = clampedZ;
+    placementState.valid = valid;
+    placementState.mesh.position.set(clampedX, y, clampedZ);
+
+    const ring = placementState.mesh.getObjectByName("previewRing");
+    if (ring && ring.material) {
+      ring.material.color.setHex(valid ? 0x4ade80 : 0xf87171);
+    }
+  }
+
+  function startBuildingPlacement(buildingDef, onConfirm, onCancel) {
+    if (!scene || !THREE_LIB) return false;
+    cancelBuildingPlacement();
+
+    const mesh = createDarolHokomehMesh(THREE_LIB, true);
+    scene.add(mesh);
+
+    // زوم نرم روی دشت برای دید عالی هنگام جانمایی
+    const startX = Math.abs(targetX) < 4000 ? targetX : 0;
+    const startZ = Math.abs(targetZ) > 650 && Math.abs(targetZ) < 4000 ? targetZ : 1400;
+    desiredTargetX = startX;
+    desiredTargetZ = startZ;
+    targetCamDist = Math.min(targetCamDist, 1850);
+
+    placementState = {
+      def: buildingDef,
+      mesh,
+      x: startX,
+      z: startZ,
+      valid: false,
+      onConfirm,
+      onCancel
+    };
+    updatePlacementPreviewPos(startX, startZ);
+    return true;
+  }
+
+  function confirmBuildingPlacement() {
+    if (!placementState) return { ok: false, reason: "حالت جانمایی فعال نیست" };
+    if (!placementState.valid) {
+      return { ok: false, reason: "این نقطه روی جاده یا رودخانه است؛ جای دیگری از دشت را انتخاب کنید" };
+    }
+
+    const { def, x, z, onConfirm } = placementState;
+    const newBld = {
+      id: "bld_" + Date.now(),
+      type: def.type || "darol_hokomeh",
+      level: 1,
+      x: Math.round(x),
+      z: Math.round(z)
+    };
+
+    scene.remove(placementState.mesh);
+    placementState = null;
+
+    const list = loadSavedPlacedBuildings();
+    list.push(newBld);
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    spawnBuildingInScene(newBld);
+
+    if (typeof onConfirm === "function") onConfirm(newBld);
+    return { ok: true, building: newBld };
+  }
+
+  function cancelBuildingPlacement() {
+    if (!placementState) return;
+    if (scene && placementState.mesh) scene.remove(placementState.mesh);
+    const cb = placementState.onCancel;
+    placementState = null;
+    if (typeof cb === "function") cb();
+  }
+
+  function raycastGroundPoint(clientX, clientY) {
+    if (!camera || !THREE_LIB || !canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    const raycaster = new THREE_LIB.Raycaster();
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+    const plane = new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), -currentLookY);
+    const hit = new THREE_LIB.Vector3();
+    return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
   }
 
   function pauseMenuBgm() {
@@ -273,85 +618,11 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
-  function playGentleDayBird(vol) {
-    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
-    const now = ambCtx.currentTime, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
-    const baseFreq = 2100 + Math.random() * 1500;
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.28, now + 0.08);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.9, now + 0.2);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.022 * vol, now + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.23);
-    osc.connect(g); g.connect(ambMasterGain); osc.start(now); osc.stop(now + 0.25);
-  }
-
-  function playGentleCrow(vol) {
-    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
-    const now = ambCtx.currentTime;
-    for (let c = 0; c < 2; c++) {
-      const t0 = now + c * 0.24, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(480 + Math.random() * 70, t0);
-      osc.frequency.exponentialRampToValueAtTime(310, t0 + 0.14);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.014 * vol, t0 + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
-      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + 0.18);
-    }
-  }
-
-  function playGentleNightCricket(vol) {
-    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
-    const now = ambCtx.currentTime;
-    for (let p = 0; p < 3; p++) {
-      const t0 = now + p * 0.075, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(4200 + Math.random() * 250, t0);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.015 * vol, t0 + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
-      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + 0.06);
-    }
-  }
-
-  function playGentleNightOwl(vol) {
-    if (!ambCtx || !ambMasterGain || vol <= 0.001) return;
-    const now = ambCtx.currentTime;
-    [{ t: 0, dur: 0.24, f1: 540, f2: 470 }, { t: 0.34, dur: 0.36, f1: 510, f2: 410 }].forEach(n => {
-      const t0 = now + n.t, osc = ambCtx.createOscillator(), g = ambCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(n.f1, t0);
-      osc.frequency.exponentialRampToValueAtTime(n.f2, t0 + n.dur);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.022 * vol, t0 + 0.05);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur + 0.04);
-      osc.connect(g); g.connect(ambMasterGain); osc.start(t0); osc.stop(t0 + n.dur + 0.05);
-    });
-  }
-
   function updateAmbientAudio(dt) {
     updateRiverAudio(dt);
     if (!ambRunning || !ambCtx || !ambMasterGain) return;
     const vol = getAmbientVolumeScale();
-    const now = new Date();
-    const hour = now.getHours() + now.getMinutes() / 60;
-    const isNight = Math.sin(((hour - 6) / 12) * Math.PI) <= 0;
-
     ambMasterGain.gain.value += (vol * 0.65 - ambMasterGain.gain.value) * Math.min(1, dt * 2.5);
-    if (ambWindFilter) ambWindFilter.frequency.value += ((isNight ? 240 : 420) - ambWindFilter.frequency.value) * Math.min(1, dt * 1.5);
-
-    ambTimer -= dt;
-    if (ambTimer <= 0) {
-      if (isNight) {
-        if (Math.random() < 0.28) { playGentleNightOwl(vol); ambTimer = 2.2 + Math.random() * 2.5; }
-        else { playGentleNightCricket(vol); ambTimer = 1.0 + Math.random() * 1.8; }
-      } else {
-        if (Math.random() < 0.25) { playGentleCrow(vol); ambTimer = 2.0 + Math.random() * 2.6; }
-        else { playGentleDayBird(vol); ambTimer = 1.3 + Math.random() * 2.2; }
-      }
-    }
   }
 
   function loadThreeJS() {
@@ -479,6 +750,7 @@ window.ABADINO_VILLAGE = (() => {
       try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {}
     }
 
+    restorePlacedBuildings();
     isSceneBuilt = true;
   }
 
@@ -560,7 +832,6 @@ window.ABADINO_VILLAGE = (() => {
   function updateCamera(dt) {
     if (!camera) return;
 
-    // اینرسی ملایم پس از رها کردن انگشت
     if (!isDragging && (Math.abs(panVelX) > 0.5 || Math.abs(panVelZ) > 0.5)) {
       desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + panVelX * dt));
       desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + panVelZ * dt));
@@ -569,7 +840,6 @@ window.ABADINO_VILLAGE = (() => {
       panVelZ *= friction;
     }
 
-    // حرکت نرم و بدون تیک دوربین روی مختصات هدف
     const panSmooth = 1 - Math.exp(-15 * dt);
     targetX += (desiredTargetX - targetX) * panSmooth;
     targetZ += (desiredTargetZ - targetZ) * panSmooth;
@@ -610,6 +880,11 @@ window.ABADINO_VILLAGE = (() => {
       updateShadowFrustum();
       updateAmbientAudio(dt);
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
+
+      // انیمیشن موج پرچم‌های دارالحکومه در باد
+      for (const f of animatedFlags) {
+        f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
+      }
 
       const t = getTerrain();
       if (t) {
@@ -667,7 +942,8 @@ window.ABADINO_VILLAGE = (() => {
       ensureAmbientAudio();
       isDragging = true;
       panVelX = 0; panVelZ = 0;
-      dragStartX = e.clientX; dragStartY = e.clientY;
+      dragStartX = pointerDownX = e.clientX;
+      dragStartY = pointerDownY = e.clientY;
     });
     window.addEventListener("mousemove", e => {
       if (!isDragging) return;
@@ -680,7 +956,13 @@ window.ABADINO_VILLAGE = (() => {
       panVelZ = dz * 18;
       dragStartX = e.clientX; dragStartY = e.clientY;
     });
-    window.addEventListener("mouseup", () => { isDragging = false; });
+    window.addEventListener("mouseup", e => {
+      if (isDragging && placementState && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 10) {
+        const hit = raycastGroundPoint(e.clientX, e.clientY);
+        if (hit) updatePlacementPreviewPos(hit.x, hit.z);
+      }
+      isDragging = false;
+    });
 
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
@@ -695,7 +977,8 @@ window.ABADINO_VILLAGE = (() => {
       if (e.touches.length === 1) {
         isDragging = true; twoFingerMode = null;
         panVelX = 0; panVelZ = 0;
-        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+        dragStartX = pointerDownX = e.touches[0].clientX;
+        dragStartY = pointerDownY = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         isDragging = false; twoFingerMode = null;
         panVelX = 0; panVelZ = 0;
@@ -736,7 +1019,16 @@ window.ABADINO_VILLAGE = (() => {
       }
     }, { passive: true });
 
-    canvas.addEventListener("touchend", () => { isDragging = false; pinchStartDist = 0; twoFingerMode = null; });
+    canvas.addEventListener("touchend", e => {
+      if (isDragging && placementState && e.changedTouches && e.changedTouches.length === 1) {
+        const t = e.changedTouches[0];
+        if (Math.hypot(t.clientX - pointerDownX, t.clientY - pointerDownY) < 14) {
+          const hit = raycastGroundPoint(t.clientX, t.clientY);
+          if (hit) updatePlacementPreviewPos(hit.x, hit.z);
+        }
+      }
+      isDragging = false; pinchStartDist = 0; twoFingerMode = null;
+    });
 
     document.getElementById("btn-village-zoom-in").addEventListener("click", () => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init();
@@ -764,6 +1056,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function close() {
+    cancelBuildingPlacement();
     if (animId) cancelAnimationFrame(animId);
     animId = null; cloudActive = false;
     stopAmbientAudio(); resumeMenuBgm();
@@ -783,6 +1076,9 @@ window.ABADINO_VILLAGE = (() => {
       bindControls();
     },
     applyGraphicsQuality,
+    startBuildingPlacement,
+    confirmBuildingPlacement,
+    cancelBuildingPlacement,
     setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
     getHabitableHalfSize() { return habitableHalfSize; },
     setHabitableHalfSize(r) { habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500)); },
@@ -798,7 +1094,13 @@ window.ABADINO_VILLAGE = (() => {
       const item = { id, type, x, z };
       if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item);
     },
-    setBuildings(list) { villageBuildings = Array.isArray(list) ? list.slice() : []; },
+    setBuildings(list) {
+      villageBuildings = Array.isArray(list) ? list.slice() : [];
+      if (villageBuildings.length === 0) {
+        savePlacedBuildingsList([]);
+        clearAllPlacedMeshes();
+      }
+    },
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
