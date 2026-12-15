@@ -1,8 +1,8 @@
 /* =========================================================
    آبادینو | ماژول حیات‌وحش به سبک لوپلی (اسب‌های آزاد، آهو، بز کوهی، پرنده و ماهی)
-   - ساخته‌شده با قطعات چندوجهی IcosahedronGeometry(1,0) و استخوان‌های ۵ضلعی
-   - چرخه طبیعی راه رفتن و چریدن (خم کردن گردن به سمت زمین) + پرنده‌ها و ماهی‌ها
-   - کاملاً دور از جاده اصلی (هیچ حیوانی وارد مسیر کاروان‌ها نمی‌شود)
+   - توزیع هوشمند: دسته‌هایی نزدیک مرکز آبادی (برای دیده‌شدن فوری) + دسته‌هایی در دشت و کوه‌پایه
+   - افزایش تعداد پرنده‌ها به ۸۵ عدد در آسمان آبادی و دشت
+   - کاملاً دور از جاده اصلی (|z| > 500)
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -48,7 +48,6 @@ window.ABADINO_WILDLIFE = (() => {
     return mesh;
   }
 
-  // ۱. اسب وحشی لوپلی (با قابلیت راه رفتن و چریدن)
   function createWildLowPolyHorse(THREE) {
     const palettes = [
       {
@@ -87,7 +86,6 @@ window.ABADINO_WILDLIFE = (() => {
     const neck = new THREE.Group();
     neck.position.set(0, 1.55, 0.48);
     bodyPivot.add(neck);
-
     addPart(THREE, neck, 0, 0.48, 0.15, 0.28, 0.63, 0.27, pal.main);
 
     const head = new THREE.Group();
@@ -96,10 +94,8 @@ window.ABADINO_WILDLIFE = (() => {
 
     addPart(THREE, head, 0, 0, 0, 0.25, 0.34, 0.29, pal.light);
     addPart(THREE, head, 0, -0.23, 0.18, 0.19, 0.14, 0.25, pal.main);
-
     addPart(THREE, head, 0.22, 0.06, 0.12, 0.035, 0.055, 0.045, eyeMat);
     addPart(THREE, head, -0.22, 0.06, 0.12, 0.035, 0.055, 0.045, eyeMat);
-
     addPart(THREE, head, 0.10, 0.35, -0.08, 0.07, 0.18, 0.07, pal.dark);
     addPart(THREE, head, -0.10, 0.35, -0.08, 0.07, 0.18, 0.07, pal.main);
 
@@ -137,11 +133,10 @@ window.ABADINO_WILDLIFE = (() => {
     addPart(THREE, tail, 0, -0.30, -0.12, 0.13, 0.35, 0.13, pal.mane);
     addPart(THREE, tail, 0, -0.58, -0.18, 0.12, 0.28, 0.12, pal.mane);
 
-    root.scale.setScalar(7.6);
+    root.scale.setScalar(8.2);
     return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
   }
 
-  // ۲. آهو و بز کوهی لوپلی با همان قطعات چندوجهی و استخوان‌های ۵ضلعی
   function createLowPolyWildAnimal(THREE, type = "deer") {
     const isGoat = type === "goat";
     const mainMat = polyMat(THREE, isGoat ? 0x8a7c6a : 0xb5743c);
@@ -169,11 +164,8 @@ window.ABADINO_WILDLIFE = (() => {
 
     addPart(THREE, head, 0, 0, 0, 0.19, 0.24, 0.24, mainMat);
     addPart(THREE, head, 0, -0.10, 0.18, 0.13, 0.11, 0.18, lightMat);
-
     addPart(THREE, head, 0.16, 0.05, 0.10, 0.03, 0.045, 0.035, eyeMat);
     addPart(THREE, head, -0.16, 0.05, 0.10, 0.03, 0.045, 0.035, eyeMat);
-
-    // گوش‌ها و شاخ‌ها
     addPart(THREE, head, 0.11, 0.22, -0.05, 0.05, 0.14, 0.05, mainMat);
     addPart(THREE, head, -0.11, 0.22, -0.05, 0.05, 0.14, 0.05, mainMat);
 
@@ -211,14 +203,13 @@ window.ABADINO_WILDLIFE = (() => {
     bodyPivot.add(tail);
     addPart(THREE, tail, 0, -0.12, -0.06, 0.07, 0.16, 0.07, lightMat);
 
-    root.scale.setScalar(isGoat ? 6.4 : 6.8);
+    root.scale.setScalar(isGoat ? 6.8 : 7.2);
     return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
   }
 
-  // ۳. پرنده لوپلی چندوجهی
   function createLowPolyBird(THREE, isEagle = false) {
     const g = new THREE.Group();
-    const sc = isEagle ? 3.5 : 2.3;
+    const sc = isEagle ? 3.8 : 2.5;
     const bodyMat = polyMat(THREE, isEagle ? 0x5c3e28 : 0xf1f5f9);
     const wingMat = polyMat(THREE, isEagle ? 0x3b2617 : 0x94a3b8, { doubleSide: true });
     const beakMat = polyMat(THREE, 0xeab308);
@@ -240,7 +231,6 @@ window.ABADINO_WILDLIFE = (() => {
     return { mesh: g, leftWingPivot, rightWingPivot };
   }
 
-  // ۴. ماهی لوپلی چندوجهی
   function createLowPolyFish(THREE) {
     const g = new THREE.Group();
     const palettes = [
@@ -261,7 +251,7 @@ window.ABADINO_WILDLIFE = (() => {
     addPart(THREE, tailPivot, 0, 0, -1.1, 0.2, 1.35, 1.2, finMat);
     g.add(tailPivot);
 
-    const sc = 3.4 + Math.random() * 2.2;
+    const sc = 3.6 + Math.random() * 2.2;
     g.scale.setScalar(sc);
     return { mesh: g, tailPivot };
   }
@@ -279,16 +269,17 @@ window.ABADINO_WILDLIFE = (() => {
     rootGroup = new THREE.Group();
     if (opts.scene) opts.scene.add(rootGroup);
 
-    // ۱. پرنده‌های لوپلی در آسمان
-    for (let i = 0; i < 36; i++) {
-      const isEagle = i % 5 === 0;
+    // ۱. پرنده‌های لوپلی (۸۵ پرنده؛ نیمی دقیقاً در آسمان اطراف مرکز آبادی و نیمی در کل دشت)
+    for (let i = 0; i < 85; i++) {
+      const isEagle = i % 6 === 0;
+      const isNearCenter = i < 45;
       const b = createLowPolyBird(THREE, isEagle);
-      const centerX = (Math.random() - 0.5) * 32000;
-      const centerZ = (Math.random() - 0.5) * 32000;
-      const radius = 900 + Math.random() * 2800;
-      const altitude = (isEagle ? 620 : 260) + Math.random() * 520;
+      const centerX = isNearCenter ? (Math.random() - 0.5) * 12000 : (Math.random() - 0.5) * 42000;
+      const centerZ = isNearCenter ? (Math.random() - 0.5) * 12000 : (Math.random() - 0.5) * 42000;
+      const radius = isNearCenter ? (450 + Math.random() * 1400) : (1000 + Math.random() * 3000);
+      const altitude = (isEagle ? 460 : 180) + Math.random() * 340;
       const angle = Math.random() * Math.PI * 2;
-      const speed = (isEagle ? 0.14 : 0.24) + Math.random() * 0.09;
+      const speed = (isEagle ? 0.16 : 0.26) + Math.random() * 0.1;
 
       rootGroup.add(b.mesh);
       birds.push({
@@ -305,7 +296,7 @@ window.ABADINO_WILDLIFE = (() => {
     }
 
     // ۲. ماهی‌های لوپلی داخل رودخانه
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 55; i++) {
       const f = createLowPolyFish(THREE);
       const x = (Math.random() - 0.5) * 68000;
       const laneRatio = (Math.random() - 0.5) * 1.1;
@@ -323,27 +314,33 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    // ۳. گله اسب‌های آزاد در دشت + آهو در حاشیه جنگل + بز کوهی در کوه‌پایه (دور از جاده وسط)
-    for (let i = 0; i < 36; i++) {
+    // ۳. حیوانات محیط (۶۰ حیوان: دسته‌های نزدیک به آبادی برای دیده‌شدن فوری + گله‌های دشت و کوه‌پایه)
+    for (let i = 0; i < 60; i++) {
+      const isNearVillage = i < 28;
       const mod = i % 3;
       let animalObj;
-      let homeX = (Math.random() - 0.5) * 44000;
+      let homeX;
       let homeZ;
 
-      if (mod === 0) {
-        // اسب وحشی لوپلی در دشت‌های شمال و جنوب آبادی
-        animalObj = createWildLowPolyHorse(THREE);
-        homeZ = i % 6 === 0
-          ? (-6500 - Math.random() * 14000)
-          : (12000 + Math.random() * 24000);
-      } else if (mod === 1) {
-        // بز کوهی در کوه‌پایه‌های شمال
-        animalObj = createLowPolyWildAnimal(THREE, "goat");
-        homeZ = -26000 - Math.random() * 14000;
+      if (isNearVillage) {
+        homeX = (Math.random() - 0.5) * 11000;
+        const side = i % 2 === 0 ? 1 : -1;
+        homeZ = side * (900 + Math.random() * 4800);
+        animalObj = mod === 0
+          ? createWildLowPolyHorse(THREE)
+          : createLowPolyWildAnimal(THREE, mod === 1 ? "deer" : "goat");
       } else {
-        // آهو در حاشیه رودخانه و جنگل جنوب
-        animalObj = createLowPolyWildAnimal(THREE, "deer");
-        homeZ = riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 600 + Math.random() * 6500;
+        homeX = (Math.random() - 0.5) * 44000;
+        if (mod === 0) {
+          animalObj = createWildLowPolyHorse(THREE);
+          homeZ = i % 6 === 0 ? (-6500 - Math.random() * 14000) : (8000 + Math.random() * 22000);
+        } else if (mod === 1) {
+          animalObj = createLowPolyWildAnimal(THREE, "goat");
+          homeZ = -22000 - Math.random() * 15000;
+        } else {
+          animalObj = createLowPolyWildAnimal(THREE, "deer");
+          homeZ = riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 600 + Math.random() * 6500;
+        }
       }
 
       const heading = Math.random() * Math.PI * 2;
@@ -364,17 +361,16 @@ window.ABADINO_WILDLIFE = (() => {
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup) return;
     const camDist = opts && typeof opts.camDist === "number" ? opts.camDist : 10000;
-    rootGroup.visible = camDist < 65000;
+    rootGroup.visible = camDist < 75000;
     if (!rootGroup.visible) return;
 
-    // به‌روزرسانی پرنده‌ها
     for (let i = 0; i < birds.length; i++) {
       const b = birds[i];
       b.angle += b.speed * dt;
       const bx = b.centerX + Math.cos(b.angle) * b.radius;
       const bz = b.centerZ + Math.sin(b.angle) * b.radius;
       const gy = getHeightFn(bx, bz);
-      const by = Math.max(gy + 110, b.altitude + Math.sin(nowSec * 0.9 + b.phase) * 35);
+      const by = Math.max(gy + 95, b.altitude + Math.sin(nowSec * 0.9 + b.phase) * 35);
 
       b.mesh.position.set(bx, by, bz);
       b.mesh.rotation.y = -b.angle;
@@ -384,9 +380,8 @@ window.ABADINO_WILDLIFE = (() => {
       b.rightWingPivot.rotation.z = -flap;
     }
 
-    const showDetails = camDist < 42000;
+    const showDetails = camDist < 58000;
 
-    // به‌روزرسانی ماهی‌ها
     for (let i = 0; i < fishes.length; i++) {
       const f = fishes[i];
       f.mesh.visible = showDetails;
@@ -404,22 +399,19 @@ window.ABADINO_WILDLIFE = (() => {
       f.tailPivot.rotation.y = Math.sin(nowSec * 8.5 + f.phase) * 0.45;
     }
 
-    // به‌روزرسانی اسب‌های آزاد، آهوها و بزهای کوهی (چرخه راه رفتن و چریدن)
     for (let i = 0; i < landAnimals.length; i++) {
       const a = landAnimals[i];
       a.mesh.visible = showDetails;
       if (!showDetails) continue;
 
       a.time += dt;
-
-      // چرخه راه رفتن و چریدن دقیقاً مطابق منطق کد ارسالی
       const grazing = Math.sin(a.time * 0.25) > 0.25;
       const walkAmount = grazing ? 0.05 : 1;
 
       if (!grazing) {
         const dx = a.homeX - a.x;
         const dz = a.homeZ - a.z;
-        if (Math.hypot(dx, dz) > 2600) {
+        if (Math.hypot(dx, dz) > 2200) {
           const targetH = Math.atan2(dx, dz);
           a.heading += (targetH - a.heading) * Math.min(1, dt * 1.5);
         } else {
@@ -429,8 +421,8 @@ window.ABADINO_WILDLIFE = (() => {
         const nextX = a.x + Math.sin(a.heading) * a.speed * dt;
         const nextZ = a.z + Math.cos(a.heading) * a.speed * dt;
 
-        // جلوگیری کامل از نزدیک شدن به جاده وسط (|z| < 1800)
-        if (Math.abs(nextZ) > 1800) {
+        // فاصله امن از جاده وسط (|z| > 500)
+        if (Math.abs(nextZ) > 500) {
           a.x = nextX;
           a.z = nextZ;
         } else {
@@ -438,14 +430,12 @@ window.ABADINO_WILDLIFE = (() => {
         }
       }
 
-      // حرکت چهار پا با مفصل زانو
       for (let l = 0; l < a.legs.length; l++) {
         const item = a.legs[l];
         item.hipPivot.rotation.x = Math.sin(a.time * 3 + item.phase) * 0.32 * walkAmount;
         item.kneePivot.rotation.x = Math.max(0, Math.sin(a.time * 3 + item.phase)) * 0.40 * walkAmount;
       }
 
-      // خم شدن گردن و سر برای چریدن روی زمین
       if (a.neck) {
         const targetNeck = grazing ? 0.85 : 0;
         a.neck.rotation.x += (targetNeck - a.neck.rotation.x) * Math.min(dt * 2, 1);
@@ -459,7 +449,7 @@ window.ABADINO_WILDLIFE = (() => {
 
       const gy = getHeightFn(a.x, a.z);
       const bounceY = Math.abs(Math.sin(a.time * 3)) * 0.18 * walkAmount;
-      a.mesh.position.set(a.x, gy + bounceY, a.z);
+      a.mesh.position.set(a.x, gy + bounceY + 0.55, a.z);
       a.mesh.rotation.y = a.heading;
     }
   }
