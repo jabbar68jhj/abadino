@@ -21,6 +21,12 @@ window.ABADINO_TERRAIN = (() => {
   let snowPoints = null;
   let dustPoints = null;
 
+  // ذخیره رنگ‌های پایه و برفی برای تغییر نرم پوشش برف کوه‌ها در زمستان
+  let baseVertexColors = null;
+  let winterVertexColors = null;
+  let currentSnowCover = 0;
+  let lastAppliedSnowCover = -1;
+
   let weatherState = 0;
   let weatherTimer = 270;
   let overcastFactor = 0;
@@ -105,18 +111,18 @@ window.ABADINO_TERRAIN = (() => {
     return 1 - smoothstep(25, 190, distFromEdge);
   }
 
-  // کمی جابه‌جایی به سمت شمال برای فضای پالایشگاه/تصفیه‌خانه نفت بدون مزاحمت برای جنگل جنوب
+  // رودخانه کمی عریض‌تر به سمت شمال (مناسب تصفیه‌خانه نفت بدون مزاحمت برای جنگل جنوب)
   function riverCenterZ(x) {
     const curve1 = Math.sin(x * 0.000055) * 2100;
     const curve2 = Math.cos(x * 0.000025 + 1.2) * 1400;
     const organic = (fbm(x * 0.00012, 19.7, 3) - 0.5) * 1900;
-    return (SOUTH_RIVER_Z - 1500) + curve1 + curve2 + organic;
+    return (SOUTH_RIVER_Z - 1900) + curve1 + curve2 + organic;
   }
 
   function riverHalfWidth(x) {
     const wNoise = fbm(x * 0.000085, 8.3, 3);
     const wave = (Math.sin(x * 0.00011 + 0.7) + 1) * 0.5;
-    return 950 + Math.pow(wNoise, 1.15) * 1350 + wave * 380;
+    return 1120 + Math.pow(wNoise, 1.15) * 1450 + wave * 420;
   }
 
   function getSouthForestDepth(x) {
@@ -149,12 +155,12 @@ window.ABADINO_TERRAIN = (() => {
       h += sqBorder * 16;
     }
 
-    // رشته‌کوه‌های پشت‌سرهم و بلندتر در شمال
+    // رشته‌کوه‌های پشت‌سرهم و بلندتر در شمال + شیب مشخص کوه‌پایه
     const rows = [
-      { zOff: 7500,   amp: 0.75, freq: 0.00031, wScale: 0.85, seed: 3.1 },
-      { zOff: 0,      amp: 1.42, freq: 0.00024, wScale: 1.15, seed: 12.4 },
-      { zOff: -7800,  amp: 1.62, freq: 0.00021, wScale: 1.25, seed: 27.9 },
-      { zOff: -15500, amp: 1.38, freq: 0.00019, wScale: 1.20, seed: 44.6 }
+      { zOff: 7800,   amp: 0.72, freq: 0.00031, wScale: 0.92, seed: 3.1 },
+      { zOff: 0,      amp: 1.44, freq: 0.00024, wScale: 1.15, seed: 12.4 },
+      { zOff: -7800,  amp: 1.65, freq: 0.00021, wScale: 1.25, seed: 27.9 },
+      { zOff: -15500, amp: 1.40, freq: 0.00019, wScale: 1.20, seed: 44.6 }
     ];
 
     for (let r = 0; r < rows.length; r++) {
@@ -164,7 +170,7 @@ window.ABADINO_TERRAIN = (() => {
         Math.sin(x * 0.000045 + r * 1.4) * 2800 +
         (noise2D(x * 0.00009, row.seed) - 0.5) * 4800;
 
-      const thickness = (6800 + noise2D(x * 0.00008, row.seed + 5) * 8500) * row.wScale;
+      const thickness = (7000 + noise2D(x * 0.00008, row.seed + 5) * 8500) * row.wScale;
       const distRow = Math.abs(z - spineZ);
       if (distRow < thickness) {
         const mask = 1 - smoothstep(thickness * 0.08, thickness, distRow);
@@ -172,16 +178,15 @@ window.ABADINO_TERRAIN = (() => {
         const ridgeMain = ridgedNoise(x * row.freq, z * row.freq, 3);
         const ridgeSub = ridgedNoise(x * (row.freq * 2.2), z * (row.freq * 2.2), 2);
         const peakH = (Math.pow(ridgeMain, 1.28) * 6200 * macroPeaks + ridgeSub * 1150 + 280) * row.amp;
-        h += Math.pow(mask, 1.2) * peakH;
+        h += Math.pow(mask, 1.22) * peakH;
       }
     }
 
-    // گسترش عرض رودخانه به سمت شمال (z < rz) برای جای‌گیری تصفیه‌خانه نفت
+    // گسترش عرض رودخانه به سمت شمال (z < rz)
     const rz = riverCenterZ(x);
     const rw = riverHalfWidth(x);
     const dzRiver = z - rz;
-    const northExpand = dzRiver < 0 ? rw * 1.45 : rw;
-    const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.45 : dzRiver;
+    const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.6 : dzRiver;
 
     const beachOuter = rw + 2200;
     const bankEdge = rw + 280;
@@ -303,27 +308,27 @@ window.ABADINO_TERRAIN = (() => {
     return tex;
   }
 
-  // بافت آبی طبیعی رودخانه (بدون فیروزه‌ای)
+  // بافت رودخانه فیروزه‌ای با موج‌های واضح متحرک
   function createWaterFlowTexture(THREE, maxAniso, repeatX = 120) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
     const g = c.getContext("2d");
 
     const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0.0, "rgba(59, 130, 246, 0.0)");
-    grad.addColorStop(0.12, "rgba(37, 99, 235, 0.65)");
-    grad.addColorStop(0.45, "rgba(29, 78, 216, 0.80)");
-    grad.addColorStop(0.88, "rgba(37, 99, 235, 0.65)");
-    grad.addColorStop(1.0, "rgba(59, 130, 246, 0.0)");
+    grad.addColorStop(0.0, "rgba(64, 200, 220, 0.0)");
+    grad.addColorStop(0.12, "rgba(32, 174, 204, 0.72)");
+    grad.addColorStop(0.48, "rgba(18, 146, 180, 0.85)");
+    grad.addColorStop(0.88, "rgba(32, 174, 204, 0.72)");
+    grad.addColorStop(1.0, "rgba(64, 200, 220, 0.0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
 
-    for (let i = 0; i < 140; i++) {
-      const x = Math.random() * 450;
-      const y = 30 + Math.random() * 196;
-      const len = 35 + Math.random() * 80;
-      const w = 1.4 + Math.random() * 2.4;
-      g.fillStyle = Math.random() > 0.45 ? "rgba(191, 219, 254, 0.24)" : "rgba(30, 58, 138, 0.20)";
+    for (let i = 0; i < 180; i++) {
+      const x = Math.random() * 440;
+      const y = 26 + Math.random() * 204;
+      const len = 42 + Math.random() * 90;
+      const w = 1.8 + Math.random() * 2.8;
+      g.fillStyle = Math.random() > 0.4 ? "rgba(185, 246, 255, 0.36)" : "rgba(10, 92, 124, 0.24)";
       g.beginPath();
       g.ellipse(x + len * 0.5, y, len * 0.5, w, 0, 0, Math.PI * 2);
       g.fill();
@@ -336,21 +341,21 @@ window.ABADINO_TERRAIN = (() => {
     return tex;
   }
 
-  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 90) {
+  function createWaterShimmerTexture(THREE, maxAniso, repeatX = 95) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
     const g = c.getContext("2d");
     g.clearRect(0, 0, 512, 256);
 
-    for (let i = 0; i < 120; i++) {
-      const x = Math.random() * 460;
-      const y = 40 + Math.random() * 176;
-      const len = 28 + Math.random() * 72;
-      g.strokeStyle = "rgba(226, 238, 255, 0.28)";
-      g.lineWidth = 1.5;
+    for (let i = 0; i < 160; i++) {
+      const x = Math.random() * 440;
+      const y = 32 + Math.random() * 192;
+      const len = 32 + Math.random() * 78;
+      g.strokeStyle = "rgba(230, 252, 255, 0.48)";
+      g.lineWidth = 2.0;
       g.beginPath();
       g.moveTo(x, y);
-      g.quadraticCurveTo(x + len * 0.5, y + (Math.random() - 0.5) * 8, x + len, y);
+      g.quadraticCurveTo(x + len * 0.5, y + (Math.random() - 0.5) * 10, x + len, y);
       g.stroke();
     }
 
@@ -551,7 +556,7 @@ window.ABADINO_TERRAIN = (() => {
     for (let i = 0; i < rockCount * 2 && rPlaced < rockCount; i++) {
       const rx = (Math.random() - 0.5) * 120000;
       const rz = i % 2 === 0
-        ? (riverCenterZ(rx) - (riverHalfWidth(rx) * 1.45 + 220 + Math.random() * 900))
+        ? (riverCenterZ(rx) - (riverHalfWidth(rx) * 1.6 + 220 + Math.random() * 900))
         : (NORTH_MOUNTAIN_Z + 12000 + Math.random() * 12000);
       if (getRoadFactor(rx, rz) > 0.05) continue;
       const ry = getTerrainHeight(rx, rz);
@@ -636,6 +641,17 @@ window.ABADINO_TERRAIN = (() => {
     scene.add(dustPoints);
   }
 
+  function applySnowCoverToTerrain(cover) {
+    if (!terrainMesh || !baseVertexColors || !winterVertexColors) return;
+    const colAttr = terrainMesh.geometry.attributes.color;
+    const arr = colAttr.array;
+    const len = arr.length;
+    for (let i = 0; i < len; i++) {
+      arr[i] = baseVertexColors[i] + (winterVertexColors[i] - baseVertexColors[i]) * cover;
+    }
+    colAttr.needsUpdate = true;
+  }
+
   function buildScene(THREE, scene, renderer, habitableHalfSize) {
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
     const { mapTex, bumpTex, infiniteMapTex } = createPolishedTerrainTextures(THREE, maxAniso);
@@ -663,6 +679,8 @@ window.ABADINO_TERRAIN = (() => {
 
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
+    baseVertexColors = new Float32Array(pos.count * 3);
+    winterVertexColors = new Float32Array(pos.count * 3);
 
     const cRoadBase = new THREE.Color(0xc99c52);
     const cRoadRut = new THREE.Color(0xa87a38);
@@ -674,12 +692,16 @@ window.ABADINO_TERRAIN = (() => {
     const cRiverShoreGreen = new THREE.Color(0x5b9436);
     const cForestFloor = new THREE.Color(0x3a6b24);
     const cRiverBed = new THREE.Color(0x8c7144);
-    const cFoothill = new THREE.Color(0x9e7d54);
-    const cMountainBrown = new THREE.Color(0x6e543c);
-    const cMountainGray = new THREE.Color(0x6b6d72);
-    const cMountainGreen = new THREE.Color(0x4a7a2e);
-    const cPeakSnow = new THREE.Color(0xf2efe9);
+
+    // کوه‌پایه خاکی با کمی سبزی، بدنه کوه قهوه‌ای و خاکستری، نوک قله سفید برفی
+    const cFoothillEarth = new THREE.Color(0xcfa664);
+    const cFoothillGreen = new THREE.Color(0x5b8236);
+    const cMountainBrown = new THREE.Color(0x70533b);
+    const cMountainGray = new THREE.Color(0x6e7178);
+    const cPeakSnow = new THREE.Color(0xf4f2ee);
+
     const tmpCol = new THREE.Color();
+    const winterCol = new THREE.Color();
     const roadCol = new THREE.Color();
     const mtnBaseCol = new THREE.Color();
 
@@ -692,7 +714,7 @@ window.ABADINO_TERRAIN = (() => {
       const rz = riverCenterZ(wx);
       const rw = riverHalfWidth(wx);
       const dzRiver = wz - rz;
-      const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.45 : dzRiver;
+      const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.6 : dzRiver;
       const southForestStart = rz + rw + 140;
       const southForestEnd = southForestStart + getSouthForestDepth(wx);
       const organicNoise = noise2D(wx * 0.00045, wz * 0.00045);
@@ -714,19 +736,22 @@ window.ABADINO_TERRAIN = (() => {
         const greenPatch = smoothstep(0.38, 0.72, organicNoise) * (1 - smoothstep(rw + 1000, rw + 2000, absRiverDist));
         tmpCol.copy(cPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.72);
       } else if (y > 42) {
-        // ترکیب قهوه‌ای و خاکستری روی بدنه کوه و سفید فقط در نوک قله‌ها
         const grayMix = noise2D(wx * 0.00035, wz * 0.00035);
         mtnBaseCol.copy(cMountainBrown).lerp(cMountainGray, grayMix);
 
-        if (y > 2950) {
-          const snowTipT = smoothstep(2950, 4400, y);
-          tmpCol.copy(mtnBaseCol).lerp(cPeakSnow, Math.min(0.95, snowTipT));
+        if (y < 950) {
+          // کوه‌پایه: خاکی با کمی سبزی و شیب مشخص به سمت بدنه کوه
+          const foothillT = smoothstep(42, 950, y);
+          const greenMix = smoothstep(0.36, 0.78, organicNoise) * (1 - foothillT * 0.55);
+          tmpCol.copy(cFoothillEarth).lerp(cFoothillGreen, greenMix * 0.52);
+          tmpCol.lerp(mtnBaseCol, smoothstep(520, 950, y) * 0.75);
+        } else if (y > 3150) {
+          // فقط نوک قله‌ها در حالت عادی سفید و برفی است
+          const snowTipT = smoothstep(3150, 4450, y);
+          tmpCol.copy(mtnBaseCol).lerp(cPeakSnow, Math.min(0.96, snowTipT));
         } else {
-          const slopeT = Math.min(1, (y - 42) / 1400);
-          tmpCol.copy(cFoothill).lerp(mtnBaseCol, slopeT);
-          if (y < 1400 && organicNoise > 0.52) {
-            tmpCol.lerp(cMountainGreen, Math.min(0.55, (organicNoise - 0.52) * 2.0));
-          }
+          // بدنه اصلی کوه: قهوه‌ای و خاکستری
+          tmpCol.copy(mtnBaseCol);
         }
       } else {
         const n = noise2D(wx * 0.0005, wz * 0.0005);
@@ -752,9 +777,21 @@ window.ABADINO_TERRAIN = (() => {
       const edgeColBlend = smoothstep(TERRAIN_SIZE * 0.43, TERRAIN_SIZE * 0.495, edgeDist);
       tmpCol.lerp(cLockedDarker, edgeColBlend);
 
-      colors[i * 3] = tmpCol.r;
-      colors[i * 3 + 1] = tmpCol.g;
-      colors[i * 3 + 2] = tmpCol.b;
+      // رنگ زمستانی: در زمستان/برف اکثر جاهای کوه پوشیده از برف می‌شود
+      winterCol.copy(tmpCol);
+      if (y > 550) {
+        const winterSnowT = smoothstep(550, 1650, y);
+        winterCol.lerp(cPeakSnow, Math.min(0.94, winterSnowT));
+      }
+
+      const idx = i * 3;
+      baseVertexColors[idx] = colors[idx] = tmpCol.r;
+      baseVertexColors[idx + 1] = colors[idx + 1] = tmpCol.g;
+      baseVertexColors[idx + 2] = colors[idx + 2] = tmpCol.b;
+
+      winterVertexColors[idx] = winterCol.r;
+      winterVertexColors[idx + 1] = winterCol.g;
+      winterVertexColors[idx + 2] = winterCol.b;
     }
 
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -783,21 +820,22 @@ window.ABADINO_TERRAIN = (() => {
       const wx = wPos.getX(i) + VALLEY_CENTER_X;
       const rw = riverHalfWidth(wx);
       const band = Math.sign(wPos.getZ(i));
-      const zOffset = band < 0 ? -(rw * 1.45 + 60) : (rw + 60);
+      const zOffset = band < 0 ? -(rw * 1.6 + 60) : (rw + 60);
       wPos.setZ(i, riverCenterZ(wx) + zOffset);
       wPos.setY(i, -6.5);
     }
     waterGeo.computeVertexNormals();
 
+    // رنگ فیروزه‌ای رودخانه با موج متحرک واضح
     waterMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshStandardMaterial({
-        color: 0x2563eb,
+        color: 0x20b2c8,
         map: createWaterFlowTexture(THREE, maxAniso, 120),
-        roughness: 0.16,
-        metalness: 0.16,
+        roughness: 0.14,
+        metalness: 0.18,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.80,
         depthWrite: false
       })
     );
@@ -808,15 +846,15 @@ window.ABADINO_TERRAIN = (() => {
     waterShimmerMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshBasicMaterial({
-        map: createWaterShimmerTexture(THREE, maxAniso, 90),
+        map: createWaterShimmerTexture(THREE, maxAniso, 95),
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.55,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2
       })
     );
-    waterShimmerMesh.position.y = 0.8;
+    waterShimmerMesh.position.y = 0.9;
     freezeStatic(waterShimmerMesh);
     scene.add(waterShimmerMesh);
 
@@ -843,12 +881,14 @@ window.ABADINO_TERRAIN = (() => {
 
     if (detailPropsGroup) detailPropsGroup.visible = camDist < 55000;
 
+    // حرکت واضح موج‌های رودخانه
     if (waterMesh && waterMesh.material && waterMesh.material.map) {
-      waterMesh.material.map.offset.x -= dt * 0.35;
+      waterMesh.material.map.offset.x -= dt * 0.42;
+      waterMesh.material.map.offset.y = Math.sin(nowSec * 1.1) * 0.018;
     }
     if (waterShimmerMesh && waterShimmerMesh.material && waterShimmerMesh.material.map) {
-      waterShimmerMesh.material.map.offset.x -= dt * 0.58;
-      waterShimmerMesh.material.map.offset.y = Math.sin(nowSec * 0.8) * 0.025;
+      waterShimmerMesh.material.map.offset.x -= dt * 0.72;
+      waterShimmerMesh.material.map.offset.y = Math.cos(nowSec * 1.35) * 0.032;
     }
 
     if (!scene || !sunLight || !hemiLight) return;
@@ -871,6 +911,19 @@ window.ABADINO_TERRAIN = (() => {
     overcastFactor += (targetOvercast - overcastFactor) * dt * 0.4;
     rainIntensity += (targetRain - rainIntensity) * dt * 0.55;
     snowIntensity += (targetSnow - snowIntensity) * dt * 0.55;
+
+    // بررسی فصل زمستان در سیستم اقتصاد بازی (seasonIndex === 3) یا بارش برف
+    let isWinterSeason = false;
+    if (window.ABADINO_ECONOMY && typeof window.ABADINO_ECONOMY.getState === "function") {
+      const ecoSt = window.ABADINO_ECONOMY.getState();
+      if (ecoSt && ecoSt.seasonIndex === 3) isWinterSeason = true;
+    }
+    const targetMountainSnow = isWinterSeason ? 1.0 : Math.min(1.0, snowIntensity * 1.2);
+    currentSnowCover += (targetMountainSnow - currentSnowCover) * Math.min(1, dt * 0.35);
+    if (Math.abs(currentSnowCover - lastAppliedSnowCover) > 0.04) {
+      lastAppliedSnowCover = currentSnowCover;
+      applySnowCoverToTerrain(currentSnowCover);
+    }
 
     if (typeof onWeatherRainChange === "function") {
       onWeatherRainChange(rainIntensity);
