@@ -198,30 +198,26 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* کشوی سقفی با باز و بسته شدن روان */
+      /* کشوی سقفی با ترنسفورم GPU کاملاً روان و بی‌تیک */
       .ab-drawer-corner {
         position:fixed; top:0; left:4px; z-index:65;
         direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
+        transform:translate3d(0, -172px, 0);
+        transition:transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+        will-change:transform;
+        backface-visibility:hidden;
+      }
+      .ab-drawer-corner.open {
+        transform:translate3d(0, 0, 0);
       }
       .ab-drawer-panel {
         direction:rtl;
         display:flex; flex-direction:column; gap:5px;
-        overflow:hidden;
-        max-height:0;
-        padding:0 8px;
-        border:0 solid #eab346;
-        border-radius:0 0 14px 14px;
-        background:linear-gradient(180deg, #382515, #180f08);
-        opacity:0;
-        will-change:max-height, opacity, padding;
-        transition:max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1), padding 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-width 0.2s ease;
-      }
-      .ab-drawer-corner.open .ab-drawer-panel {
-        max-height:240px;
         padding:8px;
-        border-width:0 2px 2px 2px;
-        opacity:1;
+        background:linear-gradient(180deg, #382515, #180f08);
+        border:2px solid #eab346; border-top:none;
+        border-radius:0 0 14px 14px;
         box-shadow:0 14px 30px rgba(0,0,0,0.82), inset 0 1px 0 rgba(255,245,205,0.28);
       }
       .ab-drawer-item {
@@ -242,9 +238,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         color:#fffbeb; font-family:inherit; font-size:11px; font-weight:900;
         line-height:1.1; cursor:pointer;
         box-shadow:0 6px 14px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,255,255,0.5);
-        transition:transform 0.14s ease;
       }
-      .ab-drawer-knob:active { transform:scale(0.95); }
 
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
@@ -294,10 +288,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2500);
   }
 
-  function syncDrawer() {
+  function syncDrawer(instant = false) {
     const corner = hudRoot && hudRoot.querySelector("#ab-drawer-corner");
+    const panel = hudRoot && hudRoot.querySelector("#ab-drawer-panel");
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
-    if (!corner || !arrow) return;
+    if (!corner || !panel || !arrow) return;
+
+    const h = panel.offsetHeight || 172;
+    if (instant) {
+      corner.style.transition = "none";
+      corner.style.transform = isDrawerOpen ? "translate3d(0, 0, 0)" : `translate3d(0, -${h}px, 0)`;
+      corner.offsetHeight;
+      corner.style.transition = "";
+    } else {
+      corner.style.transform = isDrawerOpen ? "translate3d(0, 0, 0)" : `translate3d(0, -${h}px, 0)`;
+    }
     corner.classList.toggle("open", isDrawerOpen);
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
@@ -456,7 +461,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl = hudRoot.querySelector("#ab-popover");
     toastEl = hudRoot.querySelector("#ab-toast");
 
-    syncDrawer();
+    syncDrawer(true);
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
@@ -465,13 +470,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
       isDrawerOpen = !isDrawerOpen;
-      syncDrawer();
+      syncDrawer(false);
     });
 
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => {
       btn.addEventListener("click", () => {
         isDrawerOpen = false;
-        syncDrawer();
+        syncDrawer(false);
         const act = btn.dataset.act;
         if (act === "market") openMarket();
         else if (act === "treasury") openTreasury();
