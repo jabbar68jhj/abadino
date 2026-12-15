@@ -1,8 +1,9 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل (village-hud.js)
-   - دسته «مدیریتی» در ساخت‌وساز + دارالحکومه ۶×۶ با نوار ۴ فلش دقیق جانمایی
-   - پنجره اطلاعات سبک تاون‌هال کلش: دارالحکومه تا سطح ۱۵، سایر سازه‌ها تا سطح ۳
-   - کاروان‌سرا، دیوان کدخدا، قفل شروع صفر تا ساخت اولین سازه و ذخیره یکپارچه
+   آبادینو | رابط کاربری شیشه‌ای مدرن + دارالحکومه ۱۵ سطحی بلندمدت + دکمه ریست تست (village-hud.js)
+   - پنجره‌ها و منوهای نیمه‌شفاف شیشه‌ای (Glassmorphism)
+   - نمایش عکس واقعی سطح ۱ سازه‌ها در فهرست ساخت‌وساز (فقط نام زیر عکس)
+   - ظرفیت‌های بلندمدت ۶ ماهه (تا ۱۵ میلیون سکه و ۵۰۰ هزار انبار در سطح ۱۵)
+   - ریست قطعی و کامل + دکمه ریست موقت داخل کشو برای تست
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -26,6 +27,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let zeroStartLocked = true;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  const fmtNum = n => toFa(Number(n || 0).toLocaleString("en-US"));
 
   const STORAGE_KEYS_TO_RESET = [
     "abadino_full_save_v1",
@@ -43,23 +45,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
     "abadino_placed_buildings_v1"
   ];
 
-  const DAROL_LEVEL_HIGHLIGHTS = {
-    1: "بنای اولیه ارگ ۶×۶ با حصار خشتی، حیاط سنگ‌فرش صلیبی، ۴ برج گوشه و ۴ دروازه",
-    2: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه",
-    3: "افزودن کنگره‌های دفاعی بر فراز دیوارهای حصار",
-    4: "کاشی‌کاری فیروزه‌ای بر سردر هر ۴ دروازه",
-    5: "ساخت طبقه دوم (تالار شاه‌نشین) با پنجره‌های ارسی نورانی",
-    6: "افزودن بادگیر سنتی برای تهویه تالار مرکزی",
-    7: "افروختن مشعل‌های نگهبانی روی ۴ برج گوشه",
-    8: "برافراشتن گنبد فیروزه‌ای و گلدسته بر فراز عمارت",
-    9: "تکمیل بادگیر دوقلو و تزئین فیروزه‌ای حجره‌های جانبی",
-    10: "تاج طلایی و افزایش ارتفاع برج‌های دیده‌بانی",
-    11: "نصب فواره حوض مرکزی و پرچم روی برج‌های جلویی",
-    12: "زرین شدن ۶ ستون ایوان و کتیبه‌های عمارت",
-    13: "گنبد زرین شاهنشاهی و نصب فانوس‌های دور حوض",
-    14: "درفش‌های سلطنتی سردر اصلی و پرچم بر هر ۴ برج",
-    15: "شکوه کامل ارگ سلطنتی با هاله طلایی گنبد و سنگ‌فرش مرمر"
-  };
+  // جدول پیشرفت بلندمدت (۶ ماهه) دارالحکومه از سطح ۱ تا ۱۵
+  const DAROL_LEVEL_SPECS = [
+    { lvl: 1,  coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 2, reqCost: 0,       visual: "بنای اولیه ارگ با حصار خشتی، حیاط سنگ‌فرش صلیبی، ۴ دروازه با بنرهای سردر و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۲ بنای اولیه" },
+    { lvl: 2,  coinsCap: 15000,    storageCap: 1200,   hp: 3200,  builders: 2, reqCost: 2500,    visual: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه", feature: "افزایش سقف خزانه و انبار برای شروع ساخت خانه‌ها" },
+    { lvl: 3,  coinsCap: 35000,    storageCap: 2500,   hp: 4800,  builders: 2, reqCost: 8000,    visual: "افزودن کنگره‌های دفاعی بر فراز دیوارهای حصار ارگ", feature: "تقویت استحکام دفاعی و باز شدن سفارش‌های جدید کاروان" },
+    { lvl: 4,  coinsCap: 75000,    storageCap: 5000,   hp: 6800,  builders: 3, reqCost: 20000,   visual: "کاشی‌کاری فیروزه‌ای بر سردر هر ۴ دروازه", feature: "اضافه شدن بنای سوم (۳ کارگر فعال هم‌زمان)" },
+    { lvl: 5,  coinsCap: 150000,   storageCap: 10000,  hp: 9500,  builders: 3, reqCost: 45000,   visual: "ساخت طبقه دوم (تالار شاه‌نشین) با پنجره‌های ارسی نورانی", feature: "افزایش درآمد مالیاتی و اعتبار آبادی در تجارت" },
+    { lvl: 6,  coinsCap: 300000,   storageCap: 20000,  hp: 13000, builders: 3, reqCost: 90000,   visual: "افزودن بادگیر سنتی بلند برای تهویه تالار مرکزی", feature: "افزایش رضایت عمومی و ظرفیت ذخیره‌سازی انبار" },
+    { lvl: 7,  coinsCap: 550000,   storageCap: 35000,  hp: 17500, builders: 4, reqCost: 180000,  visual: "افروختن مشعل‌های نگهبانی روی ۴ برج گوشه و افزایش ارتفاع برج‌ها", feature: "اضافه شدن بنای چهارم (۴ کارگر فعال هم‌زمان)" },
+    { lvl: 8,  coinsCap: 950000,   storageCap: 55000,  hp: 23000, builders: 4, reqCost: 350000,  visual: "برافراشتن گنبد فیروزه‌ای و گلدسته بر فراز عمارت شاه‌نشین", feature: "افزایش چشمگیر شکوه و جذب کاروان‌های راه دور" },
+    { lvl: 9,  coinsCap: 1600000,  storageCap: 85000,  hp: 29000, builders: 4, reqCost: 650000,  visual: "تکمیل بادگیر دوقلو و کتیبه فیروزه‌ای حجره‌های دیوانی", feature: "گسترش ظرفیت تجارت کلان و بازارچه محلی" },
+    { lvl: 10, coinsCap: 2600000,  storageCap: 130000, hp: 36000, builders: 5, reqCost: 1100000, visual: "تاج طلایی برج‌ها، قاب طلایی بنرهای سردر و افزایش ارتفاع حصار", feature: "اضافه شدن بنای پنجم (۵ کارگر فعال هم‌زمان)" },
+    { lvl: 11, coinsCap: 4000000,  storageCap: 185000, hp: 43000, builders: 5, reqCost: 1800000, visual: "نصب فواره حوض هشت‌ضلعی وسط حیاط چهارباغ", feature: "افزایش پایدار رضایت اهالی و رونق محله‌ها" },
+    { lvl: 12, coinsCap: 6000000,  storageCap: 250000, hp: 50000, builders: 5, reqCost: 2800000, visual: "زرین شدن ۶ ستون ایوان، کتیبه‌های طلایی و سنگ‌فرش روشن حیاط", feature: "کاهش هزینه‌های تجارت و افزایش ظرفیت خزانه" },
+    { lvl: 13, coinsCap: 8500000,  storageCap: 330000, hp: 56000, builders: 6, reqCost: 4200000, visual: "تبدیل گنبد به گنبد زرین و نصب ۴ فانوس طلایی دور حوض", feature: "اضافه شدن بنای ششم (حداکثر ۶ کارگر هم‌زمان)" },
+    { lvl: 14, coinsCap: 11500000, storageCap: 410000, hp: 61000, builders: 6, reqCost: 6500000, visual: "کنگره‌های طلایی کل حصار و تزئینات زرین حجره‌های جانبی", feature: "بالاترین سطح امنیت و اعتبار در میان آبادی‌ها" },
+    { lvl: 15, coinsCap: 15000000, storageCap: 500000, hp: 65000, builders: 6, reqCost: 9500000, visual: "شکوه نهایی ارگ با هاله طلایی گنبد و سنگ‌فرش مرمر روشن", feature: "تکمیل نهایی ارگ دارالحکومه با حداکثر ظرفیت‌های بازی" }
+  ];
 
   const REGIONAL_TRADE_CITIES = [
     { id: "city_khorasan", name: "نیشابور و خراسان", region: "خراسان", distance: "نزدیک", specialty: "گندم، نان و زعفران", etaMin: 6 },
@@ -83,56 +86,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const PETITION_TEMPLATES = [
-    {
-      id: "pet_baker_bread",
-      author: "🥖 استاد باقر (نانوای محله)",
-      tag: "معیشت و نان",
-      text: "«کدخدا به سلامت باد! تنور محله داغ است؛ اگر ذخیره نان به دست‌کم ۳۰ واحد برسد، خیالتان از بابت نان روزانه اهالی راحت می‌شود.»",
-      reqType: "food",
-      reqAmount: 30,
-      rewardCoins: 80,
-      rewardXp: 25
-    },
-    {
-      id: "pet_well_water",
-      author: "💧 کربلایی یونس (قنات‌دار آبادی)",
-      tag: "آب و قنات",
-      text: "«کدخدا جان، آب زلال ستون زندگی این دره است. اگر ذخیره آب به دست‌کم ۳۰ واحد برسد، کشت‌وکار و باغ‌ها جان تازه‌ای می‌گیرند.»",
-      reqType: "water",
-      reqAmount: 30,
-      rewardCoins: 75,
-      rewardXp: 20
-    },
-    {
-      id: "pet_caravan_chief",
-      author: "🐫 سرکاروان گذرگاه",
-      tag: "تجارت و راه",
-      text: "«درود بر کدخدا! اگر از بخش کاروان‌سرا دست‌کم یک کاروان راه بیندازید، نام آبادی شما در مسیر کاروان‌ها پرآوازه‌تر می‌شود.»",
-      reqType: "caravan",
-      reqAmount: 1,
-      rewardCoins: 95,
-      rewardXp: 30
-    },
-    {
-      id: "pet_teacher_school",
-      author: "📚 ملا صفدر (مکتب‌دار محله)",
-      tag: "علم و فرهنگ",
-      text: "«کدخدا، جوانان آبادی تشنه یادگیری خط، حساب و دانش بومی‌اند. با کمی رونق خزانه، چراغ مکتب و فرهنگ محله روشن‌تر می‌شود.»",
-      reqType: "coins_check",
-      reqAmount: 100,
-      rewardCoins: 60,
-      rewardXp: 35
-    },
-    {
-      id: "pet_lantern_night",
-      author: "🏮 شب‌گرد محله",
-      tag: "امنیت شبانه",
-      text: "«کدخدا به خیر، هنگام غروب وقتی باد از سمت کوه می‌وزد، تامین سوخت روشنایی گذرها برای اهالی دلگرمی می‌آورد.»",
-      reqType: "fuel",
-      reqAmount: 15,
-      rewardCoins: 85,
-      rewardXp: 25
-    }
+    { id: "pet_baker_bread", author: "🥖 استاد باقر (نانوای محله)", tag: "معیشت و نان", text: "«کدخدا به سلامت باد! تنور محله داغ است؛ اگر ذخیره نان به دست‌کم ۳۰ واحد برسد، خیالتان از بابت نان روزانه اهالی راحت می‌شود.»", reqType: "food", reqAmount: 30, rewardCoins: 80, rewardXp: 25 },
+    { id: "pet_well_water", author: "💧 کربلایی یونس (قنات‌دار آبادی)", tag: "آب و قنات", text: "«کدخدا جان، آب زلال ستون زندگی این دره است. اگر ذخیره آب به دست‌کم ۳۰ واحد برسد، کشت‌وکار و باغ‌ها جان تازه‌ای می‌گیرند.»", reqType: "water", reqAmount: 30, rewardCoins: 75, rewardXp: 20 },
+    { id: "pet_caravan_chief", author: "🐫 سرکاروان گذرگاه", tag: "تجارت و راه", text: "«درود بر کدخدا! اگر از بخش کاروان‌سرا دست‌کم یک کاروان راه بیندازید، نام آبادی شما در مسیر کاروان‌ها پرآوازه‌تر می‌شود.»", reqType: "caravan", reqAmount: 1, rewardCoins: 95, rewardXp: 30 },
+    { id: "pet_teacher_school", author: "📚 ملا صفدر (مکتب‌دار محله)", tag: "علم و فرهنگ", text: "«کدخدا، جوانان آبادی تشنه یادگیری خط، حساب و دانش بومی‌اند. با کمی رونق خزانه، چراغ مکتب و فرهنگ محله روشن‌تر می‌شود.»", reqType: "coins_check", reqAmount: 100, rewardCoins: 60, rewardXp: 35 },
+    { id: "pet_lantern_night", author: "🏮 شب‌گرد محله", tag: "امنیت شبانه", text: "«کدخدا به خیر، هنگام غروب وقتی باد از سمت کوه می‌وزد، تامین سوخت روشنایی گذرها برای اهالی دلگرمی می‌آورد.»", reqType: "fuel", reqAmount: 15, rewardCoins: 85, rewardXp: 25 }
   ];
 
   const IRANIAN_OCCASIONS = [
@@ -150,7 +108,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const parts = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
         year: "numeric", month: "numeric", day: "numeric", monthName: "long"
       }).formatToParts(now);
-
       const getPart = type => (parts.find(p => p.type === type) || {}).value || "";
       const toEnNum = str => Number(String(str).replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)]));
       const jy = toEnNum(getPart("year")) || 1405;
@@ -163,20 +120,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
         const upcoming = IRANIAN_OCCASIONS.find(o => o.month > jm || (o.month === jm && o.day >= jd));
         matched = upcoming || IRANIAN_OCCASIONS[0];
       }
-
-      return {
-        jy, jm, jd, monthName,
-        formatted: `${toFa(jd)} ${monthName} ${toFa(jy)}`,
-        occasionKey: `${jy}_${matched.month}_${matched.day}`,
-        occasion: matched
-      };
+      return { jy, jm, jd, monthName, formatted: `${toFa(jd)} ${monthName} ${toFa(jy)}`, occasionKey: `${jy}_${matched.month}_${matched.day}`, occasion: matched };
     } catch (e) {
-      return {
-        jy: 1405, jm: 9, jd: 24, monthName: "آذر",
-        formatted: `${toFa(24)} آذر ${toFa(1405)}`,
-        occasionKey: "1405_9_30",
-        occasion: IRANIAN_OCCASIONS[4]
-      };
+      return { jy: 1405, jm: 9, jd: 25, monthName: "آذر", formatted: `${toFa(25)} آذر ${toFa(1405)}`, occasionKey: "1405_9_30", occasion: IRANIAN_OCCASIONS[4] };
     }
   }
 
@@ -194,9 +140,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function getZeroStartState() {
     return {
-      level: 1, xp: 0, xpNext: 100, coins: 0, coinsCap: 1000,
+      level: 1, xp: 0, xpNext: 100, coins: 0, coinsCap: 5000,
       water: 0, waterCap: 100, fuel: 0, fuelCap: 100,
-      storage: { wood: 0, brick: 0, food: 0 }, storageCap: 100,
+      storage: { wood: 0, brick: 0, food: 0 }, storageCap: 500,
       population: 0, populationCap: 0, buildersTotal: 0, buildersBusy: 0,
       satisfaction: 0, taxRate: 0, seasonIndex: 0, buildings: []
     };
@@ -237,26 +183,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
       lastFeastAt: 0, lastTaxForgiveAt: 0, nextTemplateIndex: 0, lastSpawnAt: 0
     };
   }
-
-  function saveDivanState(d) {
-    try { localStorage.setItem("abadino_divan_v1", JSON.stringify(d)); } catch (e) {}
-  }
+  function saveDivanState(d) { try { localStorage.setItem("abadino_divan_v1", JSON.stringify(d)); } catch (e) {} }
 
   function syncDivanPetitionsFlow(st) {
     const d = getDivanState();
     if (!hasVillageStarted(st)) return d;
-
     const now = Date.now();
-    const spawnIntervalMs = 150000;
     const shouldSpawnInitial = d.activePetitions.length === 0 && d.resolvedIds.length === 0;
-    const shouldSpawnNext = d.activePetitions.length < 3 && (now - (d.lastSpawnAt || 0) >= spawnIntervalMs);
-
+    const shouldSpawnNext = d.activePetitions.length < 3 && (now - (d.lastSpawnAt || 0) >= 150000);
     if (shouldSpawnInitial || shouldSpawnNext) {
       for (let i = 0; i < PETITION_TEMPLATES.length; i++) {
         const idx = (d.nextTemplateIndex + i) % PETITION_TEMPLATES.length;
         const tpl = PETITION_TEMPLATES[idx];
-        const alreadyExists = d.activePetitions.some(p => p.id === tpl.id) || d.resolvedIds.includes(tpl.id);
-        if (!alreadyExists) {
+        if (!d.activePetitions.some(p => p.id === tpl.id) && !d.resolvedIds.includes(tpl.id)) {
           d.activePetitions.push(Object.assign({}, tpl, { createdAt: now }));
           d.nextTemplateIndex = (idx + 1) % PETITION_TEMPLATES.length;
           d.lastSpawnAt = now;
@@ -353,13 +292,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     try {
       STORAGE_KEYS_TO_RESET.forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).forEach(key => {
-        if (key.startsWith("abadino_eco") || key.startsWith("abadino_economy") || key.startsWith("abadino_save") || key.startsWith("abadino_player_")) {
+        if (
+          key.startsWith("abadino_eco") ||
+          key.startsWith("abadino_economy") ||
+          key.startsWith("abadino_save") ||
+          key.startsWith("abadino_player_") ||
+          key.startsWith("abadino_placed_") ||
+          key.startsWith("abadino_divan")
+        ) {
           localStorage.removeItem(key);
         }
       });
     } catch (e) {}
   }
 
+  // ریست قطعی و ۱۰۰٪ کامل (حذف دارالحکومه، منابع، کاروان‌ها و دیوان)
   function resetAccountProgress(playerData = null) {
     purgeAllStoredProgress();
     saveZeroLockFlag(true);
@@ -376,10 +323,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
     }
 
-    renderHUD(getZeroStartState());
-    if (window.ABADINO_VILLAGE && typeof window.ABADINO_VILLAGE.setBuildings === "function") {
-      window.ABADINO_VILLAGE.setBuildings([]);
+    if (window.ABADINO_VILLAGE) {
+      if (typeof window.ABADINO_VILLAGE.cancelBuildingPlacement === "function") window.ABADINO_VILLAGE.cancelBuildingPlacement();
+      if (typeof window.ABADINO_VILLAGE.setBuildings === "function") window.ABADINO_VILLAGE.setBuildings([]);
     }
+
+    const bar = hudRoot && hudRoot.querySelector("#ab-place-bar");
+    if (bar) bar.classList.add("ab-hidden");
+    const dock = hudRoot && hudRoot.querySelector("#ab-build-dock");
+    if (dock) dock.classList.remove("ab-hidden");
+
+    renderHUD(getZeroStartState());
   }
 
   function getCaravanData() {
@@ -407,7 +361,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } catch (e) {}
     return { list: [], chats: {} };
   }
-  function saveVillagesData(data) { try { localStorage.setItem("abadino_neighbors_v1", JSON.stringify(data)); } catch (e) {} }
 
   function performFullSave() {
     try {
@@ -453,21 +406,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
       @keyframes abFadeInSlow { from { opacity:0; } to { opacity:1; } }
-      @keyframes abPopInSlow { 0% { opacity:0; transform:scale(0.86) translateY(20px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
-      @keyframes abPopoverInSlow { 0% { opacity:0; transform:translateX(-50%) scale(0.88) translateY(-12px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:linear-gradient(180deg, #52361c 0%, #2a1a0c 52%, #180e06 100%) !important; border:2px solid #f5c156 !important; box-shadow:0 6px 14px rgba(0,0,0,0.78), inset 0 2px 0 rgba(255,250,220,0.48), inset 0 -2px 4px rgba(0,0,0,0.5) !important; transition:transform 0.12s ease !important; }
+      @keyframes abPopInSlow { 0% { opacity:0; transform:scale(0.88) translateY(18px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
+      @keyframes abPopoverInSlow { 0% { opacity:0; transform:translateX(-50%) scale(0.9) translateY(-10px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
+
+      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(28, 22, 18, 0.72) !important; backdrop-filter:blur(8px) !important; border:1.8px solid rgba(250, 204, 21, 0.7) !important; box-shadow:0 6px 14px rgba(0,0,0,0.6) !important; transition:transform 0.12s ease !important; }
       #stage-village .map-ctrl-btn:active { transform:scale(0.91) !important; }
-      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:3.5px 10px; border-radius:14px; background:linear-gradient(180deg, #432d19 0%, #24160b 52%, #140c06 100%); border:2px solid #eab346; box-shadow:0 7px 20px rgba(0,0,0,0.78), inset 0 1.5px 0 rgba(255,248,215,0.42), inset 0 -2px 5px rgba(0,0,0,0.55); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
+
+      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:4px 11px; border-radius:14px; background:rgba(24, 18, 14, 0.72); backdrop-filter:blur(10px); border:1.5px solid rgba(250, 204, 21, 0.65); box-shadow:0 8px 22px rgba(0,0,0,0.55); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 4px; border-radius:8px; transition:background 0.15s ease, transform 0.12s ease; }
       .ab-stat-chip.clickable { cursor:pointer; }
       .ab-stat-chip.clickable:active { background:rgba(255,235,170,0.2); transform:scale(0.95); }
       .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.75)); }
       .ab-sep { width:1.5px; height:14px; background:linear-gradient(180deg, transparent, rgba(245,185,66,0.55), transparent); }
+
       .ab-right-stack { position:fixed; top:45px; right:12px; display:flex; flex-direction:column; gap:6px; align-items:flex-start; z-index:250; }
-      .ab-clash-bar { position:relative; width:118px; height:21px; background:linear-gradient(180deg, #130c07 0%, #2a1d13 100%); border:2px solid #8a6234; border-radius:9px; box-shadow:0 5px 12px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.92), 0 0 0 1px rgba(0,0,0,0.5); padding:2px; display:flex; align-items:center; cursor:pointer; transition:transform 0.12s ease, border-color 0.15s ease; }
+      .ab-clash-bar { position:relative; width:122px; height:21px; background:rgba(16, 12, 10, 0.72); backdrop-filter:blur(6px); border:1.8px solid rgba(217, 165, 86, 0.65); border-radius:9px; box-shadow:0 5px 12px rgba(0,0,0,0.62); padding:2px; display:flex; align-items:center; cursor:pointer; transition:transform 0.12s ease, border-color 0.15s ease; }
       .ab-clash-bar:active { transform:scale(0.95); border-color:#fde047; }
-      .ab-clash-fill { position:relative; height:100%; border-radius:6px; transition:width 0.3s ease; box-shadow:inset 0 -2px 4px rgba(0,0,0,0.4), 0 0 8px rgba(255,255,255,0.16); }
-      .ab-clash-fill::after { content:""; position:absolute; top:1px; left:2px; right:2px; height:48%; border-radius:4px; background:linear-gradient(180deg, rgba(255,255,255,0.72), rgba(255,255,255,0.06)); }
+      .ab-clash-fill { position:relative; height:100%; border-radius:6px; transition:width 0.3s ease; }
+      .ab-clash-fill::after { content:""; position:absolute; top:1px; left:2px; right:2px; height:48%; border-radius:4px; background:linear-gradient(180deg, rgba(255,255,255,0.68), rgba(255,255,255,0.06)); }
       .ab-fill-lvl { background:linear-gradient(180deg, #38bdf8, #0284c7); }
       .ab-fill-coin { background:linear-gradient(180deg, #fde047, #ca8a04); }
       .ab-fill-water { background:linear-gradient(180deg, #67e8f9, #0284c7); }
@@ -475,68 +431,80 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-fill-storage { background:linear-gradient(180deg, #f59e0b, #92400e); }
       .ab-clash-val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding-right:12px; font-size:10px; font-weight:900; color:#fff; text-shadow:0 1.5px 2px #000, 0 0 4px #000; z-index:2; }
       .ab-clash-ico { position:absolute; right:-10px; top:50%; transform:translateY(-50%); width:25px; height:25px; z-index:3; filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85)); }
+
+      /* کشوی شیشه‌ای-گرانیتی مدرن */
       .ab-drawer-corner { position:fixed; top:0; left:0; z-index:265; direction:ltr; display:flex; flex-direction:column; align-items:flex-start; transform:translate3d(0, calc(-100% + 24px), 0); transition:transform 0.65s cubic-bezier(0.16, 1, 0.3, 1); will-change:transform; backface-visibility:hidden; }
       .ab-drawer-corner.open { transform:translate3d(0, 0, 0); }
-      .ab-drawer-panel { direction:rtl; position:relative; width:224px; display:flex; flex-direction:column; gap:7px; padding:11px 10px 12px; background:radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.14), transparent 55%), radial-gradient(circle at 85% 80%, rgba(245, 158, 11, 0.16), transparent 60%), repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 6px), linear-gradient(180deg, #242124 0%, #151316 55%, #0c0b0d 100%); border:2px solid #eab308; border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 18px 38px rgba(0, 0, 0, 0.92), 0 0 18px rgba(234, 179, 8, 0.32), 0 0 28px rgba(56, 189, 248, 0.22), inset 0 0 0 1.5px rgba(56, 189, 248, 0.45), inset 0 -8px 18px rgba(0, 0, 0, 0.7); }
-      .ab-drawer-panel::before { content:""; position:absolute; left:14px; right:14px; bottom:3px; height:2px; border-radius:999px; background:linear-gradient(90deg, transparent, #38bdf8, #fde047, #38bdf8, transparent); box-shadow:0 0 8px #38bdf8; }
-      .ab-drawer-header { display:flex; align-items:center; justify-content:space-between; padding:2px 4px 6px; border-bottom:1px solid rgba(250, 204, 21, 0.28); font-size:10.5px; font-weight:900; color:#fde047; text-shadow:0 0 8px rgba(250, 204, 21, 0.55); }
-      .ab-drawer-badge { padding:1px 6px; border-radius:6px; background:rgba(56, 189, 248, 0.16); border:1px solid rgba(56, 189, 248, 0.55); color:#7dd3fc; font-size:9px; box-shadow:0 0 8px rgba(56, 189, 248, 0.35); }
-      .ab-drawer-item { position:relative; display:flex; align-items:center; gap:9px; padding:8px 10px 8px 9px; border-radius:12px; background:linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.015) 50%, rgba(0,0,0,0.35) 100%), linear-gradient(180deg, #2d292e 0%, #19171a 100%); border:1.5px solid rgba(234, 179, 8, 0.45); box-shadow:0 5px 12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 10px rgba(0, 0, 0, 0.55); color:#fffbeb; font-family:inherit; cursor:pointer; text-align:right; overflow:hidden; transition:transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
-      .ab-drawer-item::before { content:""; position:absolute; top:6px; bottom:6px; right:3px; width:3px; border-radius:999px; background:var(--neon-col, #38bdf8); box-shadow:0 0 8px var(--neon-col, #38bdf8), 0 0 14px var(--neon-col, #38bdf8); }
-      .ab-drawer-item:active { transform:scale(0.96); border-color:var(--neon-col, #fde047); }
-      .ab-di-ico { width:28px; height:28px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:9px; font-size:15px; background:radial-gradient(circle at 30% 30%, rgba(255,255,255,0.16), rgba(0,0,0,0.55)); border:1px solid rgba(255,255,255,0.22); }
+      .ab-drawer-panel { direction:rtl; position:relative; width:228px; display:flex; flex-direction:column; gap:7px; padding:11px 10px 12px; background:rgba(18, 16, 20, 0.76); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1.8px solid rgba(250, 204, 21, 0.72); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 18px 38px rgba(0, 0, 0, 0.78), 0 0 20px rgba(56, 189, 248, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+      .ab-drawer-header { display:flex; align-items:center; justify-content:space-between; padding:2px 4px 6px; border-bottom:1px solid rgba(250, 204, 21, 0.25); font-size:10.5px; font-weight:900; color:#fde047; }
+      .ab-drawer-badge { padding:1px 6px; border-radius:6px; background:rgba(56, 189, 248, 0.18); border:1px solid rgba(56, 189, 248, 0.5); color:#7dd3fc; font-size:9px; }
+      .ab-drawer-item { position:relative; display:flex; align-items:center; gap:9px; padding:8px 10px 8px 9px; border-radius:12px; background:rgba(255, 255, 255, 0.08); border:1px solid rgba(255, 255, 255, 0.16); color:#fffbeb; font-family:inherit; cursor:pointer; text-align:right; overflow:hidden; transition:transform 0.14s ease, background 0.18s ease; }
+      .ab-drawer-item::before { content:""; position:absolute; top:6px; bottom:6px; right:3px; width:3px; border-radius:999px; background:var(--neon-col, #38bdf8); box-shadow:0 0 8px var(--neon-col, #38bdf8); }
+      .ab-drawer-item:active { transform:scale(0.96); background:rgba(255, 255, 255, 0.18); }
+      .ab-di-ico { width:28px; height:28px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:9px; font-size:15px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.18); }
       .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
-      .ab-di-title { font-size:11.5px; font-weight:900; color:#fff8e7; text-shadow:0 1px 2px #000; white-space:nowrap; }
+      .ab-di-title { font-size:11.5px; font-weight:900; color:#fff8e7; white-space:nowrap; }
       .ab-di-sub { font-size:9.3px; font-weight:600; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ab-drawer-knob { position:relative; margin-left:0; height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:radial-gradient(circle at 50% 0%, rgba(254, 240, 138, 0.32), transparent 70%), linear-gradient(180deg, #29252c 0%, #161418 65%, #0b0a0c 100%); border:1.8px solid #facc15; border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; line-height:1; cursor:pointer; box-shadow:0 5px 12px rgba(0, 0, 0, 0.85), 0 0 10px rgba(250, 204, 21, 0.4), inset 0 -2px 4px rgba(56, 189, 248, 0.45); }
+      .ab-drawer-knob { position:relative; margin-left:0; height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:rgba(20, 18, 22, 0.78); backdrop-filter:blur(10px); border:1.8px solid rgba(250, 204, 21, 0.8); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; line-height:1; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; box-shadow:0 0 6px #38bdf8; }
-      #ab-drawer-arrow { color:#fde047; text-shadow:0 0 6px rgba(253, 224, 71, 0.8); }
+
       .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
-      .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:radial-gradient(circle at 20% 20%, rgba(250, 204, 21, 0.22), transparent 60%), linear-gradient(180deg, #2b262d 0%, #171418 55%, #0d0b0e 100%); border:2px solid #facc15; color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 10px 24px rgba(0, 0, 0, 0.85), 0 0 16px rgba(250, 204, 21, 0.35), inset 0 1.5px 0 rgba(255, 255, 255, 0.32), inset 0 -2px 6px rgba(56, 189, 248, 0.35); transition:transform 0.15s ease; }
+      .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:rgba(22, 18, 20, 0.76); backdrop-filter:blur(12px); border:1.8px solid rgba(250, 204, 21, 0.85); color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 10px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.22); transition:transform 0.15s ease; }
       .ab-build-btn:active { transform:scale(0.94); }
       .ab-build-ico { width:28px; height:28px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; background:linear-gradient(180deg, #eab308, #a16207); border:1px solid #fef08a; }
       .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
-      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:linear-gradient(180deg, #332214 0%, #191009 100%); border:2px solid #eab346; border-radius:16px; padding:12px 14px; color:#fff8e7; box-shadow:0 16px 38px rgba(0,0,0,0.85); animation:abPopoverInSlow 0.68s cubic-bezier(0.16, 1, 0.3, 1); }
-      .ab-pop-head { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(245,185,66,0.28); padding-bottom:6px; margin-bottom:8px; }
+
+      /* پنجره‌ها و پاپ‌آپ‌های شیشه‌ای مدرن (نیمه‌شفاف برای دیده شدن آبادی از پشت) */
+      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:rgba(20, 16, 14, 0.74); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1.5px solid rgba(250, 204, 21, 0.6); border-radius:18px; padding:12px 14px; color:#fff8e7; box-shadow:0 16px 38px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.2); animation:abPopoverInSlow 0.62s cubic-bezier(0.16, 1, 0.3, 1); }
+      .ab-pop-head { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:6px; margin-bottom:8px; }
       .ab-pop-title { font-size:13.5px; font-weight:900; color:#fde047; display:flex; align-items:center; gap:6px; }
-      .ab-pop-close { width:26px; height:26px; border-radius:8px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fff; font-size:13px; font-weight:900; cursor:pointer; }
-      .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.08); }
+      .ab-pop-close { width:26px; height:26px; border-radius:8px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff; font-size:13px; font-weight:900; cursor:pointer; }
+      .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.1); }
       .ab-pop-row:last-child { border-bottom:none; }
       .ab-tag-pos { color:#86efac; font-weight:800; }
       .ab-tag-neg { color:#fca5a5; font-weight:800; }
-      .ab-pop-note { margin-top:7px; font-size:11px; color:#e7dcc8; line-height:1.65; background:rgba(0,0,0,0.25); padding:6px 8px; border-radius:9px; }
-      .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.76); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; backdrop-filter:blur(2px); animation:abFadeInSlow 0.68s ease; }
-      .ab-modal-box { width:100%; max-width:450px; max-height:85vh; overflow-y:auto; background:linear-gradient(180deg, #322215, #150f0a); border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 50px rgba(0,0,0,0.88); animation:abPopInSlow 0.72s cubic-bezier(0.16, 1, 0.3, 1); }
-      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(245,185,66,0.28); padding-bottom:9px; }
-      .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
-      .ab-close-x { width:32px; height:32px; border-radius:10px; border:1.5px solid rgba(245,185,66,0.55); background:linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04)); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; display:flex; align-items:center; justify-content:center; }
-      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:12px; background:rgba(255,255,255,0.055); border:1px solid rgba(245,185,66,0.16); margin-bottom:7px; font-size:12px; }
-      .ab-sec-label { font-size:11px; font-weight:800; color:#facc15; margin:6px 2px 6px; opacity:0.9; }
-      .ab-tabs { display:flex; gap:4px; margin-bottom:10px; flex-wrap:wrap; }
-      .ab-tab-btn { flex:1; min-width:60px; padding:7px 4px; border-radius:10px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
-      .ab-tab-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
-      .ab-lock-box { padding:22px 12px; text-align:center; border-radius:14px; background:rgba(0,0,0,0.3); border:1px dashed rgba(245,185,66,0.38); }
+      .ab-pop-note { margin-top:7px; font-size:11px; color:#f1f5f9; line-height:1.65; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); padding:7px 9px; border-radius:11px; }
+
+      .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.42); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; backdrop-filter:blur(3px); animation:abFadeInSlow 0.58s ease; }
+      .ab-modal-box { width:100%; max-width:450px; max-height:86vh; overflow-y:auto; background:rgba(20, 17, 16, 0.72); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border:1.6px solid rgba(250, 204, 21, 0.58); border-radius:20px; padding:14px 16px; color:#fdf5e6; box-shadow:0 24px 54px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.22); animation:abPopInSlow 0.68s cubic-bezier(0.16, 1, 0.3, 1); }
+      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:9px; }
+      .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; text-shadow:0 2px 6px rgba(0,0,0,0.6); }
+      .ab-close-x { width:32px; height:32px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; display:flex; align-items:center; justify-content:center; }
+      .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:13px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.13); margin-bottom:7px; font-size:12px; }
+      .ab-sec-label { font-size:11px; font-weight:800; color:#fde047; margin:6px 2px 6px; }
+      .ab-tabs { display:flex; gap:5px; margin-bottom:11px; flex-wrap:wrap; }
+      .ab-tab-btn { flex:1; min-width:58px; padding:7px 4px; border-radius:11px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.08); color:#e2e8f0; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
+      .ab-tab-btn.active { background:linear-gradient(180deg, rgba(234,179,8,0.92), rgba(161,98,7,0.92)); color:#fff; border-color:#fef08a; box-shadow:0 4px 12px rgba(234,179,8,0.3); }
+
+      /* کارت سازه با عکس واقعی سطح ۱ */
+      .ab-bld-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      .ab-bld-card { display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px; border-radius:15px; background:rgba(255,255,255,0.08); border:1.5px solid rgba(250,204,21,0.4); cursor:pointer; text-align:center; transition:transform 0.14s ease, background 0.16s ease; }
+      .ab-bld-card:active { transform:scale(0.96); background:rgba(255,255,255,0.16); }
+      .ab-bld-thumb { width:100%; height:105px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); }
+      .ab-bld-name { font-size:13px; font-weight:900; color:#fde68a; }
+
+      .ab-lock-box { padding:22px 12px; text-align:center; border-radius:14px; background:rgba(0,0,0,0.28); border:1px dashed rgba(250,204,21,0.35); }
       .ab-lock-box .lb-ico { font-size:24px; margin-bottom:6px; }
       .ab-lock-box .lb-title { font-size:12.5px; font-weight:900; color:#fde68a; margin-bottom:5px; }
       .ab-lock-box .lb-sub { font-size:11px; color:#cbd5e1; line-height:1.65; }
       .ab-menu-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:4px; }
-      .ab-menu-card { display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:12px 11px; border-radius:13px; background:linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.03)); border:1.5px solid rgba(245,185,66,0.42); color:#fff9eb; font-family:inherit; cursor:pointer; text-align:right; box-shadow:0 5px 12px rgba(0,0,0,0.42); }
+      .ab-menu-card { display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:12px 11px; border-radius:14px; background:rgba(255,255,255,0.09); border:1px solid rgba(255,255,255,0.18); color:#fff9eb; font-family:inherit; cursor:pointer; text-align:right; }
       .ab-menu-card .mc-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; line-height:1.45; }
-      .ab-menu-card.danger { border-color:rgba(248,113,113,0.52); background:linear-gradient(180deg, rgba(185,28,28,0.28), rgba(127,29,29,0.14)); }
+      .ab-menu-card.danger { border-color:rgba(248,113,113,0.48); background:rgba(185,28,28,0.24); }
       .ab-menu-card.danger .mc-title { color:#fecaca; }
       .ab-slider-wrap { display:flex; align-items:center; gap:8px; width:56%; }
       .ab-slider { width:100%; accent-color:#eab308; cursor:pointer; }
-      .ab-textarea, .ab-select, .ab-input { width:100%; padding:8px 10px; border-radius:11px; background:rgba(12,8,5,0.78); border:1.5px solid rgba(245,185,66,0.4); color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px; }
-      .ab-btn-gold { padding:7px 12px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.45); }
+      .ab-textarea, .ab-select, .ab-input { width:100%; padding:8px 10px; border-radius:11px; background:rgba(10,8,6,0.65); border:1px solid rgba(250,204,21,0.4); color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px; }
+      .ab-btn-gold { padding:7px 12px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.4); }
       .ab-btn-gold:disabled { opacity:0.45; cursor:not-allowed; }
-      .ab-btn-dark { padding:7px 12px; border-radius:10px; border:1px solid rgba(245,185,66,0.45); background:rgba(255,255,255,0.08); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-btn-dark { padding:7px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.1); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-btn-dark:disabled { opacity:0.45; cursor:not-allowed; }
       .ab-btn-danger { padding:7px 12px; border-radius:10px; border:1px solid #fca5a5; background:linear-gradient(180deg, #dc2626, #991b1b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
-      .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.95); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
-      .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
+      .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.92); backdrop-filter:blur(8px); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; box-shadow:0 8px 20px rgba(0,0,0,0.5); }
+      .ab-toast.err { background:rgba(127,29,29,0.92); border-color:#f87171; }
     `;
     document.head.appendChild(styleEl);
   }
@@ -615,21 +583,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (resKey === "storage") { openTreasury(); return; }
     if (resKey === "level") {
       openModal(`⭐ سطح آبادی (سطح ${toFa(st.level)})`, `
-        <div class="ab-row-item"><span>امتیاز تجربه فعلی</span><strong>${toFa(st.xp)} / ${toFa(st.xpNext)}</strong></div>
+        <div class="ab-row-item"><span>امتیاز تجربه فعلی</span><strong>${fmtNum(st.xp)} / ${fmtNum(st.xpNext)}</strong></div>
         <div class="ab-row-item"><span>تعداد بناهای فعال</span><strong>${toFa((st.buildings || []).length)} سازه</strong></div>
         <div class="ab-row-item"><span>ظرفیت کارگران</span><strong>${toFa(st.buildersTotal)} بنا</strong></div>
       `);
     } else if (resKey === "coins") {
       const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
       openModal("🪙 خزانه سکه و مالیات", `
-        <div class="ab-row-item"><span>موجودی خزانه</span><strong>${toFa(st.coins)} / ${toFa(st.coinsCap)} سکه</strong></div>
-        <div class="ab-row-item"><span>درآمد مالیات روزانه</span><strong class="ab-tag-pos">+${toFa(dailyTax)} سکه</strong></div>
+        <div class="ab-row-item"><span>موجودی خزانه</span><strong>${fmtNum(st.coins)} / ${fmtNum(st.coinsCap)} سکه</strong></div>
+        <div class="ab-row-item"><span>درآمد مالیات روزانه</span><strong class="ab-tag-pos">+${fmtNum(dailyTax)} سکه</strong></div>
         <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="ab-btn-gold" id="ab-go-treasury">مدیریت خزانه و مالیات</button></div>
       `).querySelector("#ab-go-treasury").addEventListener("click", openTreasury);
     } else if (resKey === "water") {
-      openModal("💧 ذخایر آب زلال", `<div class="ab-row-item"><span>ذخیره فعلی آب</span><strong>${toFa(st.water)} / ${toFa(st.waterCap)} واحد</strong></div>`);
+      openModal("💧 ذخایر آب زلال", `<div class="ab-row-item"><span>ذخیره فعلی آب</span><strong>${fmtNum(st.water)} / ${fmtNum(st.waterCap)} واحد</strong></div>`);
     } else if (resKey === "oil") {
-      openModal("🛢️ ذخایر نفت و سوخت", `<div class="ab-row-item"><span>ذخیره فعلی نفت</span><strong>${toFa(st.fuel)} / ${toFa(st.fuelCap)} بشکه</strong></div>`);
+      openModal("🛢️ ذخایر نفت و سوخت", `<div class="ab-row-item"><span>ذخیره فعلی نفت</span><strong>${fmtNum(st.fuel)} / ${fmtNum(st.fuelCap)} بشکه</strong></div>`);
     }
   }
 
@@ -639,7 +607,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       bar = document.createElement("div");
       bar.id = "ab-place-bar";
       bar.className = "ab-ptr";
-      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:linear-gradient(180deg,#2d2216,#150f09);border:2px solid #facc15;box-shadow:0 12px 30px rgba(0,0,0,0.88);width:min(330px,92vw);";
+      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:rgba(20,16,14,0.78);backdrop-filter:blur(12px);border:1.8px solid rgba(250,204,21,0.85);box-shadow:0 12px 30px rgba(0,0,0,0.75);width:min(330px,92vw);";
       hudRoot.appendChild(bar);
     }
     bar.innerHTML = `
@@ -671,14 +639,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
       bar.classList.add("ab-hidden");
       if (dock) dock.classList.remove("ab-hidden");
 
+      const spec1 = DAROL_LEVEL_SPECS[0];
       const eco = window.ABADINO_ECONOMY;
       if (eco && typeof eco.getState === "function" && eco.getState()) {
         const st = eco.getState();
         st.buildings = Array.isArray(st.buildings) ? st.buildings : [];
         st.buildings.push(res.building);
+        st.coinsCap = spec1.coinsCap;
+        st.storageCap = spec1.storageCap;
       }
-      unlockProgressAndApplyDelta({ buildersTotal: 2, xp: 30 }, true);
-      toast("🏰 دارالحکومه ۶×۶ با شکوه بنا شد! برای ارتقا و جزئیات روی آن ضربه بزنید.");
+      unlockProgressAndApplyDelta({ buildersTotal: spec1.builders, xp: 30 }, true);
+      toast("🏰 دارالحکومه با شکوه بنا شد! برای ارتقا و جزئیات روی آن ضربه بزنید.");
     };
 
     bar.querySelector("#ab-plc-cancel").onclick = () => {
@@ -697,34 +668,20 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const lvl = Math.max(1, Math.min(maxLvl, Number(bld.level) || 1));
     const nextLvl = lvl + 1;
 
-    const plannedCoinCost = isDarol ? lvl * 250 : lvl * 120;
-    const plannedReqVillageLvl = isDarol ? Math.ceil(nextLvl / 2) : nextLvl;
-
-    const hpNow = isDarol ? 1500 + (lvl - 1) * 500 : 300 + (lvl - 1) * 180;
-    const hpNext = isDarol ? 1500 + lvl * 500 : 300 + lvl * 180;
-    const hpMax = isDarol ? 1500 + 14 * 500 : 300 + 2 * 180;
-
-    const coinsCapNow = 1000 + (lvl - 1) * 500;
-    const coinsCapNext = 1000 + lvl * 500;
-    const coinsCapMax = 1000 + 14 * 500;
-
-    const storageCapNow = 100 + (lvl - 1) * 80;
-    const storageCapNext = 100 + lvl * 80;
-    const storageCapMax = 100 + 14 * 80;
-
-    const buildersNow = 2 + Math.floor((lvl - 1) / 3);
-    const buildersNext = 2 + Math.floor(lvl / 3);
+    const specNow = isDarol ? DAROL_LEVEL_SPECS[lvl - 1] : { hp: 300 + (lvl - 1) * 200, coinsCap: 0, storageCap: 0, builders: 0, visual: "", feature: "" };
+    const specNext = isDarol && lvl < maxLvl ? DAROL_LEVEL_SPECS[lvl] : null;
+    const specMax = isDarol ? DAROL_LEVEL_SPECS[14] : { hp: 700 };
 
     const makeStatBar = (label, cur, next, max, unit) => {
-      const pct = Math.min(100, Math.round((cur / Math.max(1, max)) * 100));
-      const delta = lvl < maxLvl && next > cur ? ` <span style="color:#4ade80;">(+${toFa(next - cur)})</span>` : "";
+      const pct = Math.min(100, Math.max(4, Math.round((cur / Math.max(1, max)) * 100)));
+      const delta = specNext && next > cur ? ` <span style="color:#4ade80;">(+${fmtNum(next - cur)})</span>` : "";
       return `
         <div style="margin-bottom:8px;">
           <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">
             <span style="color:#e7dcc8;">${label}</span>
-            <strong>${toFa(cur)} ${unit}${delta}</strong>
+            <strong>${fmtNum(cur)} ${unit}${delta}</strong>
           </div>
-          <div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.55);border:1px solid rgba(245,185,66,0.3);overflow:hidden;">
+          <div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.16);overflow:hidden;">
             <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#4ade80);border-radius:6px;"></div>
           </div>
         </div>
@@ -735,36 +692,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
       ? `🏰 دارالحکومه (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`
       : `🏛️ ${bld.name || "سازه آبادی"} (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`;
 
-    const sizeTxt = `${toFa(bld.tilesW || 6)}×${toFa(bld.tilesD || 6)} مربع (ثابت)`;
-    const descTxt = isDarol
-      ? "دارالحکومه قلب فرماندهی، خزانه‌داری و مرکز اقتدار آبادی است. ارتقای آن سقف خزانه، انبار، تعداد کارگران و شکوه معماری ارگ را افزایش می‌دهد."
-      : "این سازه تا ۳ سطح قابل ارتقا است و با هر ارتقا کارایی و زیبایی آن بیشتر می‌شود.";
-
     const box = openModal(title, `
       <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;">
-        ${descTxt}
-        ${isDarol ? `<div style="margin-top:5px;color:#fde68a;">✨ ویژگی سطح فعلی: ${DAROL_LEVEL_HIGHLIGHTS[lvl] || ""}</div>` : ""}
+        <strong>امکانات فعلی:</strong> ${specNow.feature || "سازه فعال در آبادی"}<br>
+        <span style="color:#fde68a;">✨ ظاهر سطح فعلی: ${specNow.visual || ""}</span>
       </div>
 
-      <div class="ab-row-item" style="margin-bottom:9px;">
-        <span>📐 مساحت اشغالی روی شبکه</span>
-        <strong>${sizeTxt}</strong>
-      </div>
-
-      ${makeStatBar("🛡️ استحکام بنا", hpNow, hpNext, hpMax, "")}
-      ${isDarol ? makeStatBar("🪙 ظرفیت خزانه سکه", coinsCapNow, coinsCapNext, coinsCapMax, "سکه") : ""}
-      ${isDarol ? makeStatBar("📦 ظرفیت انبار کالا", storageCapNow, storageCapNext, storageCapMax, "واحد") : ""}
-      ${isDarol ? makeStatBar("🔨 ظرفیت کارگران", buildersNow, buildersNext, 6, "بنا") : ""}
+      ${makeStatBar("🛡️ استحکام ارگ", specNow.hp, specNext ? specNext.hp : specNow.hp, specMax.hp, "")}
+      ${isDarol ? makeStatBar("🪙 سقف خزانه سکه", specNow.coinsCap, specNext ? specNext.coinsCap : specNow.coinsCap, specMax.coinsCap, "سکه") : ""}
+      ${isDarol ? makeStatBar("📦 سقف انبار کالا", specNow.storageCap, specNext ? specNext.storageCap : specNow.storageCap, specMax.storageCap, "واحد") : ""}
+      ${isDarol ? makeStatBar("🔨 ظرفیت کارگران", specNow.builders, specNext ? specNext.builders : specNow.builders, 6, "بنا") : ""}
 
       ${lvl < maxLvl ? `
         <div class="ab-pop-note" style="margin-bottom:10px;">
-          ${isDarol ? `<strong>تغییر ظاهری سطح ${toFa(nextLvl)}:</strong> ${DAROL_LEVEL_HIGHLIGHTS[nextLvl] || ""}<br>` : ""}
-          <span style="color:#86efac;">حالت تست فعال: ارتقا تا سطح ${toFa(maxLvl)} آزاد است (هزینه نهایی: ${toFa(plannedCoinCost)} سکه • سطح آبادی ${toFa(plannedReqVillageLvl)})</span>
+          <div style="color:#fde047;font-weight:900;margin-bottom:3px;">⬆️ تغییرات و امکانات سطح ${toFa(nextLvl)}:</div>
+          <div>• <strong>تغییر ظاهری:</strong> ${specNext ? specNext.visual : "ارتقای نمای سازه"}</div>
+          <div>• <strong>امکانات جدید:</strong> ${specNext ? specNext.feature : "افزایش کارایی سازه"}</div>
+          <div style="margin-top:4px;color:#86efac;">حالت تست فعال: ارتقا تا سطح ${toFa(maxLvl)} آزاد است (هزینه نهایی: ${fmtNum(specNext ? specNext.reqCost : 500)} سکه)</div>
         </div>
         <button class="ab-btn-gold" id="ab-insp-upgrade" style="width:100%;margin-bottom:8px;">⬆️ ارتقا به سطح ${toFa(nextLvl)}</button>
       ` : `
         <div class="ab-pop-note" style="margin-bottom:10px;color:#fde047;text-align:center;">
-          ✨ این بنا به حداکثر سطح خود (سطح ${toFa(maxLvl)}) رسیده است!
+          ✨ این بنا به حداکثر شکوه خود (سطح ${toFa(maxLvl)}) رسیده است!
         </div>
       `}
 
@@ -773,7 +722,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی</button>
           <button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button>
         </div>
-      ` : `<div style="font-size:10px;color:#94a3b8;text-align:center;">دارالحکومه مرکز ثابت آبادی است و قابل جابه‌جایی یا برداشتن نیست.</div>`}
+      ` : `<div style="font-size:10px;color:#cbd5e1;text-align:center;">دارالحکومه مرکز ثابت آبادی است و قابل جابه‌جایی یا حذف نیست.</div>`}
     `);
 
     const upgBtn = box.querySelector("#ab-insp-upgrade");
@@ -786,10 +735,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
         const eco = window.ABADINO_ECONOMY;
         if (eco && typeof eco.getState === "function" && eco.getState()) {
           const st = eco.getState();
-          if (isDarol) {
-            st.coinsCap = 1000 + (nextLvl - 1) * 500;
-            st.storageCap = 100 + (nextLvl - 1) * 80;
-            st.buildersTotal = 2 + Math.floor((nextLvl - 1) / 3);
+          if (isDarol && specNext) {
+            st.coinsCap = specNext.coinsCap;
+            st.storageCap = specNext.storageCap;
+            st.buildersTotal = specNext.builders;
           }
           const idx = (st.buildings || []).findIndex(x => x.id === bld.id);
           if (idx >= 0) st.buildings[idx].level = nextLvl;
@@ -829,26 +778,27 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     const body = box.querySelector("#ab-build-body");
     if (cat === "management") {
+      const thumbUrl = window.ABADINO_VILLAGE && typeof window.ABADINO_VILLAGE.getBuildingPreviewImage === "function"
+        ? window.ABADINO_VILLAGE.getBuildingPreviewImage("darol_hokomeh", 1)
+        : "";
+
       body.innerHTML = `
-        <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:7px;">
-          <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
-            <strong style="color:#fde047;font-size:13px;">🏰 دارالحکومه (۶×۶ مربع)</strong>
-            <span style="font-size:10px;padding:2px 7px;border-radius:7px;background:rgba(74,222,128,0.16);color:#86efac;">${hasDarol ? "ساخته‌شده" : "رایگان (شروع)"}</span>
+        <div class="ab-bld-grid">
+          <div class="ab-bld-card" id="ab-build-darol" style="${hasDarol ? "opacity:0.55;pointer-events:none;" : ""}">
+            ${thumbUrl
+              ? `<img src="${thumbUrl}" alt="دارالحکومه" class="ab-bld-thumb">`
+              : `<div class="ab-bld-thumb" style="display:flex;align-items:center;justify-content:center;font-size:40px;">🏰</div>`}
+            <div class="ab-bld-name">دارالحکومه</div>
+            <div style="font-size:10px;color:#86efac;">${hasDarol ? "✅ ساخته‌شده" : "رایگان (شروع)"}</div>
           </div>
-          <div style="font-size:11px;color:#e7dcc8;line-height:1.65;">
-            ارگ باشکوه مرکزی با حیاط چهارباغ وسیع، سنگ‌فرش صلیبی، ۴ دروازه و ۴ برج دیده‌بانی (قابل ارتقا تا سطح ۱۵).
-          </div>
-          <button class="ab-btn-gold" id="ab-build-darol" style="width:100%;" ${hasDarol ? "disabled" : ""}>
-            ${hasDarol ? "✅ دارالحکومه در آبادی ساخته شده است" : "📍 جانمایی و ساخت دارالحکومه"}
-          </button>
         </div>
       `;
-      const btn = body.querySelector("#ab-build-darol");
-      if (btn && !hasDarol) {
-        btn.addEventListener("click", () => {
+      const card = body.querySelector("#ab-build-darol");
+      if (card && !hasDarol) {
+        card.addEventListener("click", () => {
           closeModal();
           if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.startBuildingPlacement) {
-            window.ABADINO_VILLAGE.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 6, tilesD: 6 });
+            window.ABADINO_VILLAGE.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 12, tilesD: 12 });
             showPlacementBar("دارالحکومه");
           } else {
             toast("موتور سه‌بعدی هنوز آماده نیست", true);
@@ -883,12 +833,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const effectivePop = hasAnyHouse ? Math.min(effectivePopCap, Math.max(0, Number(st.population) || 0)) : 0;
 
     const xpPct = !started ? 0 : Math.min(100, Math.max(0, Math.round(((Number(st.xp) || 0) / Math.max(1, Number(st.xpNext) || 100)) * 100)));
-    const coinPct = !started ? 0 : Math.min(100, Math.max(0, Math.round(((Number(st.coins) || 0) / Math.max(1, Number(st.coinsCap) || 1000)) * 100)));
+    const coinPct = !started ? 0 : Math.min(100, Math.max(0, Math.round(((Number(st.coins) || 0) / Math.max(1, Number(st.coinsCap) || 5000)) * 100)));
     const waterPct = !started ? 0 : Math.min(100, Math.max(0, Math.round(((Number(st.water) || 0) / Math.max(1, Number(st.waterCap) || 100)) * 100)));
     const fuelPct = !started ? 0 : Math.min(100, Math.max(0, Math.round(((Number(st.fuel) || 0) / Math.max(1, Number(st.fuelCap) || 100)) * 100)));
 
     const used = !started ? 0 : ((Number(st.storage.wood) || 0) + (Number(st.storage.brick) || 0) + (Number(st.storage.food) || 0));
-    const storagePct = Math.min(100, Math.max(0, Math.round((used / Math.max(1, Number(st.storageCap) || 100)) * 100)));
+    const storagePct = Math.min(100, Math.max(0, Math.round((used / Math.max(1, Number(st.storageCap) || 500)) * 100)));
 
     const seasons = (window.ABADINO_ECONOMY && window.ABADINO_ECONOMY.SEASONS) || [{ name: "بهار" }];
     const season = seasons[st.seasonIndex] || seasons[0];
@@ -899,11 +849,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-bar-lvl").style.width = `${xpPct}%`;
     hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(started ? (st.level || 1) : 1)}`;
     hudRoot.querySelector("#ab-bar-coin").style.width = `${coinPct}%`;
-    hudRoot.querySelector("#ab-val-coin").textContent = toFa(started ? (st.coins || 0) : 0);
+    hudRoot.querySelector("#ab-val-coin").textContent = fmtNum(started ? (st.coins || 0) : 0);
     hudRoot.querySelector("#ab-bar-water").style.width = `${waterPct}%`;
-    hudRoot.querySelector("#ab-val-water").textContent = toFa(started ? (st.water || 0) : 0);
+    hudRoot.querySelector("#ab-val-water").textContent = fmtNum(started ? (st.water || 0) : 0);
     hudRoot.querySelector("#ab-bar-oil").style.width = `${fuelPct}%`;
-    hudRoot.querySelector("#ab-val-oil").textContent = toFa(started ? (st.fuel || 0) : 0);
+    hudRoot.querySelector("#ab-val-oil").textContent = fmtNum(started ? (st.fuel || 0) : 0);
     hudRoot.querySelector("#ab-bar-storage").style.width = `${storagePct}%`;
     hudRoot.querySelector("#ab-val-storage").textContent = `انبار ${toFa(storagePct)}٪`;
 
@@ -961,6 +911,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">📜</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه مردم، محله‌ها و فرمان‌ها</span></span></button>
           <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">🐫</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">کاروان‌ها، سفارش، مجوز فروش و بازارچه</span></span></button>
           <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">🏘️</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها، پیمان و گفت‌وگو</span></span></button>
+          <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">🔄</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی و سازه‌ها</span></span></button>
         </div>
         <button class="ab-drawer-knob" id="ab-drawer-knob" title="منوی فرماندهی"><span class="ab-knob-dot"></span><span id="ab-drawer-arrow">▼</span></button>
       </div>
@@ -998,6 +949,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         else if (act === "divan") openDivanModal("petitions");
         else if (act === "caravan") openCaravanModal("incoming");
         else if (act === "villages") openVillagesModal();
+        else if (act === "test_reset") confirmTestReset();
       });
     });
 
@@ -1020,6 +972,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; }
       }, 300);
     }
+  }
+
+  function confirmTestReset() {
+    const box = openModal("🔄 ریست کامل آبادی (موقت تست)", `
+      <div style="font-size:12px;color:#fecaca;line-height:1.75;margin-bottom:12px;">
+        کل دارالحکومه، سازه‌ها، سکه‌ها، منابع و ذخیره‌ها کاملاً پاک می‌شوند و آبادی از صفر مطلق شروع می‌شود. انجام شود؟
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="ab-btn-dark" id="ab-tr-cancel">انصراف</button>
+        <button class="ab-btn-danger" id="ab-tr-ok">بله، صفر شود</button>
+      </div>
+    `);
+    box.querySelector("#ab-tr-cancel").addEventListener("click", closeModal);
+    box.querySelector("#ab-tr-ok").addEventListener("click", () => {
+      resetAccountProgress(callbacks.playerData || null);
+      closeModal();
+      toast("کل آبادی و سازه‌ها کاملاً ریست و صفر شدند!");
+    });
   }
 
   function openModal(title, html, locked = false) {
@@ -1075,14 +1045,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
 
     const box = openModal("📦 خزانه، انبار و مالیات", `
-      <div class="ab-sec-label">موجودی کالاهای انبار (${toFa(used)} / ${toFa(st.storageCap)})</div>
-      <div class="ab-row-item"><span>🪵 چوب و الوار</span><strong>${toFa(st.storage.wood)} واحد</strong></div>
-      <div class="ab-row-item"><span>🧱 خشت و آجر</span><strong>${toFa(st.storage.brick)} واحد</strong></div>
-      <div class="ab-row-item"><span>🍞 گندم و نان</span><strong>${toFa(st.storage.food)} واحد</strong></div>
+      <div class="ab-sec-label">موجودی کالاهای انبار (${fmtNum(used)} / ${fmtNum(st.storageCap)})</div>
+      <div class="ab-row-item"><span>🪵 چوب و الوار</span><strong>${fmtNum(st.storage.wood)} واحد</strong></div>
+      <div class="ab-row-item"><span>🧱 خشت و آجر</span><strong>${fmtNum(st.storage.brick)} واحد</strong></div>
+      <div class="ab-row-item"><span>🍞 گندم و نان</span><strong>${fmtNum(st.storage.food)} واحد</strong></div>
       <div class="ab-sec-label" style="margin-top:10px;">مدیریت مالیات آبادی</div>
       ${!started ? `<div class="ab-pop-note">تنظیم مالیات پس از ساخت دارالحکومه فعال می‌شود.</div>` : `
         <div class="ab-row-item"><span>نرخ مالیات: <strong id="ab-tax-lbl">${toFa(st.taxRate)}٪</strong></span><div class="ab-slider-wrap"><input type="range" min="0" max="25" value="${st.taxRate}" class="ab-slider" id="ab-tax-slider"></div></div>
-        <div class="ab-row-item"><span>درآمد تخمینی روزانه</span><strong class="ab-tag-pos" id="ab-tax-inc">+${toFa(dailyTax)} سکه</strong></div>
+        <div class="ab-row-item"><span>درآمد تخمینی روزانه</span><strong class="ab-tag-pos" id="ab-tax-inc">+${fmtNum(dailyTax)} سکه</strong></div>
       `}
     `);
 
@@ -1093,7 +1063,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         st.taxRate = val;
         if (eco && typeof eco.getState === "function" && eco.getState()) eco.getState().taxRate = val;
         box.querySelector("#ab-tax-lbl").textContent = `${toFa(val)}٪`;
-        box.querySelector("#ab-tax-inc").textContent = `+${toFa(Math.round(st.population * (val * 0.45)))} سکه`;
+        box.querySelector("#ab-tax-inc").textContent = `+${fmtNum(Math.round(st.population * (val * 0.45)))} سکه`;
         performFullSave();
       });
     }
@@ -1167,9 +1137,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       } else {
         body.innerHTML = `
           <div class="ab-row-item"><span>😊 میزان رضایت عمومی</span><strong>${toFa(metrics.satisfaction)}٪</strong></div>
-          <div class="ab-row-item"><span>🍞 آذوقه و نان</span><strong class="${metrics.breadStatus.ok ? "ab-tag-pos" : ""}">${metrics.breadStatus.label} (${toFa(st.storage.food)})</strong></div>
-          <div class="ab-row-item"><span>💧 آب زلال و قنات</span><strong class="${metrics.waterStatus.ok ? "ab-tag-pos" : ""}">${metrics.waterStatus.label} (${toFa(st.water)})</strong></div>
-          <div class="ab-row-item"><span>🛢️ روشنایی و سوخت</span><strong class="${metrics.fuelStatus.ok ? "ab-tag-pos" : ""}">${metrics.fuelStatus.label} (${toFa(st.fuel)})</strong></div>
+          <div class="ab-row-item"><span>🍞 آذوقه و نان</span><strong class="${metrics.breadStatus.ok ? "ab-tag-pos" : ""}">${metrics.breadStatus.label} (${fmtNum(st.storage.food)})</strong></div>
+          <div class="ab-row-item"><span>💧 آب زلال و قنات</span><strong class="${metrics.waterStatus.ok ? "ab-tag-pos" : ""}">${metrics.waterStatus.label} (${fmtNum(st.water)})</strong></div>
+          <div class="ab-row-item"><span>🛢️ روشنایی و سوخت</span><strong class="${metrics.fuelStatus.ok ? "ab-tag-pos" : ""}">${metrics.fuelStatus.label} (${fmtNum(st.fuel)})</strong></div>
           <div class="ab-row-item"><span>📚 مکتب و فرهنگ محله</span><strong class="${metrics.cultureStatus.ok ? "ab-tag-pos" : ""}">${metrics.cultureStatus.label}</strong></div>
           <div class="ab-row-item"><span>🛡️ امنیت و حراست</span><strong class="${metrics.securityStatus.ok ? "ab-tag-pos" : ""}">${metrics.securityStatus.label}</strong></div>
           <div class="ab-row-item"><span>⚖️ عدالت مالیاتی</span><strong class="${metrics.taxStatus.ok ? "ab-tag-pos" : "ab-tag-neg"}">${metrics.taxStatus.label}</strong></div>
@@ -1299,7 +1269,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         { key: "brick", name: "خشت و آجر", buyPrice: 3, sellPrice: 2 },
         { key: "food", name: "گندم و نان", buyPrice: 2, sellPrice: 1 }
       ];
-      body.innerHTML = `<div class="ab-sec-label">موجودی سکه: ${toFa(st.coins)}</div>` + items.map(item => `
+      body.innerHTML = `<div class="ab-sec-label">موجودی سکه: ${fmtNum(st.coins)}</div>` + items.map(item => `
         <div class="ab-row-item">
           <div><strong>${item.name}</strong><div style="font-size:10.5px;color:#d6cbb8;">خرید: ${toFa(item.buyPrice * 10)} | فروش: ${toFa(item.sellPrice * 10)}</div></div>
           <div style="display:flex;gap:5px;"><button class="ab-btn-gold" data-b="${item.key}">خرید ۱۰</button><button class="ab-btn-dark" data-s="${item.key}">فروش ۱۰</button></div>
@@ -1381,20 +1351,22 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function init(opts = {}) {
     callbacks = opts;
-    const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId)
-      ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId) : null;
-    if (opts.isNewAccount || opts.resetAccount) {
+    const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt)
+      ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) : null;
+
+    let savedAccKey = null;
+    try {
+      const snap = JSON.parse(localStorage.getItem("abadino_full_save_v1") || "null");
+      if (snap && snap.accountKey) savedAccKey = String(snap.accountKey);
+    } catch (e) {}
+
+    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) {
       activeAccountKey = incomingKey || ("acc_" + Date.now());
       buildHUD();
       resetAccountProgress(opts.playerData || null);
       return;
     }
-    if (incomingKey && activeAccountKey && incomingKey !== activeAccountKey) {
-      activeAccountKey = incomingKey;
-      buildHUD();
-      resetAccountProgress(opts.playerData || null);
-      return;
-    }
+
     if (incomingKey) activeAccountKey = incomingKey;
     buildHUD();
   }
