@@ -1,8 +1,9 @@
 /* =========================================================
-   آبادینو | رابط کاربری سه‌بعدی سبک کلش، کشوی گرانیتی-نئونی و پنجره‌های کامل (village-hud.js)
-   - کشوی گوشه بالا با طراحی گرانیتی تیره، کادرهای برجسته و درخشش نئونی طلایی-فیروزه‌ای
-   - ۵ گزینه کشو: تنظیمات و منو، دیوان کدخدا، کاروان‌سرا و تجارت، آبادی‌ها و همسایگان، نقشه زمین‌های آبادی
-   - نوار منابع ۵ ردیفی (سطح، سکه، آب، نفت، خزانه و انبار) با جزئیات کامل روی کلیک هر مورد
+   آبادینو | رابط کاربری سه‌بعدی سبک کلش، کشوی گرانیتی-نئونی و دکمه ساخت‌وساز (village-hud.js)
+   - حل کامل مشکل بیرون ماندن کشو با CSS دقیق (calc(-100% + 24px))
+   - چسباندن گیره کوچک کشو به گوشه چپ صفحه بدون هم‌پوشانی با نوار وضعیت
+   - انیمیشن باز شدن نرم و ۱.۵ برابر آهسته‌تر برای تمام پنجره‌ها و پاپ‌آپ‌ها
+   - اضافه شدن دکمه مرتب «ساخت‌وساز» در پایین سمت راست با پنجره آماده برای فهرست سازه‌ها
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -222,6 +223,20 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-hidden { display:none !important; }
       .ab-photo-hide { opacity:0 !important; pointer-events:none !important; }
 
+      /* انیمیشن باز شدن نرم و ۱.۵ برابر آهسته‌تر پنجره‌ها */
+      @keyframes abFadeInSlow {
+        from { opacity:0; }
+        to { opacity:1; }
+      }
+      @keyframes abPopInSlow {
+        0% { opacity:0; transform:scale(0.86) translateY(16px); }
+        100% { opacity:1; transform:scale(1) translateY(0); }
+      }
+      @keyframes abPopoverInSlow {
+        0% { opacity:0; transform:translateX(-50%) scale(0.88) translateY(-10px); }
+        100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); }
+      }
+
       #stage-village .map-ctrl-btn {
         width:36px !important; height:36px !important; border-radius:12px !important;
         font-size:15px !important; font-weight:900 !important;
@@ -296,14 +311,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
 
       /* =========================================================
-         کشوی گرانیتی-نئونی خاص و پرجزئیات (Granite + Neon Cyber-Royal)
+         کشوی گرانیتی-نئونی گوشه چپ (مخفی کامل در حالت بسته + گیره کوچک چسبیده به دیواره چپ)
          ========================================================= */
       .ab-drawer-corner {
-        position:fixed; top:0; left:6px; z-index:65;
+        position:fixed; top:0; left:0; z-index:65;
         direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
-        transform:translate3d(0, -320px, 0);
-        transition:transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        transform:translate3d(0, calc(-100% + 24px), 0);
+        transition:transform 0.54s cubic-bezier(0.16, 1, 0.3, 1);
         will-change:transform;
         backface-visibility:hidden;
       }
@@ -311,11 +326,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
         transform:translate3d(0, 0, 0);
       }
 
-      /* بدنه کشو با بافت گرانیتی، قاب دوگانه طلایی-نئونی و نورپردازی داخلی */
       .ab-drawer-panel {
         direction:rtl;
         position:relative;
-        width:228px;
+        width:224px;
         display:flex; flex-direction:column; gap:7px;
         padding:11px 10px 12px;
         background:
@@ -325,7 +339,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
           linear-gradient(180deg, #242124 0%, #151316 55%, #0c0b0d 100%);
         border:2px solid #eab308;
         border-top:none;
-        border-radius:0 0 18px 18px;
+        border-left:none;
+        border-radius:0 0 18px 0;
         box-shadow:
           0 18px 38px rgba(0, 0, 0, 0.92),
           0 0 18px rgba(234, 179, 8, 0.32),
@@ -355,7 +370,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         box-shadow:0 0 8px rgba(56, 189, 248, 0.35);
       }
 
-      /* کارت‌های گرانیتی-نئونی هر گزینه کشو */
       .ab-drawer-item {
         position:relative;
         display:flex; align-items:center; gap:9px;
@@ -374,28 +388,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
         overflow:hidden;
         transition:transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
       }
-
-      /* نوار نئونی عمودی کنار هر گزینه */
       .ab-drawer-item::before {
         content:""; position:absolute; top:6px; bottom:6px; right:3px; width:3px;
         border-radius:999px;
         background:var(--neon-col, #38bdf8);
         box-shadow:0 0 8px var(--neon-col, #38bdf8), 0 0 14px var(--neon-col, #38bdf8);
       }
-
-      /* درخشش مورب ظریف روی سطح گرانیتی */
       .ab-drawer-item::after {
         content:""; position:absolute; inset:0;
         background:linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.09) 50%, transparent 65%);
         pointer-events:none;
       }
-
       .ab-drawer-item:active {
         transform:scale(0.96);
         border-color:var(--neon-col, #fde047);
-        box-shadow:
-          0 0 14px var(--neon-col, rgba(250,204,21,0.55)),
-          inset 0 0 12px rgba(255,255,255,0.14);
+        box-shadow:0 0 14px var(--neon-col, rgba(250,204,21,0.55)), inset 0 0 12px rgba(255,255,255,0.14);
       }
 
       .ab-di-ico {
@@ -407,53 +414,81 @@ window.ABADINO_VILLAGE_HUD = (() => {
         box-shadow:0 0 10px rgba(0,0,0,0.6), inset 0 0 6px var(--neon-col, rgba(56,189,248,0.35));
       }
       .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
-      .ab-di-title {
-        font-size:11.5px; font-weight:900; color:#fff8e7;
-        text-shadow:0 1px 2px #000;
-        white-space:nowrap;
-      }
-      .ab-di-sub {
-        font-size:9.3px; font-weight:600; color:#cbd5e1;
-        white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-      }
+      .ab-di-title { font-size:11.5px; font-weight:900; color:#fff8e7; text-shadow:0 1px 2px #000; white-space:nowrap; }
+      .ab-di-sub { font-size:9.3px; font-weight:600; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-      /* گیره کشو با طراحی مدال گرانیتی-نئونی برجسته */
+      /* گیره کوچک، ظریف و کاملاً چسبیده به دیواره سمت چپ */
       .ab-drawer-knob {
         position:relative;
-        margin-left:8px;
-        padding:5px 14px 6px;
-        display:flex; align-items:center; gap:5px;
+        margin-left:0;
+        height:24px;
+        padding:0 9px 1px 8px;
+        display:flex; align-items:center; justify-content:center; gap:4px;
         background:
-          radial-gradient(circle at 50% 0%, rgba(254, 240, 138, 0.35), transparent 70%),
+          radial-gradient(circle at 50% 0%, rgba(254, 240, 138, 0.32), transparent 70%),
           linear-gradient(180deg, #29252c 0%, #161418 65%, #0b0a0c 100%);
-        border:2px solid #facc15;
+        border:1.8px solid #facc15;
         border-top:none;
-        border-radius:0 0 14px 14px;
-        color:#fef08a; font-family:inherit; font-size:11px; font-weight:900;
+        border-left:none;
+        border-radius:0 0 11px 0;
+        color:#fef08a; font-family:inherit; font-size:10px; font-weight:900;
         line-height:1; cursor:pointer;
         box-shadow:
-          0 8px 18px rgba(0, 0, 0, 0.85),
-          0 0 14px rgba(250, 204, 21, 0.45),
-          0 0 22px rgba(56, 189, 248, 0.28),
-          inset 0 -2px 5px rgba(56, 189, 248, 0.45),
-          inset 0 1px 0 rgba(255, 255, 255, 0.35);
+          0 5px 12px rgba(0, 0, 0, 0.85),
+          0 0 10px rgba(250, 204, 21, 0.4),
+          inset 0 -2px 4px rgba(56, 189, 248, 0.45);
         transition:transform 0.14s ease, box-shadow 0.18s ease;
       }
       .ab-drawer-knob:active {
-        transform:translateY(1px) scale(0.95);
-        box-shadow:0 4px 12px rgba(0,0,0,0.8), 0 0 20px rgba(56,189,248,0.75);
+        transform:scale(0.94);
+        box-shadow:0 3px 10px rgba(0,0,0,0.8), 0 0 16px rgba(56,189,248,0.75);
       }
       .ab-knob-dot {
-        width:6px; height:6px; border-radius:50%;
+        width:5px; height:5px; border-radius:50%;
         background:#38bdf8;
-        box-shadow:0 0 8px #38bdf8, 0 0 12px #38bdf8;
+        box-shadow:0 0 6px #38bdf8;
       }
       #ab-drawer-arrow {
         color:#fde047;
-        text-shadow:0 0 8px rgba(253, 224, 71, 0.8);
+        text-shadow:0 0 6px rgba(253, 224, 71, 0.8);
       }
 
-      /* پاپ‌آپ‌ها و مودال‌ها */
+      /* دکمه اختصاصی ساخت‌وساز در پایین سمت راست صفحه */
+      .ab-build-dock {
+        position:fixed; bottom:16px; right:14px; z-index:55;
+      }
+      .ab-build-btn {
+        display:flex; align-items:center; gap:8px;
+        padding:10px 15px; border-radius:16px;
+        background:
+          radial-gradient(circle at 20% 20%, rgba(250, 204, 21, 0.22), transparent 60%),
+          linear-gradient(180deg, #2b262d 0%, #171418 55%, #0d0b0e 100%);
+        border:2px solid #facc15;
+        color:#fffbeb; font-family:inherit; cursor:pointer;
+        box-shadow:
+          0 10px 24px rgba(0, 0, 0, 0.85),
+          0 0 16px rgba(250, 204, 21, 0.35),
+          inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+          inset 0 -2px 6px rgba(56, 189, 248, 0.35);
+        transition:transform 0.15s ease, box-shadow 0.2s ease;
+      }
+      .ab-build-btn:active {
+        transform:scale(0.94);
+        box-shadow:0 4px 14px rgba(0,0,0,0.85), 0 0 22px rgba(250,204,21,0.65);
+      }
+      .ab-build-ico {
+        width:28px; height:28px; border-radius:10px;
+        display:flex; align-items:center; justify-content:center;
+        font-size:16px;
+        background:linear-gradient(180deg, #eab308, #a16207);
+        border:1px solid #fef08a;
+        box-shadow:0 2px 8px rgba(0,0,0,0.5);
+      }
+      .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
+      .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
+      .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
+
+      /* پاپ‌آپ‌ها و مودال‌ها با انیمیشن ۱.۵ برابر آهسته‌تر */
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
         width:min(320px, 90vw); z-index:70;
@@ -461,6 +496,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         border:2px solid #eab346; border-radius:16px;
         padding:12px 14px; color:#fff8e7;
         box-shadow:0 16px 38px rgba(0,0,0,0.85), inset 0 1.5px 0 rgba(255,245,205,0.3);
+        animation:abPopoverInSlow 0.45s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .ab-pop-head {
         display:flex; align-items:center; justify-content:space-between;
@@ -480,8 +516,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-tag-neg { color:#fca5a5; font-weight:800; }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#e7dcc8; line-height:1.65; background:rgba(0,0,0,0.25); padding:6px 8px; border-radius:9px; }
 
-      .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.76); display:flex; align-items:center; justify-content:center; padding:14px; z-index:90; backdrop-filter:blur(2px); }
-      .ab-modal-box { width:100%; max-width:450px; max-height:85vh; overflow-y:auto; background:linear-gradient(180deg, #322215, #150f0a); border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 50px rgba(0,0,0,0.88), inset 0 1.5px 0 rgba(255,242,195,0.28); }
+      .ab-modal-bg {
+        position:fixed; inset:0; background:rgba(8,6,4,0.76);
+        display:flex; align-items:center; justify-content:center; padding:14px; z-index:90;
+        backdrop-filter:blur(2px);
+        animation:abFadeInSlow 0.45s ease;
+      }
+      .ab-modal-box {
+        width:100%; max-width:450px; max-height:85vh; overflow-y:auto;
+        background:linear-gradient(180deg, #322215, #150f0a);
+        border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6;
+        box-shadow:0 20px 50px rgba(0,0,0,0.88), inset 0 1.5px 0 rgba(255,242,195,0.28);
+        animation:abPopInSlow 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+      }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(245,185,66,0.28); padding-bottom:9px; }
       .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
       .ab-close-x { width:32px; height:32px; border-radius:10px; border:1.5px solid rgba(245,185,66,0.55); background:linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04)); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; display:flex; align-items:center; justify-content:center; }
@@ -536,21 +583,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2700);
   }
 
-  function syncDrawer(instant = false) {
+  function syncDrawer() {
     const corner = hudRoot && hudRoot.querySelector("#ab-drawer-corner");
-    const panel = hudRoot && hudRoot.querySelector("#ab-drawer-panel");
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
-    if (!corner || !panel || !arrow) return;
-
-    const h = panel.offsetHeight || 320;
-    if (instant) {
-      corner.style.transition = "none";
-      corner.style.transform = isDrawerOpen ? "translate3d(0, 0, 0)" : `translate3d(0, -${h}px, 0)`;
-      corner.offsetHeight;
-      corner.style.transition = "";
-    } else {
-      corner.style.transform = isDrawerOpen ? "translate3d(0, 0, 0)" : `translate3d(0, -${h}px, 0)`;
-    }
+    if (!corner || !arrow) return;
     corner.classList.toggle("open", isDrawerOpen);
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
@@ -683,6 +719,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
+  // پنجره فهرست سازه‌ها (فعلاً خالی و آماده برای افزودن تک‌تک سازه‌ها)
+  function openBuildModal(cat = "residential") {
+    const box = openModal("🏛️ ساخت‌وساز و عمران", `
+      <div class="ab-tabs">
+        <button class="ab-tab-btn ${cat === "residential" ? "active" : ""}" data-c="residential">مسکونی</button>
+        <button class="ab-tab-btn ${cat === "production" ? "active" : ""}" data-c="production">تولیدی</button>
+        <button class="ab-tab-btn ${cat === "public" ? "active" : ""}" data-c="public">عمومی</button>
+        <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
+      </div>
+      <div style="padding:26px 12px;text-align:center;border-radius:14px;background:rgba(0,0,0,0.28);border:1px dashed rgba(245,185,66,0.35);">
+        <div style="font-size:26px;margin-bottom:6px;">🏗️</div>
+        <div style="font-size:12.5px;font-weight:900;color:#fde68a;margin-bottom:4px;">فهرست سازه‌های این بخش در حال آماده‌سازی است</div>
+        <div style="font-size:11px;color:#cbd5e1;line-height:1.6;">به‌زودی سازه‌های سه‌بعدی این دسته یکی‌یکی اضافه می‌شوند.</div>
+      </div>
+    `);
+    box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
+  }
+
   function buildHUD() {
     if (hudRoot) return;
     injectStyles();
@@ -731,7 +785,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
-      <!-- کشوی گرانیتی-نئونی گوشه بالا سمت چپ -->
+      <!-- کشوی گرانیتی-نئونی چسبیده به گوشه بالا سمت چپ -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
           <div class="ab-drawer-header">
@@ -786,6 +840,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </button>
       </div>
 
+      <!-- دکمه اختصاصی ساخت‌وساز در پایین سمت راست -->
+      <div class="ab-build-dock ab-ptr" id="ab-build-dock">
+        <button class="ab-build-btn" id="ab-btn-build">
+          <span class="ab-build-ico">🏛️</span>
+          <span class="ab-build-txt">
+            <span class="ab-build-title">ساخت‌وساز</span>
+            <span class="ab-build-sub">فهرست سازه‌ها</span>
+          </span>
+        </button>
+      </div>
+
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
 
       <div class="ab-modal-bg ab-ptr ab-hidden" id="ab-modal-bg">
@@ -799,11 +864,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl = hudRoot.querySelector("#ab-popover");
     toastEl = hudRoot.querySelector("#ab-toast");
 
-    syncDrawer(true);
+    syncDrawer();
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
+    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal("residential"));
 
     hudRoot.querySelectorAll(".ab-clash-bar").forEach(bar => {
       bar.addEventListener("click", () => openResourceModal(bar.dataset.res));
@@ -812,13 +878,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
       isDrawerOpen = !isDrawerOpen;
-      syncDrawer(false);
+      syncDrawer();
     });
 
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => {
       btn.addEventListener("click", () => {
         isDrawerOpen = false;
-        syncDrawer(false);
+        syncDrawer();
         const act = btn.dataset.act;
         if (act === "settings") openQuickMenu();
         else if (act === "divan") openDivanModal();
@@ -879,7 +945,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
   function closeModal() { if (modalEl) modalEl.classList.add("ab-hidden"); }
 
-  // ۱. پنجره کامل خزانه و انبار (همراه با تنظیم مالیات)
   function openTreasury() {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
     const used = eco.getStorageUsed();
@@ -914,7 +979,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // ۲. دیوان کدخدا (ارتباط زنده مردم با کدخدا)
   function openDivanModal(tab = "petitions") {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
     const box = openModal("📜 دیوان کدخدا و صدای مردم", `
@@ -994,7 +1058,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openDivanModal(b.dataset.t)));
   }
 
-  // ۳. کاروان‌سرا و تجارت (کاروان‌های در راه + اعزام و سفارش کالا + بازارچه)
   function openCaravanModal(tab = "incoming") {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
     const cvData = getCaravanData();
@@ -1097,7 +1160,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
   }
 
-  // ۴. فهرست کل آبادی‌ها، تعامل و چت محدود با کدخدایان
   function openVillagesModal(selectedId = null) {
     const vData = getVillagesData();
 
@@ -1138,9 +1200,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         toast(`پیمان دوستی با آبادی ${v.name} ثبت شد!`);
         openVillagesModal(v.id);
       });
-      box.querySelector("#ab-v-trade").addEventListener("click", () => {
-        openCaravanModal("send");
-      });
+      box.querySelector("#ab-v-trade").addEventListener("click", () => openCaravanModal("send"));
       box.querySelector("#ab-v-send").addEventListener("click", () => {
         const txt = (box.querySelector("#ab-v-msg").value || "").trim();
         if (!txt) return;
@@ -1174,7 +1234,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // ۵. نقشه زمین‌های خریداری‌شده و قفل‌شده همین دشت
   function openTerritoryMapModal() {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
     const landData = getLandOwnership();
@@ -1241,6 +1300,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       hudRoot.querySelector("#ab-top-center"),
       hudRoot.querySelector("#ab-right-stack"),
       hudRoot.querySelector("#ab-drawer-corner"),
+      hudRoot.querySelector("#ab-build-dock"),
       document.getElementById("btn-village-zoom-in")?.parentElement
     ].filter(Boolean);
 
