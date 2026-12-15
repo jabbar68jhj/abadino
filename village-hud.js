@@ -1,10 +1,7 @@
 /* =========================================================
-   آبادینو | رابط کاربری سه‌بعدی، کشوی گرانیتی-نئونی و منوی تکمیل‌شده (village-hud.js)
-   - حذف تنظیمات صدا، گرافیک و تصویر یادگاری از منو
-   - انیمیشن ۱.۵ برابر آهسته‌تر و نرم‌تر برای باز شدن تمام پنجره‌ها
-   - ذخیره واقعی و کامل وضعیت آبادی (منابع، زمین‌ها، کاروان‌ها، همسایگان)
-   - پخش خودکار و اجباری کلیپ آموزش (tutorial.mp4) در اولین ورود + بازپخش از منو
-   - فرم گزارش اشکال آماده اتصال به پنل مدیریتی بازی + دکمه «بازگشت به صفحه اصلی»
+   آبادینو | رابط کاربری سه‌بعدی، کشوی گرانیتی-نئونی و مدیریت ریست/منابع (village-hud.js)
+   - ریست کامل و واقعی داده‌های اکانت/آبادی (پاکسازی کامل کش و ذخیره‌ها بدون باقی ماندن منابع/جمعیت کهنه)
+   - همگام‌سازی تمیز وضعیت اولیه با شروع جدید اکانت
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -20,8 +17,22 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let callbacks = {};
   let lastSavedTimeStr = "";
   let isModalLocked = false;
+  let activeAccountKey = null;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+
+  const STORAGE_KEYS_TO_RESET = [
+    "abadino_full_save_v1",
+    "abadino_lands_v1",
+    "abadino_caravans_v1",
+    "abadino_neighbors_v1",
+    "abadino_tutorial_seen_v1",
+    "abadino_bug_reports",
+    "abadino_economy_v1",
+    "abadino_economy_v2",
+    "abadino_economy_state",
+    "abadino_village_save"
+  ];
 
   const SVG_ICONS = {
     starLevel: `
@@ -136,6 +147,55 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </svg>`
   };
 
+  function purgeAllStoredProgress() {
+    try {
+      STORAGE_KEYS_TO_RESET.forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).forEach(key => {
+        if (
+          key.startsWith("abadino_eco") ||
+          key.startsWith("abadino_economy") ||
+          key.startsWith("abadino_save") ||
+          key.startsWith("abadino_player_")
+        ) {
+          localStorage.removeItem(key);
+        }
+      });
+    } catch (e) {}
+  }
+
+  // ریست کامل و یکپارچه برای اکانت جدید یا دکمه ریست
+  function resetAccountProgress(playerData = null) {
+    purgeAllStoredProgress();
+    lastSavedTimeStr = "";
+
+    const eco = window.ABADINO_ECONOMY;
+    if (eco) {
+      if (typeof eco.reset === "function") {
+        eco.reset(playerData || {});
+      } else if (typeof eco.loadForPlayer === "function") {
+        eco.loadForPlayer(Object.assign({}, playerData || {}, { isNewAccount: true, reset: true }));
+      }
+      const st = eco.getState ? eco.getState() : null;
+      if (st) {
+        st.buildings = [];
+        st.population = 0;
+        st.populationCap = 0;
+        st.buildersBusy = 0;
+        if (st.storage) {
+          st.storage.wood = 0;
+          st.storage.brick = 0;
+          st.storage.food = 0;
+        }
+        if (typeof eco.save === "function") eco.save();
+        renderHUD(st);
+      }
+    }
+
+    if (window.ABADINO_VILLAGE && typeof window.ABADINO_VILLAGE.setBuildings === "function") {
+      window.ABADINO_VILLAGE.setBuildings([]);
+    }
+  }
+
   function getCaravanData() {
     try {
       const saved = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "null");
@@ -191,7 +251,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     try { localStorage.setItem("abadino_lands_v1", JSON.stringify(data)); } catch (e) {}
   }
 
-  // سیستم ذخیره واقعی و یکپارچه بازی
   function performFullSave() {
     try {
       if (window.ABADINO_ECONOMY && typeof window.ABADINO_ECONOMY.save === "function") {
@@ -202,6 +261,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const snapshot = {
         savedAt: now.toISOString(),
         savedTimeStr: lastSavedTimeStr,
+        accountKey: activeAccountKey,
         economy: window.ABADINO_ECONOMY ? window.ABADINO_ECONOMY.getState() : null,
         lands: getLandOwnership(),
         caravans: getCaravanData(),
@@ -234,7 +294,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
 
-      /* انیمیشن باز شدن ۱.۵ برابر آهسته‌تر و کاملاً نرم برای تمام پنجره‌ها */
       @keyframes abFadeInSlow {
         from { opacity:0; }
         to { opacity:1; }
@@ -320,7 +379,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* کشوی گرانیتی-نئونی چسبیده به گوشه بالا سمت چپ */
       .ab-drawer-corner {
         position:fixed; top:0; left:0; z-index:65;
         direction:ltr;
@@ -460,7 +518,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         text-shadow:0 0 6px rgba(253, 224, 71, 0.8);
       }
 
-      /* دکمه اختصاصی ساخت‌وساز در پایین سمت راست صفحه */
       .ab-build-dock {
         position:fixed; bottom:16px; right:14px; z-index:55;
       }
@@ -495,7 +552,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
 
-      /* پاپ‌آپ‌ها و مودال‌ها با انیمیشن ۱.۵ برابر آهسته‌تر (0.68s - 0.72s) */
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
         width:min(320px, 90vw); z-index:70;
@@ -559,6 +615,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-menu-card:active { transform:scale(0.96); background:rgba(245,185,66,0.2); }
       .ab-menu-card .mc-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; line-height:1.45; }
+      .ab-menu-card.full-row { grid-column:1 / -1; align-items:center; text-align:center; }
       .ab-menu-card.danger { border-color:rgba(248,113,113,0.52); background:linear-gradient(180deg, rgba(185,28,28,0.28), rgba(127,29,29,0.14)); }
       .ab-menu-card.danger .mc-title { color:#fecaca; }
 
@@ -623,7 +680,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-pop-row"><span>جای خالی برای مهاجران</span><strong>${toFa(freeBeds)} نفر</strong></div>
         <div class="ab-pop-note">${
           st.populationCap === 0
-            ? "هنوز خانه‌ای ساخته نشده است. با ساخت خانه کاه‌گلی، مسافران کاروان‌ها در آبادی ساکن می‌شوند."
+            ? "هنوز خانه‌ای ساخته نشده است. با ساخت خانه، جمعیت و ظرفیت سکونت در آبادی شکل می‌گیرد."
             : (st.water > 10 && st.storage.food > 5
                 ? "آب و نان کافی است؛ با داشتن جای خالی، جمعیت به‌مرور رشد می‌کند."
                 : "کمبود آب یا نان مانع ورود ساکنان جدید شده است.")
@@ -636,7 +693,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-pop-row"><span>کارگران آماده به کار</span><strong class="ab-tag-pos">${toFa(free)} نفر</strong></div>
         <div class="ab-pop-row"><span>کارگران مشغول ساخت‌وساز</span><strong>${toFa(st.buildersBusy)} نفر</strong></div>
         <div class="ab-pop-row"><span>کل کارگران آبادی</span><strong>${toFa(st.buildersTotal)} نفر</strong></div>
-        <div class="ab-pop-note">هر بار که دارالحکومه را ۳ سطح ارتقا دهید، یک کارگر جدید به تیم ساخت‌وساز آبادی اضافه می‌شود.</div>
+        <div class="ab-pop-note">تعداد کارگران فعال وابسته به سطح و پیشرفت آبادی است و هنگام ساخت سازه‌ها به کار گرفته می‌شوند.</div>
       `;
     } else if (kind === "happy") {
       const hasMosque = buildings.some(b => b.type === "mosque");
@@ -656,7 +713,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (st.taxRate <= 10) posList.push(`✓ مالیات منصفانه (${toFa(st.taxRate)}٪)`);
       else negList.push(`✕ مالیات سنگین (${toFa(st.taxRate)}٪) باعث نارضایتی است`);
 
-      if (st.populationCap === 0) negList.push("✕ نبود خانه برای سکونت اهالی");
+      if (st.populationCap === 0) negList.push("✕ هنوز خانه‌ای برای سکونت ساخته نشده است");
 
       title = `😊 رضایت مردم (${toFa(st.satisfaction)}٪)`;
       body = `
@@ -697,7 +754,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-row-item"><span>امتیاز تجربه فعلی</span><strong>${toFa(st.xp)} / ${toFa(st.xpNext)}</strong></div>
         <div class="ab-row-item"><span>تعداد بناهای فعال</span><strong>${toFa((st.buildings || []).length)} سازه</strong></div>
         <div class="ab-row-item"><span>ظرفیت کارگران</span><strong>${toFa(st.buildersTotal)} بنا</strong></div>
-        <div class="ab-pop-note">با ساخت بناهای جدید، تکمیل سفارش کاروان‌ها و رضایت بالای مردم، امتیاز تجربه کسب کرده و سطح آبادی ارتقا می‌یابد.</div>
+        <div class="ab-pop-note">با ساخت سازه‌ها، انجام فعالیت‌های اقتصادی و توسعه آبادی، سطح و تجربه شما ارتقا می‌یابد.</div>
       `);
     } else if (resKey === "coins") {
       const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
@@ -712,14 +769,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } else if (resKey === "water") {
       openModal("💧 ذخایر آب زلال", `
         <div class="ab-row-item"><span>ذخیره فعلی آب</span><strong>${toFa(st.water)} / ${toFa(st.waterCap)} واحد</strong></div>
-        <div class="ab-row-item"><span>مصرف روزانه اهالی و مزارع</span><strong class="ab-tag-neg">-${toFa(Math.max(2, Math.round(st.population * 0.4)))} واحد</strong></div>
-        <div class="ab-pop-note">آب از قنات و چاه‌های آبادی تامین می‌شود. کمبود آب باعث کاهش سریع رضایت و توقف رشد جمعیت می‌شود.</div>
+        <div class="ab-row-item"><span>مصرف روزانه اهالی و مزارع</span><strong class="ab-tag-neg">-${toFa(Math.max(0, Math.round(st.population * 0.4)))} واحد</strong></div>
+        <div class="ab-pop-note">آب از قنات و سازه‌های آبی تامین می‌شود و برای رشد آبادی و اهالی ضروری است.</div>
       `);
     } else if (resKey === "oil") {
       openModal("🛢️ ذخایر نفت و سوخت", `
         <div class="ab-row-item"><span>ذخیره فعلی نفت</span><strong>${toFa(st.fuel)} / ${toFa(st.fuelCap)} بشکه</strong></div>
         <div class="ab-row-item"><span>وضعیت مصرف</span><strong>روشنایی شب و کارگاه‌ها</strong></div>
-        <div class="ab-pop-note">در فصل زمستان مصرف سوخت برای گرم کردن خانه‌ها و کارگاه‌ها افزایش می‌یابد. از کاروان‌سرا می‌توانید نفت بخرید.</div>
+        <div class="ab-pop-note">سوخت برای روشنایی و کارگاه‌ها به کار می‌رود و از مسیر تجارت و تولید تامین می‌شود.</div>
       `);
     }
   }
@@ -755,9 +812,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <div class="ab-top-center ab-ptr" id="ab-top-center">
         <div class="ab-stat-chip clickable" id="ab-chip-pop" title="جمعیت">${SVG_ICONS.pop}<span id="ab-st-pop">۰/۰</span></div>
         <div class="ab-sep"></div>
-        <div class="ab-stat-chip clickable" id="ab-chip-wrk" title="کارگر">${SVG_ICONS.worker}<span id="ab-st-wrk">۲/۲</span></div>
+        <div class="ab-stat-chip clickable" id="ab-chip-wrk" title="کارگر">${SVG_ICONS.worker}<span id="ab-st-wrk">۰/۰</span></div>
         <div class="ab-sep"></div>
-        <div class="ab-stat-chip clickable" id="ab-chip-sat" title="رضایت">${SVG_ICONS.happy}<span id="ab-st-sat">۷۸٪</span></div>
+        <div class="ab-stat-chip clickable" id="ab-chip-sat" title="رضایت">${SVG_ICONS.happy}<span id="ab-st-sat">۰٪</span></div>
         <div class="ab-sep"></div>
         <div class="ab-stat-chip" title="فصل و تاریخ">${SVG_ICONS.calendar}<span id="ab-st-date">بهار • ۱ فروردین ۱۲۸۰</span></div>
       </div>
@@ -765,28 +822,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <div class="ab-right-stack ab-ptr" id="ab-right-stack">
         <div class="ab-clash-bar" data-res="level" title="جزئیات سطح">
           <div class="ab-clash-ico">${SVG_ICONS.starLevel}</div>
-          <div class="ab-clash-fill ab-fill-lvl" id="ab-bar-lvl" style="width:20%;"></div>
+          <div class="ab-clash-fill ab-fill-lvl" id="ab-bar-lvl" style="width:0%;"></div>
           <div class="ab-clash-val" id="ab-val-lvl">سطح ۱</div>
         </div>
         <div class="ab-clash-bar" data-res="coins" title="جزئیات سکه">
           <div class="ab-clash-ico">${SVG_ICONS.coin}</div>
-          <div class="ab-clash-fill ab-fill-coin" id="ab-bar-coin" style="width:50%;"></div>
-          <div class="ab-clash-val" id="ab-val-coin">۱۵۰۰</div>
+          <div class="ab-clash-fill ab-fill-coin" id="ab-bar-coin" style="width:0%;"></div>
+          <div class="ab-clash-val" id="ab-val-coin">۰</div>
         </div>
         <div class="ab-clash-bar" data-res="water" title="جزئیات آب">
           <div class="ab-clash-ico">${SVG_ICONS.waterDrop}</div>
-          <div class="ab-clash-fill ab-fill-water" id="ab-bar-water" style="width:40%;"></div>
-          <div class="ab-clash-val" id="ab-val-water">۲۰۰</div>
+          <div class="ab-clash-fill ab-fill-water" id="ab-bar-water" style="width:0%;"></div>
+          <div class="ab-clash-val" id="ab-val-water">۰</div>
         </div>
         <div class="ab-clash-bar" data-res="oil" title="جزئیات نفت">
           <div class="ab-clash-ico">${SVG_ICONS.oilDrop}</div>
-          <div class="ab-clash-fill ab-fill-oil" id="ab-bar-oil" style="width:33%;"></div>
-          <div class="ab-clash-val" id="ab-val-oil">۱۰۰</div>
+          <div class="ab-clash-fill ab-fill-oil" id="ab-bar-oil" style="width:0%;"></div>
+          <div class="ab-clash-val" id="ab-val-oil">۰</div>
         </div>
         <div class="ab-clash-bar" data-res="storage" title="خزانه و انبار">
           <div class="ab-clash-ico">${SVG_ICONS.warehouse}</div>
-          <div class="ab-clash-fill ab-fill-storage" id="ab-bar-storage" style="width:25%;"></div>
-          <div class="ab-clash-val" id="ab-val-storage">انبار ۲۵٪</div>
+          <div class="ab-clash-fill ab-fill-storage" id="ab-bar-storage" style="width:0%;"></div>
+          <div class="ab-clash-val" id="ab-val-storage">انبار ۰٪</div>
         </div>
       </div>
 
@@ -910,33 +967,38 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function renderHUD(st) {
     if (!hudRoot || !st || !window.ABADINO_ECONOMY) return;
     const eco = window.ABADINO_ECONOMY;
-    const xpPct = Math.min(100, Math.round((st.xp / Math.max(1, st.xpNext)) * 100));
-    const coinPct = Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100));
-    const waterPct = Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100));
-    const fuelPct = Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100));
+
+    const hasAnyHouse = Array.isArray(st.buildings) && st.buildings.some(b => b.type === "house");
+    const effectivePopCap = hasAnyHouse ? Math.max(0, Number(st.populationCap) || 0) : 0;
+    const effectivePop = hasAnyHouse ? Math.min(effectivePopCap, Math.max(0, Number(st.population) || 0)) : 0;
+
+    const xpPct = Math.min(100, Math.max(0, Math.round(((Number(st.xp) || 0) / Math.max(1, Number(st.xpNext) || 100)) * 100)));
+    const coinPct = Math.min(100, Math.max(0, Math.round(((Number(st.coins) || 0) / Math.max(1, Number(st.coinsCap) || 1000)) * 100)));
+    const waterPct = Math.min(100, Math.max(0, Math.round(((Number(st.water) || 0) / Math.max(1, Number(st.waterCap) || 100)) * 100)));
+    const fuelPct = Math.min(100, Math.max(0, Math.round(((Number(st.fuel) || 0) / Math.max(1, Number(st.fuelCap) || 100)) * 100)));
     const storageUsed = eco.getStorageUsed ? eco.getStorageUsed() : 0;
-    const storagePct = Math.min(100, Math.round((storageUsed / Math.max(1, st.storageCap)) * 100));
+    const storagePct = Math.min(100, Math.max(0, Math.round((storageUsed / Math.max(1, Number(st.storageCap) || 100)) * 100)));
     const season = eco.SEASONS[st.seasonIndex] || eco.SEASONS[0];
 
-    hudRoot.querySelector("#ab-bar-lvl").style.width = `${Math.max(10, xpPct)}%`;
-    hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(st.level)}`;
+    hudRoot.querySelector("#ab-bar-lvl").style.width = `${xpPct}%`;
+    hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(st.level || 1)}`;
 
-    hudRoot.querySelector("#ab-bar-coin").style.width = `${Math.max(8, coinPct)}%`;
-    hudRoot.querySelector("#ab-val-coin").textContent = toFa(st.coins);
+    hudRoot.querySelector("#ab-bar-coin").style.width = `${coinPct}%`;
+    hudRoot.querySelector("#ab-val-coin").textContent = toFa(st.coins || 0);
 
-    hudRoot.querySelector("#ab-bar-water").style.width = `${Math.max(8, waterPct)}%`;
-    hudRoot.querySelector("#ab-val-water").textContent = toFa(st.water);
+    hudRoot.querySelector("#ab-bar-water").style.width = `${waterPct}%`;
+    hudRoot.querySelector("#ab-val-water").textContent = toFa(st.water || 0);
 
-    hudRoot.querySelector("#ab-bar-oil").style.width = `${Math.max(8, fuelPct)}%`;
-    hudRoot.querySelector("#ab-val-oil").textContent = toFa(st.fuel);
+    hudRoot.querySelector("#ab-bar-oil").style.width = `${fuelPct}%`;
+    hudRoot.querySelector("#ab-val-oil").textContent = toFa(st.fuel || 0);
 
-    hudRoot.querySelector("#ab-bar-storage").style.width = `${Math.max(8, storagePct)}%`;
+    hudRoot.querySelector("#ab-bar-storage").style.width = `${storagePct}%`;
     hudRoot.querySelector("#ab-val-storage").textContent = `انبار ${toFa(storagePct)}٪`;
 
-    const freeBuilders = Math.max(0, st.buildersTotal - st.buildersBusy);
-    hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population)}/${toFa(st.populationCap)}`;
-    hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(st.buildersTotal)}`;
-    hudRoot.querySelector("#ab-st-sat").textContent = `${toFa(st.satisfaction)}٪`;
+    const freeBuilders = Math.max(0, (Number(st.buildersTotal) || 0) - (Number(st.buildersBusy) || 0));
+    hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(effectivePop)}/${toFa(effectivePopCap)}`;
+    hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(st.buildersTotal || 0)}`;
+    hudRoot.querySelector("#ab-st-sat").textContent = `${toFa(st.satisfaction || 0)}٪`;
     hudRoot.querySelector("#ab-st-date").textContent = `${season.name} • ${toFa(eco.getDateString())}`;
   }
 
@@ -956,7 +1018,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (modalEl) modalEl.classList.add("ab-hidden");
   }
 
-  // پنجره پخش ویدیوی آموزش بازی (الزامی در ورود اول + قابل مشاهده مجدد از منو)
   function openTutorialVideoModal(isMandatory = false) {
     const box = openModal("🎬 آموزش جامع آبادی", `
       <div style="font-size:11.5px;color:#e7dcc8;margin-bottom:8px;line-height:1.6;">
@@ -1008,20 +1069,20 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openTreasury() {
     const eco = window.ABADINO_ECONOMY, st = eco.getState();
-    const used = eco.getStorageUsed();
-    const dailyTax = Math.round(st.population * (st.taxRate * 0.45));
+    const used = eco.getStorageUsed ? eco.getStorageUsed() : 0;
+    const dailyTax = Math.round((Number(st.population) || 0) * ((Number(st.taxRate) || 0) * 0.45));
 
     const box = openModal("📦 خزانه، انبار و مالیات", `
-      <div class="ab-sec-label">موجودی کالاهای انبار (${toFa(used)} / ${toFa(st.storageCap)})</div>
-      <div class="ab-row-item"><span>🪵 چوب و الوار</span><strong>${toFa(st.storage.wood)} واحد</strong></div>
-      <div class="ab-row-item"><span>🧱 خشت و آجر</span><strong>${toFa(st.storage.brick)} واحد</strong></div>
-      <div class="ab-row-item"><span>🍞 گندم و نان</span><strong>${toFa(st.storage.food)} واحد</strong></div>
+      <div class="ab-sec-label">موجودی کالاهای انبار (${toFa(used)} / ${toFa(st.storageCap || 0)})</div>
+      <div class="ab-row-item"><span>🪵 چوب و الوار</span><strong>${toFa((st.storage && st.storage.wood) || 0)} واحد</strong></div>
+      <div class="ab-row-item"><span>🧱 خشت و آجر</span><strong>${toFa((st.storage && st.storage.brick) || 0)} واحد</strong></div>
+      <div class="ab-row-item"><span>🍞 گندم و نان</span><strong>${toFa((st.storage && st.storage.food) || 0)} واحد</strong></div>
 
       <div class="ab-sec-label" style="margin-top:10px;">مدیریت مالیات آبادی</div>
       <div class="ab-row-item">
-        <span>نرخ مالیات: <strong id="ab-tax-lbl">${toFa(st.taxRate)}٪</strong></span>
+        <span>نرخ مالیات: <strong id="ab-tax-lbl">${toFa(st.taxRate || 0)}٪</strong></span>
         <div class="ab-slider-wrap">
-          <input type="range" min="0" max="25" value="${st.taxRate}" class="ab-slider" id="ab-tax-slider">
+          <input type="range" min="0" max="25" value="${st.taxRate || 0}" class="ab-slider" id="ab-tax-slider">
         </div>
       </div>
       <div class="ab-row-item">
@@ -1035,7 +1096,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const val = Number(slider.value);
       st.taxRate = val;
       box.querySelector("#ab-tax-lbl").textContent = `${toFa(val)}٪`;
-      box.querySelector("#ab-tax-inc").textContent = `+${toFa(Math.round(st.population * (val * 0.45)))} سکه`;
+      box.querySelector("#ab-tax-inc").textContent = `+${toFa(Math.round((Number(st.population) || 0) * (val * 0.45)))} سکه`;
       performFullSave();
     });
   }
@@ -1072,21 +1133,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       `;
       body.querySelector("#ab-pet-1").addEventListener("click", () => {
-        if (st.storage.food >= 50) {
-          st.coins += 80;
+        if ((st.storage && st.storage.food) >= 50) {
+          st.coins = (Number(st.coins) || 0) + 80;
           performFullSave();
           toast("خواسته نانوا برآورده شد! +۸۰ سکه دریافت کردید");
         } else {
-          toast(`ذخیره نان فعلی ${toFa(st.storage.food)} است (حداقل ۵۰ لازم است)`, true);
+          toast(`ذخیره نان فعلی ${toFa((st.storage && st.storage.food) || 0)} است (حداقل ۵۰ لازم است)`, true);
         }
       });
       body.querySelector("#ab-pet-2").addEventListener("click", () => openCaravanModal("send"));
     } else if (tab === "mood") {
       body.innerHTML = `
-        <div class="ab-row-item"><span>🍞 امنیت غذایی و نان</span><strong class="${st.storage.food > 15 ? "ab-tag-pos" : "ab-tag-neg"}">${st.storage.food > 15 ? "مطلوب" : "نیازمند توجه"}</strong></div>
-        <div class="ab-row-item"><span>💧 آب شرب و قنات</span><strong class="${st.water > 20 ? "ab-tag-pos" : "ab-tag-neg"}">${st.water > 20 ? "زلال و کافی" : "کم‌آبی"}</strong></div>
-        <div class="ab-row-item"><span>⚖️ عدالت مالیاتی</span><strong class="${st.taxRate <= 10 ? "ab-tag-pos" : "ab-tag-neg"}">${st.taxRate <= 10 ? "منصفانه" : "سنگین"}</strong></div>
-        <div class="ab-row-item"><span>😊 رضایت کلی مردم</span><strong>${toFa(st.satisfaction)}٪</strong></div>
+        <div class="ab-row-item"><span>🍞 امنیت غذایی و نان</span><strong class="${((st.storage && st.storage.food) || 0) > 15 ? "ab-tag-pos" : "ab-tag-neg"}">${((st.storage && st.storage.food) || 0) > 15 ? "مطلوب" : "نیازمند توجه"}</strong></div>
+        <div class="ab-row-item"><span>💧 آب شرب و قنات</span><strong class="${(Number(st.water) || 0) > 20 ? "ab-tag-pos" : "ab-tag-neg"}">${(Number(st.water) || 0) > 20 ? "زلال و کافی" : "کم‌آبی"}</strong></div>
+        <div class="ab-row-item"><span>⚖️ عدالت مالیاتی</span><strong class="${(Number(st.taxRate) || 0) <= 10 ? "ab-tag-pos" : "ab-tag-neg"}">${(Number(st.taxRate) || 0) <= 10 ? "منصفانه" : "سنگین"}</strong></div>
+        <div class="ab-row-item"><span>😊 رضایت کلی مردم</span><strong>${toFa(st.satisfaction || 0)}٪</strong></div>
       `;
     } else {
       body.innerHTML = `
@@ -1100,16 +1161,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       `;
       body.querySelector("#ab-dec-feast").addEventListener("click", () => {
-        if (st.coins < 150) { toast("سکه کافی برای جشن ندارید", true); return; }
+        if ((Number(st.coins) || 0) < 150) { toast("سکه کافی برای جشن ندارید", true); return; }
         st.coins -= 150;
-        st.satisfaction = Math.min(100, st.satisfaction + 12);
+        st.satisfaction = Math.min(100, (Number(st.satisfaction) || 0) + 12);
         performFullSave();
         toast("فرمان جشن عمومی صادر شد! رضایت مردم افزایش یافت");
         openDivanModal("decrees");
       });
       body.querySelector("#ab-dec-tax").addEventListener("click", () => {
         st.taxRate = 0;
-        st.satisfaction = Math.min(100, st.satisfaction + 6);
+        st.satisfaction = Math.min(100, (Number(st.satisfaction) || 0) + 6);
         performFullSave();
         toast("مالیات بخشیده شد و مردم دعاگوی کدخدا شدند");
         openDivanModal("decrees");
@@ -1150,349 +1211,4 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ? cvData.outgoing.map(o => `
             <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;gap:3px;">
               <strong style="color:#86efac;">📤 کاروان اعزامی به ${o.to}</strong>
-              <span style="font-size:11px;color:#e7dcc8;">سفارش/محموله: ${o.detail}</span>
-            </div>`).join("")
-        : `<div style="font-size:11px;color:#94a3b8;padding:4px;">هنوز کاروانی از طرف شما اعزام نشده است.</div>`;
-
-      body.innerHTML = `
-        <div class="ab-sec-label">کاروان‌هایی که به سمت آبادینو می‌آیند</div>
-        ${inList}
-        <div class="ab-sec-label" style="margin-top:8px;">کاروان‌های اعزامی شما</div>
-        ${outList}
-      `;
-    } else if (tab === "send") {
-      const villageOpts = vData.list.map(v => `<option value="${v.name}">${v.name} (${v.specialty})</option>`).join("");
-      body.innerHTML = `
-        <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">مقصد را انتخاب کنید و کاروان تجاری برای سفارش کالا یا ارسال بار راه بیندازید:</div>
-        <select class="ab-select" id="ab-cv-dest">${villageOpts}</select>
-        <select class="ab-select" id="ab-cv-good">
-          <option value="سفارش ۵۰ واحد چوب (هزینه: ۱۲۰ سکه)">سفارش ۵۰ واحد چوب (هزینه: ۱۲۰ سکه)</option>
-          <option value="سفارش ۵۰ واحد خشت (هزینه: ۱۰۰ سکه)">سفارش ۵۰ واحد خشت (هزینه: ۱۰۰ سکه)</option>
-          <option value="سفارش ۶۰ واحد گندم و نان (هزینه: ۱۴۰ سکه)">سفارش ۶۰ واحد گندم و نان (هزینه: ۱۴۰ سکه)</option>
-          <option value="سفارش ۴۰ بشکه نفت (هزینه: ۱۶۰ سکه)">سفارش ۴۰ بشکه نفت (هزینه: ۱۶۰ سکه)</option>
-        </select>
-        <button class="ab-btn-gold" id="ab-cv-launch" style="width:100%;">🐫 راه‌اندازی و اعزام کاروان</button>
-      `;
-
-      body.querySelector("#ab-cv-launch").addEventListener("click", () => {
-        const dest = body.querySelector("#ab-cv-dest").value;
-        const good = body.querySelector("#ab-cv-good").value;
-        if (st.coins < 120) {
-          toast("سکه کافی برای هزینه راه‌اندازی کاروان ندارید", true);
-          return;
-        }
-        st.coins -= 120;
-        cvData.outgoing.unshift({ to: dest, detail: good, time: Date.now() });
-        cvData.incoming.unshift({
-          id: "cv_" + Date.now(),
-          from: dest,
-          cargo: good.replace(/\(.*\)/, "").trim(),
-          etaMin: 8,
-          status: "در حال حرکت در جاده دوطرفه"
-        });
-        saveCaravanData(cvData);
-        performFullSave();
-        if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.playCaravanSound) {
-          window.ABADINO_VILLAGE.playCaravanSound();
-        }
-        toast(`کاروان به مقصد ${dest} راه افتاد!`);
-        openCaravanModal("incoming");
-      });
-    } else {
-      const rows = eco.MARKET_ITEMS.map(item => `
-        <div class="ab-row-item">
-          <div><strong>${item.name}</strong><div style="font-size:10.5px;color:#d6cbb8;">خرید: ${toFa(item.buyPrice * 10)} | فروش: ${toFa(item.sellPrice * 10)}</div></div>
-          <div style="display:flex;gap:5px;">
-            <button class="ab-btn-gold" data-b="${item.key}">خرید ۱۰</button>
-            <button class="ab-btn-dark" data-s="${item.key}">فروش ۱۰</button>
-          </div>
-        </div>`).join("");
-      body.innerHTML = `<div class="ab-sec-label">موجودی سکه: ${toFa(st.coins)}</div>` + rows;
-      body.querySelectorAll("[data-b]").forEach(b => b.addEventListener("click", () => {
-        const r = eco.buyMarketItem(b.dataset.b, 10);
-        r.ok ? (performFullSave(), toast("خرید انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
-      }));
-      body.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => {
-        const r = eco.sellMarketItem(b.dataset.s, 10);
-        r.ok ? (performFullSave(), toast("فروش انجام شد"), openCaravanModal("market")) : toast(r.reason, true);
-      }));
-    }
-
-    box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
-  }
-
-  function openVillagesModal(selectedId = null) {
-    const vData = getVillagesData();
-
-    if (selectedId) {
-      const v = vData.list.find(x => x.id === selectedId);
-      if (!v) return;
-      const msgs = vData.chats[v.id] || [];
-      const chatHtml = msgs.length
-        ? msgs.map(m => `<div style="padding:5px 8px;border-radius:9px;background:rgba(255,255,255,0.06);margin-bottom:5px;font-size:11px;"><strong style="color:#fde047;">${m.from}:</strong> ${m.text} <span style="font-size:9px;color:#94a3b8;">(${m.time})</span></div>`).join("")
-        : `<div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">هنوز پیامی ردوبدل نشده است.</div>`;
-
-      const box = openModal(`🏘️ آبادی ${v.name} (${v.chief})`, `
-        <div class="ab-row-item">
-          <span>سطح ${toFa(v.level)} • جمعیت ${toFa(v.pop)} نفر</span>
-          <strong class="${v.status === "هم‌پیمان" ? "ab-tag-pos" : ""}">${v.status}</strong>
-        </div>
-        <div class="ab-row-item"><span>تولید شاخص</span><strong>${v.specialty}</strong></div>
-
-        <div style="display:flex;gap:6px;margin:8px 0;">
-          <button class="ab-btn-gold" id="ab-v-ally" style="flex:1;">🤝 ${v.status === "هم‌پیمان" ? "تجدید پیمان" : "درخواست پیمان دوستی"}</button>
-          <button class="ab-btn-dark" id="ab-v-trade" style="flex:1;">🐫 درخواست مبادله کالا</button>
-        </div>
-
-        <div class="ab-sec-label">گفت‌وگوی محدود با ${v.chief}</div>
-        <div style="max-height:130px;overflow-y:auto;margin-bottom:6px;">${chatHtml}</div>
-        <div style="display:flex;gap:6px;">
-          <input class="ab-input" id="ab-v-msg" maxlength="90" placeholder="پیام کوتاه خود را بنویسید (حداکثر ۹۰ حرف)..." style="margin:0;">
-          <button class="ab-btn-gold" id="ab-v-send">ارسال</button>
-        </div>
-        <div style="margin-top:8px;">
-          <button class="ab-btn-dark" id="ab-v-back">بازگشت به فهرست آبادی‌ها</button>
-        </div>
-      `);
-
-      box.querySelector("#ab-v-ally").addEventListener("click", () => {
-        v.status = "هم‌پیمان";
-        saveVillagesData(vData);
-        toast(`پیمان دوستی با آبادی ${v.name} ثبت شد!`);
-        openVillagesModal(v.id);
-      });
-      box.querySelector("#ab-v-trade").addEventListener("click", () => openCaravanModal("send"));
-      box.querySelector("#ab-v-send").addEventListener("click", () => {
-        const txt = (box.querySelector("#ab-v-msg").value || "").trim();
-        if (!txt) return;
-        const now = new Date();
-        const tStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-        if (!vData.chats[v.id]) vData.chats[v.id] = [];
-        vData.chats[v.id].push({ from: "شما (کدخدا)", text: txt, time: tStr });
-        saveVillagesData(vData);
-        openVillagesModal(v.id);
-      });
-      box.querySelector("#ab-v-back").addEventListener("click", () => openVillagesModal(null));
-      return;
-    }
-
-    const listHtml = vData.list.map(v => `
-      <div class="ab-row-item" style="cursor:pointer;" data-vid="${v.id}">
-        <div>
-          <strong style="color:#fde68a;">${v.online ? "🟢" : "⚪"} ${v.name}</strong>
-          <div style="font-size:10.5px;color:#d6cbb8;">${v.chief} • سطح ${toFa(v.level)} • ${v.specialty}</div>
-        </div>
-        <button class="ab-btn-dark">تعامل ◀</button>
-      </div>
-    `).join("");
-
-    const box = openModal("🏘️ فهرست آبادی‌های سرزمین", `
-      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">روی هر آبادی ضربه بزنید تا پیمان ببندید، کالا مبادله کنید یا پیام بفرستید:</div>
-      ${listHtml}
-    `);
-    box.querySelectorAll("[data-vid]").forEach(el => {
-      el.addEventListener("click", () => openVillagesModal(el.dataset.vid));
-    });
-  }
-
-  function openTerritoryMapModal() {
-    const eco = window.ABADINO_ECONOMY, st = eco.getState();
-    const landData = getLandOwnership();
-    const plots = [
-      { id: "west_far", name: "دشت باختری (غربی)", side: "left", cost: 600, desc: "اراضی حاصل‌خیز سمت چپ دره" },
-      { id: "center_core", name: "میدان و هسته مرکزی", side: "center", cost: 0, desc: "زمین اصلی آبادی (آزاد و فعال)" },
-      { id: "east_far", name: "دشت خاوری (شرقی)", side: "right", cost: 600, desc: "اراضی وسیع سمت راست دره" },
-      { id: "north_plain", name: "دامنه کوه‌پایه شمال", side: "center", cost: 0, desc: "مناسب معدن سنگ و برج دیده‌بانی (آزاد)" },
-      { id: "road_zone", name: "حریم جاده کاروان‌ها", side: "road", cost: 0, desc: "مسیر عبور کاروان‌ها (غیرقابل ساخت)" },
-      { id: "south_plain", name: "ساحل شمالی رودخانه", side: "center", cost: 0, desc: "مناسب مزارع گندم و باغ‌ها (آزاد)" }
-    ];
-
-    const gridHtml = plots.map(p => {
-      const isRoad = p.side === "road";
-      const isUnlocked = isRoad || landData.unlockedIds.includes(p.id);
-      const borderCol = isRoad ? "rgba(251,146,60,0.55)" : (isUnlocked ? "rgba(74,222,128,0.6)" : "rgba(148,163,184,0.35)");
-      const bgCol = isRoad ? "rgba(154,52,18,0.22)" : (isUnlocked ? "rgba(20,83,45,0.28)" : "rgba(15,23,42,0.55)");
-
-      return `
-        <div style="padding:9px;border-radius:12px;border:1.5px solid ${borderCol};background:${bgCol};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
-          <div style="font-size:11.5px;font-weight:900;color:${isRoad ? "#fdba74" : (isUnlocked ? "#86efac" : "#cbd5e1")};">
-            ${isRoad ? "🐫" : (isUnlocked ? "🔓" : "🔒")} ${p.name}
-          </div>
-          <div style="font-size:9.8px;color:#e2e8f0;line-height:1.45;">${p.desc}</div>
-          ${!isUnlocked ? `<button class="ab-btn-gold" data-buy-land="${p.id}" style="padding:4px 8px;font-size:10px;margin-top:2px;">خرید زمین (${toFa(p.cost)} سکه)</button>` : ""}
-        </div>
-      `;
-    }).join("");
-
-    const box = openModal("🗺️ نقشه زمین‌های آبادی", `
-      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">وضعیت مالکیت قطعات زمین همین دشت (موجودی: <strong>${toFa(st.coins)} سکه</strong>):</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-        ${gridHtml}
-      </div>
-    `);
-
-    box.querySelectorAll("[data-buy-land]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const plot = plots.find(x => x.id === btn.dataset.buyLand);
-        if (!plot) return;
-        if (st.coins < plot.cost) {
-          toast("سکه کافی برای خرید این قطعه زمین ندارید", true);
-          return;
-        }
-        st.coins -= plot.cost;
-        landData.unlockedIds.push(plot.id);
-        saveLandOwnership(landData);
-        performFullSave();
-        if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.expandTerritory) {
-          window.ABADINO_VILLAGE.expandTerritory(plot.side, 25000);
-        }
-        toast(`قطعه «${plot.name}» خریداری و آزاد شد!`);
-        openTerritoryMapModal();
-      });
-    });
-  }
-
-  function openBugReportModal() {
-    const box = openModal("🐞 ارسال گزارش اشکال / پیشنهاد", `
-      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;line-height:1.6;">
-        گزارش شما مستقیم برای بررسی در پنل مدیریت بازی ثبت می‌شود.
-      </div>
-      <select class="ab-select" id="ab-bug-type">
-        <option value="bug">گزارش اشکال و باگ فنی</option>
-        <option value="lag">افت فریم یا کندی در گوشی</option>
-        <option value="idea">پیشنهاد برای بهبود بازی</option>
-      </select>
-      <textarea class="ab-textarea" id="ab-bug-text" rows="4" placeholder="توضیح خود را اینجا بنویسید..."></textarea>
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <button class="ab-btn-dark" id="ab-bug-back">بازگشت</button>
-        <button class="ab-btn-gold" id="ab-bug-send">ارسال به مدیریت</button>
-      </div>
-    `);
-
-    box.querySelector("#ab-bug-back").addEventListener("click", openQuickMenu);
-    box.querySelector("#ab-bug-send").addEventListener("click", () => {
-      const type = box.querySelector("#ab-bug-type").value;
-      const text = (box.querySelector("#ab-bug-text").value || "").trim();
-      if (!text) {
-        toast("لطفاً متن گزارش را وارد کنید", true);
-        return;
-      }
-
-      const payload = {
-        id: "rep_" + Date.now(),
-        type,
-        text,
-        createdAt: new Date().toISOString(),
-        userAgent: navigator.userAgent,
-        screen: `${window.innerWidth}x${window.innerHeight}`,
-        economy: window.ABADINO_ECONOMY ? window.ABADINO_ECONOMY.getState() : null
-      };
-
-      try {
-        const list = JSON.parse(localStorage.getItem("abadino_bug_reports") || "[]");
-        list.push(payload);
-        localStorage.setItem("abadino_bug_reports", JSON.stringify(list));
-      } catch (e) {}
-
-      if (typeof window.ABADINO_SEND_REPORT === "function") {
-        try { window.ABADINO_SEND_REPORT(payload); } catch (e) {}
-      }
-      if (typeof callbacks.onSubmitBugReport === "function") {
-        try { callbacks.onSubmitBugReport(payload); } catch (e) {}
-      }
-
-      closeModal();
-      toast("گزارش شما با موفقیت برای مدیریت ارسال شد!");
-    });
-  }
-
-  function confirmBackToMainMenu() {
-    const box = openModal("🏠 بازگشت به صفحه اصلی", `
-      <div style="font-size:12px;color:#f5ebd6;line-height:1.75;margin-bottom:12px;">
-        پیشرفت فعلی آبادی شما ذخیره می‌شود و به صفحه اصلی بازی بازمی‌گردید. آیا مطمئن هستید؟
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button class="ab-btn-dark" id="ab-exit-cancel">انصراف</button>
-        <button class="ab-btn-danger" id="ab-exit-confirm">بله، بازگشت به صفحه اصلی</button>
-      </div>
-    `);
-
-    box.querySelector("#ab-exit-cancel").addEventListener("click", openQuickMenu);
-    box.querySelector("#ab-exit-confirm").addEventListener("click", () => {
-      performFullSave();
-      closeModal();
-      if (typeof callbacks.onBackToMainMenu === "function") {
-        callbacks.onBackToMainMenu();
-      } else {
-        if (window.ABADINO_VILLAGE) window.ABADINO_VILLAGE.close();
-        const startStage = document.getElementById("stage-menu") || document.getElementById("stage-start") || document.getElementById("main-menu");
-        if (startStage) startStage.classList.remove("hidden");
-        else if (callbacks.onBackToWorld) callbacks.onBackToWorld();
-      }
-    });
-  }
-
-  function openQuickMenu() {
-    const saveSub = lastSavedTimeStr ? `آخرین ذخیره: ${toFa(lastSavedTimeStr)}` : "ثبت کامل پیشرفت فعلی آبادی";
-
-    const box = openModal("⚙️ تنظیمات و منوی بازی", `
-      <div class="ab-menu-grid">
-        <button class="ab-menu-card" id="ab-q-save">
-          <span class="mc-title">💾 ذخیره بازی</span>
-          <span class="mc-sub">${saveSub}</span>
-        </button>
-
-        <button class="ab-menu-card" id="ab-q-guide">
-          <span class="mc-title">🎬 آموزش بازی</span>
-          <span class="mc-sub">تماشای مجدد ویدیوی راهنما</span>
-        </button>
-
-        <button class="ab-menu-card" id="ab-q-bug">
-          <span class="mc-title">🐞 گزارش اشکال</span>
-          <span class="mc-sub">ارسال مستقیم به پنل مدیریت</span>
-        </button>
-
-        <button class="ab-menu-card danger" id="ab-q-mainmenu">
-          <span class="mc-title">🏠 بازگشت به صفحه اصلی</span>
-          <span class="mc-sub">ذخیره خودکار و خروج از آبادی</span>
-        </button>
-      </div>
-    `);
-
-    box.querySelector("#ab-q-save").addEventListener("click", () => {
-      const ok = performFullSave();
-      if (ok) {
-        toast("تمام اطلاعات آبادی با موفقیت ذخیره شد!");
-        openQuickMenu();
-      } else {
-        toast("خطا در ذخیره اطلاعات", true);
-      }
-    });
-
-    box.querySelector("#ab-q-guide").addEventListener("click", () => openTutorialVideoModal(false));
-    box.querySelector("#ab-q-bug").addEventListener("click", openBugReportModal);
-    box.querySelector("#ab-q-mainmenu").addEventListener("click", confirmBackToMainMenu);
-  }
-
-  function init(opts = {}) { callbacks = opts; buildHUD(); }
-
-  // در اولین ورود بازیکن به آبادی، پس از دیده شدن محیط، کلیپ آموزش اجباری پخش می‌شود
-  function showFirstTimeWelcome() {
-    buildHUD();
-    try {
-      const seen = localStorage.getItem("abadino_tutorial_seen_v1");
-      if (!seen) {
-        setTimeout(() => openTutorialVideoModal(true), 600);
-      }
-    } catch (e) {}
-  }
-
-  function showBuildingInspectCard() {}
-  function close() {
-    if (unsubEco) { unsubEco(); unsubEco = null; }
-    if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
-    hudRoot = null;
-  }
-
-  return { init, showFirstTimeWelcome, showBuildingInspectCard, toast, close };
-})();
+              <span style="font-size:11px;color:#e7dcc8;">سفارش
