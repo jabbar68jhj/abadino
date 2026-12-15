@@ -21,7 +21,6 @@ window.ABADINO_TERRAIN = (() => {
   let snowPoints = null;
   let dustPoints = null;
 
-  // ذخیره رنگ‌های پایه و برفی برای تغییر نرم پوشش برف کوه‌ها در زمستان
   let baseVertexColors = null;
   let winterVertexColors = null;
   let currentSnowCover = 0;
@@ -111,7 +110,6 @@ window.ABADINO_TERRAIN = (() => {
     return 1 - smoothstep(25, 190, distFromEdge);
   }
 
-  // رودخانه کمی عریض‌تر به سمت شمال (مناسب تصفیه‌خانه نفت بدون مزاحمت برای جنگل جنوب)
   function riverCenterZ(x) {
     const curve1 = Math.sin(x * 0.000055) * 2100;
     const curve2 = Math.cos(x * 0.000025 + 1.2) * 1400;
@@ -155,7 +153,6 @@ window.ABADINO_TERRAIN = (() => {
       h += sqBorder * 16;
     }
 
-    // رشته‌کوه‌های پشت‌سرهم و بلندتر در شمال + شیب مشخص کوه‌پایه
     const rows = [
       { zOff: 7800,   amp: 0.72, freq: 0.00031, wScale: 0.92, seed: 3.1 },
       { zOff: 0,      amp: 1.44, freq: 0.00024, wScale: 1.15, seed: 12.4 },
@@ -182,7 +179,6 @@ window.ABADINO_TERRAIN = (() => {
       }
     }
 
-    // گسترش عرض رودخانه به سمت شمال (z < rz)
     const rz = riverCenterZ(x);
     const rw = riverHalfWidth(x);
     const dzRiver = z - rz;
@@ -286,7 +282,7 @@ window.ABADINO_TERRAIN = (() => {
     const g = c.getContext("2d");
     g.fillStyle = darkHex;
     g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 1400; i++) {
       const lx = Math.random() * size;
       const ly = Math.random() * size;
       const rx = 3.2 + Math.random() * 4.5;
@@ -304,11 +300,10 @@ window.ABADINO_TERRAIN = (() => {
     }
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3, 3);
+    tex.repeat.set(2, 2);
     return tex;
   }
 
-  // بافت رودخانه فیروزه‌ای با موج‌های واضح متحرک
   function createWaterFlowTexture(THREE, maxAniso, repeatX = 120) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
@@ -366,16 +361,17 @@ window.ABADINO_TERRAIN = (() => {
     return tex;
   }
 
+  // سنگ لوپلی چندضلعی خوش‌فرم
   function createRockGeometry(THREE, radius) {
-    const geo = new THREE.IcosahedronGeometry(radius, 1);
+    const geo = new THREE.IcosahedronGeometry(radius, 0);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const vz = pos.getZ(i);
       const n1 = Math.sin(vx * 0.35 + vy * 0.27) * Math.cos(vz * 0.31 - vx * 0.21);
-      const scale = 0.85 + n1 * 0.2;
-      const flatY = vy < -radius * 0.35 ? vy * 0.62 : vy * scale;
+      const scale = 0.86 + n1 * 0.18;
+      const flatY = vy < -radius * 0.35 ? vy * 0.6 : vy * scale;
       pos.setXYZ(i, vx * scale, flatY, vz * scale);
     }
     geo.computeVertexNormals();
@@ -419,18 +415,23 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
+  // جنگل و درختان به سبک لوپلی چندضلعی (flatShading: true)
   function buildSouthVastForest(THREE, scene, habitableHalfSize) {
     const trunkGeo = new THREE.CylinderGeometry(4.0, 8.0, 46, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92 });
-    const canopyGeo = new THREE.SphereGeometry(34, 8, 6);
-    const cyTierGeo = new THREE.SphereGeometry(25, 8, 6);
-    const undergrowthGeo = new THREE.SphereGeometry(17, 6, 5);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92, flatShading: true });
+    const canopyGeo = new THREE.IcosahedronGeometry(34, 1);
+    const cyTierGeo = new THREE.IcosahedronGeometry(25, 1);
+    const undergrowthGeo = new THREE.IcosahedronGeometry(17, 0);
     const dummy = new THREE.Object3D();
 
     const forestSpanX = TERRAIN_SIZE * 0.94;
 
     const oakCount = 7500;
-    const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#347021", "#5ca338", "#1c4011"), roughness: 0.78 });
+    const oakLeafMat = new THREE.MeshStandardMaterial({
+      map: createFoliageTexture(THREE, "#347021", "#5ca338", "#1c4011"),
+      roughness: 0.78,
+      flatShading: true
+    });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     const oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
@@ -463,7 +464,11 @@ window.ABADINO_TERRAIN = (() => {
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
     const cypressCount = 6000;
-    const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#255720", "#3f8036", "#12330f"), roughness: 0.8 });
+    const cyLeafMat = new THREE.MeshStandardMaterial({
+      map: createFoliageTexture(THREE, "#255720", "#3f8036", "#12330f"),
+      roughness: 0.8,
+      flatShading: true
+    });
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
     const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     const cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
@@ -495,7 +500,11 @@ window.ABADINO_TERRAIN = (() => {
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
     const undergrowthCount = 4800;
-    const undergrowthMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6622", "#509438", "#173a10"), roughness: 0.85 });
+    const undergrowthMat = new THREE.MeshStandardMaterial({
+      map: createFoliageTexture(THREE, "#2c6622", "#509438", "#173a10"),
+      roughness: 0.85,
+      flatShading: true
+    });
     const undergrowth = new THREE.InstancedMesh(undergrowthGeo, undergrowthMat, undergrowthCount);
     for (let i = 0; i < undergrowthCount; i++) {
       const ux = (Math.random() - 0.5) * forestSpanX;
@@ -515,13 +524,22 @@ window.ABADINO_TERRAIN = (() => {
     scene.add(undergrowth);
   }
 
+  // بوته‌ها و سنگ‌های لوپلی در محیط
   function buildEnvironmentDetails(THREE, scene, habitableHalfSize) {
     detailPropsGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
     const scrubCount = 2200;
-    const bushes = new THREE.InstancedMesh(new THREE.SphereGeometry(5.2, 6, 5), new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.94 }), scrubCount);
-    const thorns = new THREE.InstancedMesh(new THREE.ConeGeometry(2.0, 10.5, 5), new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.94 }), scrubCount);
+    const bushes = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(5.2, 0),
+      new THREE.MeshStandardMaterial({ color: 0x877442, roughness: 0.94, flatShading: true }),
+      scrubCount
+    );
+    const thorns = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(2.0, 10.5, 5),
+      new THREE.MeshStandardMaterial({ color: 0x6b5c33, roughness: 0.94, flatShading: true }),
+      scrubCount
+    );
     let placed = 0;
     for (let i = 0; i < scrubCount * 2 && placed < scrubCount; i++) {
       const bx = (Math.random() - 0.5) * (PLAYABLE_HALF_X * 1.9);
@@ -693,7 +711,6 @@ window.ABADINO_TERRAIN = (() => {
     const cForestFloor = new THREE.Color(0x3a6b24);
     const cRiverBed = new THREE.Color(0x8c7144);
 
-    // کوه‌پایه خاکی با کمی سبزی، بدنه کوه قهوه‌ای و خاکستری، نوک قله سفید برفی
     const cFoothillEarth = new THREE.Color(0xcfa664);
     const cFoothillGreen = new THREE.Color(0x5b8236);
     const cMountainBrown = new THREE.Color(0x70533b);
@@ -740,17 +757,14 @@ window.ABADINO_TERRAIN = (() => {
         mtnBaseCol.copy(cMountainBrown).lerp(cMountainGray, grayMix);
 
         if (y < 950) {
-          // کوه‌پایه: خاکی با کمی سبزی و شیب مشخص به سمت بدنه کوه
           const foothillT = smoothstep(42, 950, y);
           const greenMix = smoothstep(0.36, 0.78, organicNoise) * (1 - foothillT * 0.55);
           tmpCol.copy(cFoothillEarth).lerp(cFoothillGreen, greenMix * 0.52);
           tmpCol.lerp(mtnBaseCol, smoothstep(520, 950, y) * 0.75);
         } else if (y > 3150) {
-          // فقط نوک قله‌ها در حالت عادی سفید و برفی است
           const snowTipT = smoothstep(3150, 4450, y);
           tmpCol.copy(mtnBaseCol).lerp(cPeakSnow, Math.min(0.96, snowTipT));
         } else {
-          // بدنه اصلی کوه: قهوه‌ای و خاکستری
           tmpCol.copy(mtnBaseCol);
         }
       } else {
@@ -777,7 +791,6 @@ window.ABADINO_TERRAIN = (() => {
       const edgeColBlend = smoothstep(TERRAIN_SIZE * 0.43, TERRAIN_SIZE * 0.495, edgeDist);
       tmpCol.lerp(cLockedDarker, edgeColBlend);
 
-      // رنگ زمستانی: در زمستان/برف اکثر جاهای کوه پوشیده از برف می‌شود
       winterCol.copy(tmpCol);
       if (y > 550) {
         const winterSnowT = smoothstep(550, 1650, y);
@@ -826,7 +839,6 @@ window.ABADINO_TERRAIN = (() => {
     }
     waterGeo.computeVertexNormals();
 
-    // رنگ فیروزه‌ای رودخانه با موج متحرک واضح
     waterMesh = new THREE.Mesh(
       waterGeo,
       new THREE.MeshStandardMaterial({
@@ -881,7 +893,6 @@ window.ABADINO_TERRAIN = (() => {
 
     if (detailPropsGroup) detailPropsGroup.visible = camDist < 55000;
 
-    // حرکت واضح موج‌های رودخانه
     if (waterMesh && waterMesh.material && waterMesh.material.map) {
       waterMesh.material.map.offset.x -= dt * 0.42;
       waterMesh.material.map.offset.y = Math.sin(nowSec * 1.1) * 0.018;
@@ -912,7 +923,6 @@ window.ABADINO_TERRAIN = (() => {
     rainIntensity += (targetRain - rainIntensity) * dt * 0.55;
     snowIntensity += (targetSnow - snowIntensity) * dt * 0.55;
 
-    // بررسی فصل زمستان در سیستم اقتصاد بازی (seasonIndex === 3) یا بارش برف
     let isWinterSeason = false;
     if (window.ABADINO_ECONOMY && typeof window.ABADINO_ECONOMY.getState === "function") {
       const ecoSt = window.ABADINO_ECONOMY.getState();
