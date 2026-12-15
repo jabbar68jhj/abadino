@@ -198,7 +198,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* کشوی سقفی کاملاً بسته در حالت اولیه بدون حتی ۱ پیکسل بیرون‌زدگی */
+      /* کشوی سقفی با باز و بسته شدن روان */
       .ab-drawer-corner {
         position:fixed; top:0; left:4px; z-index:65;
         direction:ltr;
@@ -214,7 +214,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
         border-radius:0 0 14px 14px;
         background:linear-gradient(180deg, #382515, #180f08);
         opacity:0;
-        transition:max-height 0.25s ease, padding 0.25s ease, opacity 0.2s ease, border-width 0.2s ease;
+        will-change:max-height, opacity, padding;
+        transition:max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1), padding 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-width 0.2s ease;
       }
       .ab-drawer-corner.open .ab-drawer-panel {
         max-height:240px;
@@ -241,7 +242,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
         color:#fffbeb; font-family:inherit; font-size:11px; font-weight:900;
         line-height:1.1; cursor:pointer;
         box-shadow:0 6px 14px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,255,255,0.5);
+        transition:transform 0.14s ease;
       }
+      .ab-drawer-knob:active { transform:scale(0.95); }
 
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
