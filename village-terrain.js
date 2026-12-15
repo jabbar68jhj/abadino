@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال با برف، رودخانه، جاده تلفیقی و آب‌وهوا
-   - جاده وسط با عرض نصف‌شده، رنگ خاکی کمی متفاوت و لبه‌های نامنظم و محو (تلفیق‌شده با زمین)
-   - کوه‌های قهوه‌ای تیره و خاکستری با برف روی نوک قله‌ها و بخش‌هایی از میانه کوه
+   آبادینو | ماژول مستقل زمین، رشته‌کوه شمال با برف، رودخانه، جاده دوطرفه تلفیقی و آب‌وهوا
+   - جاده وسط دوطرفه با عرض دوبرابر (360 واحد)، لبه‌های محو و بدون خط وسط
+   - شیارهای جداگانه در لاین بالا (-78) و لاین پایین (+78)
    - مسیر فرضی کاروان‌ها غیرقابل ساخت‌وساز است
    ========================================================= */
 
@@ -78,12 +78,12 @@ window.ABADINO_TERRAIN = (() => {
     return t * t * (3 - 2 * t);
   }
 
-  // محدوده مسیر عبور کاروان‌ها (عرض نصف‌شده نسبت به قبل)
+  // محدوده جاده دوطرفه برای جلوگیری از ساخت‌وساز سازه‌ها
   function getRoadFactor(x, z) {
     const absX = Math.abs(x - VALLEY_CENTER_X);
     const dz = Math.abs(z - VALLEY_CENTER_Z);
-    const roadHalfWidth = 88;
-    const roadEdgeSoft = 135;
+    const roadHalfWidth = 175;
+    const roadEdgeSoft = 230;
     const roadFadeStart = 38000;
     const roadFadeEnd = 51000;
 
@@ -408,38 +408,37 @@ window.ABADINO_TERRAIN = (() => {
     return new THREE.CanvasTexture(c);
   }
 
-  // ساخت مسیر خاکی تلفیق‌شده با زمین (عرض نصف‌شده، لبه‌های نامنظم و محو، شیار چرخ و رد پا)
+  // ساخت جاده خاکی دوطرفه (عرض دوبرابر = 360 واحد، لبه‌های نامنظم و محو، بدون خط وسط)
   function buildRoadTracks(THREE, scene, maxAniso) {
     roadTracksGroup = new THREE.Group();
     const dummy = new THREE.Object3D();
 
-    // بافت خاکی با لبه‌های نامنظم و محو برای تلفیق کامل با زمین (بدون خط صاف و بدون رنگ سفید)
     const c = document.createElement("canvas");
     c.width = 512; c.height = 256;
     const g = c.getContext("2d");
     g.clearRect(0, 0, 512, 256);
 
     for (let x = 0; x < 512; x += 2) {
-      const topEdge = 46 + Math.sin(x * 0.045) * 14 + Math.cos(x * 0.11) * 8;
-      const botEdge = 210 + Math.cos(x * 0.05) * 14 + Math.sin(x * 0.09) * 8;
+      const topEdge = 36 + Math.sin(x * 0.045) * 12 + Math.cos(x * 0.11) * 7;
+      const botEdge = 220 + Math.cos(x * 0.05) * 12 + Math.sin(x * 0.09) * 7;
       const grad = g.createLinearGradient(0, topEdge, 0, botEdge);
       grad.addColorStop(0.0, "rgba(138, 102, 54, 0.0)");
-      grad.addColorStop(0.22, "rgba(138, 102, 54, 0.26)");
-      grad.addColorStop(0.5, "rgba(128, 92, 46, 0.34)");
-      grad.addColorStop(0.78, "rgba(138, 102, 54, 0.26)");
+      grad.addColorStop(0.18, "rgba(138, 102, 54, 0.25)");
+      grad.addColorStop(0.5, "rgba(130, 94, 48, 0.30)");
+      grad.addColorStop(0.82, "rgba(138, 102, 54, 0.25)");
       grad.addColorStop(1.0, "rgba(138, 102, 54, 0.0)");
       g.fillStyle = grad;
       g.fillRect(x, topEdge, 2, botEdge - topEdge);
     }
 
-    // شیارهای چرخ گاری روی بافت
-    const rutYs = [86, 100, 156, 170];
+    // شیارهای چرخ گاری در لاین بالا (-78) و لاین پایین (+78) بدون هیچ خط جداکننده‌ای در وسط
+    const rutYs = [66, 80, 176, 190];
     rutYs.forEach(ry => {
-      g.strokeStyle = "rgba(92, 62, 28, 0.32)";
-      g.lineWidth = 4.5;
+      g.strokeStyle = "rgba(92, 62, 28, 0.30)";
+      g.lineWidth = 3.8;
       g.beginPath();
       for (let x = 0; x <= 512; x += 16) {
-        const y = ry + Math.sin(x * 0.04 + ry) * 3.5;
+        const y = ry + Math.sin(x * 0.04 + ry) * 3.0;
         if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.stroke();
@@ -451,8 +450,8 @@ window.ABADINO_TERRAIN = (() => {
     roadTex.repeat.set(160, 1);
     roadTex.anisotropy = maxAniso;
 
-    // نوار خاکی با عرض نصف‌شده (185 واحد کل عرض، محوشونده در لبه‌ها)
-    const ribbonGeo = new THREE.PlaneGeometry(92000, 185, 220, 1);
+    // نوار خاکی دوطرفه با عرض دوبرابر (360 واحد کل عرض، محوشونده در لبه‌ها)
+    const ribbonGeo = new THREE.PlaneGeometry(92000, 360, 220, 1);
     ribbonGeo.rotateX(-Math.PI * 0.5);
     const rPos = ribbonGeo.attributes.position;
     for (let i = 0; i < rPos.count; i++) {
@@ -476,7 +475,7 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(roadRibbon);
     roadTracksGroup.add(roadRibbon);
 
-    // رد پای اسب‌ها، شترها و رهگذران در طول مسیر نصف‌شده
+    // رد پای اسب‌ها، شترها و رهگذران در هر دو لاین جاده
     const printGeo = new THREE.CircleGeometry(1.8, 6);
     printGeo.rotateX(-Math.PI * 0.5);
     const printMat = new THREE.MeshBasicMaterial({
@@ -488,11 +487,12 @@ window.ABADINO_TERRAIN = (() => {
       polygonOffsetFactor: -3
     });
 
-    const printCount = 2600;
+    const printCount = 3000;
     const prints = new THREE.InstancedMesh(printGeo, printMat, printCount);
     for (let i = 0; i < printCount; i++) {
       const px = (Math.random() - 0.5) * 86000;
-      const pz = (Math.random() - 0.5) * 125;
+      const laneCenter = i % 2 === 0 ? -78 : 78;
+      const pz = laneCenter + (Math.random() - 0.5) * 65;
       const py = getTerrainHeight(px, pz) + 0.45;
       const sc = 0.65 + Math.random() * 1.0;
       dummy.position.set(px, py, pz);
@@ -787,7 +787,6 @@ window.ABADINO_TERRAIN = (() => {
     const cForestFloor = new THREE.Color(0x366322);
     const cRiverBed = new THREE.Color(0x7d643c);
 
-    // کوه‌پایه + کوه‌های قهوه‌ای تیره و خاکستری + برف روی قله‌ها و میانه کوه‌ها
     const cFoothillMid = new THREE.Color(0x9a774b);
     const cFoothillGreen = new THREE.Color(0x5a7538);
     const cMountainBrown = new THREE.Color(0x5e4028);
@@ -842,7 +841,6 @@ window.ABADINO_TERRAIN = (() => {
         mtnCol.copy(cMountainBrown).lerp(cMountainDarkBrown, smoothstep(0.3, 0.8, organicNoise) * 0.6);
         mtnCol.lerp(cMountainGray, smoothstep(0.45, 0.85, rockMix) * 0.55);
 
-        // برف روی نوک قله‌ها و لکه‌های برفی در میانه کوه‌ها
         const snowNoise = fbm(wx * 0.00038, wz * 0.00038, 3);
         const peakSnow = smoothstep(2850, 4150, y);
         const midSnowPatch = smoothstep(1850, 2900, y) * smoothstep(0.56, 0.78, snowNoise) * 0.65;
@@ -962,7 +960,7 @@ window.ABADINO_TERRAIN = (() => {
     } = opts;
 
     if (detailPropsGroup) detailPropsGroup.visible = camDist < 55000;
-    if (roadTracksGroup) roadTracksGroup.visible = camDist < 16000;
+    if (roadTracksGroup) roadTracksGroup.visible = camDist < 18000;
 
     if (waterMesh && waterMesh.material && waterMesh.material.map) {
       waterMesh.material.map.offset.x -= dt * 0.42;
