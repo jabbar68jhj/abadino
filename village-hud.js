@@ -11,7 +11,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let toastTimer = null;
   let unsubEco = null;
   let isDrawerOpen = false;
-  let drawerHasInteracted = false;
   let activePopover = null;
   let callbacks = {};
 
@@ -130,7 +129,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
 
-      /* دکمه‌های ناوبری پایین چپ با متریال برجسته و براق سبک کلش */
       #stage-village .map-ctrl-btn {
         width:36px !important; height:36px !important; border-radius:12px !important;
         font-size:15px !important; font-weight:900 !important;
@@ -141,7 +139,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
       #stage-village .map-ctrl-btn:active { transform:scale(0.91) !important; }
 
-      /* نوار وضعیت دقیقاً بالا وسط */
       .ab-top-center {
         position:fixed; top:7px; left:50%; transform:translateX(-50%);
         display:flex; align-items:center; gap:5px;
@@ -162,7 +159,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 2px 2px rgba(0,0,0,0.75)); }
       .ab-sep { width:1.5px; height:14px; background:linear-gradient(180deg, transparent, rgba(245,185,66,0.55), transparent); }
 
-      /* نوارهای سه‌بعدی سمت راست: همه دقیقاً هم‌راستا از سمت راست */
       .ab-right-stack {
         position:fixed; top:45px; right:12px;
         display:flex; flex-direction:column; gap:6px;
@@ -202,23 +198,29 @@ window.ABADINO_VILLAGE_HUD = (() => {
         filter:drop-shadow(0 3px 4px rgba(0,0,0,0.85));
       }
 
-      /* کشوی سقفی دقیقاً در گوشه بالا سمت چپ */
+      /* کشوی سقفی کاملاً بسته در حالت اولیه بدون حتی ۱ پیکسل بیرون‌زدگی */
       .ab-drawer-corner {
         position:fixed; top:0; left:4px; z-index:65;
         direction:ltr;
         display:flex; flex-direction:column; align-items:flex-start;
-        transform:translateY(-168px);
-      }
-      .ab-drawer-corner.animated {
-        transition:transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .ab-drawer-panel {
         direction:rtl;
         display:flex; flex-direction:column; gap:5px;
-        padding:8px;
-        background:linear-gradient(180deg, #382515, #180f08);
-        border:2px solid #eab346; border-top:none;
+        overflow:hidden;
+        max-height:0;
+        padding:0 8px;
+        border:0 solid #eab346;
         border-radius:0 0 14px 14px;
+        background:linear-gradient(180deg, #382515, #180f08);
+        opacity:0;
+        transition:max-height 0.25s ease, padding 0.25s ease, opacity 0.2s ease, border-width 0.2s ease;
+      }
+      .ab-drawer-corner.open .ab-drawer-panel {
+        max-height:240px;
+        padding:8px;
+        border-width:0 2px 2px 2px;
+        opacity:1;
         box-shadow:0 14px 30px rgba(0,0,0,0.82), inset 0 1px 0 rgba(255,245,205,0.28);
       }
       .ab-drawer-item {
@@ -241,7 +243,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         box-shadow:0 6px 14px rgba(0,0,0,0.72), inset 0 1.5px 0 rgba(255,255,255,0.5);
       }
 
-      /* پنجره توضیحات (جمعیت، کارگر، رضایت) سبک کلش */
       .ab-popover {
         position:fixed; top:46px; left:50%; transform:translateX(-50%);
         width:min(310px, 88vw); z-index:70;
@@ -268,7 +269,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-tag-neg { color:#fca5a5; font-weight:800; }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#e7dcc8; line-height:1.65; background:rgba(0,0,0,0.25); padding:6px 8px; border-radius:9px; }
 
-      /* مودال‌ها */
       .ab-modal-bg { position:fixed; inset:0; background:rgba(8,6,4,0.74); display:flex; align-items:center; justify-content:center; padding:14px; z-index:90; }
       .ab-modal-box { width:100%; max-width:440px; max-height:80vh; overflow-y:auto; background:linear-gradient(180deg, #2d1f14, #150f0a); border:2px solid #eab346; border-radius:18px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 46px rgba(0,0,0,0.85), inset 0 1.5px 0 rgba(255,242,195,0.25); }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; border-bottom:1px solid rgba(245,185,66,0.25); padding-bottom:8px; }
@@ -291,20 +291,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2500);
   }
 
-  function syncDrawer(withAnim = true) {
+  function syncDrawer() {
     const corner = hudRoot && hudRoot.querySelector("#ab-drawer-corner");
-    const panel = hudRoot && hudRoot.querySelector("#ab-drawer-panel");
     const arrow = hudRoot && hudRoot.querySelector("#ab-drawer-arrow");
-    if (!corner || !panel || !arrow) return;
-
-    if (withAnim && drawerHasInteracted) {
-      corner.classList.add("animated");
-    } else {
-      corner.classList.remove("animated");
-    }
-
-    const h = panel.offsetHeight || 168;
-    corner.style.transform = isDrawerOpen ? "translateY(0px)" : `translateY(-${h}px)`;
+    if (!corner || !arrow) return;
+    corner.classList.toggle("open", isDrawerOpen);
     arrow.textContent = isDrawerOpen ? "▲" : "▼";
   }
 
@@ -400,12 +391,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const stage = document.getElementById("stage-village") || document.body;
 
     isDrawerOpen = false;
-    drawerHasInteracted = false;
 
     hudRoot = document.createElement("div");
     hudRoot.id = "ab-hud-root";
     hudRoot.innerHTML = `
-      <!-- نوار وضعیت دقیقاً بالا وسط -->
       <div class="ab-top-center ab-ptr" id="ab-top-center">
         <div class="ab-stat-chip clickable" id="ab-chip-pop" title="جمعیت">${SVG_ICONS.pop}<span id="ab-st-pop">۰/۰</span></div>
         <div class="ab-sep"></div>
@@ -416,7 +405,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-stat-chip" title="فصل و تاریخ">${SVG_ICONS.calendar}<span id="ab-st-date">بهار • ۱ فروردین ۱۲۸۰</span></div>
       </div>
 
-      <!-- نوارهای سه‌بعدی سمت راست، همه هم‌راستا از لبه راست -->
       <div class="ab-right-stack ab-ptr" id="ab-right-stack">
         <div class="ab-clash-bar" title="سطح">
           <div class="ab-clash-ico">${SVG_ICONS.starLevel}</div>
@@ -440,7 +428,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
-      <!-- کشوی سقفی گوشه بالا سمت چپ -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
           <button class="ab-drawer-item" data-act="settings">⚙️ تنظیمات و منو</button>
@@ -453,7 +440,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </button>
       </div>
 
-      <!-- پنجره توضیحات جمعیت/کارگر/رضایت -->
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
 
       <div class="ab-modal-bg ab-ptr ab-hidden" id="ab-modal-bg">
@@ -467,8 +453,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl = hudRoot.querySelector("#ab-popover");
     toastEl = hudRoot.querySelector("#ab-toast");
 
-    syncDrawer(false);
-    requestAnimationFrame(() => syncDrawer(false));
+    syncDrawer();
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
@@ -476,16 +461,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => {
       closePopover();
-      drawerHasInteracted = true;
       isDrawerOpen = !isDrawerOpen;
-      syncDrawer(true);
+      syncDrawer();
     });
 
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => {
       btn.addEventListener("click", () => {
-        drawerHasInteracted = true;
         isDrawerOpen = false;
-        syncDrawer(true);
+        syncDrawer();
         const act = btn.dataset.act;
         if (act === "market") openMarket();
         else if (act === "treasury") openTreasury();
