@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | ماژول حیات‌وحش (پرنده‌ها، ماهی‌ها، آهوها و بزهای کوهی)
-   - کاملاً دور از جاده اصلی (هیچ حیوانی وارد مسیر کاروان‌ها نمی‌شود)
-   - سرعت طبیعی و بهینه برای گوشی
+   آبادینو | ماژول حیات‌وحش به سبک لوپلی (پرنده، ماهی، آهو، بز کوهی)
+   - سطوح چندضلعی تمیز (flatShading: true) با تناسبات طبیعی
+   - کاملاً دور از جاده اصلی (بدون تداخل با کاروان‌ها و رهگذرها)
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -14,106 +14,152 @@ window.ABADINO_WILDLIFE = (() => {
   let riverCenterZFn = () => 48000;
   let riverHalfWidthFn = () => 1200;
 
-  function createBird(THREE, isEagle = false) {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({
-      color: isEagle ? 0x3b2a1e : 0xf1f5f9,
-      roughness: 0.85
+  function polyMat(THREE, colorHex, opts = {}) {
+    return new THREE.MeshStandardMaterial({
+      color: colorHex,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.78,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.06,
+      flatShading: true,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
     });
-    const wingMat = new THREE.MeshStandardMaterial({
-      color: isEagle ? 0x261a12 : 0xcbd5e1,
-      roughness: 0.85,
-      side: THREE.DoubleSide
-    });
+  }
 
-    const sc = isEagle ? 1.8 : 1.05;
-    const body = new THREE.Mesh(new THREE.ConeGeometry(1.1 * sc, 5.2 * sc, 6), mat);
-    body.rotation.x = Math.PI * 0.5;
+  // پرنده لوپلی با بال‌های زاویه‌دار
+  function createLowPolyBird(THREE, isEagle = false) {
+    const g = new THREE.Group();
+    const sc = isEagle ? 1.85 : 1.1;
+    const bodyMat = polyMat(THREE, isEagle ? 0x4a3322 : 0xe2e8f0, { roughness: 0.82 });
+    const wingMat = polyMat(THREE, isEagle ? 0x2c1d12 : 0x94a3b8, { roughness: 0.85, doubleSide: true });
+    const beakMat = polyMat(THREE, 0xeab308, { roughness: 0.5 });
+
+    const bodyGeo = new THREE.ConeGeometry(1.15 * sc, 5.4 * sc, 5);
+    bodyGeo.rotateX(Math.PI * 0.5);
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.scale.set(1.15, 0.85, 1.0);
     g.add(body);
 
-    const wingGeo = new THREE.BoxGeometry(5.6 * sc, 0.18 * sc, 1.9 * sc);
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95 * sc, 0), bodyMat);
+    head.position.set(0, 0.35 * sc, 2.5 * sc);
+    g.add(head);
+
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.32 * sc, 1.1 * sc, 4), beakMat);
+    beak.rotation.x = Math.PI * 0.5;
+    beak.position.set(0, 0.25 * sc, 3.6 * sc);
+    g.add(beak);
+
+    // بال لوپلی چندضلعی (چپ و راست)
+    const wingShape = new THREE.BoxGeometry(6.2 * sc, 0.22 * sc, 2.2 * sc, 2, 1, 1);
+    const wPos = wingShape.attributes.position;
+    for (let i = 0; i < wPos.count; i++) {
+      const wz = wPos.getZ(i);
+      const wx = Math.abs(wPos.getX(i));
+      if (wz < 0 && wx > 2.0 * sc) {
+        wPos.setZ(i, wz - 0.55 * sc);
+      }
+    }
+    wingShape.computeVertexNormals();
 
     const leftWingPivot = new THREE.Group();
-    leftWingPivot.position.set(-0.6 * sc, 0.1 * sc, 0);
-    const lw = new THREE.Mesh(wingGeo, wingMat);
-    lw.position.x = -2.8 * sc;
+    leftWingPivot.position.set(-0.7 * sc, 0.2 * sc, 0.4 * sc);
+    const lw = new THREE.Mesh(wingShape, wingMat);
+    lw.position.x = -3.1 * sc;
     leftWingPivot.add(lw);
     g.add(leftWingPivot);
 
     const rightWingPivot = new THREE.Group();
-    rightWingPivot.position.set(0.6 * sc, 0.1 * sc, 0);
-    const rw = new THREE.Mesh(wingGeo, wingMat);
-    rw.position.x = 2.8 * sc;
+    rightWingPivot.position.set(0.7 * sc, 0.2 * sc, 0.4 * sc);
+    const rw = new THREE.Mesh(wingShape, wingMat);
+    rw.position.x = 3.1 * sc;
     rightWingPivot.add(rw);
     g.add(rightWingPivot);
 
     return { mesh: g, leftWingPivot, rightWingPivot };
   }
 
-  function createFish(THREE) {
+  // ماهی لوپلی با بدنه زاویه‌دار و دم متحرک
+  function createLowPolyFish(THREE) {
     const g = new THREE.Group();
-    const colors = [0x94a3b8, 0xd97706, 0x38bdf8, 0xe2e8f0];
-    const col = colors[Math.floor(Math.random() * colors.length)];
-    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.3 });
+    const palettes = [
+      { body: 0x64748b, fin: 0x38bdf8 },
+      { body: 0xd97706, fin: 0xfbbf24 },
+      { body: 0x0284c7, fin: 0xbae6fd },
+      { body: 0xcbd5e1, fin: 0x64748b }
+    ];
+    const pal = palettes[Math.floor(Math.random() * palettes.length)];
+    const bodyMat = polyMat(THREE, pal.body, { roughness: 0.35, metalness: 0.25 });
+    const finMat = polyMat(THREE, pal.fin, { roughness: 0.45, doubleSide: true });
 
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), mat);
-    body.scale.set(0.6, 0.75, 2.2);
+    const bodyGeo = new THREE.IcosahedronGeometry(1.5, 1);
+    bodyGeo.scale(0.55, 0.85, 2.3);
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
     g.add(body);
+
+    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.5, 4), finMat);
+    dorsal.position.set(0, 1.4, -0.2);
+    dorsal.rotation.x = -0.35;
+    g.add(dorsal);
 
     const tailPivot = new THREE.Group();
     tailPivot.position.set(0, 0, -3.2);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.4, 4), mat);
-    tail.rotation.x = -Math.PI * 0.5;
-    tail.position.z = -1.0;
+    const tailGeo = new THREE.ConeGeometry(1.3, 2.4, 4);
+    tailGeo.rotateX(-Math.PI * 0.5);
+    tailGeo.scale(0.25, 1.2, 1.0);
+    const tail = new THREE.Mesh(tailGeo, finMat);
+    tail.position.z = -1.1;
     tailPivot.add(tail);
     g.add(tailPivot);
 
-    const sc = 1.6 + Math.random() * 1.4;
+    const sc = 1.65 + Math.random() * 1.35;
     g.scale.setScalar(sc);
     return { mesh: g, tailPivot };
   }
 
-  function createWildAnimal(THREE, type = "deer") {
+  // آهو و بز کوهی لوپلی
+  function createLowPolyWildAnimal(THREE, type = "deer") {
     const g = new THREE.Group();
     const isGoat = type === "goat";
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: isGoat ? 0x8b7d6b : 0xb57b45,
-      roughness: 0.88
-    });
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: isGoat ? 0x4a433b : 0x5c3a1e,
-      roughness: 0.9
-    });
+
+    const coatMat = polyMat(THREE, isGoat ? 0x8a7c6a : 0xb5743c, { roughness: 0.85 });
+    const bellyMat = polyMat(THREE, isGoat ? 0xb8ad9e : 0xe2c399, { roughness: 0.88 });
+    const darkMat = polyMat(THREE, isGoat ? 0x3b352e : 0x543318, { roughness: 0.9 });
 
     const bodyPivot = new THREE.Group();
     g.add(bodyPivot);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 5.6), bodyMat);
+    const torsoGeo = new THREE.IcosahedronGeometry(2.3, 1);
+    torsoGeo.scale(0.65, 0.62, 1.45);
+    const torso = new THREE.Mesh(torsoGeo, coatMat);
     torso.position.y = 4.6;
     torso.castShadow = true;
     bodyPivot.add(torso);
 
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.8, 1.5), bodyMat);
-    neck.position.set(0, 6.2, 2.5);
-    neck.rotation.x = 0.35;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.05, 2.8, 6), coatMat);
+    neck.position.set(0, 6.2, 2.4);
+    neck.rotation.x = 0.42;
     bodyPivot.add(neck);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 2.3), bodyMat);
+    const headGeo = new THREE.IcosahedronGeometry(1.05, 0);
+    headGeo.scale(0.75, 0.78, 1.35);
+    const head = new THREE.Mesh(headGeo, coatMat);
     head.position.set(0, 7.6, 3.3);
     bodyPivot.add(head);
 
-    // شاخ برای بز کوهی یا آهو
-    const hornGeo = new THREE.ConeGeometry(0.18, isGoat ? 1.9 : 1.4, 5);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 5), bellyMat);
+    snout.rotation.x = Math.PI * 0.5;
+    snout.position.set(0, 7.35, 4.4);
+    bodyPivot.add(snout);
+
+    const hornGeo = new THREE.ConeGeometry(0.2, isGoat ? 2.1 : 1.5, 5);
     [-0.45, 0.45].forEach(hx => {
       const horn = new THREE.Mesh(hornGeo, darkMat);
-      horn.position.set(hx, 8.7, 2.8);
-      horn.rotation.x = isGoat ? -0.45 : -0.15;
+      horn.position.set(hx, 8.75, 2.85);
+      horn.rotation.x = isGoat ? -0.5 : -0.15;
       bodyPivot.add(horn);
     });
 
     const legs = [];
-    const legGeo = new THREE.BoxGeometry(0.55, 3.8, 0.55);
-    [[-0.9, 2.0, 0], [0.9, 2.0, 1.57], [-0.9, -2.0, 3.14], [0.9, -2.0, 4.71]].forEach(([lx, lz, phase]) => {
+    const legGeo = new THREE.CylinderGeometry(0.32, 0.22, 3.8, 5);
+    [[-0.85, 2.1, 0], [0.85, 2.1, Math.PI], [-0.85, -2.1, Math.PI], [0.85, -2.1, 0]].forEach(([lx, lz, phase]) => {
       const pivot = new THREE.Group();
       pivot.position.set(lx, 3.8, lz);
       const leg = new THREE.Mesh(legGeo, darkMat);
@@ -123,8 +169,7 @@ window.ABADINO_WILDLIFE = (() => {
       legs.push({ pivot, phase });
     });
 
-    const sc = isGoat ? 1.15 : 1.25;
-    g.scale.setScalar(sc);
+    g.scale.setScalar(isGoat ? 1.15 : 1.25);
     return { mesh: g, bodyPivot, legs };
   }
 
@@ -141,17 +186,16 @@ window.ABADINO_WILDLIFE = (() => {
     rootGroup = new THREE.Group();
     if (opts.scene) opts.scene.add(rootGroup);
 
-    // ۱. پرنده‌ها در آسمان
-    const birdCount = 34;
-    for (let i = 0; i < birdCount; i++) {
+    // ۱. پرنده‌های لوپلی در آسمان
+    for (let i = 0; i < 34; i++) {
       const isEagle = i % 5 === 0;
-      const b = createBird(THREE, isEagle);
+      const b = createLowPolyBird(THREE, isEagle);
       const centerX = (Math.random() - 0.5) * 76000;
       const centerZ = (Math.random() - 0.5) * 76000;
       const radius = 1400 + Math.random() * 4200;
-      const altitude = (isEagle ? 1100 : 480) + Math.random() * 900;
+      const altitude = (isEagle ? 1150 : 520) + Math.random() * 900;
       const angle = Math.random() * Math.PI * 2;
-      const speed = (isEagle ? 0.14 : 0.24) + Math.random() * 0.1;
+      const speed = (isEagle ? 0.13 : 0.22) + Math.random() * 0.09;
 
       rootGroup.add(b.mesh);
       birds.push({
@@ -162,20 +206,18 @@ window.ABADINO_WILDLIFE = (() => {
         altitude,
         angle,
         speed,
-        flapSpeed: isEagle ? 4.2 : 8.5,
+        flapSpeed: isEagle ? 4.2 : 8.2,
         phase: Math.random() * Math.PI * 2
       });
     }
 
-    // ۲. ماهی‌ها داخل رودخانه
-    const fishCount = 45;
-    for (let i = 0; i < fishCount; i++) {
-      const f = createFish(THREE);
+    // ۲. ماهی‌های لوپلی داخل رودخانه
+    for (let i = 0; i < 45; i++) {
+      const f = createLowPolyFish(THREE);
       const x = (Math.random() - 0.5) * 84000;
-      const rw = riverHalfWidthFn(x);
-      const laneRatio = (Math.random() - 0.5) * 1.1; // کاملاً داخل آب رودخانه
+      const laneRatio = (Math.random() - 0.5) * 1.1;
       const dir = Math.random() > 0.5 ? 1 : -1;
-      const speed = 18 + Math.random() * 20;
+      const speed = 15 + Math.random() * 14;
 
       rootGroup.add(f.mesh);
       fishes.push({
@@ -188,15 +230,14 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    // ۳. آهوها در حاشیه جنگل جنوب و بزهای کوهی در کوه‌پایه شمال (کاملاً دور از جاده)
-    const animalCount = 26;
-    for (let i = 0; i < animalCount; i++) {
+    // ۳. آهوها و بزهای کوهی لوپلی (دور از جاده وسط)
+    for (let i = 0; i < 26; i++) {
       const isGoat = i % 2 === 0;
-      const a = createWildAnimal(THREE, isGoat ? "goat" : "deer");
+      const a = createLowPolyWildAnimal(THREE, isGoat ? "goat" : "deer");
       const homeX = (Math.random() - 0.5) * 72000;
       const homeZ = isGoat
-        ? (-32000 - Math.random() * 11000) // کوه‌پایه‌های شمال
-        : (riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 800 + Math.random() * 5500); // جنگل و حاشیه رود جنوب
+        ? (-32000 - Math.random() * 11000)
+        : (riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 800 + Math.random() * 5500);
 
       const heading = Math.random() * Math.PI * 2;
       rootGroup.add(a.mesh);
@@ -207,10 +248,9 @@ window.ABADINO_WILDLIFE = (() => {
         homeX,
         homeZ,
         heading,
-        speed: 7 + Math.random() * 4,
-        turnTimer: 2 + Math.random() * 5,
+        speed: 8.5 + Math.random() * 3.5,
         idleTimer: Math.random() * 3,
-        isIdle: Math.random() > 0.6,
+        isIdle: Math.random() > 0.55,
         phase: Math.random() * Math.PI * 2
       });
     }
@@ -222,7 +262,6 @@ window.ABADINO_WILDLIFE = (() => {
     rootGroup.visible = camDist < 55000;
     if (!rootGroup.visible) return;
 
-    // به‌روزرسانی پرنده‌ها
     for (let i = 0; i < birds.length; i++) {
       const b = birds[i];
       b.angle += b.speed * dt;
@@ -239,7 +278,6 @@ window.ABADINO_WILDLIFE = (() => {
       b.rightWingPivot.rotation.z = -flap;
     }
 
-    // به‌روزرسانی ماهی‌ها (فقط وقتی دوربین به اندازه کافی نزدیک است)
     const showDetails = camDist < 28000;
     for (let i = 0; i < fishes.length; i++) {
       const f = fishes[i];
@@ -258,7 +296,6 @@ window.ABADINO_WILDLIFE = (() => {
       f.tailPivot.rotation.y = Math.sin(nowSec * 8.5 + f.phase) * 0.45;
     }
 
-    // به‌روزرسانی آهوها و بزهای کوهی
     for (let i = 0; i < landAnimals.length; i++) {
       const a = landAnimals[i];
       a.mesh.visible = showDetails;
@@ -269,7 +306,6 @@ window.ABADINO_WILDLIFE = (() => {
         a.isIdle = !a.isIdle;
         a.idleTimer = a.isIdle ? (2.5 + Math.random() * 4.0) : (4.0 + Math.random() * 6.0);
         if (!a.isIdle) {
-          // اگر از محدوده خودش دور شده، به سمت خانه برگردد
           const dx = a.homeX - a.x;
           const dz = a.homeZ - a.z;
           if (Math.hypot(dx, dz) > 2200) {
@@ -284,7 +320,6 @@ window.ABADINO_WILDLIFE = (() => {
         const nextX = a.x + Math.sin(a.heading) * a.speed * dt;
         const nextZ = a.z + Math.cos(a.heading) * a.speed * dt;
 
-        // جلوگیری کامل از نزدیک شدن به جاده وسط (|z| < 1800)
         if (Math.abs(nextZ) > 1800) {
           a.x = nextX;
           a.z = nextZ;
