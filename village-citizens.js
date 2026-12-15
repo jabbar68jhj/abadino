@@ -1,15 +1,14 @@
 /* =========================================================
    آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌ها، شترها و گاری‌ها (village-citizens.js)
-   - مدل‌های پرجزئیات و واقع‌گرایانه (قابل استفاده مجدد در کل بازی از طریق builders)
-   - کاروان‌های تجاری کوچک و بزرگ با وقفه + تردد مداوم آدم‌ها (تک‌نفره و گروهی) بدون حیوان تکی در جاده
+   - سرعت طبیعی و هماهنگ با حرکت پاها (بدون لیز خوردن / حالت اسکیت)
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
   let rootGroup = null;
   let caravans = [];
   let roadWalkers = [];
-  let spawnTimer = 24;
-  let walkerSpawnTimer = 2.4;
+  let spawnTimer = 28;
+  let walkerSpawnTimer = 3.2;
   let threeRef = null;
   let terrainHeightFn = () => 2.5;
   let shared = null;
@@ -21,13 +20,13 @@ window.ABADINO_CITIZENS = (() => {
       c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 })
     );
     const robeColors = [
-      0x1d4e56, // فیروزه‌ای تیره
-      0x8c2d2d, // عنابی
-      0xc28b2c, // زعفرانی
-      0x2c3e66, // لاجوردی
-      0xd8ccb8, // کرم کتانی
-      0x3b5e3c, // سبز یشمی
-      0x6b3a2e  // قهوه‌ای گرم
+      0x1d4e56,
+      0x8c2d2d,
+      0xc28b2c,
+      0x2c3e66,
+      0xd8ccb8,
+      0x3b5e3c,
+      0x6b3a2e
     ].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.84 }));
 
     const trouserMat = new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.9 });
@@ -73,7 +72,6 @@ window.ABADINO_CITIZENS = (() => {
         carpetMats, camelMat, camelDarkMat, horseCoats, hoofMat
       },
       geos: {
-        // هندسه‌های دقیق انسان
         torso: new THREE.CylinderGeometry(1.48, 1.72, 4.9, 12),
         shoulder: new THREE.SphereGeometry(0.68, 10, 8),
         skirt: new THREE.CylinderGeometry(1.72, 2.15, 3.8, 12),
@@ -102,7 +100,6 @@ window.ABADINO_CITIZENS = (() => {
         shieldBoss: new THREE.SphereGeometry(0.4, 10, 8),
         staff: new THREE.CylinderGeometry(0.13, 0.15, 11.2, 8),
 
-        // هندسه‌های دقیق گاری چوبی
         cartBed: new THREE.BoxGeometry(8.4, 0.65, 13.4),
         cartSideRail: new THREE.BoxGeometry(0.42, 2.1, 13.4),
         cartFrontRail: new THREE.BoxGeometry(8.4, 2.1, 0.42),
@@ -116,7 +113,6 @@ window.ABADINO_CITIZENS = (() => {
         amphora: new THREE.CylinderGeometry(0.52, 1.12, 2.9, 12),
         carpetRoll: new THREE.CylinderGeometry(0.8, 0.8, 6.0, 12),
 
-        // هندسه‌های واقع‌گرایانه اسب و شتر
         horseBarrel: new THREE.CylinderGeometry(2.05, 2.18, 7.4, 14),
         horseChest: new THREE.SphereGeometry(2.15, 14, 12),
         horseRump: new THREE.SphereGeometry(2.12, 14, 12),
@@ -146,10 +142,6 @@ window.ABADINO_CITIZENS = (() => {
     return shared;
   }
 
-  /* =========================================================
-     سازنده انسان با جزئیات واقع‌گرایانه
-     role: "merchant" | "worker" | "guard" | "rider"
-     ========================================================= */
   function createDetailedHuman(THREE, role = "merchant") {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -313,9 +305,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, leftLeg, rightLeg, leftArm, rightArm, role };
   }
 
-  /* =========================================================
-     سازنده اسب واقع‌گرایانه با یال، دم، پوزه، زین و سوارکار
-     ========================================================= */
   function createDetailedHorseWithRider(THREE, hasRider = true, isGuardRider = false) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -409,9 +398,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, legs, type: "horse" };
   }
 
-  /* =========================================================
-     سازنده شتر واقع‌گرایانه با گردن خمیده، کوهان، قالیچه و بار
-     ========================================================= */
   function createDetailedCamel(THREE, hasRider = true, hasCargo = true) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -502,9 +488,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot, legs, type: "camel" };
   }
 
-  /* =========================================================
-     سازنده گاری چوبی با چرخ‌های چرخان و کارگر گاری‌کش
-     ========================================================= */
   function createWorkerWithCart(THREE) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -576,9 +559,6 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: group, worker, wheels, type: "cart" };
   }
 
-  /* =========================================================
-     ساخت کاروان‌های تجاری کوچک و بزرگ (فقط کاروان، بدون حیوان تکی)
-     ========================================================= */
   function spawnCaravan(THREE, startX, dir = 1, size = "large") {
     const caravanGroup = new THREE.Group();
     const laneZ = dir > 0 ? -95 : 95;
@@ -619,24 +599,23 @@ window.ABADINO_CITIZENS = (() => {
     caravanGroup.position.set(startX, y, laneZ);
     rootGroup.add(caravanGroup);
 
+    // سرعت طبیعی کاروان هماهنگ با قدم اسب، شتر و کارگر پیاده
     caravans.push({
       group: caravanGroup,
       units,
       x: startX,
       z: laneZ,
       dir,
-      speed: size === "large" ? 38 : 50
+      speed: size === "large" ? 14 : 18
     });
   }
 
-  /* =========================================================
-     ساخت رهگذران مداوم روی جاده: گاهی تنها و گاهی همراه‌با هم
-     ========================================================= */
   function spawnRoadWalkers(THREE, initialX = null) {
     const dir = Math.random() > 0.5 ? 1 : -1;
     const isGroup = Math.random() > 0.45;
     const count = isGroup ? (2 + Math.floor(Math.random() * 3)) : 1;
-    const baseSpeed = 42 + Math.random() * 16;
+    // سرعت طبیعی پیاده‌روی هماهنگ با اندازه مدل انسان
+    const baseSpeed = 12 + Math.random() * 4;
     const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
     const baseZ = (dir > 0 ? -42 : 42) + (Math.random() - 0.5) * 26;
 
@@ -679,13 +658,13 @@ window.ABADINO_CITIZENS = (() => {
 
     spawnCaravan(THREE, -2400, 1, "large");
     spawnCaravan(THREE, 17500, -1, "small");
-    spawnTimer = 34;
+    spawnTimer = 38;
 
     for (let k = 0; k < 14; k++) {
       const spreadX = (Math.random() - 0.5) * 76000;
       spawnRoadWalkers(THREE, spreadX);
     }
-    walkerSpawnTimer = 2.6;
+    walkerSpawnTimer = 3.2;
   }
 
   function update(dt, nowSec, opts = {}) {
@@ -701,13 +680,13 @@ window.ABADINO_CITIZENS = (() => {
       const size = Math.random() > 0.45 ? "large" : "small";
       const startX = dir > 0 ? -48000 : 48000;
       spawnCaravan(threeRef, startX, dir, size);
-      spawnTimer = 42 + Math.random() * 28;
+      spawnTimer = 46 + Math.random() * 28;
     }
 
     walkerSpawnTimer -= dt;
     if (walkerSpawnTimer <= 0 && roadWalkers.length < 36) {
       spawnRoadWalkers(threeRef, null);
-      walkerSpawnTimer = 2.2 + Math.random() * 2.5;
+      walkerSpawnTimer = 2.8 + Math.random() * 2.8;
     }
 
     for (let i = caravans.length - 1; i >= 0; i--) {
@@ -722,35 +701,36 @@ window.ABADINO_CITIZENS = (() => {
         continue;
       }
 
+      const stepFreq = cv.speed * 0.34;
       for (let u = 0; u < cv.units.length; u++) {
         const item = cv.units[u];
         const obj = item.obj;
-        const t = nowSec * 5.0 + item.phase;
+        const t = nowSec * stepFreq + item.phase;
 
         if (obj.type === "horse" || obj.type === "camel") {
-          if (obj.bodyPivot) obj.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.35;
+          if (obj.bodyPivot) obj.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.32;
           if (obj.legs) {
             for (let l = 0; l < obj.legs.length; l++) {
-              obj.legs[l].pivot.rotation.x = Math.sin(t + obj.legs[l].phase) * 0.42;
+              obj.legs[l].pivot.rotation.x = Math.sin(t + obj.legs[l].phase) * 0.48;
             }
           }
         } else if (obj.type === "cart") {
           if (obj.wheels) {
             for (let w = 0; w < obj.wheels.length; w++) {
-              obj.wheels[w].rotation.x += dt * (cv.speed * 0.25);
+              obj.wheels[w].rotation.x += (cv.speed * dt) / 3.2;
             }
           }
           if (obj.worker) {
-            obj.worker.leftLeg.rotation.x = Math.sin(t) * 0.5;
-            obj.worker.rightLeg.rotation.x = -Math.sin(t) * 0.5;
-            obj.worker.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.28;
+            obj.worker.leftLeg.rotation.x = Math.sin(t * 1.15) * 0.62;
+            obj.worker.rightLeg.rotation.x = -Math.sin(t * 1.15) * 0.62;
+            obj.worker.bodyPivot.position.y = Math.abs(Math.sin(t * 1.15)) * 0.32;
           }
         } else if (obj.leftLeg && obj.rightLeg) {
-          obj.leftLeg.rotation.x = Math.sin(t) * 0.52;
-          obj.rightLeg.rotation.x = -Math.sin(t) * 0.52;
-          obj.leftArm.rotation.x = -Math.sin(t) * 0.38;
-          obj.rightArm.rotation.x = Math.sin(t) * 0.38;
-          obj.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.28;
+          obj.leftLeg.rotation.x = Math.sin(t * 1.15) * 0.65;
+          obj.rightLeg.rotation.x = -Math.sin(t * 1.15) * 0.65;
+          obj.leftArm.rotation.x = -Math.sin(t * 1.15) * 0.44;
+          obj.rightArm.rotation.x = Math.sin(t * 1.15) * 0.44;
+          obj.bodyPivot.position.y = Math.abs(Math.sin(t * 1.15)) * 0.32;
         }
       }
     }
@@ -759,14 +739,15 @@ window.ABADINO_CITIZENS = (() => {
       const rw = roadWalkers[w];
       rw.x += rw.dir * rw.speed * dt;
       const gy = terrainHeightFn(rw.x, rw.z);
-      const t = nowSec * 6.2 + rw.phase;
+      // هماهنگ‌سازی دقیق فرکانس قدم با سرعت پیاده‌روی
+      const t = nowSec * (rw.speed * 0.46) + rw.phase;
 
       rw.human.mesh.position.set(rw.x, gy, rw.z);
-      rw.human.leftLeg.rotation.x = Math.sin(t) * 0.5;
-      rw.human.rightLeg.rotation.x = -Math.sin(t) * 0.5;
-      rw.human.leftArm.rotation.x = -Math.sin(t) * 0.35;
-      rw.human.rightArm.rotation.x = Math.sin(t) * 0.35;
-      rw.human.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.25;
+      rw.human.leftLeg.rotation.x = Math.sin(t) * 0.66;
+      rw.human.rightLeg.rotation.x = -Math.sin(t) * 0.66;
+      rw.human.leftArm.rotation.x = -Math.sin(t) * 0.45;
+      rw.human.rightArm.rotation.x = Math.sin(t) * 0.45;
+      rw.human.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.34;
 
       if (Math.abs(rw.x) > 51500) {
         rootGroup.remove(rw.human.mesh);
