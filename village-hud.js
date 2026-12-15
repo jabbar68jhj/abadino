@@ -1,8 +1,9 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل با قفل شروع ساخت‌وساز و سیستم ضدباگ فرمان‌ها (village-hud.js)
-   - حذف دکمه ریست از منوی تنظیمات بازیکن
-   - غیرفعال بودن کامل فرمان‌ها، عریضه‌ها، کاروان‌ها و پیشرفت‌ها تا زمان ساخته شدن اولین سازه در آبادی
-   - بستن کامل باگ کلیک مکرر روی فرمان‌ها، مناسبت‌ها، پیمان‌ها و عریضه‌ها
+   آبادینو | رابط کاربری کامل (village-hud.js)
+   - حذف کامل «نقشه زمین‌های آبادی» از کشو
+   - خالی بودن «فهرست آبادی‌ها» تا زمان ورود بازیکنان واقعی
+   - ارتقای «کاروان‌سرا و تجارت کلان»: شهرهای منطقه‌ای/دور، سفارش‌های متنوع و تب «مجوز فروش به کاروان»
+   - حفظ کامل قفل شروع صفر تا ساخت اولین سازه و ضدباگ دیوان کدخدا
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -29,8 +30,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   const STORAGE_KEYS_TO_RESET = [
     "abadino_full_save_v1",
-    "abadino_lands_v1",
     "abadino_caravans_v1",
+    "abadino_caravan_perm_v1",
     "abadino_neighbors_v1",
     "abadino_tutorial_seen_v1",
     "abadino_bug_reports",
@@ -40,6 +41,29 @@ window.ABADINO_VILLAGE_HUD = (() => {
     "abadino_village_save",
     "abadino_zero_lock_v1",
     "abadino_divan_v1"
+  ];
+
+  // شهرهای تجاری با جایگاه جغرافیایی و محصولات بومی (برای اعزام و سفارش کاروان)
+  const REGIONAL_TRADE_CITIES = [
+    { id: "city_khorasan", name: "نیشابور و خراسان", region: "خراسان", distance: "نزدیک", specialty: "گندم، نان و زعفران", etaMin: 6 },
+    { id: "city_sabzevar", name: "سبزوار و جوین", region: "خراسان", distance: "نزدیک", specialty: "گندم، جو و خشت", etaMin: 5 },
+    { id: "city_north", name: "رشت و گیلان", region: "شمال", distance: "دور", specialty: "چوب، الوار و ابریشم", etaMin: 12 },
+    { id: "city_south_sea", name: "بوشهر و خلیج فارس", region: "کنار دریا", distance: "دور", specialty: "نفت، سوخت و خرما", etaMin: 15 },
+    { id: "city_abadan", name: "آبادان و خوزستان", region: "کنار دریا", distance: "دور", specialty: "نفت خام و قیر", etaMin: 14 },
+    { id: "city_center", name: "یزد و اصفهان", region: "مرکز", distance: "متوسط", specialty: "خشت، آجر و سفال", etaMin: 10 },
+    { id: "city_west", name: "همدان و زاگرس", region: "غرب", distance: "دور", specialty: "سنگ، چرم و پشم", etaMin: 13 }
+  ];
+
+  // گزینه‌های متنوع سفارش کالا از کاروان‌ها
+  const CARAVAN_ORDER_OPTIONS = [
+    { id: "ord_wood_50", label: "سفارش ۵۰ واحد چوب و الوار", cost: 120, bestRegion: "شمال" },
+    { id: "ord_wood_100", label: "سفارش ۱۰۰ واحد چوب و الوار", cost: 220, bestRegion: "شمال" },
+    { id: "ord_brick_50", label: "سفارش ۵۰ واحد خشت و آجر", cost: 100, bestRegion: "مرکز" },
+    { id: "ord_brick_100", label: "سفارش ۱۰۰ واحد خشت و آجر", cost: 190, bestRegion: "مرکز" },
+    { id: "ord_food_60", label: "سفارش ۶۰ واحد گندم و نان", cost: 130, bestRegion: "خراسان" },
+    { id: "ord_food_120", label: "سفارش ۱۲۰ واحد گندم و نان", cost: 240, bestRegion: "خراسان" },
+    { id: "ord_oil_40", label: "سفارش ۴۰ بشکه نفت (از شهرهای کنار دریا)", cost: 160, bestRegion: "کنار دریا" },
+    { id: "ord_oil_80", label: "سفارش ۸۰ بشکه نفت (از شهرهای کنار دریا)", cost: 300, bestRegion: "کنار دریا" }
   ];
 
   const PETITION_TEMPLATES = [
@@ -313,7 +337,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     st.storage = { wood: 0, brick: 0, food: 0 };
   }
 
-  // شرط اصلی: آیا ساخت‌وساز واقعی در آبادی شروع شده است؟
   function hasVillageStarted(stInput = null) {
     const st = stInput || getSafeEconomyState();
     return !zeroStartLocked && Array.isArray(st.buildings) && st.buildings.length > 0;
@@ -437,7 +460,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       buildings: Array.isArray(raw.buildings) ? raw.buildings : []
     });
 
-    // فقط وقتی ساخت‌وساز شروع شده (یا خود سیستم ساخت‌وساز forceUnlock=true فرستاده) پیشرفت اعمال شود
     if (!forceUnlock && !hasVillageStarted(st)) {
       return st;
     }
@@ -547,35 +569,33 @@ window.ABADINO_VILLAGE_HUD = (() => {
     try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(data)); } catch (e) {}
   }
 
+  // مجوز فروش خودکار کالاهای اضافی به کاروان‌های عبوری جاده
+  function getCaravanPermissions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null");
+      if (saved && typeof saved === "object") return saved;
+    } catch (e) {}
+    return {
+      allowLodgingProfit: true,
+      allowedGoods: {}
+    };
+  }
+
+  function saveCaravanPermissions(perms) {
+    try { localStorage.setItem("abadino_caravan_perm_v1", JSON.stringify(perms)); } catch (e) {}
+  }
+
+  // فهرست آبادی‌های واقعی (کاملاً خالی تا زمان اضافه شدن بازیکنان واقعی)
   function getVillagesData() {
     try {
       const saved = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null");
       if (saved && Array.isArray(saved.list)) return saved;
     } catch (e) {}
-    return {
-      list: [
-        { id: "v1", name: "فیروزآباد", chief: "کدخدا بهرام", level: 1, pop: 0, status: "همسایه", online: true, specialty: "چوب و نجاری" },
-        { id: "v2", name: "نیشابور کهن", chief: "کدخدا سهراب", level: 1, pop: 0, status: "همسایه", online: true, specialty: "ابریشم و تجارت" },
-        { id: "v3", name: "سبزوار", chief: "کدخدا فرهاد", level: 1, pop: 0, status: "همسایه", online: false, specialty: "گندم و نان" }
-      ],
-      chats: {}
-    };
+    return { list: [], chats: {} };
   }
 
   function saveVillagesData(data) {
     try { localStorage.setItem("abadino_neighbors_v1", JSON.stringify(data)); } catch (e) {}
-  }
-
-  function getLandOwnership() {
-    try {
-      const saved = JSON.parse(localStorage.getItem("abadino_lands_v1") || "null");
-      if (saved && Array.isArray(saved.unlockedIds)) return saved;
-    } catch (e) {}
-    return { unlockedIds: [] };
-  }
-
-  function saveLandOwnership(data) {
-    try { localStorage.setItem("abadino_lands_v1", JSON.stringify(data)); } catch (e) {}
   }
 
   function performFullSave() {
@@ -597,8 +617,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
         accountKey: activeAccountKey,
         zeroStartLocked,
         economy: stateToSave,
-        lands: getLandOwnership(),
         caravans: getCaravanData(),
+        caravanPerms: getCaravanPermissions(),
         neighbors: getVillagesData()
       };
       localStorage.setItem("abadino_full_save_v1", JSON.stringify(snapshot));
@@ -943,8 +963,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-close-x:active { transform:scale(0.92); }
       .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:12px; background:rgba(255,255,255,0.055); border:1px solid rgba(245,185,66,0.16); margin-bottom:7px; font-size:12px; }
       .ab-sec-label { font-size:11px; font-weight:800; color:#facc15; margin:6px 2px 6px; opacity:0.9; }
-      .ab-tabs { display:flex; gap:6px; margin-bottom:10px; }
-      .ab-tab-btn { flex:1; padding:7px 6px; border-radius:10px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-tabs { display:flex; gap:5px; margin-bottom:10px; flex-wrap:wrap; }
+      .ab-tab-btn { flex:1; min-width:74px; padding:7px 5px; border-radius:10px; border:1px solid rgba(245,185,66,0.35); background:rgba(255,255,255,0.06); color:#e7dcc8; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
       .ab-tab-btn.active { background:linear-gradient(180deg, #eab308, #a16207); color:#fff; border-color:#fef08a; }
 
       .ab-lock-box {
@@ -1112,7 +1132,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       openModal("🛢️ ذخایر نفت و سوخت", `
         <div class="ab-row-item"><span>ذخیره فعلی نفت</span><strong>${toFa(st.fuel)} / ${toFa(st.fuelCap)} بشکه</strong></div>
         <div class="ab-row-item"><span>وضعیت مصرف</span><strong>روشنایی شب و کارگاه‌ها</strong></div>
-        <div class="ab-pop-note">ذخیره نفت از صفر شروع می‌شود و با پیشرفت و تجارت بالا می‌آید.</div>
+        <div class="ab-pop-note">ذخیره نفت از صفر شروع می‌شود و با پیشرفت و تجارت از شهرهای کنار دریا بالا می‌آید.</div>
       `);
     }
   }
@@ -1251,6 +1271,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       </div>
 
+      <!-- کشوی گرانیتی-نئونی (۴ گزینه اصلی بدون نقشه زمین‌ها) -->
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel" id="ab-drawer-panel">
           <div class="ab-drawer-header">
@@ -1278,7 +1299,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <span class="ab-di-ico">🐫</span>
             <span class="ab-di-txt">
               <span class="ab-di-title">کاروان‌سرا و تجارت</span>
-              <span class="ab-di-sub">اعزام کاروان، سفارش و بازارچه</span>
+              <span class="ab-di-sub">کاروان‌ها، سفارش، مجوز فروش و بازارچه</span>
             </span>
           </button>
 
@@ -1287,14 +1308,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <span class="ab-di-txt">
               <span class="ab-di-title">آبادی‌ها و همسایگان</span>
               <span class="ab-di-sub">فهرست آبادی‌ها، پیمان و گفت‌وگو</span>
-            </span>
-          </button>
-
-          <button class="ab-drawer-item" data-act="territory" style="--neon-col:#c084fc;">
-            <span class="ab-di-ico">🗺️</span>
-            <span class="ab-di-txt">
-              <span class="ab-di-title">نقشه زمین‌های آبادی</span>
-              <span class="ab-di-sub">زمین‌های آزاد و قطعات قفل‌شده</span>
             </span>
           </button>
         </div>
@@ -1355,7 +1368,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         else if (act === "divan") openDivanModal("petitions");
         else if (act === "caravan") openCaravanModal("incoming");
         else if (act === "villages") openVillagesModal();
-        else if (act === "territory") openTerritoryMapModal();
       });
     });
 
@@ -1707,12 +1719,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const eco = window.ABADINO_ECONOMY, st = getSafeEconomyState();
     const started = hasVillageStarted(st);
     const cvData = getCaravanData();
-    const vData = getVillagesData();
+    const perms = getCaravanPermissions();
 
     const box = openModal("🐫 کاروان‌سرا و تجارت کلان", `
       <div class="ab-tabs">
         <button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">کاروان‌های در راه</button>
         <button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام و سفارش</button>
+        <button class="ab-tab-btn ${tab === "permissions" ? "active" : ""}" data-t="permissions">مجوز فروش به کاروان</button>
         <button class="ab-tab-btn ${tab === "market" ? "active" : ""}" data-t="market">بازارچه محلی</button>
       </div>
       <div id="ab-cv-body"></div>
@@ -1723,7 +1736,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       body.innerHTML = renderNotStartedBox(
         "🐫",
         "کاروان‌سرا و تجارت هنوز فعال نشده است",
-        "تا زمانی که ساخت‌وساز آبادی آغاز نشود، امکان اعزام کاروان یا خرید و فروش در بازارچه وجود ندارد."
+        "تا زمانی که ساخت‌وساز آبادی آغاز نشود، امکان اعزام کاروان، تنظیم مجوز فروش یا خرید و فروش در بازارچه وجود ندارد."
       );
       box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
       return;
@@ -1739,7 +1752,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
               </div>
               <div style="font-size:11px;color:#e7dcc8;">محموله همراه: <strong>${c.cargo}</strong></div>
             </div>`).join("")
-        : `<div style="font-size:11px;color:#cbd5e1;padding:10px;text-align:center;">فعلاً کاروانی در راه نیست. از تب «اعزام و سفارش» کاروان راه بیندازید.</div>`;
+        : `<div style="font-size:11px;color:#cbd5e1;padding:10px;text-align:center;">فعلاً کاروانی در راه نیست. کاروان‌های عبوری جاده و کاروان‌های سفارشی اینجا نمایش داده می‌شوند.</div>`;
 
       const outList = cvData.outgoing.length
         ? cvData.outgoing.map(o => `
@@ -1756,38 +1769,70 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ${outList}
       `;
     } else if (tab === "send") {
-      const villageOpts = vData.list.map(v => `<option value="${v.name}">${v.name} (${v.specialty})</option>`).join("");
+      const cityOpts = REGIONAL_TRADE_CITIES.map(c =>
+        `<option value="${c.id}">${c.name} • [${c.distance}] — ${c.specialty}</option>`
+      ).join("");
+      const orderOpts = CARAVAN_ORDER_OPTIONS.map(o =>
+        `<option value="${o.id}">${o.label} (${toFa(o.cost)} سکه)</option>`
+      ).join("");
+
       body.innerHTML = `
-        <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">مقصد و سفارش را انتخاب کنید (هزینه اعزام: ۱۲۰ سکه):</div>
-        <select class="ab-select" id="ab-cv-dest">${villageOpts}</select>
-        <select class="ab-select" id="ab-cv-good">
-          <option value="سفارش ۵۰ واحد چوب">سفارش ۵۰ واحد چوب</option>
-          <option value="سفارش ۵۰ واحد خشت">سفارش ۵۰ واحد خشت</option>
-          <option value="سفارش ۶۰ واحد گندم و نان">سفارش ۶۰ واحد گندم و نان</option>
-          <option value="سفارش ۴۰ بشکه نفت">سفارش ۴۰ بشکه نفت</option>
-        </select>
-        <button class="ab-btn-gold" id="ab-cv-launch" style="width:100%;">🐫 راه‌اندازی و اعزام کاروان (۱۲۰ سکه)</button>
+        <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;line-height:1.6;">
+          شهرهای نزدیک محصولات بومی اطراف را سریع‌تر می‌آورند و برای کالاهای خاص (مثل نفت از شهرهای کنار دریا یا الوار از شمال) می‌توانید از شهرهای دور سفارش دهید:
+        </div>
+        <select class="ab-select" id="ab-cv-dest">${cityOpts}</select>
+        <select class="ab-select" id="ab-cv-good">${orderOpts}</select>
+        <button class="ab-btn-gold" id="ab-cv-launch" style="width:100%;">🐫 راه‌اندازی و اعزام کاروان</button>
       `;
 
       body.querySelector("#ab-cv-launch").addEventListener("click", () => {
-        if (st.coins < 120) {
-          toast("سکه کافی برای اعزام کاروان ندارید (۱۲۰ سکه لازم است)", true);
+        const cityId = body.querySelector("#ab-cv-dest").value;
+        const orderId = body.querySelector("#ab-cv-good").value;
+        const city = REGIONAL_TRADE_CITIES.find(c => c.id === cityId) || REGIONAL_TRADE_CITIES[0];
+        const order = CARAVAN_ORDER_OPTIONS.find(o => o.id === orderId) || CARAVAN_ORDER_OPTIONS[0];
+
+        if (st.coins < order.cost) {
+          toast(`سکه کافی برای این سفارش ندارید (${toFa(order.cost)} سکه لازم است)`, true);
           return;
         }
-        const dest = body.querySelector("#ab-cv-dest").value;
-        const good = body.querySelector("#ab-cv-good").value;
-        cvData.outgoing.unshift({ to: dest, detail: good, time: Date.now() });
+        cvData.outgoing.unshift({ to: city.name, detail: order.label, time: Date.now() });
         cvData.incoming.unshift({
           id: "cv_" + Date.now(),
-          from: dest,
-          cargo: good,
-          etaMin: 8,
-          status: "در مسیر"
+          from: city.name,
+          cargo: order.label,
+          etaMin: city.etaMin,
+          status: `در مسیر (${city.distance})`
         });
         saveCaravanData(cvData);
-        unlockProgressAndApplyDelta({ coins: -120, xp: 15 });
-        toast(`کاروان به مقصد ${dest} راه افتاد! (+۱۵ تجربه)`);
+        unlockProgressAndApplyDelta({ coins: -order.cost, xp: 15 });
+        toast(`کاروان به مقصد ${city.name} راه افتاد! (+۱۵ تجربه)`);
         openCaravanModal("incoming");
+      });
+    } else if (tab === "permissions") {
+      body.innerHTML = `
+        <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;">
+          جاده وسط آبادی همیشه محل عبور کاروان‌هاست. با داشتن کاروان‌سرا یا بازارچه، هم از اسکان کاروان‌ها سود می‌برید و هم می‌توانید اجازه دهید کاروان‌های عبوری کالاهای اضافی مجاز شما را به‌صورت خودکار بخرند.
+        </div>
+        <div class="ab-row-item">
+          <div>
+            <strong>🏕️ اسکان و پذیرایی از کاروان‌های عبوری</strong>
+            <div style="font-size:10px;color:#cbd5e1;">درآمد خودکار هنگام توقف کاروان‌ها در کاروان‌سرا</div>
+          </div>
+          <button class="${perms.allowLodgingProfit ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-lodging">
+            ${perms.allowLodgingProfit ? "فعال" : "غیرفعال"}
+          </button>
+        </div>
+        <div class="ab-sec-label" style="margin-top:10px;">فهرست کالاهای مجاز برای خرید خودکار کاروان‌ها</div>
+        <div style="padding:18px 12px;text-align:center;border-radius:12px;background:rgba(0,0,0,0.28);border:1px dashed rgba(245,185,66,0.35);font-size:11px;color:#cbd5e1;line-height:1.7;">
+          فهرست کامل کالاهای قابل فروش به کاروان‌ها پس از ثبت لیست نهایی کالاها اینجا با دکمه فعال/غیرفعال قرار می‌گیرد.
+        </div>
+      `;
+
+      body.querySelector("#ab-perm-lodging").addEventListener("click", () => {
+        perms.allowLodgingProfit = !perms.allowLodgingProfit;
+        saveCaravanPermissions(perms);
+        toast(perms.allowLodgingProfit ? "پذیرایی از کاروان‌های عبوری فعال شد" : "پذیرایی از کاروان‌ها غیرفعال شد");
+        openCaravanModal("permissions");
       });
     } else {
       const items = (eco && eco.MARKET_ITEMS) || [
@@ -1822,17 +1867,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function openVillagesModal(selectedId = null) {
-    const st = getSafeEconomyState();
-    if (!hasVillageStarted(st)) {
+    const vData = getVillagesData();
+
+    if (!vData.list || vData.list.length === 0) {
       openModal("🏘️ آبادی‌ها و همسایگان", renderNotStartedBox(
         "🏘️",
-        "تعامل با همسایگان هنوز باز نشده است",
-        "پس از آغاز ساخت‌وساز در آبادی، می‌توانید با آبادی‌های همسایه پیمان ببندید، گفت‌وگو کنید و کاروان بفرستید."
+        "هنوز هیچ آبادی دیگری ثبت نشده است",
+        "پس از ورود سایر بازیکنان به دنیای آنلاین آبادینو، فهرست آبادی‌های همسایه برای پیمان، تجارت و گفت‌وگو اینجا نمایش داده می‌شود."
       ));
       return;
     }
-
-    const vData = getVillagesData();
 
     if (selectedId) {
       const v = vData.list.find(x => x.id === selectedId);
@@ -1900,66 +1944,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const box = openModal("🏘️ فهرست آبادی‌ها", listHtml);
     box.querySelectorAll("[data-vid]").forEach(el => {
       el.addEventListener("click", () => openVillagesModal(el.dataset.vid));
-    });
-  }
-
-  function openTerritoryMapModal() {
-    const st = getSafeEconomyState();
-    const started = hasVillageStarted(st);
-    const landData = getLandOwnership();
-    const plots = [
-      { id: "west_far", name: "دشت باختری (غربی)", side: "left", cost: 500, desc: "اراضی سمت چپ دره" },
-      { id: "center_core", name: "میدان و هسته مرکزی", side: "center", cost: 0, desc: "زمین مرکزی آبادی" },
-      { id: "east_far", name: "دشت خاوری (شرقی)", side: "right", cost: 500, desc: "اراضی سمت راست دره" },
-      { id: "north_plain", name: "دامنه کوه‌پایه شمال", side: "center", cost: 300, desc: "اراضی شمالی" },
-      { id: "road_zone", name: "حریم جاده کاروان‌ها", side: "road", cost: 0, desc: "مسیر عبور کاروان‌ها" },
-      { id: "south_plain", name: "ساحل شمالی رودخانه", side: "center", cost: 300, desc: "اراضی جنوبی" }
-    ];
-
-    const gridHtml = plots.map(p => {
-      const isRoad = p.side === "road";
-      const isUnlocked = isRoad || p.id === "center_core" || landData.unlockedIds.includes(p.id);
-      const borderCol = isRoad ? "rgba(251,146,60,0.55)" : (isUnlocked ? "rgba(74,222,128,0.6)" : "rgba(148,163,184,0.35)");
-      const bgCol = isRoad ? "rgba(154,52,18,0.22)" : (isUnlocked ? "rgba(20,83,45,0.28)" : "rgba(15,23,42,0.55)");
-
-      return `
-        <div style="padding:9px;border-radius:12px;border:1.5px solid ${borderCol};background:${bgCol};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
-          <div style="font-size:11.5px;font-weight:900;color:${isRoad ? "#fdba74" : (isUnlocked ? "#86efac" : "#cbd5e1")};">
-            ${isRoad ? "🐫" : (isUnlocked ? "🔓" : "🔒")} ${p.name}
-          </div>
-          <div style="font-size:9.8px;color:#e2e8f0;line-height:1.45;">${p.desc}</div>
-          ${!isUnlocked ? `<button class="ab-btn-gold" data-buy-land="${p.id}" ${!started ? "disabled" : ""} style="padding:4px 8px;font-size:10px;margin-top:2px;">خرید (${toFa(p.cost)} سکه)</button>` : ""}
-        </div>
-      `;
-    }).join("");
-
-    const box = openModal("🗺️ نقشه زمین‌های آبادی", `
-      <div style="font-size:11px;color:#d6cbb8;margin-bottom:8px;">
-        ${started
-          ? `موجودی فعلی: <strong>${toFa(st.coins)} سکه</strong>`
-          : "تا زمان شروع ساخت‌وساز در هسته مرکزی، خرید قطعات جدید غیرفعال است."}
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">${gridHtml}</div>
-    `);
-
-    box.querySelectorAll("[data-buy-land]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        if (!started) return;
-        const plot = plots.find(x => x.id === btn.dataset.buyLand);
-        if (!plot || landData.unlockedIds.includes(plot.id)) return;
-        if (st.coins < plot.cost) {
-          toast("سکه کافی برای خرید این زمین ندارید", true);
-          return;
-        }
-        landData.unlockedIds.push(plot.id);
-        saveLandOwnership(landData);
-        unlockProgressAndApplyDelta({ coins: -plot.cost, xp: 20 });
-        if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.expandTerritory) {
-          window.ABADINO_VILLAGE.expandTerritory(plot.side, 25000);
-        }
-        toast(`«${plot.name}» خریداری و آزاد شد (+۲۰ تجربه)`);
-        openTerritoryMapModal();
-      });
     });
   }
 
