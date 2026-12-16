@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | موتور صحنه سه‌بعدی + زمین صاف + راه هم‌سطح + سیستم سنگ‌ها (village.js)
-   - تخت کردن کامل دشت آبادی (حذف قوس وسط) و هم‌سطح کردن راه تکی با راه اصلی
-   - سیستم سنگ‌های روی زمین: مانع ساخت سازه و راه، قابل انتخاب و پاکسازی سریع توسط کارگر با جایزه سکه
+   آبادینو | موتور صحنه سه‌بعدی + زمین صاف + فلش سه‌بعدی سبز پررنگ (village.js)
+   - حذف کامل سنگ‌ها از زمین
+   - فلش‌های سه‌بعدی لبه‌گرد و برجسته (سبز پررنگ مات) با حرکت دقیقاً ۱ مربع در هر ضربه
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -79,8 +79,6 @@ window.ABADINO_VILLAGE = (() => {
 
   let villageBuildings = [];
   let placedMeshes = [];
-  let rockMeshes = [];
-  let activeRockWorks = [];
   let animatedFlags = [];
   let activeWorkSites = [];
   let currentRainIntensity = 0;
@@ -135,43 +133,14 @@ window.ABADINO_VILLAGE = (() => {
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
 
-  // صاف کردن کامل ارتفاع دشت آبادی (حذف قوس وسط)
   function getTerrainHeightSafe(x, z) {
     const t = getTerrain();
     if (!t) return 0;
     const rawH = t.getTerrainHeight(x, z, habitableHalfSize);
     const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
     if (Math.abs(z - rz) < rw + 120) return rawH;
-    // در محدوده دشت قابل ساخت (جایی که کوه نیست)، زمین کاملاً صاف و هم‌سطح است
     if (rawH > -15 && rawH < 55) return 0;
     return rawH;
-  }
-
-  // تخت کردن مش زمین در صحنه برای همخوانی ۱۰۰٪ با سطح صاف y = 0
-  function flattenTerrainMeshes() {
-    if (!scene) return;
-    scene.traverse(obj => {
-      if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes || !obj.geometry.attributes.position) return;
-      if (obj.name === "abadinoMainTiledRoad") return;
-      const pos = obj.geometry.attributes.position;
-      if (pos.count < 200) return;
-      let changed = false;
-      for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i);
-        if (y > -6 && y < 48) {
-          const x = pos.getX(i), z = pos.getZ(i);
-          const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-          if (Math.abs(z - rz) > rw + 140) {
-            pos.setY(i, 0);
-            changed = true;
-          }
-        }
-      }
-      if (changed) {
-        pos.needsUpdate = true;
-        obj.geometry.computeVertexNormals();
-      }
-    });
   }
 
   function createRoadTileCanvas() {
@@ -222,101 +191,6 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(roadMesh);
   }
 
-  // =========================================================
-  // سیستم سنگ‌های روی زمین (مانع ساخت‌وساز و قابل پاکسازی توسط کارگر)
-  // =========================================================
-  function generateInitialRocks() {
-    const rocks = [];
-    const presets = [
-      [414, -198, 1, 35], [-414, -234, 1, 35], [522, -450, 2, 65], [-522, -486, 2, 65],
-      [234, 234, 1, 35], [-270, 270, 1, 35], [630, 198, 2, 65], [-630, 306, 2, 65],
-      [810, -306, 1, 35], [-810, -342, 1, 35], [990, 414, 2, 65], [-990, -522, 2, 65],
-      [342, -702, 1, 35], [-342, -738, 1, 35], [162, 450, 1, 35], [-162, 486, 1, 35],
-      [1170, -198, 2, 65], [-1170, 234, 2, 65], [702, -666, 1, 35], [-702, 558, 1, 35]
-    ];
-    presets.forEach(([rx, rz, size, reward], idx) => {
-      const sx = snapForTiles(rx, size);
-      const sz = snapForTiles(rz, size);
-      rocks.push({
-        id: "rock_" + (idx + 1),
-        name: size === 2 ? "تخته‌سنگ بزرگ" : "سنگ خاکی",
-        tilesW: size,
-        tilesD: size,
-        x: sx,
-        z: sz,
-        rewardCoins: reward
-      });
-    });
-    return rocks;
-  }
-
-  function loadSavedRocks() {
-    try {
-      const raw = localStorage.getItem("abadino_rocks_v1");
-      if (raw === null) {
-        const init = generateInitialRocks();
-        saveRocksList(init);
-        return init;
-      }
-      const list = JSON.parse(raw);
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
-  }
-
-  function saveRocksList(list) {
-    try { localStorage.setItem("abadino_rocks_v1", JSON.stringify(list)); } catch (e) {}
-  }
-
-  function createRockMesh(THREE, rock) {
-    const grp = new THREE.Group();
-    const isBig = (rock.tilesW || 1) >= 2;
-    const mat1 = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92, flatShading: true });
-    const mat2 = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.94, flatShading: true });
-
-    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(isBig ? 22 : 12, 0), mat1);
-    r1.scale.set(1.1, 0.72, 1.0);
-    r1.position.set(0, isBig ? 10 : 6, 0);
-    r1.castShadow = true; r1.receiveShadow = true;
-    grp.add(r1);
-
-    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(isBig ? 14 : 7, 0), mat2);
-    r2.scale.set(1.0, 0.68, 1.1);
-    r2.position.set(isBig ? 14 : 7, isBig ? 6 : 3.5, isBig ? 8 : 4);
-    grp.add(r2);
-
-    if (isBig) {
-      const r3 = new THREE.Mesh(new THREE.DodecahedronGeometry(11, 0), mat2);
-      r3.position.set(-13, 5, -7);
-      grp.add(r3);
-    }
-
-    grp.position.set(rock.x, getTerrainHeightSafe(rock.x, rock.z), rock.z);
-    grp.userData = { rockId: rock.id };
-    return grp;
-  }
-
-  function restoreRocksInScene() {
-    if (scene) rockMeshes.forEach(m => scene.remove(m));
-    rockMeshes = [];
-    activeRockWorks = [];
-    if (!scene || !THREE_LIB) return;
-
-    const list = loadSavedRocks();
-    const now = Date.now();
-    list.forEach(r => {
-      const mesh = createRockMesh(THREE_LIB, r);
-      if (r.clearEndAt && r.clearEndAt > now) {
-        const w = createSingleWorker(THREE_LIB);
-        w.group.position.set(0, 0, (r.tilesD || 1) * GRID_SIZE * 0.5 + 10);
-        w.group.rotation.y = Math.PI;
-        mesh.add(w.group);
-        activeRockWorks.push({ rockId: r.id, rock: r, worker: w });
-      }
-      scene.add(mesh);
-      rockMeshes.push(mesh);
-    });
-  }
-
   function createSingleWorker(THREE) {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
     const tunicMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.8 });
@@ -336,40 +210,6 @@ window.ABADINO_VILLAGE = (() => {
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), sparkMat); spark.position.set(3.5, 9, 15);
     wGrp.add(body, head, hat, armPivot, spark);
     return { group: wGrp, armPivot, spark, phase: Math.random() * 5 };
-  }
-
-  function startClearingRock(rockId, durationSec = 3) {
-    const list = loadSavedRocks();
-    const idx = list.findIndex(r => r.id === rockId);
-    if (idx < 0) return false;
-    const now = Date.now();
-    list[idx].clearStartAt = now;
-    list[idx].clearEndAt = now + durationSec * 1000;
-    saveRocksList(list);
-    restoreRocksInScene();
-    return true;
-  }
-
-  function finishClearingRock(rockId) {
-    const list = loadSavedRocks();
-    const target = list.find(r => r.id === rockId);
-    if (!target) return;
-    const remaining = list.filter(r => r.id !== rockId);
-    saveRocksList(remaining);
-    restoreRocksInScene();
-    window.ABADINO_VILLAGE_HUD?.onRockCleared?.(target);
-  }
-
-  function pickRockAt(clientX, clientY) {
-    if (!camera || !THREE_LIB || !canvas || !rockMeshes.length) return null;
-    const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
-    raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
-    const hits = raycaster.intersectObjects(rockMeshes, true);
-    if (!hits.length) return null;
-    let obj = hits[0].object;
-    while (obj && (!obj.userData || !obj.userData.rockId)) obj = obj.parent;
-    return obj && obj.userData && obj.userData.rockId ? (loadSavedRocks().find(r => r.id === obj.userData.rockId) || null) : null;
   }
 
   function getMudBrickTexture(THREE) {
@@ -488,7 +328,6 @@ window.ABADINO_VILLAGE = (() => {
 
   function isRoadType(type) { return type === "road_small" || type === "road_big"; }
 
-  // بررسی مجاز بودن ساخت: روی کوه، رودخانه، راه اصلی، سازه‌های دیگر و «سنگ‌ها» غیرمجاز است
   function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null) {
     const halfW = (tilesW * GRID_SIZE) * 0.5;
     const halfD = (tilesD * GRID_SIZE) * 0.5;
@@ -498,14 +337,6 @@ window.ABADINO_VILLAGE = (() => {
     if (Math.abs(z - rz) < rw + halfD + 30) return false;
     if (getTerrainHeightSafe(x, z) > 230) return false;
     if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
-
-    // بررسی برخورد با سنگ‌های روی زمین (تا وقتی سنگ هست نه سازه می‌شود ساخت نه راه)
-    const rocks = loadSavedRocks();
-    for (const r of rocks) {
-      const rw2 = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
-      const rd2 = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
-      if (Math.abs(x - r.x) < (halfW + rw2 - 1.5) && Math.abs(z - r.z) < (halfD + rd2 - 1.5)) return false;
-    }
 
     const list = loadSavedPlacedBuildings();
     for (const b of list) {
@@ -602,12 +433,54 @@ window.ABADINO_VILLAGE = (() => {
   }
   function hideServiceRadiusOverlay() { if (serviceRadiusMesh && scene) scene.remove(serviceRadiusMesh); serviceRadiusMesh = null; }
 
+  // =========================================================
+  // فلش سه‌بعدی لبه‌گرد و برجسته (سبز پررنگ مات — مطابق عکس ارسالی)
+  // =========================================================
   function createModern3DArrow(THREE, dx, dz) {
     const arrowGroup = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.15, transparent: true, opacity: 0.85 });
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(14, 7, 26), mat); shaft.position.set(0, 0, -10); shaft.userData = { nudgeDir: { dx, dz } };
-    const head = new THREE.Mesh(new THREE.ConeGeometry(20, 30, 4), mat); head.rotation.x = Math.PI * 0.5; head.rotation.y = Math.PI * 0.25; head.position.set(0, 0, 14); head.userData = { nudgeDir: { dx, dz } };
-    arrowGroup.add(shaft, head); arrowGroup.userData = { nudgeDir: { dx, dz } };
+
+    const shape = new THREE.Shape();
+    // رسم نیمرخ فلش با ساقه گرد و سر پیکان V شکل مدرن
+    shape.moveTo(-6, -24);
+    shape.quadraticCurveTo(-6, -29, 0, -29);
+    shape.quadraticCurveTo(6, -29, 6, -24);
+    shape.lineTo(6, 4);
+    shape.lineTo(18, -8);
+    shape.quadraticCurveTo(22, -12, 26, -8);
+    shape.quadraticCurveTo(29, -4, 25, 0);
+    shape.lineTo(3, 22);
+    shape.quadraticCurveTo(0, 25, -3, 22);
+    shape.lineTo(-25, 0);
+    shape.quadraticCurveTo(-29, -4, -26, -8);
+    shape.quadraticCurveTo(-22, -12, -18, -8);
+    shape.lineTo(-6, 4);
+    shape.closePath();
+
+    const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 7,
+      bevelEnabled: true,
+      bevelThickness: 2.8,
+      bevelSize: 2.2,
+      bevelSegments: 4
+    });
+    extrudeGeo.rotateX(Math.PI * 0.5);
+    extrudeGeo.center();
+
+    // رنگ سبز پررنگ، برجسته و کاملاً مات (بدون شفافیت)
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x15803d,
+      emissive: 0x14532d,
+      emissiveIntensity: 0.35,
+      roughness: 0.28,
+      metalness: 0.12,
+      transparent: false,
+      opacity: 1.0
+    });
+
+    const mesh = new THREE.Mesh(extrudeGeo, mat);
+    mesh.userData = { nudgeDir: { dx, dz } };
+    arrowGroup.add(mesh);
+    arrowGroup.userData = { nudgeDir: { dx, dz } };
     return arrowGroup;
   }
 
@@ -615,10 +488,10 @@ window.ABADINO_VILLAGE = (() => {
     const fw = tilesW * GRID_SIZE, fd = tilesD * GRID_SIZE;
     const arrowsGroup = new THREE.Group(); arrowsGroup.name = "placementArrows";
     [
-      { dx: 0, dz: -1, x: 0, z: -(fd * 0.5 + 28), rotY: Math.PI },
-      { dx: 0, dz: 1,  x: 0, z: (fd * 0.5 + 28),  rotY: 0 },
-      { dx: 1, dz: 0,  x: (fw * 0.5 + 28), z: 0,  rotY: Math.PI * 0.5 },
-      { dx: -1, dz: 0, x: -(fw * 0.5 + 28), z: 0, rotY: -Math.PI * 0.5 }
+      { dx: 0, dz: -1, x: 0, z: -(fd * 0.5 + 34), rotY: Math.PI },
+      { dx: 0, dz: 1,  x: 0, z: (fd * 0.5 + 34),  rotY: 0 },
+      { dx: 1, dz: 0,  x: (fw * 0.5 + 34), z: 0,  rotY: Math.PI * 0.5 },
+      { dx: -1, dz: 0, x: -(fw * 0.5 + 34), z: 0, rotY: -Math.PI * 0.5 }
     ].forEach(cfg => {
       const arr = createModern3DArrow(THREE, cfg.dx, cfg.dz);
       arr.position.set(cfg.x, 12, cfg.z); arr.rotation.y = cfg.rotY; arrowsGroup.add(arr);
@@ -626,7 +499,6 @@ window.ABADINO_VILLAGE = (() => {
     root.add(arrowsGroup);
   }
 
-  // راه خاکی کاملاً هم‌سطح با راه اصلی (PlaneGeometry روی y = 0.48 بدون هیچ برجستگی)
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
     const root = new THREE.Group();
     const buildingGroup = new THREE.Group();
@@ -1095,10 +967,10 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
+  // هر ضربه روی فلش‌ها، سازه را دقیقاً ۱ مربع جابه‌جا می‌کند
   function nudgePlacement(dxCells, dzCells) {
     if (!placementState || placementState.isFixed) return;
-    const step = placementState.def.type === "road_big" ? 6 : 1;
-    updatePlacementPreviewPos(placementState.x + dxCells * GRID_SIZE * step, placementState.z + dzCells * GRID_SIZE * step);
+    updatePlacementPreviewPos(placementState.x + dxCells * GRID_SIZE, placementState.z + dzCells * GRID_SIZE);
     desiredTargetX = placementState.x; desiredTargetZ = placementState.z;
   }
 
@@ -1138,7 +1010,7 @@ window.ABADINO_VILLAGE = (() => {
 
     placementState.roadStart = null;
     if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
-    return { ok: false, reason: "هیچ قطعه راه جدیدی در این مسیر قابل ساخت نبود (یا سنگی سر راه بود)" };
+    return { ok: false, reason: "هیچ قطعه راه جدیدی در این مسیر قابل ساخت نبود" };
   }
 
   function startBuildingPlacement(buildingDef, onConfirm, onCancel) {
@@ -1167,7 +1039,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function confirmBuildingPlacement(durationSec = 15) {
     if (!placementState) return { ok: false, reason: "حالت جانمایی فعال نیست" };
-    if (!placementState.valid) return { ok: false, reason: "این نقطه قابل ساخت نیست (روی سنگ، رودخانه یا سازه دیگری است)" };
+    if (!placementState.valid) return { ok: false, reason: "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید" };
 
     const { def, tilesW, tilesD, rotY, x, z, isRoad, onConfirm } = placementState;
     const now = Date.now(), isReloc = Boolean(def.isRelocating);
@@ -1376,8 +1248,6 @@ window.ABADINO_VILLAGE = (() => {
     applyGraphicsQuality(graphicsQuality);
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
 
-    // تخت کردن کامل زمین دشت + ساخت راه اصلی ۶ کاشی هم‌سطح
-    flattenTerrainMeshes();
     buildTiledMainRoad(THREE);
 
     if (window.ABADINO_WILDLIFE) {
@@ -1393,7 +1263,6 @@ window.ABADINO_VILLAGE = (() => {
       try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {}
     }
 
-    restoreRocksInScene();
     restorePlacedBuildings();
     isSceneBuilt = true;
   }
@@ -1492,7 +1361,6 @@ window.ABADINO_VILLAGE = (() => {
 
       for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
 
-      // انیمیشن کارگران ساخت‌وساز سازه‌ها
       let completedIds = [];
       for (const site of activeWorkSites) {
         const b = site.building;
@@ -1507,16 +1375,6 @@ window.ABADINO_VILLAGE = (() => {
         if (nowMs >= b.buildEndAt) completedIds.push(site.buildingId);
       }
       if (completedIds.length) completedIds.forEach(id => finishBuildingWorkNow(id));
-
-      // انیمیشن کارگران پاکسازی سنگ‌ها
-      let clearedRockIds = [];
-      for (const rw of activeRockWorks) {
-        const swing = Math.sin(nowSec * 10 + rw.worker.phase);
-        rw.worker.armPivot.rotation.x = -0.6 + swing * 0.9;
-        rw.worker.spark.visible = swing > 0.6;
-        if (nowMs >= rw.rock.clearEndAt) clearedRockIds.push(rw.rockId);
-      }
-      if (clearedRockIds.length) clearedRockIds.forEach(id => finishClearingRock(id));
 
       const t = getTerrain();
       if (t) {
@@ -1565,13 +1423,6 @@ window.ABADINO_VILLAGE = (() => {
       return;
     }
     hideServiceRadiusOverlay();
-
-    // اول بررسی لمس روی سنگ‌ها
-    const rock = pickRockAt(clientX, clientY);
-    if (rock && window.ABADINO_VILLAGE_HUD?.showRockClearCard) {
-      window.ABADINO_VILLAGE_HUD.showRockClearCard(rock);
-      return;
-    }
 
     const bld = pickPlacedBuildingAt(clientX, clientY);
     if (bld) {
@@ -1689,7 +1540,6 @@ window.ABADINO_VILLAGE = (() => {
     startBuildingPlacement, confirmBuildingPlacement, cancelBuildingPlacement,
     nudgePlacement, rotatePlacement, startMovingExistingBuilding,
     setRoadStartPoint, confirmRoadLine, isBuildingConnectedToRoad,
-    startClearingRock,
     showServiceRadiusOverlay, hideServiceRadiusOverlay,
     startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById, getBuildingPreviewImage,
     setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
@@ -1705,8 +1555,6 @@ window.ABADINO_VILLAGE = (() => {
       if (villageBuildings.length === 0) {
         savePlacedBuildingsList([]);
         clearAllPlacedMeshes();
-        try { localStorage.removeItem("abadino_rocks_v1"); } catch (e) {}
-        restoreRocksInScene();
       }
     },
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
