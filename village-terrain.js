@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین (دشت کاملاً صاف + کوهستان شمال + رودخانه جنوب + آب‌وهوا)
+   آبادینو | ماژول مستقل زمین (دشت کاملاً صاف با رنگ‌و‌لعاب گرم ایرانی + کوهستان + رودخانه)
    - دشت قابل ساخت کاملاً تخت و هم‌سطح (h = 0) بدون قوس و پستی‌وبلندی
-   - حذف جاده قدیمی و سنگ‌های غیرقابل کلیک از دشت آبادی
+   - رنگ‌و‌نور گرم و لطیف کاه‌گلی/شنی هماهنگ با حال‌و‌هوای آبادی
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -17,7 +17,6 @@ window.ABADINO_TERRAIN = (() => {
   let terrainMesh = null;
   let waterMesh = null;
   let waterShimmerMesh = null;
-  let detailPropsGroup = null;
   let rainPoints = null;
   let snowPoints = null;
   let dustPoints = null;
@@ -95,7 +94,6 @@ window.ABADINO_TERRAIN = (() => {
     return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -42000 && z <= 46000;
   }
 
-  // دشت کاملاً صاف و هم‌سطح (h = 0)؛ ارتفاع فقط در کوهستان شمال و گودی رودخانه جنوب
   function getTerrainHeight(x, z) {
     let h = 0;
 
@@ -167,7 +165,8 @@ window.ABADINO_TERRAIN = (() => {
     bumpCanvas.width = bumpCanvas.height = size;
     const bg = bumpCanvas.getContext("2d");
 
-    cg.fillStyle = "#cfae74";
+    // بافت کاه‌گلی گرم و روشن
+    cg.fillStyle = "#dfd0a4";
     cg.fillRect(0, 0, size, size);
     bg.fillStyle = "#808080";
     bg.fillRect(0, 0, size, size);
@@ -175,9 +174,9 @@ window.ABADINO_TERRAIN = (() => {
     for (let i = 0; i < 14000; i++) {
       const x = Math.random() * size, y = Math.random() * size, r = 1 + Math.random() * 1.5;
       const bright = Math.random() > 0.5;
-      cg.fillStyle = bright ? "rgba(235, 220, 190, 0.16)" : "rgba(98, 66, 26, 0.18)";
+      cg.fillStyle = bright ? "rgba(248, 238, 212, 0.18)" : "rgba(148, 118, 68, 0.14)";
       cg.fillRect(x, y, r, r);
-      bg.fillStyle = bright ? "rgba(220, 220, 220, 0.24)" : "rgba(65, 65, 65, 0.24)";
+      bg.fillStyle = bright ? "rgba(218, 218, 218, 0.22)" : "rgba(70, 70, 70, 0.22)";
       bg.fillRect(x, y, r, r);
     }
 
@@ -338,7 +337,7 @@ window.ABADINO_TERRAIN = (() => {
     const dustCount = 240, dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 2800; dustPos[i * 3 + 1] = 10 + Math.random() * 400; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2800; }
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-    dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: createSoftDotTexture(THREE, "rgba(255, 236, 179, 0.75)"), size: 10, transparent: true, opacity: 0.42, depthWrite: false }));
+    dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: createSoftDotTexture(THREE, "rgba(255, 244, 204, 0.72)"), size: 10, transparent: true, opacity: 0.35, depthWrite: false }));
     scene.add(dustPoints);
   }
 
@@ -350,7 +349,7 @@ window.ABADINO_TERRAIN = (() => {
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
-      new THREE.MeshStandardMaterial({ color: 0xa8844c, map: infiniteMapTex, roughness: 0.94, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+      new THREE.MeshStandardMaterial({ color: 0xc2ab78, map: infiniteMapTex, roughness: 0.92, metalness: 0.01, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
     );
     infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
@@ -362,19 +361,20 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const cPlain = new THREE.Color(0xc9a462);
-    const cPlainSoil = new THREE.Color(0xb89050);
-    const cLockedDarker = new THREE.Color(0xa8844c);
-    const cBeachSand = new THREE.Color(0xd9be89);
-    const cRiverShoreGreen = new THREE.Color(0x528732);
-    const cForestFloor = new THREE.Color(0x366322);
-    const cRiverBed = new THREE.Color(0x7d643c);
-    const cFoothillMid = new THREE.Color(0x9a774b);
-    const cFoothillGreen = new THREE.Color(0x5a7538);
-    const cMountainBrown = new THREE.Color(0x5e4028);
-    const cMountainDarkBrown = new THREE.Color(0x4d3421);
-    const cMountainGray = new THREE.Color(0x63646b);
-    const cMountainSnow = new THREE.Color(0xf2f0eb);
+    // پالت رنگی لطیف، گرم و روشن (کاه‌گلی و شنی ایرانی)
+    const cPlain = new THREE.Color(0xdfd0a6);
+    const cPlainSoil = new THREE.Color(0xd2be8c);
+    const cLockedDarker = new THREE.Color(0xc2ab78);
+    const cBeachSand = new THREE.Color(0xe6d3a3);
+    const cRiverShoreGreen = new THREE.Color(0x639642);
+    const cForestFloor = new THREE.Color(0x41702b);
+    const cRiverBed = new THREE.Color(0x8c7349);
+    const cFoothillMid = new THREE.Color(0xad8c5e);
+    const cFoothillGreen = new THREE.Color(0x688545);
+    const cMountainBrown = new THREE.Color(0x6b4b32);
+    const cMountainDarkBrown = new THREE.Color(0x573c27);
+    const cMountainGray = new THREE.Color(0x70727a);
+    const cMountainSnow = new THREE.Color(0xf5f3ee);
 
     const tmpCol = new THREE.Color(), mtnCol = new THREE.Color(), fhCol = new THREE.Color();
 
@@ -404,7 +404,7 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.copy(cPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.72);
       } else if (y > 25) {
         const n = noise2D(wx * 0.0005, wz * 0.0005);
-        tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.55);
+        tmpCol.copy(cPlain).lerp(cPlainSoil, n * 0.45);
         fhCol.copy(cFoothillMid).lerp(cFoothillGreen, smoothstep(0.42, 0.78, organicNoise) * (1 - smoothstep(450, 1400, y)) * 0.32);
         tmpCol.lerp(fhCol, smoothstep(25, 450, y));
 
@@ -414,12 +414,12 @@ window.ABADINO_TERRAIN = (() => {
         if (totalSnow > 0.01) mtnCol.lerp(cMountainSnow, totalSnow);
         tmpCol.lerp(mtnCol, smoothstep(380, 1550, y));
       } else {
-        tmpCol.copy(cPlain).lerp(cPlainSoil, noise2D(wx * 0.0005, wz * 0.0005) * 0.45);
+        tmpCol.copy(cPlain).lerp(cPlainSoil, noise2D(wx * 0.0005, wz * 0.0005) * 0.32);
       }
 
       const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 400, PLAYABLE_HALF_X + 1600, Math.abs(wx));
       if (sideLockBlend > 0.001 && absRiverDist >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd)) {
-        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.85);
+        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.75);
       }
 
       const edgeDist = Math.max(Math.abs(wx - VALLEY_CENTER_X), Math.abs(wz - VALLEY_CENTER_Z));
@@ -434,7 +434,7 @@ window.ABADINO_TERRAIN = (() => {
 
     terrainMesh = new THREE.Mesh(
       geo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, map: mapTex, bumpMap: bumpTex, bumpScale: 1.5, roughness: 0.94, metalness: 0.01 })
+      new THREE.MeshStandardMaterial({ vertexColors: true, map: mapTex, bumpMap: bumpTex, bumpScale: 1.2, roughness: 0.92, metalness: 0.01 })
     );
     terrainMesh.position.set(VALLEY_CENTER_X, 0, VALLEY_CENTER_Z);
     terrainMesh.receiveShadow = true;
@@ -498,7 +498,7 @@ window.ABADINO_TERRAIN = (() => {
 
     const skyCol = new THREE.Color();
     if (isNight) skyCol.setHex(0x1f2d45).lerp(new THREE.Color(0xc27a56), twilight * 0.35).lerp(new THREE.Color(0x6d7885), overcastFactor * 0.25);
-    else skyCol.setHex(0xc27a56).lerp(new THREE.Color(0xcfa968), Math.min(1, dayFactor * 2.2)).lerp(new THREE.Color(0x6d7885), overcastFactor * 0.5);
+    else skyCol.setHex(0xd49b72).lerp(new THREE.Color(0xe0ca96), Math.min(1, dayFactor * 2.2)).lerp(new THREE.Color(0x7c8794), overcastFactor * 0.5);
     if (lightningFlash > 0.05) skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
     scene.background.copy(skyCol);
     if (scene.fog) scene.fog.color.copy(skyCol);
@@ -507,11 +507,11 @@ window.ABADINO_TERRAIN = (() => {
     if (isNight) {
       sunLight.color.setHex(0x9ec5f8); sunLight.intensity = 0.62 * overcastDim;
       sunLight.position.set(targetX - sunOffsetDist * 0.55, currentLookY + sunOffsetDist * 0.75, targetZ + sunOffsetDist * 0.35);
-      hemiLight.color.setHex(0x8aa8d6); hemiLight.groundColor.setHex(0x3a4659); hemiLight.intensity = 0.68 * overcastDim;
+      hemiLight.color.setHex(0x8aa8d6); hemiLight.groundColor.setHex(0x3a4659); hemiLight.intensity = 0.72 * overcastDim;
     } else {
-      sunLight.color.setHex(0xfff0cc); sunLight.intensity = Math.max(0.82, (0.88 + dayFactor * 0.55) * overcastDim);
+      sunLight.color.setHex(0xfff6e0); sunLight.intensity = Math.max(0.85, (0.92 + dayFactor * 0.48) * overcastDim);
       sunLight.position.set(targetX + Math.cos(dayAngle) * sunOffsetDist, currentLookY + Math.max(650, Math.sin(dayAngle) * sunOffsetDist), targetZ + sunOffsetDist * 0.32);
-      hemiLight.color.setHex(0xfff4db); hemiLight.groundColor.setHex(0x85663b); hemiLight.intensity = (0.54 + dayFactor * 0.22) * overcastDim;
+      hemiLight.color.setHex(0xfff8e7); hemiLight.groundColor.setHex(0xb5955d); hemiLight.intensity = (0.72 + dayFactor * 0.22) * overcastDim;
     }
 
     if (rainPoints) {
