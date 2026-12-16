@@ -1,8 +1,8 @@
 /* =========================================================
-   آبادینو | موتور صحنه سه‌بعدی + سیستم راه‌سازی (۱×۱ و ۶×۶) + خانه اعیانی (۴×۲) (village.js)
-   - دو نوع راه خاکی تیره: راه خاکی کوچه (۱×۱) و جاده کاروان‌رو (۶×۶)
-   - راه‌سازی پیوسته + قابلیت مبدا تا مقصد + بررسی هوشمند اتصال سازه‌ها به راه اصلی
-   - سازه جدید «خانه اعیانی» (۴×۲ مربع، ۳ سطح) + نمایش شعاع تحت پوشش مربعی
+   آبادینو | موتور صحنه سه‌بعدی + راه اصلی ۶ کاشی + اسنپ دقیق مربع‌ها (village.js)
+   - راه اصلی وسط آبادی: عرض ۶ مربع (۲۱۶ واحد) با رنگ خاکی کمی پررنگ‌تر از زمین (بدون قهوه‌ای)
+   - اسنپ دقیق برای ابعاد فرد (۱×۱) و زوج (۲×۲، ۴×۲، ۶×۶، ۱۶×۱۶) روی خطوط شبکه
+   - روشن ماندن خطوط شبکه هنگام راه‌سازی + ساخت لب‌به‌لب دارالحکومه و سازه‌ها با راه اصلی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -25,8 +25,13 @@ window.ABADINO_VILLAGE = (() => {
   let currentPixelRatio = 1.1;
 
   const GRID_SIZE = 36;
+  // راه اصلی: عرض ۶ مربع = ۲۱۶ واحد (از z = -108 تا z = +108)
+  const MAIN_ROAD_TILES = 6;
+  const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5; // 108
+
+  // دارالحکومه ۱۶×۱۶ (halfD = 288): لب‌به‌لب با لبه راه اصلی (-108 - 288 = -396)
   const DAROL_FIXED_X = 0;
-  const DAROL_FIXED_Z = -468;
+  const DAROL_FIXED_Z = -(MAIN_ROAD_HALF_W + 8 * GRID_SIZE); // -396
 
   let gridLinesMesh = null;
   let lastGridCenterX = 999999;
@@ -93,6 +98,7 @@ window.ABADINO_VILLAGE = (() => {
   let cachedWoodDoorTex = null;
   let cachedWindowTex = null;
   let cachedDirtRoadTex = null;
+  let cachedMainRoadTex = null;
   const previewImageCache = {};
 
   let ambCtx = null;
@@ -118,33 +124,73 @@ window.ABADINO_VILLAGE = (() => {
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
   }
 
-  // بافت راه خاکی طبیعی (کمی تیره‌تر از خاک محیط تا کاملاً مشخص باشد)
-  function getDirtRoadTexture(THREE) {
-    if (cachedDirtRoadTex) return cachedDirtRoadTex;
+  // اسنپ هوشمند: ابعاد فرد (مثل راه ۱×۱) دقیقاً وسط مربع و ابعاد زوج (۲×۲، ۶×۶، ۱۶×۱۶) روی تقاطع خطوط
+  function snapForTiles(val, tiles) {
+    if (tiles % 2 === 1) {
+      return Math.floor(val / GRID_SIZE) * GRID_SIZE + GRID_SIZE * 0.5;
+    }
+    return Math.round(val / GRID_SIZE) * GRID_SIZE;
+  }
+
+  // بافت راه خاکی طبیعی (هم‌جنس خاک محیط و فقط کمی پررنگ‌تر، نه قهوه‌ای)
+  function createRoadTileCanvas() {
     const c = document.createElement("canvas");
-    c.width = 256; c.height = 256;
+    c.width = 128; c.height = 128;
     const ctx = c.getContext("2d");
 
-    ctx.fillStyle = "#8a6d4b";
-    ctx.fillRect(0, 0, 256, 256);
+    // رنگ خاکی طبیعی کمی پررنگ‌تر از دشت (#d4b06c -> #bc995c)
+    ctx.fillStyle = "#bc995c";
+    ctx.fillRect(0, 0, 128, 128);
 
-    // بافت طبیعی خاک کوبیده‌شده و سنگریزه‌های ریز
-    for (let i = 0; i < 900; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
-      const r = 1 + Math.random() * 2.5;
-      ctx.fillStyle = Math.random() > 0.5 ? "rgba(62, 45, 28, 0.35)" : "rgba(168, 138, 98, 0.32)";
+    // بافت نرم خاک کوبیده‌شده
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * 128;
+      const y = Math.random() * 128;
+      const r = 1 + Math.random() * 2;
+      ctx.fillStyle = Math.random() > 0.5 ? "rgba(145, 114, 62, 0.28)" : "rgba(222, 192, 134, 0.24)";
       ctx.fillRect(x, y, r, r);
     }
-    // حاشیه ملایم خاکی دور هر قطعه
-    ctx.strokeStyle = "rgba(58, 42, 24, 0.32)";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 250, 250);
 
-    const tex = new THREE.CanvasTexture(c);
+    // خط‌کشی خیلی ملایم دور هر کاشی/مربع راه
+    ctx.strokeStyle = "rgba(130, 102, 56, 0.34)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, 125, 125);
+    return c;
+  }
+
+  function getDirtRoadTexture(THREE, repeatX = 1, repeatY = 1) {
+    if (repeatX === 1 && repeatY === 1 && cachedDirtRoadTex) return cachedDirtRoadTex;
+    const tex = new THREE.CanvasTexture(createRoadTileCanvas());
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    cachedDirtRoadTex = tex;
+    tex.repeat.set(repeatX, repeatY);
+    if (repeatX === 1 && repeatY === 1) cachedDirtRoadTex = tex;
     return tex;
+  }
+
+  // ساخت راه اصلی ۶ کاشی در وسط آبادی (z = -108 تا +108)
+  function buildTiledMainRoad(THREE) {
+    if (!scene) return;
+    const roadLen = 100000;
+    const roadW = MAIN_ROAD_TILES * GRID_SIZE; // 216
+    const tilesAlongX = Math.round(roadLen / GRID_SIZE);
+
+    if (!cachedMainRoadTex) {
+      cachedMainRoadTex = getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
+    }
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: cachedMainRoadTex,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+
+    const geo = new THREE.PlaneGeometry(roadLen, roadW);
+    const roadMesh = new THREE.Mesh(geo, mat);
+    roadMesh.rotation.x = -Math.PI * 0.5;
+    roadMesh.position.set(0, getTerrainHeightSafe(0, 0) + 1.4, 0);
+    roadMesh.receiveShadow = true;
+    roadMesh.name = "abadinoMainTiledRoad";
+    scene.add(roadMesh);
   }
 
   function getMudBrickTexture(THREE) {
@@ -306,14 +352,15 @@ window.ABADINO_VILLAGE = (() => {
     return type === "road_small" || type === "road_big";
   }
 
-  function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null, forRoad = false) {
+  // اجازه ساخت لب‌به‌لب با راه اصلی (±108) بدون هیچ فاصله اضافی
+  function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null) {
     const halfW = (tilesW * GRID_SIZE) * 0.5;
     const halfD = (tilesD * GRID_SIZE) * 0.5;
     const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
     if (Math.abs(z - rz) < rw + halfD + 60) return false;
-    // راه‌ها می‌توانند تا لبه جاده اصلی بیایند تا به آن متصل شوند
-    if (!forRoad && Math.abs(z) < halfD + 150) return false;
-    if (forRoad && Math.abs(z) < 95) return false;
+
+    // فقط روی خود راه اصلی (±108) غیرمجاز است؛ دقیقاً لب‌به‌لب با آن کاملاً مجاز است
+    if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 1) return false;
     if (getTerrainHeightSafe(x, z) > 230) return false;
 
     const list = loadSavedPlacedBuildings();
@@ -321,7 +368,7 @@ window.ABADINO_VILLAGE = (() => {
       if (ignoreId && b.id === ignoreId) continue;
       const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5;
       const bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-      if (Math.abs(x - b.x) < (halfW + bw - 4) && Math.abs(z - b.z) < (halfD + bd - 4)) return false;
+      if (Math.abs(x - b.x) < (halfW + bw - 2) && Math.abs(z - b.z) < (halfD + bd - 2)) return false;
     }
 
     const t = getTerrain();
@@ -329,28 +376,29 @@ window.ABADINO_VILLAGE = (() => {
     return x >= unlockedMinX + 500 && x <= unlockedMaxX - 500 && z >= -42000 && z <= 46000;
   }
 
-  // =========================================================
-  // الگوریتم بررسی اتصال سازه‌ها و راه‌ها به راه اصلی بازی (BFS)
-  // =========================================================
+  // بررسی اتصال سازه‌ها و راه‌ها به راه اصلی (±108)
   function isBuildingConnectedToRoad(buildingId) {
     const list = loadSavedPlacedBuildings();
     const target = list.find(b => b.id === buildingId);
     if (!target) return false;
 
+    const targetHalfD = ((target.tilesD || 1) * GRID_SIZE) * 0.5;
+    // اگر خود سازه دقیقاً لب‌به‌لب راه اصلی باشد، مستقیماً متصل است
+    if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 6) return true;
+
     const roads = list.filter(b => isRoadType(b.type));
     const connectedSet = new Set();
     const queue = [];
 
-    // راه‌هایی که مستقیماً به حریم راه اصلی (|z| <= 210) وصل هستند
     roads.forEach(r => {
       const rHalfD = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
-      if (Math.abs(r.z) - rHalfD <= 215) {
+      if (Math.abs(r.z) - rHalfD <= MAIN_ROAD_HALF_W + 8) {
         connectedSet.add(r.id);
         queue.push(r);
       }
     });
 
-    const boxesTouch = (a, b, tol = 20) => {
+    const boxesTouch = (a, b, tol = 10) => {
       const aw = ((a.tilesW || 1) * GRID_SIZE) * 0.5;
       const ad = ((a.tilesD || 1) * GRID_SIZE) * 0.5;
       const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5;
@@ -361,7 +409,7 @@ window.ABADINO_VILLAGE = (() => {
     while (queue.length > 0) {
       const cur = queue.shift();
       for (const other of roads) {
-        if (!connectedSet.has(other.id) && boxesTouch(cur, other, 18)) {
+        if (!connectedSet.has(other.id) && boxesTouch(cur, other, 8)) {
           connectedSet.add(other.id);
           queue.push(other);
         }
@@ -369,10 +417,8 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     if (isRoadType(target.type)) return connectedSet.has(target.id);
-
-    // بررسی اتصال سازه به یکی از راه‌های متصل‌شده
     for (const r of roads) {
-      if (connectedSet.has(r.id) && boxesTouch(target, r, 24)) return true;
+      if (connectedSet.has(r.id) && boxesTouch(target, r, 10)) return true;
     }
     return false;
   }
@@ -384,37 +430,48 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
+  // شبکه مربع‌بندی زمین: هنگام راه‌سازی همیشه روشن می‌ماند تا هر قطعه دقیقاً داخل مربع‌ها دیده شود
   function updateGroundGrid(nowMs) {
     if (!scene || !THREE_LIB) return;
-    if (placementState || camDist > 2600) {
+    const isPlacingRoad = Boolean(placementState && placementState.isRoad);
+    const isPlacingOther = Boolean(placementState && !placementState.isRoad);
+
+    if (isPlacingOther || (!isPlacingRoad && camDist > 2600)) {
       if (gridLinesMesh) gridLinesMesh.visible = false;
       return;
     }
 
-    const opacityFactor = Math.max(0, Math.min(0.12, (1 - (camDist - 600) / 2000) * 0.12));
+    const opacityFactor = isPlacingRoad
+      ? 0.28
+      : Math.max(0, Math.min(0.13, (1 - (camDist - 600) / 2000) * 0.13));
+
     if (!gridLinesMesh) {
       const mat = new THREE_LIB.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: opacityFactor, depthWrite: false });
       gridLinesMesh = new THREE_LIB.LineSegments(new THREE_LIB.BufferGeometry(), mat);
-      gridLinesMesh.renderOrder = 2;
+      gridLinesMesh.renderOrder = 3;
       scene.add(gridLinesMesh);
     }
 
     gridLinesMesh.visible = opacityFactor > 0.015;
     gridLinesMesh.material.opacity = opacityFactor;
 
-    if (isDragging || nowMs - lastGridUpdateMs < 180) return;
-    const cx = snapToGrid(targetX), cz = snapToGrid(targetZ);
+    if (isDragging && !isPlacingRoad) return;
+    if (!isPlacingRoad && nowMs - lastGridUpdateMs < 180) return;
+
+    const focusX = isPlacingRoad ? placementState.x : targetX;
+    const focusZ = isPlacingRoad ? placementState.z : targetZ;
+    const cx = snapToGrid(focusX), cz = snapToGrid(focusZ);
     if (Math.abs(cx - lastGridCenterX) < GRID_SIZE * 2 && Math.abs(cz - lastGridCenterZ) < GRID_SIZE * 2) return;
     lastGridCenterX = cx; lastGridCenterZ = cz; lastGridUpdateMs = nowMs;
 
-    const radiusCells = 11, positions = [];
+    const radiusCells = 12, positions = [];
     for (let ix = -radiusCells; ix <= radiusCells; ix++) {
       for (let iz = -radiusCells; iz <= radiusCells; iz++) {
         const x0 = cx + ix * GRID_SIZE, z0 = cz + iz * GRID_SIZE;
         if (isCellInRiverOrMountain(x0, z0)) continue;
-        const y0 = getTerrainHeightSafe(x0, z0) + 1.8;
-        if (ix < radiusCells) { const x1 = x0 + GRID_SIZE; if (!isCellInRiverOrMountain(x1, z0)) positions.push(x0, y0, z0, x1, getTerrainHeightSafe(x1, z0) + 1.8, z0); }
-        if (iz < radiusCells) { const z1 = z0 + GRID_SIZE; if (!isCellInRiverOrMountain(x0, z1)) positions.push(x0, y0, z0, x0, getTerrainHeightSafe(x0, z1) + 1.8, z1); }
+        const y0 = getTerrainHeightSafe(x0, z0) + 2.2;
+        if (ix < radiusCells) { const x1 = x0 + GRID_SIZE; if (!isCellInRiverOrMountain(x1, z0)) positions.push(x0, y0, z0, x1, getTerrainHeightSafe(x1, z0) + 2.2, z0); }
+        if (iz < radiusCells) { const z1 = z0 + GRID_SIZE; if (!isCellInRiverOrMountain(x0, z1)) positions.push(x0, y0, z0, x0, getTerrainHeightSafe(x0, z1) + 2.2, z1); }
       }
     }
     gridLinesMesh.geometry.dispose();
@@ -423,7 +480,6 @@ window.ABADINO_VILLAGE = (() => {
     gridLinesMesh.geometry = geo;
   }
 
-  // نمایش شعاع تحت پوشش مربعی روی زمین (برای سازه‌های خدماتی و مدیریتی)
   function showServiceRadiusOverlay(x, z, radiusCells) {
     hideServiceRadiusOverlay();
     if (!scene || !THREE_LIB || !radiusCells) return;
@@ -431,14 +487,16 @@ window.ABADINO_VILLAGE = (() => {
     const y = getTerrainHeightSafe(x, z) + 3.5;
 
     const grp = new THREE_LIB.Group();
-    const fillMat = new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false });
-    const fill = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(size, size), fillMat);
+    const fill = new THREE_LIB.Mesh(
+      new THREE_LIB.PlaneGeometry(size, size),
+      new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false })
+    );
     fill.rotation.x = -Math.PI * 0.5;
-
-    const edges = new THREE_LIB.EdgesGeometry(new THREE_LIB.PlaneGeometry(size, size));
-    const border = new THREE_LIB.LineSegments(edges, new THREE_LIB.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+    const border = new THREE_LIB.LineSegments(
+      new THREE_LIB.EdgesGeometry(new THREE_LIB.PlaneGeometry(size, size)),
+      new THREE_LIB.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+    );
     border.rotation.x = -Math.PI * 0.5;
-
     grp.add(fill, border);
     grp.position.set(x, y, z);
     scene.add(grp);
@@ -487,31 +545,27 @@ window.ABADINO_VILLAGE = (() => {
     root.add(arrowsGroup);
   }
 
-  // =========================================================
-  // سازنده راه خاکی (کوچه ۱×۱ و جاده کاروان‌رو ۶×۶)
-  // =========================================================
+  // سازنده راه خاکی (کوچه ۱×۱ و جاده کاروان‌رو ۶×۶) دقیقاً هم‌رنگ راه اصلی
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
     const root = new THREE.Group();
     const buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody";
     root.add(buildingGroup);
 
-    const isBig = type === "road_big";
     const w = tilesW * GRID_SIZE;
     const d = tilesD * GRID_SIZE;
-    const h = isBig ? 3.2 : 2.4;
+    const h = 2.0;
 
     const mat = new THREE.MeshStandardMaterial({
-      color: isBig ? 0x7a5f3e : 0x8d704d,
-      map: getDirtRoadTexture(THREE),
-      roughness: 0.95,
+      map: getDirtRoadTexture(THREE, tilesW, tilesD),
+      roughness: 0.94,
       metalness: 0.02,
       transparent: isPreview,
-      opacity: isPreview ? 0.75 : 1.0
+      opacity: isPreview ? 0.78 : 1.0
     });
 
     const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    slab.position.set(0, h * 0.5, 0);
+    slab.position.set(0, h * 0.5 + 0.5, 0);
     slab.receiveShadow = !isPreview;
     buildingGroup.add(slab);
 
@@ -538,7 +592,6 @@ window.ABADINO_VILLAGE = (() => {
     const helmet = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.2, 7), goldMat); helmet.position.y = 20.5;
     const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 28, 5), woodMat); spear.position.set(4.2, 14, 1);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(1.3, 4.5, 5), steelMat); tip.position.set(4.2, 29.5, 1);
-
     g.add(legs, torso, belt, head, helmet, spear, tip);
     return g;
   }
@@ -581,9 +634,6 @@ window.ABADINO_VILLAGE = (() => {
     return { group, workers, buildingObj };
   }
 
-  // =========================================================
-  // دارالحکومه ۱۶×۱۶ (۵۷۶×۵۷۶)
-  // =========================================================
   function createDarolHokomehMesh(THREE, level = 1, isPreview = false, tilesW = 16, tilesD = 16, skipFlagAnim = false) {
     const lvl = Math.max(1, Math.min(15, Number(level) || 1));
     const root = new THREE.Group();
@@ -758,9 +808,6 @@ window.ABADINO_VILLAGE = (() => {
     return root;
   }
 
-  // =========================================================
-  // خانه خشتی ۲×۲ (۷۲×۷۲)
-  // =========================================================
   function createMudHouseMesh(THREE, level = 1, isPreview = false, tilesW = 2, tilesD = 2) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group();
@@ -829,9 +876,6 @@ window.ABADINO_VILLAGE = (() => {
     return root;
   }
 
-  // =========================================================
-  // خانه اعیانی ۴×۲ (۱۴۴×۷۲) — دقیقاً دو برابر مساحت خانه خشتی
-  // =========================================================
   function createNobleHouseMesh(THREE, level = 1, isPreview = false, tilesW = 4, tilesD = 2) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group();
@@ -865,11 +909,8 @@ window.ABADINO_VILLAGE = (() => {
       return m;
     };
 
-    const fw = tilesW * GRID_SIZE; // 144
-    const fd = tilesD * GRID_SIZE; // 72
+    const fw = tilesW * GRID_SIZE, fd = tilesD * GRID_SIZE;
     addBox(fw, 5, fd, 0, 2.5, 0, matStone, false);
-
-    // دیوار حیاط آجری با سردر باشکوه
     addBox(fw - 6, 13, 4, 0, 11, -33, matBrick, false);
     addBox(4, 13, fd - 6, -69, 11, 0, matBrick, false);
     addBox(4, 13, fd - 6, 69, 11, 0, matBrick, false);
@@ -878,38 +919,25 @@ window.ABADINO_VILLAGE = (() => {
     addBox(34, 6, 5, 0, 22, 33, lvl >= 2 ? matTurquoise : matBrick, false);
     addBox(24, 17, 3, 0, 13, 33, matDoor, false);
 
-    // عمارت دو باله اعیانی با ایوان وسط
     addBox(126, 26, 34, 0, 18, -13, matMud, true);
     addBox(130, 3.5, 38, 0, 32, -13, matBrick, false);
-    // ایوان ستون‌دار وسط
     addBox(52, 4, 14, 0, 30, 10, matBrick, false);
-    [-20, -7, 7, 20].forEach(px => {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 25, 6), lvl >= 3 ? matGold : matBrick);
-      c.position.set(px, 17, 15);
-      buildingGroup.add(c);
-    });
-    // پنجره‌های ارسی بزرگ
+    [-20, -7, 7, 20].forEach(px => { const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 25, 6), lvl >= 3 ? matGold : matBrick); c.position.set(px, 17, 15); buildingGroup.add(c); });
     [-44, -22, 0, 22, 44].forEach(wx => addBox(10, 11, 2, wx, 19, 4.5, matWin, false));
 
-    // حوض فیروزه‌ای مستطیلی وسط حیاط + باغچه‌ها
     addBox(36, 3, 14, 0, 6.5, 20, matTurquoise, false);
     addBox(34, 2.5, 14, -44, 6, 20, matGarden, false);
     addBox(34, 2.5, 14, 44, 6, 20, matGarden, false);
 
     if (lvl >= 2) {
-      // سروهای حیاط + بادگیر بلند اعیانی
       [-44, 44].forEach(tx => { const t = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18, 6), matCypress); t.position.set(tx, 16, 20); buildingGroup.add(t); });
-      addBox(14, 24, 12, 46, 44, -18, matBrick, false);
-      addBox(17, 3, 15, 46, 57, -18, matMud, false);
+      addBox(14, 24, 12, 46, 44, -18, matBrick, false); addBox(17, 3, 15, 46, 57, -18, matMud, false);
     }
     if (lvl >= 3) {
-      // طبقه دوم شاه‌نشین + گنبد فیروزه‌ای کوچک
-      addBox(68, 18, 26, -8, 42, -14, matMud, true);
-      addBox(72, 3.5, 30, -8, 52, -14, matTurquoise, false);
+      addBox(68, 18, 26, -8, 42, -14, matMud, true); addBox(72, 3.5, 30, -8, 52, -14, matTurquoise, false);
       [-22, -8, 6].forEach(wx => addBox(9, 9, 2, wx, 42, -0.5, matWin, false));
       const dome = new THREE.Mesh(new THREE.SphereGeometry(13, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matTurquoise);
-      dome.position.set(-8, 53, -14);
-      buildingGroup.add(dome);
+      dome.position.set(-8, 53, -14); buildingGroup.add(dome);
     }
 
     if (isPreview) { root.userData.previewMats = previewMats; attachPlacementArrows(THREE, root, tilesW, tilesD); }
@@ -1036,20 +1064,18 @@ window.ABADINO_VILLAGE = (() => {
 
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
-    const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapToGrid(Math.max(unlockedMinX + 600, Math.min(unlockedMaxX - 600, rawX)));
-    const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapToGrid(Math.max(PAN_MIN_Z + 600, Math.min(PAN_MAX_Z - 600, rawZ)));
-    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, null, placementState.isRoad);
+    const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapForTiles(Math.max(unlockedMinX + 600, Math.min(unlockedMaxX - 600, rawX)), placementState.tilesW);
+    const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapForTiles(Math.max(PAN_MIN_Z + 600, Math.min(PAN_MAX_Z - 600, rawZ)), placementState.tilesD);
+    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, null);
 
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     placementState.mesh.position.set(snappedX, getTerrainHeightSafe(snappedX, snappedZ), snappedZ);
 
-    if (placementState.def.serviceRadius) {
-      showServiceRadiusOverlay(snappedX, snappedZ, placementState.def.serviceRadius);
-    }
+    if (placementState.def.serviceRadius) showServiceRadiusOverlay(snappedX, snappedZ, placementState.def.serviceRadius);
 
     const tintHex = valid ? 0x22c55e : 0xef4444;
     (placementState.mesh.userData.previewMats || []).forEach(m => {
-      m.emissive.setHex(tintHex); m.emissiveIntensity = valid ? 0.42 : 0.72; m.opacity = 0.7;
+      m.emissive.setHex(tintHex); m.emissiveIntensity = valid ? 0.35 : 0.72; m.opacity = 0.76;
     });
   }
 
@@ -1065,10 +1091,7 @@ window.ABADINO_VILLAGE = (() => {
     placementState.rotY = ((placementState.rotY || 0) + Math.PI * 0.5) % (Math.PI * 2);
     const body = placementState.mesh.getObjectByName("buildingBody");
     if (body) body.rotation.y = placementState.rotY;
-    // جابه‌جایی عرض و طول برای سازه‌های مستطیلی مثل خانه اعیانی ۴×۲
-    const tmp = placementState.tilesW;
-    placementState.tilesW = placementState.tilesD;
-    placementState.tilesD = tmp;
+    const tmp = placementState.tilesW; placementState.tilesW = placementState.tilesD; placementState.tilesD = tmp;
     updatePlacementPreviewPos(placementState.x, placementState.z);
   }
 
@@ -1078,7 +1101,6 @@ window.ABADINO_VILLAGE = (() => {
     return placementState.roadStart;
   }
 
-  // ساخت مسیر یکجا از مبدا تا مقصد
   function confirmRoadLine() {
     if (!placementState || !placementState.isRoad || !placementState.roadStart) return { ok: false, reason: "ابتدا نقطه مبدا را ثبت کنید" };
     const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
@@ -1087,31 +1109,19 @@ window.ABADINO_VILLAGE = (() => {
     let placedCount = 0;
 
     const tryPlaceAt = (px, pz) => {
-      if (!isPointBuildableSafe(px, pz, tilesW, tilesD, null, true)) return;
-      const bld = {
-        id: "rd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: Math.round(px), z: Math.round(pz)
-      };
-      list.push(bld);
+      const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD);
+      if (!isPointBuildableSafe(sx, sz, tilesW, tilesD, null)) return;
+      list.push({ id: "rd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: sx, z: sz });
       placedCount++;
     };
 
-    // حرکت افقی سپس عمودی (مسیر L شکل مرتب)
     const dirX = endX >= roadStart.x ? 1 : -1;
-    for (let cx = roadStart.x; dirX > 0 ? cx <= endX : cx >= endX; cx += dirX * step) {
-      tryPlaceAt(cx, roadStart.z);
-    }
+    for (let cx = roadStart.x; dirX > 0 ? cx <= endX : cx >= endX; cx += dirX * step) tryPlaceAt(cx, roadStart.z);
     const dirZ = endZ >= roadStart.z ? 1 : -1;
-    for (let cz = roadStart.z; dirZ > 0 ? cz <= endZ : cz >= endZ; cz += dirZ * step) {
-      tryPlaceAt(endX, cz);
-    }
+    for (let cz = roadStart.z; dirZ > 0 ? cz <= endZ : cz >= endZ; cz += dirZ * step) tryPlaceAt(endX, cz);
 
     placementState.roadStart = null;
-    if (placedCount > 0) {
-      savePlacedBuildingsList(list);
-      restorePlacedBuildings();
-      return { ok: true, count: placedCount };
-    }
+    if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
     return { ok: false, reason: "هیچ قطعه راه جدیدی در این مسیر قابل ساخت نبود" };
   }
 
@@ -1127,10 +1137,10 @@ window.ABADINO_VILLAGE = (() => {
     if (!mesh) return false;
     scene.add(mesh);
 
-    const startX = isFixed ? DAROL_FIXED_X : snapToGrid(Math.abs(targetX) < 4000 ? targetX : 0);
-    const startZ = isFixed ? DAROL_FIXED_Z : snapToGrid(isRoad ? -180 : (Math.abs(targetZ) > 300 && Math.abs(targetZ) < 4000 ? targetZ : -360));
+    const startX = isFixed ? DAROL_FIXED_X : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 360, tw);
+    const startZ = isFixed ? DAROL_FIXED_Z : snapForTiles(isRoad ? -(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5) : -(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
     desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, isFixed ? 1650 : (isRoad ? 900 : 720));
+    targetCamDist = Math.min(targetCamDist, isFixed ? 1550 : (isRoad ? 760 : 680));
 
     placementState = { def: buildingDef, isFixed, isRoad, roadStart: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody");
@@ -1148,17 +1158,13 @@ window.ABADINO_VILLAGE = (() => {
     const newBld = {
       id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)),
       type: def.type, name: def.name || "سازه",
-      level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x: Math.round(x), z: Math.round(z),
-      serviceRadius: def.serviceRadius || 0
+      level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0
     };
     if (!isReloc && !isRoad) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
 
-    const list = loadSavedPlacedBuildings();
-    list.push(newBld);
-    savePlacedBuildingsList(list);
+    const list = loadSavedPlacedBuildings(); list.push(newBld); savePlacedBuildingsList(list);
     restorePlacedBuildings();
 
-    // در حالت راه‌سازی، حالت جانمایی بسته نمی‌شود و یک خانه جلو می‌رود تا بازیکن راحت ادامه دهد
     if (isRoad) {
       const step = def.type === "road_big" ? 6 : 1;
       nudgePlacement(0, -step);
@@ -1353,6 +1359,9 @@ window.ABADINO_VILLAGE = (() => {
 
     applyGraphicsQuality(graphicsQuality);
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
+
+    // جایگزینی راه اصلی ۶ کاشی با رنگ خاکی طبیعی پررنگ‌تر
+    buildTiledMainRoad(THREE);
 
     if (window.ABADINO_WILDLIFE) {
       try {
