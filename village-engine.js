@@ -1,7 +1,7 @@
 /* =========================================================
-   آبادینو | موتور مکمل سازه‌ها، بافت‌ها، فلش‌ها و راه‌سازی (village-engine.js)
-   - نگهداری بافت‌ها، مدل‌های سه‌بعدی، فلش‌های سبز پررنگ مات و منطق راه‌سازی/اتصال
-   - هماهنگ با رنگ‌و‌لعاب گرم و لطیف دشت و راه‌ها
+   آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌ها (village-engine.js)
+   - حذف کامل فلش‌های سبز دور سازه‌ها
+   - راه‌های سه‌بعدی برجسته با لبه گرم و سنگریزه‌های ریز (دقیقاً سبک کاریز)
    ========================================================= */
 
 window.ABADINO_VILLAGE_ENGINE = (() => {
@@ -85,24 +85,38 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  // بافت راه خاکی گرم و مشخص (هماهنگ با محیط کاه‌گلی لطیف بدون قهوه‌ای تیره)
+  // بافت رویه راه دقیقاً شبیه کاریز: رنگ خاکی-عسلی روشن با سنگریزه‌های ریز روشن و درز ظریف کاشی
   function createRoadTileCanvas() {
     const c = document.createElement("canvas");
     c.width = 128; c.height = 128;
     const ctx = c.getContext("2d");
 
-    ctx.fillStyle = "#b8965a";
+    ctx.fillStyle = "#d3a86b";
     ctx.fillRect(0, 0, 128, 128);
 
-    for (let i = 0; i < 360; i++) {
+    // بافت بسیار ملایم
+    for (let i = 0; i < 65; i++) {
       const x = Math.random() * 128;
       const y = Math.random() * 128;
-      const r = 1 + Math.random() * 2;
-      ctx.fillStyle = Math.random() > 0.5 ? "rgba(138, 104, 52, 0.24)" : "rgba(232, 206, 152, 0.22)";
+      const r = 1.5 + Math.random() * 2.5;
+      ctx.fillStyle = Math.random() > 0.5 ? "rgba(182, 134, 72, 0.28)" : "rgba(232, 200, 146, 0.25)";
       ctx.fillRect(x, y, r, r);
     }
 
-    ctx.strokeStyle = "rgba(128, 96, 48, 0.28)";
+    // سنگریزه‌های ریز روشن روی سطح راه (دقیقاً مثل کاریز)
+    const pebbles = [
+      [26, 30, 3.2], [92, 24, 2.6], [64, 58, 3.0], [32, 92, 2.8],
+      [98, 86, 3.4], [52, 102, 2.2], [80, 44, 2.4], [18, 66, 2.5]
+    ];
+    pebbles.forEach(([px, py, pr]) => {
+      ctx.fillStyle = "rgba(246, 224, 182, 0.78)";
+      ctx.beginPath();
+      ctx.ellipse(px, py, pr, pr * 0.7, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // درز ظریف بین کاشی‌های راه
+    ctx.strokeStyle = "rgba(120, 82, 38, 0.42)";
     ctx.lineWidth = 3;
     ctx.strokeRect(1.5, 1.5, 125, 125);
     return c;
@@ -232,60 +246,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return tex;
   }
 
-  // فلش سه‌بعدی لبه‌گرد و برجسته (سبز پررنگ مات — بدون شفافیت)
-  function createModern3DArrow(THREE, dx, dz) {
-    const arrowGroup = new THREE.Group();
-    const shape = new THREE.Shape();
-    shape.moveTo(-6, -24);
-    shape.quadraticCurveTo(-6, -29, 0, -29);
-    shape.quadraticCurveTo(6, -29, 6, -24);
-    shape.lineTo(6, 4);
-    shape.lineTo(18, -8);
-    shape.quadraticCurveTo(22, -12, 26, -8);
-    shape.quadraticCurveTo(29, -4, 25, 0);
-    shape.lineTo(3, 22);
-    shape.quadraticCurveTo(0, 25, -3, 22);
-    shape.lineTo(-25, 0);
-    shape.quadraticCurveTo(-29, -4, -26, -8);
-    shape.quadraticCurveTo(-22, -12, -18, -8);
-    shape.lineTo(-6, 4);
-    shape.closePath();
-
-    const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 7, bevelEnabled: true, bevelThickness: 2.8, bevelSize: 2.2, bevelSegments: 4
-    });
-    extrudeGeo.rotateX(Math.PI * 0.5);
-    extrudeGeo.center();
-
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x15803d, emissive: 0x14532d, emissiveIntensity: 0.35,
-      roughness: 0.28, metalness: 0.12, transparent: false, opacity: 1.0
-    });
-    const mesh = new THREE.Mesh(extrudeGeo, mat);
-    mesh.userData = { nudgeDir: { dx, dz } };
-    arrowGroup.add(mesh);
-    arrowGroup.userData = { nudgeDir: { dx, dz } };
-    return arrowGroup;
-  }
-
-  function attachPlacementArrows(THREE, root, tilesW, tilesD) {
-    const fw = tilesW * GRID_SIZE, fd = tilesD * GRID_SIZE;
-    const arrowsGroup = new THREE.Group();
-    arrowsGroup.name = "placementArrows";
-    [
-      { dx: 0, dz: -1, x: 0, z: -(fd * 0.5 + 34), rotY: Math.PI },
-      { dx: 0, dz: 1,  x: 0, z: (fd * 0.5 + 34),  rotY: 0 },
-      { dx: 1, dz: 0,  x: (fw * 0.5 + 34), z: 0,  rotY: Math.PI * 0.5 },
-      { dx: -1, dz: 0, x: -(fw * 0.5 + 34), z: 0, rotY: -Math.PI * 0.5 }
-    ].forEach(cfg => {
-      const arr = createModern3DArrow(THREE, cfg.dx, cfg.dz);
-      arr.position.set(cfg.x, 12, cfg.z);
-      arr.rotation.y = cfg.rotY;
-      arrowsGroup.add(arr);
-    });
-    root.add(arrowsGroup);
-  }
-
   function createSingleWorker(THREE) {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
     const tunicMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.8 });
@@ -350,19 +310,31 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return g;
   }
 
+  // سازنده راه تکی (۱×۱) و جاده کاروان‌رو (۶×۶) دقیقاً به سبک کاریز (برجسته با لبه کناری قهوه‌ای گرم)
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
-    const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE;
-    const mat = new THREE.MeshStandardMaterial({
-      map: getDirtRoadTexture(THREE, tilesW, tilesD), roughness: 0.92, metalness: 0.02,
-      transparent: isPreview, opacity: isPreview ? 0.78 : 1.0,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.6;
+
+    const topMat = new THREE.MeshStandardMaterial({
+      map: getDirtRoadTexture(THREE, tilesW, tilesD),
+      roughness: 0.88, metalness: 0.02,
+      transparent: isPreview, opacity: isPreview ? 0.78 : 1.0
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-    plane.rotation.x = -Math.PI * 0.5; plane.position.set(0, 0.48, 0); plane.receiveShadow = !isPreview;
-    buildingGroup.add(plane);
-    if (isPreview) { root.userData.previewMats = [mat]; attachPlacementArrows(THREE, root, tilesW, tilesD); }
+    const sideMat = new THREE.MeshStandardMaterial({
+      color: 0x8b6236,
+      roughness: 0.9, metalness: 0.02,
+      transparent: isPreview, opacity: isPreview ? 0.78 : 1.0
+    });
+
+    const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materials);
+    slab.position.set(0, h * 0.5, 0);
+    slab.receiveShadow = !isPreview;
+    slab.castShadow = !isPreview;
+    buildingGroup.add(slab);
+
+    if (isPreview) root.userData.previewMats = [topMat, sideMat];
     return root;
   }
 
@@ -571,7 +543,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       addBox(9, 18, 8, 18, 37, -18, matBrick, false); addBox(11, 2.5, 9, 18, 47, -18, matMud, false);
     }
 
-    if (isPreview) { root.userData.previewMats = previewMats; attachPlacementArrows(THREE, root, tilesW, tilesD); }
+    if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
@@ -630,7 +602,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       dome.position.set(-8, 53, -14); buildingGroup.add(dome);
     }
 
-    if (isPreview) { root.userData.previewMats = previewMats; attachPlacementArrows(THREE, root, tilesW, tilesD); }
+    if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
@@ -643,40 +615,30 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return null;
   }
 
+  // راه اصلی ۶ کاشی (هم‌ارتفاع و هم‌رنگ با راه‌های کاریز، با لبه برجسته)
   function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn) {
     if (!scene) return;
     const roadLen = 100000;
-    const roadW = MAIN_ROAD_TILES * GRID_SIZE;
+    const roadW = MAIN_ROAD_TILES * GRID_SIZE; // 216
+    const h = 2.6;
     const tilesAlongX = Math.round(roadLen / GRID_SIZE);
     const tex = (typeof getDirtRoadTexFn === "function") ? getDirtRoadTexFn(tilesAlongX, MAIN_ROAD_TILES) : getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
 
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex, roughness: 0.92, metalness: 0.02,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    });
+    const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x8b6236, roughness: 0.9, metalness: 0.02 });
+    const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 
-    const geo = new THREE.PlaneGeometry(roadLen, roadW, 120, 1);
-    geo.rotateX(-Math.PI * 0.5);
-    const roadMesh = new THREE.Mesh(geo, mat);
-    roadMesh.position.set(0, 0.45, 0);
+    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(roadLen, h, roadW), materials);
+    roadMesh.position.set(0, h * 0.5, 0);
     roadMesh.receiveShadow = true;
-    roadMesh.renderOrder = 1;
     roadMesh.name = "abadinoMainTiledRoad";
     scene.add(roadMesh);
   }
 
   return {
-    GRID_SIZE,
-    MAIN_ROAD_TILES,
-    MAIN_ROAD_HALF_W,
-    snapToGrid,
-    snapForTiles,
-    isRoadType,
-    getSavedBuildings,
-    isConnectedToMainRoad,
-    getDirtRoadTexture,
-    createBuildingMeshByType,
-    createConstructionOverlay,
-    buildTiledMainRoad
+    GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W,
+    snapToGrid, snapForTiles, isRoadType, getSavedBuildings,
+    isConnectedToMainRoad, getDirtRoadTexture,
+    createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
