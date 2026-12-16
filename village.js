@@ -1,8 +1,8 @@
 /* =========================================================
-   آبادینو | موتور صحنه سه‌بعدی + شبکه ۶۰×۶۰ + دارالحکومه ۱۲×۱۲ با ۱۵ سطح (village.js)
-   - عکس امام خامنه‌ای (سمت راست) و امام خمینی (سمت چپ) روی سردر دروازه اصلی و روبه‌رویی
-   - پرچم ایران با حرکت موج‌دار در باد روی برج‌ها و عمارت
-   - تطابق ۱۰۰٪ ابعاد سازه‌ها با مربع‌های شبکه (بدون بیرون‌زدگی) + عکس‌برداری واقعی سطح ۱ برای منو
+   آبادینو | موتور صحنه سه‌بعدی + دارالحکومه ۱۲×۱۲ با دروازه گنبدی و پیکان‌های سه‌بعدی (village.js)
+   - دروازه‌های گنبدی‌شکل با عکس آقا مجتبی (بالا وسط)، امام خامنه‌ای (راست) و امام خمینی (چپ)
+   - حذف شبکه سفید در حالت جانمایی + رنگ سبز/قرمز نیمه‌شفاف روی خود سازه (سبک کلش)
+   - ۴ پیکان سه‌بعدی بزرگ، مدرن و سبز نیمه‌شفاف با قابلیت کلیک مستقیم برای جابه‌جایی دقیق
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -24,7 +24,6 @@ window.ABADINO_VILLAGE = (() => {
   let graphicsQuality = "balanced";
   let currentPixelRatio = 1.2;
 
-  // مربع‌های کوچک‌تر برای دقت بالا و جاده‌سازی ۱×۱ در آینده
   const GRID_SIZE = 60;
   let gridLinesMesh = null;
   let lastGridCenterX = 999999;
@@ -79,10 +78,10 @@ window.ABADINO_VILLAGE = (() => {
 
   let placementState = null;
 
-  // کش بافت‌ها و پیش‌نمایش‌های سه‌بعدی
   let cachedIranFlagTex = null;
   let cachedKhameneiTex = null;
   let cachedKhomeiniTex = null;
+  let cachedMojtabaTex = null;
   const previewImageCache = {};
 
   let ambCtx = null;
@@ -114,16 +113,12 @@ window.ABADINO_VILLAGE = (() => {
     c.width = 128;
     c.height = 84;
     const ctx = c.getContext("2d");
-    // سبز
     ctx.fillStyle = "#239f40";
     ctx.fillRect(0, 0, 128, 28);
-    // سفید
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 28, 128, 28);
-    // قرمز
     ctx.fillStyle = "#da0000";
     ctx.fillRect(0, 56, 128, 28);
-    // نشان مرکزی پرچم ایران
     ctx.fillStyle = "#da0000";
     ctx.beginPath();
     ctx.arc(64, 42, 8.5, 0, Math.PI * 2);
@@ -143,10 +138,12 @@ window.ABADINO_VILLAGE = (() => {
   function getPortraitTexture(THREE, fileName) {
     if (fileName === "khamenei.jpg" && cachedKhameneiTex) return cachedKhameneiTex;
     if (fileName === "khomeini.jpg" && cachedKhomeiniTex) return cachedKhomeiniTex;
+    if (fileName === "mojtaba.jpg" && cachedMojtabaTex) return cachedMojtabaTex;
     const loader = new THREE.TextureLoader();
     const tex = loader.load(fileName);
     if (fileName === "khamenei.jpg") cachedKhameneiTex = tex;
-    else cachedKhomeiniTex = tex;
+    else if (fileName === "khomeini.jpg") cachedKhomeiniTex = tex;
+    else if (fileName === "mojtaba.jpg") cachedMojtabaTex = tex;
     return tex;
   }
 
@@ -217,24 +214,18 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(distV, distH) * 1.04));
   }
 
-  // شبکه مربع‌بندی ۶۰×۶۰ کم‌رنگ روی زمین (محو در نمای دور، بدون کوه و رودخانه)
+  // شبکه مربع‌بندی زمین (در حالت جانمایی کاملاً مخفی می‌شود)
   function updateGroundGrid() {
     if (!scene || !THREE_LIB) return;
 
-    const showDist = placementState ? 8500 : 4400;
-    if (camDist > showDist) {
+    if (placementState || camDist > 4400) {
       if (gridLinesMesh) gridLinesMesh.visible = false;
       return;
     }
 
-    const focusX = placementState ? placementState.x : targetX;
-    const focusZ = placementState ? placementState.z : targetZ;
-    const cx = snapToGrid(focusX);
-    const cz = snapToGrid(focusZ);
-
-    const opacityFactor = placementState
-      ? 0.25
-      : Math.max(0, Math.min(0.16, (1 - (camDist - 1000) / 3400) * 0.16));
+    const cx = snapToGrid(targetX);
+    const cz = snapToGrid(targetZ);
+    const opacityFactor = Math.max(0, Math.min(0.14, (1 - (camDist - 1000) / 3400) * 0.14));
 
     if (!gridLinesMesh) {
       const mat = new THREE_LIB.LineBasicMaterial({
@@ -289,18 +280,57 @@ window.ABADINO_VILLAGE = (() => {
     gridLinesMesh.geometry = geo;
   }
 
+  // ساخت یک پیکان سه‌بعدی مدرن، بزرگ و سبز نیمه‌شفاف
+  function createModern3DArrow(THREE, dx, dz) {
+    const arrowGroup = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x16a34a,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.82
+    });
+
+    // بدنه (ساقه) پیکان
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(36, 16, 66), mat);
+    shaft.position.set(0, 0, -28);
+    shaft.userData = { nudgeDir: { dx, dz } };
+
+    // نوک پیکان سه‌بعدی
+    const head = new THREE.Mesh(new THREE.ConeGeometry(46, 74, 4), mat);
+    head.rotation.x = Math.PI * 0.5;
+    head.rotation.y = Math.PI * 0.25;
+    head.position.set(0, 0, 36);
+    head.userData = { nudgeDir: { dx, dz } };
+
+    arrowGroup.add(shaft, head);
+    arrowGroup.userData = { nudgeDir: { dx, dz } };
+    return arrowGroup;
+  }
+
   // =========================================================
-  // سازنده مدل سه‌بعدی باشکوه «دارالحکومه» (دقیقاً ۱۲×۱۲ مربع = ۷۲۰×۷۲۰ بدون بیرون‌زدگی)
+  // سازنده مدل سه‌بعدی باشکوه «دارالحکومه» (۱۲×۱۲، دروازه گنبدی + ۳ تصویر + پرچم ایران)
   // =========================================================
   function createDarolHokomehMesh(THREE, level = 1, isPreview = false, tilesW = 12, tilesD = 12, skipFlagAnim = false) {
     const lvl = Math.max(1, Math.min(15, Number(level) || 1));
     const root = new THREE.Group();
-    const opacity = isPreview ? 0.76 : 1.0;
-    const transparent = isPreview;
+    const buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody";
+    root.add(buildingGroup);
 
-    const mkMat = (color, opts = {}) => new THREE.MeshStandardMaterial(Object.assign({
-      color, roughness: 0.82, metalness: 0.08, transparent, opacity
-    }, opts));
+    const opacity = isPreview ? 0.68 : 1.0;
+    const transparent = isPreview;
+    const previewMats = [];
+
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({
+        color, roughness: 0.82, metalness: 0.08, transparent, opacity
+      }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
 
     const stoneCol = lvl >= 15 ? 0xe5dfd3 : (lvl >= 10 ? 0xb9aa92 : 0x9b8b76);
     const paveCol = lvl >= 12 ? 0xf2e4ca : 0xe4cea8;
@@ -322,44 +352,35 @@ window.ABADINO_VILLAGE = (() => {
     const matCypress = mkMat(0x1f5c2e, { roughness: 0.85 });
     const matFlame = mkMat(0xffa928, { emissive: 0xff6b00, emissiveIntensity: 1.5, roughness: 0.2 });
 
-    // بافت پرچم ایران و بنرهای تصاویر
     const iranFlagMat = new THREE.MeshStandardMaterial({
-      map: getIranFlagTexture(THREE),
-      roughness: 0.55,
-      side: THREE.DoubleSide,
-      transparent,
-      opacity
+      map: getIranFlagTexture(THREE), roughness: 0.55, side: THREE.DoubleSide, transparent, opacity
     });
     const khameneiMat = new THREE.MeshBasicMaterial({
-      map: getPortraitTexture(THREE, "khamenei.jpg"),
-      side: THREE.DoubleSide,
-      transparent,
-      opacity
+      map: getPortraitTexture(THREE, "khamenei.jpg"), side: THREE.DoubleSide, transparent, opacity
     });
     const khomeiniMat = new THREE.MeshBasicMaterial({
-      map: getPortraitTexture(THREE, "khomeini.jpg"),
-      side: THREE.DoubleSide,
-      transparent,
-      opacity
+      map: getPortraitTexture(THREE, "khomeini.jpg"), side: THREE.DoubleSide, transparent, opacity
+    });
+    const mojtabaMat = new THREE.MeshBasicMaterial({
+      map: getPortraitTexture(THREE, "mojtaba.jpg"), side: THREE.DoubleSide, transparent, opacity
     });
 
     const addBox = (w, h, d, x, y, z, mat) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       m.position.set(x, y, z);
       if (!isPreview) { m.castShadow = true; m.receiveShadow = true; }
-      root.add(m);
+      buildingGroup.add(m);
       return m;
     };
 
-    // ۱. سکوی سنگی دقیقاً به اندازه ۱۲×۱۲ مربع (۷۲۰×۷۲۰) بدون هیچ بیرون‌زدگی
-    const fullSize = tilesW * GRID_SIZE; // 720
+    // ۱. سکوی سنگی دقیقاً به اندازه ۱۲×۱۲ مربع (۷۲۰×۷۲۰)
+    const fullSize = tilesW * GRID_SIZE;
     addBox(fullSize, 24, fullSize, 0, 12, 0, matStone);
     addBox(fullSize - 44, 4, fullSize - 44, 0, 26, 0, matCourtyard);
-    // سنگ‌فرش صلیبی چهارباغ
     addBox(86, 2.5, fullSize - 60, 0, 28.5, 0, matPath);
     addBox(fullSize - 60, 2.5, 86, 0, 28.5, 0, matPath);
 
-    // ۲. دیوارهای حصار دور حیاط (دقیقاً داخل محدوده ±۳۲۲)
+    // ۲. دیوارهای حصار دور حیاط
     const wallH = lvl >= 10 ? 68 : (lvl >= 6 ? 58 : 50);
     const wallY = 28 + wallH * 0.5;
     const wallT = 22;
@@ -369,9 +390,7 @@ window.ABADINO_VILLAGE = (() => {
     [-halfW, halfW].forEach(zPos => {
       addBox(segLen, wallH, wallT, -195, wallY, zPos, matMudBrick);
       addBox(segLen, wallH, wallT, 195, wallY, zPos, matMudBrick);
-      [-268, -195, -122, 122, 195, 268].forEach(px => {
-        addBox(14, wallH + 3, wallT + 6, px, wallY, zPos, matBrick);
-      });
+      [-268, -195, -122, 122, 195, 268].forEach(px => addBox(14, wallH + 3, wallT + 6, px, wallY, zPos, matBrick));
       if (lvl >= 3) {
         const capMat = lvl >= 14 ? matGold : matBrick;
         for (let cx = -286; cx <= -104; cx += 28) addBox(15, 13, wallT + 2, cx, wallY + wallH * 0.5 + 6, zPos, capMat);
@@ -382,9 +401,7 @@ window.ABADINO_VILLAGE = (() => {
     [-halfW, halfW].forEach(xPos => {
       addBox(wallT, wallH, segLen, xPos, wallY, -195, matMudBrick);
       addBox(wallT, wallH, segLen, xPos, wallY, 195, matMudBrick);
-      [-268, -195, -122, 122, 195, 268].forEach(pz => {
-        addBox(wallT + 6, wallH + 3, 14, xPos, wallY, pz, matBrick);
-      });
+      [-268, -195, -122, 122, 195, 268].forEach(pz => addBox(wallT + 6, wallH + 3, 14, xPos, wallY, pz, matBrick));
       if (lvl >= 3) {
         const capMat = lvl >= 14 ? matGold : matBrick;
         for (let cz = -286; cz <= -104; cz += 28) addBox(wallT + 2, 13, 15, xPos, wallY + wallH * 0.5 + 6, cz, capMat);
@@ -392,105 +409,117 @@ window.ABADINO_VILLAGE = (() => {
       }
     });
 
-    // تابع نصب پرچم ایران با انیمیشن باد
     const addIranFlag = (fx, fy, fz, scale = 1) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.8 * scale, 1.8 * scale, 48 * scale, 6), matGold);
       pole.position.set(fx, fy + 24 * scale, fz);
-      root.add(pole);
+      buildingGroup.add(pole);
       const cloth = new THREE.Mesh(new THREE.PlaneGeometry(36 * scale, 22 * scale, 4, 1), iranFlagMat);
       cloth.position.set(fx + 18 * scale, fy + 36 * scale, fz);
-      root.add(cloth);
+      buildingGroup.add(cloth);
       if (!isPreview && !skipFlagAnim) animatedFlags.push({ mesh: cloth, phase: Math.random() * 6.28 });
     };
 
-    // ۳. چهار برج دیده‌بانی بزرگ در چهار گوشه (کاملاً داخل ۳۶۰±) + پرچم ایران روی هر ۴ برج
+    // ۳. چهار برج دیده‌بانی گوشه‌ها + پرچم ایران روی هر ۴ برج
     const towerH = lvl >= 10 ? 152 : (lvl >= 7 ? 134 : 118);
     const towerCoords = [[-322, -322], [322, -322], [-322, 322], [322, 322]];
     towerCoords.forEach(([tx, tz]) => {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(34, 37, 26, 12), matStone);
       base.position.set(tx, 30, tz);
-      root.add(base);
+      buildingGroup.add(base);
 
       const body = new THREE.Mesh(new THREE.CylinderGeometry(30, 35, towerH, 12), matMudBrick);
       body.position.set(tx, 36 + towerH * 0.5, tz);
       if (!isPreview) { body.castShadow = true; body.receiveShadow = true; }
-      root.add(body);
+      buildingGroup.add(body);
 
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(36, 31, 22, 12), lvl >= 10 ? matGold : matBrick);
       crown.position.set(tx, 36 + towerH + 9, tz);
       if (!isPreview) crown.castShadow = true;
-      root.add(crown);
+      buildingGroup.add(crown);
 
-      // پرچم ایران روی هر ۴ برج
       addIranFlag(tx, 36 + towerH + 18, tz, 1.0);
 
       if (lvl >= 7) {
         const flame = new THREE.Mesh(new THREE.ConeGeometry(9, 22, 7), matFlame);
         flame.position.set(tx, 36 + towerH + 28, tz);
-        root.add(flame);
+        buildingGroup.add(flame);
       }
     });
 
-    // ۴. چهار دروازه باشکوه + نصب عکس امام خامنه‌ای (راست) و امام خمینی (چپ) روی دروازه اصلی و روبه‌رویی
+    // ۴. چهار دروازه گنبدی‌شکل + ۳ تصویر روی سردر دروازه اصلی و روبه‌رویی
     const buildGate = (gx, gz, rotY, hasPortraits) => {
       const g = new THREE.Group();
       g.position.set(gx, 26, gz);
       g.rotation.y = rotY;
-      const gH = hasPortraits ? (lvl >= 8 ? 120 : 102) : 84;
-      const gW = hasPortraits ? 132 : 104;
+      const gH = hasPortraits ? (lvl >= 8 ? 116 : 98) : 84;
+      const gW = hasPortraits ? 138 : 106;
 
       const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(30, gH, 34), matBrick);
       leftPillar.position.set(-gW * 0.5 + 15, gH * 0.5, 0);
       const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(30, gH, 34), matBrick);
       rightPillar.position.set(gW * 0.5 - 15, gH * 0.5, 0);
-      const topArch = new THREE.Mesh(new THREE.BoxGeometry(gW + 10, 28, 36), matBrick);
-      topArch.position.set(0, gH - 9, 0);
-      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 58, gH * 0.58, 8), matDarkWood);
-      doorWood.position.set(0, gH * 0.29, 0);
+      const topArch = new THREE.Mesh(new THREE.BoxGeometry(gW + 10, 26, 36), matBrick);
+      topArch.position.set(0, gH - 8, 0);
+      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 60, gH * 0.56, 8), matDarkWood);
+      doorWood.position.set(0, gH * 0.28, 0);
 
-      [leftPillar, rightPillar, topArch, doorWood].forEach(mesh => {
+      // سردر گنبدی‌شکل بالای دروازه
+      const gateDome = new THREE.Mesh(
+        new THREE.SphereGeometry(gW * 0.34, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        lvl >= 12 ? matGold : matTurquoise
+      );
+      gateDome.position.set(0, gH + 4, 0);
+      const gateFinial = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18, 8), matGold);
+      gateFinial.position.set(0, gH + gW * 0.34 + 10, 0);
+
+      [leftPillar, rightPillar, topArch, doorWood, gateDome, gateFinial].forEach(mesh => {
         if (!isPreview) { mesh.castShadow = true; mesh.receiveShadow = true; }
         g.add(mesh);
       });
 
       if (lvl >= 4) {
-        const tileBand = new THREE.Mesh(new THREE.BoxGeometry(gW - 10, 12, 38), lvl >= 12 ? matGold : matTurquoise);
-        tileBand.position.set(0, gH - 9, 0);
+        const tileBand = new THREE.Mesh(new THREE.BoxGeometry(gW - 10, 11, 38), lvl >= 12 ? matGold : matTurquoise);
+        tileBand.position.set(0, gH - 8, 0);
         g.add(tileBand);
       }
 
-      // بنرهای تصاویر روی سردر دروازه اصلی (جنوب) و دروازه روبه‌رویی (شمال)
       if (hasPortraits) {
         const frameMat = lvl >= 10 ? matGold : matDarkWood;
+
         // سمت چپ: امام خمینی (ره)
         const frameL = new THREE.Mesh(new THREE.BoxGeometry(26, 38, 2), frameMat);
-        frameL.position.set(-gW * 0.5 + 15, gH * 0.54, 18);
+        frameL.position.set(-gW * 0.5 + 15, gH * 0.52, 18);
         const picL = new THREE.Mesh(new THREE.PlaneGeometry(22, 34), khomeiniMat);
-        picL.position.set(-gW * 0.5 + 15, gH * 0.54, 19.3);
+        picL.position.set(-gW * 0.5 + 15, gH * 0.52, 19.3);
 
         // سمت راست: امام خامنه‌ای
         const frameR = new THREE.Mesh(new THREE.BoxGeometry(26, 38, 2), frameMat);
-        frameR.position.set(gW * 0.5 - 15, gH * 0.54, 18);
+        frameR.position.set(gW * 0.5 - 15, gH * 0.52, 18);
         const picR = new THREE.Mesh(new THREE.PlaneGeometry(22, 34), khameneiMat);
-        picR.position.set(gW * 0.5 - 15, gH * 0.54, 19.3);
+        picR.position.set(gW * 0.5 - 15, gH * 0.52, 19.3);
 
-        g.add(frameL, picL, frameR, picR);
+        // بالا و وسط سردر گنبدی: آقا مجتبی
+        const frameC = new THREE.Mesh(new THREE.BoxGeometry(30, 40, 2.5), matGold);
+        frameC.position.set(0, gH + 14, 20);
+        const picC = new THREE.Mesh(new THREE.PlaneGeometry(25, 35), mojtabaMat);
+        picC.position.set(0, gH + 14, 21.6);
+
+        g.add(frameL, picL, frameR, picR, frameC, picC);
       }
 
-      root.add(g);
+      buildingGroup.add(g);
     };
 
-    buildGate(0, halfW, 0, true);           // دروازه اصلی (جنوب) با تصاویر
-    buildGate(0, -halfW, Math.PI, true);    // دروازه روبه‌رویی (شمال) با تصاویر
+    buildGate(0, halfW, 0, true);
+    buildGate(0, -halfW, Math.PI, true);
     buildGate(halfW, 0, Math.PI * 0.5, false);
     buildGate(-halfW, 0, -Math.PI * 0.5, false);
 
-    // ۵. عمارت مرکزی بسیار بزرگ و پرجزئیات وسط حیاط
+    // ۵. عمارت مرکزی بزرگ وسط حیاط
     addBox(300, 18, 232, 0, 37, -44, matStone);
     addBox(146, 8, 24, 0, 32, 82, matStone);
     addBox(164, 6, 20, 0, 28, 98, matStone);
 
-    // بدنه اصلی همکف و حجره‌های جانبی
     addBox(236, 66, 154, 0, 79, -56, matMudBrick);
     addBox(64, 56, 124, -146, 74, -46, matBrick);
     addBox(64, 56, 124, 146, 74, -46, matBrick);
@@ -500,7 +529,6 @@ window.ABADINO_VILLAGE = (() => {
       addBox(68, 7, 128, 146, 104, -46, lvl >= 14 ? matGold : matTurquoise);
     }
 
-    // ایوان ستون‌دار باشکوه با ۶ ستون و سرستون
     addBox(206, 12, 56, 0, 108, 44, matBrick);
     [-82, -50, -18, 18, 50, 82].forEach(px => {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 8, 60, 10), lvl >= 12 ? matGold : matDarkWood);
@@ -508,21 +536,19 @@ window.ABADINO_VILLAGE = (() => {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(17, 8, 17), lvl >= 12 ? matGold : matBrick);
       cap.position.set(px, 104, 60);
       if (!isPreview) col.castShadow = true;
-      root.add(col, cap);
+      buildingGroup.add(col, cap);
     });
 
     [-64, -22, 22, 64].forEach(wx => addBox(22, 28, 5, wx, 76, 23, matWindowGlow));
     addBox(22, 24, 5, -146, 74, 18, matWindowGlow);
     addBox(22, 24, 5, 146, 74, 18, matWindowGlow);
 
-    // سطح ۵: طبقه دوم (تالار شاه‌نشین)
     if (lvl >= 5) {
       addBox(166, 54, 114, 0, 139, -56, matMudBrick);
       addBox(176, 9, 124, 0, 168, -56, lvl >= 12 ? matGold : matTurquoise);
       [-52, 0, 52].forEach(wx => addBox(24, 28, 5, wx, 138, 3, matWindowGlow));
     }
 
-    // سطح ۶ و ۹: بادگیر سنتی و بادگیر دوقلو
     if (lvl >= 6) {
       addBox(34, 86, 28, 76, 154, -110, matBrick);
       addBox(42, 9, 34, 76, 200, -110, matMudBrick);
@@ -532,7 +558,6 @@ window.ABADINO_VILLAGE = (() => {
       addBox(42, 9, 34, -76, 200, -110, matMudBrick);
     }
 
-    // سطح ۸، ۱۳ و ۱۵: گنبد فیروزه‌ای -> گنبد زرین -> هاله طلایی
     if (lvl >= 8) {
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(50, 52, 16, 16), matBrick);
       drum.position.set(0, 178, -56);
@@ -541,35 +566,34 @@ window.ABADINO_VILLAGE = (() => {
       const finial = new THREE.Mesh(new THREE.ConeGeometry(6.5, 34, 8), matGold);
       finial.position.set(0, 246, -56);
       if (!isPreview) dome.castShadow = true;
-      root.add(drum, dome, finial);
+      buildingGroup.add(drum, dome, finial);
 
       if (lvl >= 15) {
         const crownRing = new THREE.Mesh(new THREE.TorusGeometry(52, 4.5, 8, 28), matGold);
         crownRing.rotation.x = Math.PI * 0.5;
         crownRing.position.set(0, 186, -56);
-        root.add(crownRing);
+        buildingGroup.add(crownRing);
       }
     }
 
-    // پرچم ایران روی بام عمارت
     const flagY = lvl >= 5 ? 170 : 112;
     addIranFlag(-78, flagY, -2, 0.9);
     addIranFlag(78, flagY, -2, 0.9);
 
-    // ۶. حوض هشت‌ضلعی بزرگ وسط حیاط + فواره + فانوس‌ها + ۴ باغچه چهارباغ
+    // ۶. حوض هشت‌ضلعی وسط حیاط + چهارباغ
     const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(62, 66, 12, 8), matStone);
     poolRim.position.set(0, 32, 182);
-    root.add(poolRim);
+    buildingGroup.add(poolRim);
     const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(54, 54, 13, 8), matTurquoise);
     poolWater.position.set(0, 33, 182);
-    root.add(poolWater);
+    buildingGroup.add(poolWater);
 
     if (lvl >= 11) {
       const fBase = new THREE.Mesh(new THREE.CylinderGeometry(12, 16, 16, 8), matStone);
       fBase.position.set(0, 40, 182);
       const jet = new THREE.Mesh(new THREE.CylinderGeometry(4, 8, 30, 8), matTurquoise);
       jet.position.set(0, 56, 182);
-      root.add(fBase, jet);
+      buildingGroup.add(fBase, jet);
     }
     if (lvl >= 13) {
       [[-74, 182], [74, 182], [0, 110], [0, 254]].forEach(([lx, lz]) => {
@@ -577,7 +601,7 @@ window.ABADINO_VILLAGE = (() => {
         post.position.set(lx, 40, lz);
         const lamp = new THREE.Mesh(new THREE.SphereGeometry(6, 8, 8), matWindowGlow);
         lamp.position.set(lx, 56, lz);
-        root.add(post, lamp);
+        buildingGroup.add(post, lamp);
       });
     }
 
@@ -589,42 +613,38 @@ window.ABADINO_VILLAGE = (() => {
         const tree2 = new THREE.Mesh(new THREE.ConeGeometry(13, 46, 7), matCypress);
         tree2.position.set(bx + 28, 55, bz);
         if (!isPreview) { tree1.castShadow = true; tree2.castShadow = true; }
-        root.add(tree1, tree2);
+        buildingGroup.add(tree1, tree2);
       }
     });
 
-    // کادر دقیق ۱۲×۱۲ و ۴ فلش سه‌بعدی در حالت جانمایی
+    // ۴ پیکان سه‌بعدی بزرگ، مدرن و سبز نیمه‌شفاف در چهار طرف سازه (قابل کلیک مستقیم)
     if (isPreview) {
+      root.userData.previewMats = previewMats;
       const fw = tilesW * GRID_SIZE;
       const fd = tilesD * GRID_SIZE;
-      const frameMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
-      const arrowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+      const arrowsGroup = new THREE.Group();
+      arrowsGroup.name = "placementArrows";
 
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), frameMat);
-      plane.rotation.x = -Math.PI * 0.5;
-      plane.position.y = 4;
-      plane.name = "previewFootprint";
-      root.add(plane);
-
-      const arrowGeo = new THREE.ConeGeometry(30, 62, 4);
-      const dirs = [
-        { x: 0, z: -(fd * 0.5 + 56), rx: -Math.PI * 0.5, rz: 0 },
-        { x: 0, z: (fd * 0.5 + 56), rx: Math.PI * 0.5, rz: 0 },
-        { x: (fw * 0.5 + 56), z: 0, rx: 0, rz: -Math.PI * 0.5 },
-        { x: -(fw * 0.5 + 56), z: 0, rx: 0, rz: Math.PI * 0.5 }
+      const arrowConfigs = [
+        { dx: 0, dz: -1, x: 0, z: -(fd * 0.5 + 88), rotY: Math.PI },       // شمال
+        { dx: 0, dz: 1,  x: 0, z: (fd * 0.5 + 88),  rotY: 0 },             // جنوب
+        { dx: 1, dz: 0,  x: (fw * 0.5 + 88), z: 0,  rotY: Math.PI * 0.5 }, // شرق
+        { dx: -1, dz: 0, x: -(fw * 0.5 + 88), z: 0, rotY: -Math.PI * 0.5 } // غرب
       ];
-      dirs.forEach(d => {
-        const a = new THREE.Mesh(arrowGeo, arrowMat);
-        a.position.set(d.x, 26, d.z);
-        a.rotation.set(d.rx, 0, d.rz);
-        root.add(a);
+
+      arrowConfigs.forEach(cfg => {
+        const arr = createModern3DArrow(THREE, cfg.dx, cfg.dz);
+        arr.position.set(cfg.x, 32, cfg.z);
+        arr.rotation.y = cfg.rotY;
+        arrowsGroup.add(arr);
       });
+
+      root.add(arrowsGroup);
     }
 
     return root;
   }
 
-  // گرفتن عکس واقعی سه‌بعدی از سطح ۱ سازه برای نمایش در فهرست ساخت‌وساز
   function getBuildingPreviewImage(type = "darol_hokomeh", level = 1) {
     const key = `${type}_${level}`;
     if (previewImageCache[key]) return previewImageCache[key];
@@ -712,6 +732,7 @@ window.ABADINO_VILLAGE = (() => {
     return true;
   }
 
+  // اعمال رنگ سبز یا قرمز نیمه‌شفاف روی خود سازه (سبک کلش)
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
     const snappedX = snapToGrid(Math.max(unlockedMinX + 800, Math.min(unlockedMaxX - 800, rawX)));
@@ -724,10 +745,13 @@ window.ABADINO_VILLAGE = (() => {
     placementState.valid = valid;
     placementState.mesh.position.set(snappedX, y, snappedZ);
 
-    const fp = placementState.mesh.getObjectByName("previewFootprint");
-    if (fp && fp.material) {
-      fp.material.color.setHex(valid ? 0x4ade80 : 0xf87171);
-    }
+    const mats = placementState.mesh.userData.previewMats || [];
+    const tintHex = valid ? 0x22c55e : 0xef4444;
+    mats.forEach(m => {
+      m.emissive.setHex(tintHex);
+      m.emissiveIntensity = valid ? 0.45 : 0.72;
+      m.opacity = 0.68;
+    });
   }
 
   function nudgePlacement(dxCells, dzCells) {
@@ -821,6 +845,23 @@ window.ABADINO_VILLAGE = (() => {
     return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
   }
 
+  // تشخیص کلیک/لمس روی ۴ پیکان سه‌بعدی سبز اطراف سازه
+  function pickPlacementArrowAt(clientX, clientY) {
+    if (!placementState || !placementState.mesh || !camera || !THREE_LIB || !canvas) return null;
+    const arrowsGroup = placementState.mesh.getObjectByName("placementArrows");
+    if (!arrowsGroup) return null;
+    const rect = canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    const raycaster = new THREE_LIB.Raycaster();
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+    const hits = raycaster.intersectObject(arrowsGroup, true);
+    if (!hits.length) return null;
+    let obj = hits[0].object;
+    while (obj && (!obj.userData || !obj.userData.nudgeDir)) obj = obj.parent;
+    return obj && obj.userData ? obj.userData.nudgeDir : null;
+  }
+
   function pickPlacedBuildingAt(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas || !placedMeshes.length) return null;
     const rect = canvas.getBoundingClientRect();
@@ -832,22 +873,22 @@ window.ABADINO_VILLAGE = (() => {
     if (!hits.length) return null;
 
     let obj = hits[0].object;
-    while (obj && (!obj.userData || !obj.userData.buildingId)) {
-      obj = obj.parent;
-    }
+    while (obj && (!obj.userData || !obj.userData.buildingId)) obj = obj.parent;
     if (!obj || !obj.userData || !obj.userData.buildingId) return null;
     const list = loadSavedPlacedBuildings();
     return list.find(b => b.id === obj.userData.buildingId) || null;
   }
 
-  function isPointerOverPreview(clientX, clientY) {
+  function isPointerOverPreviewBody(clientX, clientY) {
     if (!placementState || !placementState.mesh || !camera || !THREE_LIB || !canvas) return false;
+    const body = placementState.mesh.getObjectByName("buildingBody");
+    if (!body) return false;
     const rect = canvas.getBoundingClientRect();
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     const raycaster = new THREE_LIB.Raycaster();
     raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
-    return raycaster.intersectObject(placementState.mesh, true).length > 0;
+    return raycaster.intersectObject(body, true).length > 0;
   }
 
   function pauseMenuBgm() {
@@ -1291,6 +1332,11 @@ window.ABADINO_VILLAGE = (() => {
 
   function handleCanvasTap(clientX, clientY) {
     if (placementState) {
+      const arrowDir = pickPlacementArrowAt(clientX, clientY);
+      if (arrowDir) {
+        nudgePlacement(arrowDir.dx, arrowDir.dz);
+        return;
+      }
       const hit = raycastGroundPoint(clientX, clientY);
       if (hit) updatePlacementPreviewPos(hit.x, hit.z);
       return;
@@ -1319,13 +1365,22 @@ window.ABADINO_VILLAGE = (() => {
       pointerDownY = dragStartY = e.clientY;
       panVelX = 0; panVelZ = 0;
 
-      if (placementState && isPointerOverPreview(e.clientX, e.clientY)) {
-        isDraggingBuilding = true;
-        isDragging = false;
-      } else {
-        isDragging = true;
-        isDraggingBuilding = false;
+      if (placementState) {
+        const arrowDir = pickPlacementArrowAt(e.clientX, e.clientY);
+        if (arrowDir) {
+          nudgePlacement(arrowDir.dx, arrowDir.dz);
+          isDragging = false;
+          isDraggingBuilding = false;
+          return;
+        }
+        if (isPointerOverPreviewBody(e.clientX, e.clientY)) {
+          isDraggingBuilding = true;
+          isDragging = false;
+          return;
+        }
       }
+      isDragging = true;
+      isDraggingBuilding = false;
     });
 
     window.addEventListener("mousemove", e => {
@@ -1369,13 +1424,22 @@ window.ABADINO_VILLAGE = (() => {
         pointerDownX = dragStartX = e.touches[0].clientX;
         pointerDownY = dragStartY = e.touches[0].clientY;
 
-        if (placementState && isPointerOverPreview(dragStartX, dragStartY)) {
-          isDraggingBuilding = true;
-          isDragging = false;
-        } else {
-          isDragging = true;
-          isDraggingBuilding = false;
+        if (placementState) {
+          const arrowDir = pickPlacementArrowAt(dragStartX, dragStartY);
+          if (arrowDir) {
+            nudgePlacement(arrowDir.dx, arrowDir.dz);
+            isDragging = false;
+            isDraggingBuilding = false;
+            return;
+          }
+          if (isPointerOverPreviewBody(dragStartX, dragStartY)) {
+            isDraggingBuilding = true;
+            isDragging = false;
+            return;
+          }
         }
+        isDragging = true;
+        isDraggingBuilding = false;
       } else if (e.touches.length === 2) {
         isDragging = false; isDraggingBuilding = false; twoFingerMode = null;
         panVelX = 0; panVelZ = 0;
