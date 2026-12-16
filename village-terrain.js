@@ -1,5 +1,5 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین (دقیقاً رنگ آفتاب سر ظهر و شطرنجی لطیف کاریز)
+   آبادینو | ماژول مستقل زمین (دشت گرم و مات کاریز + کوه، جنگل و رودخانه طبیعی)
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -120,7 +120,7 @@ window.ABADINO_TERRAIN = (() => {
 
   function freezeStatic(obj) { obj.matrixAutoUpdate = false; obj.updateMatrix(); }
 
-  // بافت شطرنجی دقیق کاریز: کرم-زرد گرم و آفتابی با کنتراست خیلی ملایم بین مربع‌ها
+  // بافت شطرنجی ملایم و مات کاریز (اصلاً زننده و خیره‌کننده نیست)
   function createKarizCheckerTextures(THREE, maxAniso) {
     const size = 256;
     const c = document.createElement("canvas");
@@ -128,11 +128,11 @@ window.ABADINO_TERRAIN = (() => {
     const ctx = c.getContext("2d");
 
     const half = size / 2;
-    ctx.fillStyle = "#ece2a4"; // مربع روشن‌تر (آفتاب سر ظهر کاریز)
+    ctx.fillStyle = "#d2c693"; // کرم-شنی مات و گرم
     ctx.fillRect(0, 0, half, half);
     ctx.fillRect(half, half, half, half);
 
-    ctx.fillStyle = "#e2d694"; // مربع کمی تیره‌تر (خیلی لطیف)
+    ctx.fillStyle = "#c7ba86"; // مربع کمی تیره‌تر (ملایم)
     ctx.fillRect(half, 0, half, half);
     ctx.fillRect(0, half, half, half);
 
@@ -213,7 +213,7 @@ window.ABADINO_TERRAIN = (() => {
     const canopyGeo = new THREE.IcosahedronGeometry(34, 1), cyTierGeo = new THREE.IcosahedronGeometry(25, 1), undergrowthGeo = new THREE.IcosahedronGeometry(17, 0);
     const dummy = new THREE.Object3D(), forestSpanX = TERRAIN_SIZE * 0.94;
 
-    const oakCount = 7500, oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#347021", "#5ca338", "#1c4011"), roughness: 0.78, flatShading: true });
+    const oakCount = 7500, oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2f661e", "#4e8f30", "#18380e"), roughness: 0.82, flatShading: true });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount), oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount), oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     for (let i = 0; i < oakCount; i++) {
       const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 200 + Math.pow(Math.random(), 0.85) * getSouthForestDepth(tx), ty = getTerrainHeight(tx, tz), sc = 0.9 + Math.random() * 1.65, rot = Math.random() * Math.PI * 2;
@@ -223,7 +223,7 @@ window.ABADINO_TERRAIN = (() => {
     }
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const cypressCount = 6000, cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#255720", "#3f8036", "#12330f"), roughness: 0.8, flatShading: true });
+    const cypressCount = 6000, cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#204d1b", "#387330", "#102b0d"), roughness: 0.84, flatShading: true });
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount), cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount), cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     for (let i = 0; i < cypressCount; i++) {
       const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 240 + Math.pow(Math.random(), 0.9) * getSouthForestDepth(tx), ty = getTerrainHeight(tx, tz), sc = 0.95 + Math.random() * 1.7;
@@ -233,7 +233,7 @@ window.ABADINO_TERRAIN = (() => {
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const undergrowthCount = 4800, undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2c6622", "#509438", "#173a10"), roughness: 0.85, flatShading: true }), undergrowthCount);
+    const undergrowthCount = 4800, undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c1e", "#468531", "#14330e"), roughness: 0.88, flatShading: true }), undergrowthCount);
     for (let i = 0; i < undergrowthCount; i++) {
       const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getTerrainHeight(ux, uz), sc = 0.85 + Math.random() * 1.6;
       dummy.position.set(ux, uy + 7.5 * sc, uz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3); dummy.updateMatrix(); undergrowth.setMatrixAt(i, dummy.matrix);
@@ -257,7 +257,7 @@ window.ABADINO_TERRAIN = (() => {
     const dustCount = 240, dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 2800; dustPos[i * 3 + 1] = 10 + Math.random() * 400; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 2800; }
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-    dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: createSoftDotTexture(THREE, "rgba(255, 240, 180, 0.72)"), size: 10, transparent: true, opacity: 0.35, depthWrite: false }));
+    dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: createSoftDotTexture(THREE, "rgba(255, 240, 190, 0.55)"), size: 9, transparent: true, opacity: 0.28, depthWrite: false }));
     scene.add(dustPoints);
   }
 
@@ -269,7 +269,7 @@ window.ABADINO_TERRAIN = (() => {
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
-      new THREE.MeshStandardMaterial({ color: 0xe3d796, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+      new THREE.MeshStandardMaterial({ color: 0xa6946b, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
     );
     infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
@@ -281,18 +281,19 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
+    // فقط دشت وسط رنگ گرم کاریز دارد؛ کوهستان، جنگل و حاشیه طبیعی و سنگین‌اند
     const cPlain = new THREE.Color(0xffffff);
-    const cLockedDarker = new THREE.Color(0xdccfa0);
-    const cBeachSand = new THREE.Color(0xf0e4b8);
-    const cRiverShoreGreen = new THREE.Color(0x5d943c);
-    const cForestFloor = new THREE.Color(0x41702b);
-    const cRiverBed = new THREE.Color(0x8c7349);
-    const cFoothillMid = new THREE.Color(0xb89a6a);
-    const cFoothillGreen = new THREE.Color(0x688545);
-    const cMountainBrown = new THREE.Color(0x6b4b32);
-    const cMountainDarkBrown = new THREE.Color(0x573c27);
-    const cMountainGray = new THREE.Color(0x70727a);
-    const cMountainSnow = new THREE.Color(0xf5f3ee);
+    const cLockedDarker = new THREE.Color(0xa6946b);
+    const cBeachSand = new THREE.Color(0xcfb982);
+    const cRiverShoreGreen = new THREE.Color(0x4b7d31);
+    const cForestFloor = new THREE.Color(0x325920);
+    const cRiverBed = new THREE.Color(0x6e5938);
+    const cFoothillMid = new THREE.Color(0x8c704c);
+    const cFoothillGreen = new THREE.Color(0x526b36);
+    const cMountainBrown = new THREE.Color(0x593e29);
+    const cMountainDarkBrown = new THREE.Color(0x45301f);
+    const cMountainGray = new THREE.Color(0x5b5d63);
+    const cMountainSnow = new THREE.Color(0xe8e6e1);
 
     const tmpCol = new THREE.Color(), mtnCol = new THREE.Color(), fhCol = new THREE.Color();
 
@@ -309,13 +310,13 @@ window.ABADINO_TERRAIN = (() => {
       else if (absRiverDist < rw + 300) tmpCol.copy(cBeachSand).lerp(cRiverBed, smoothstep(rw + 300, rw - 120, absRiverDist) * 0.65);
       else if (wz >= southForestStart && wz <= southForestEnd + 1800) {
         const fBlend = smoothstep(southForestStart - 80, southForestStart + 450, wz) * (1 - smoothstep(southForestEnd - 2200, southForestEnd + 1800, wz)) * (0.72 + organicNoise * 0.28);
-        tmpCol.copy(cPlain).lerp(cForestFloor, Math.min(0.92, fBlend));
+        tmpCol.copy(cLockedDarker).lerp(cForestFloor, Math.min(0.95, fBlend));
       } else if (wz < rz && absRiverDist < rw + 2000 && y < 140) {
         const shoreT = smoothstep(rw + 2000, rw + 300, absRiverDist);
         const greenPatch = smoothstep(0.38, 0.72, organicNoise) * (1 - smoothstep(rw + 1000, rw + 2000, absRiverDist));
         tmpCol.copy(cPlain).lerp(cBeachSand, shoreT * 0.75).lerp(cRiverShoreGreen, greenPatch * 0.72);
       } else if (y > 25) {
-        tmpCol.copy(cPlain);
+        tmpCol.copy(cLockedDarker);
         fhCol.copy(cFoothillMid).lerp(cFoothillGreen, smoothstep(0.42, 0.78, organicNoise) * (1 - smoothstep(450, 1400, y)) * 0.32);
         tmpCol.lerp(fhCol, smoothstep(25, 450, y));
         const rockMix = noise2D(wx * 0.00032, wz * 0.00032);
@@ -329,7 +330,7 @@ window.ABADINO_TERRAIN = (() => {
 
       const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 400, PLAYABLE_HALF_X + 1600, Math.abs(wx));
       if (sideLockBlend > 0.001 && absRiverDist >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd)) {
-        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.75);
+        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.8);
       }
 
       const edgeDist = Math.max(Math.abs(wx - VALLEY_CENTER_X), Math.abs(wz - VALLEY_CENTER_Z));
@@ -361,10 +362,10 @@ window.ABADINO_TERRAIN = (() => {
     }
     waterGeo.computeVertexNormals();
 
-    waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: 0x20b2c8, map: createWaterFlowTexture(THREE, maxAniso, 120), roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.80, depthWrite: false }));
+    waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: 0x1e9eb5, map: createWaterFlowTexture(THREE, maxAniso, 120), roughness: 0.16, metalness: 0.15, transparent: true, opacity: 0.84, depthWrite: false }));
     waterMesh.receiveShadow = true; freezeStatic(waterMesh); scene.add(waterMesh);
 
-    waterShimmerMesh = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ map: createWaterShimmerTexture(THREE, maxAniso, 95), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    waterShimmerMesh = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ map: createWaterShimmerTexture(THREE, maxAniso, 95), transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     waterShimmerMesh.position.y = 0.9; freezeStatic(waterShimmerMesh); scene.add(waterShimmerMesh);
 
     buildSouthVastForest(THREE, scene);
@@ -396,23 +397,23 @@ window.ABADINO_TERRAIN = (() => {
     if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.8);
     if (lightningLight) lightningLight.intensity = (lightningFlash > 0.45 && lightningFlash < 0.65 ? 0.2 : lightningFlash) * 3.2;
 
-    // نور ثابت آفتاب سر ظهرِ گرم و شفاف کاریز (بدون ته‌رنگ آبی شب)
-    const skyCol = new THREE.Color(0xe6db9c).lerp(new THREE.Color(0x9a9c8e), overcastFactor * 0.4);
+    // نور گرم، متعادل و چشم‌نواز (دقیقاً حس کاریز بدون خیره‌کنندگی)
+    const skyCol = new THREE.Color(0xcab98a).lerp(new THREE.Color(0x7c8280), overcastFactor * 0.45);
     if (lightningFlash > 0.05) skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
     scene.background.copy(skyCol);
     if (scene.fog) {
       scene.fog.color.copy(skyCol);
-      scene.fog.density = 0.0000005;
+      scene.fog.density = 0.0000012;
     }
 
-    const overcastDim = 1 - overcastFactor * 0.22, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
-    sunLight.color.setHex(0xfff5d6);
-    sunLight.intensity = 0.85 * overcastDim;
-    sunLight.position.set(targetX + sunOffsetDist * 0.52, currentLookY + sunOffsetDist * 0.96, targetZ + sunOffsetDist * 0.38);
+    const overcastDim = 1 - overcastFactor * 0.25, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
+    sunLight.color.setHex(0xffecc2);
+    sunLight.intensity = 0.68 * overcastDim;
+    sunLight.position.set(targetX + sunOffsetDist * 0.52, currentLookY + sunOffsetDist * 0.92, targetZ + sunOffsetDist * 0.38);
 
-    hemiLight.color.setHex(0xfff8dc);
-    hemiLight.groundColor.setHex(0xc4a45a);
-    hemiLight.intensity = 0.72 * overcastDim;
+    hemiLight.color.setHex(0xfaf0d2);
+    hemiLight.groundColor.setHex(0x8c7448);
+    hemiLight.intensity = 0.58 * overcastDim;
 
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
@@ -454,3 +455,4 @@ window.ABADINO_TERRAIN = (() => {
     isPointBuildable, getTerrainHeight, buildScene, update
   };
 })();
+
