@@ -1,8 +1,8 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل + سیستم راه‌سازی پیوسته/مبدا-مقصد + خانه اعیانی (village-hud.js)
+   آبادینو | رابط کاربری کامل + سیستم راه‌سازی + خانه اعیانی + پاکسازی سنگ‌ها (village-hud.js)
    - تب «راه‌ها و عمومی»: راه خاکی کوچه (۱×۱) و جاده کاروان‌رو (۶×۶)
    - تب «مسکونی»: خانه خشتی (۲×۲) و خانه اعیانی (۴×۲)
-   - نمایش وضعیت اتصال به راه اصلی در کارت اطلاعات هر سازه
+   - پنجره پاکسازی سنگ‌های زمین با کارگر و پاداش سکه
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -34,7 +34,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     "abadino_neighbors_v1", "abadino_tutorial_seen_v1", "abadino_bug_reports",
     "abadino_economy_v1", "abadino_economy_v2", "abadino_economy_state",
     "abadino_village_save", "abadino_zero_lock_v1", "abadino_divan_v1",
-    "abadino_placed_buildings_v1"
+    "abadino_placed_buildings_v1", "abadino_rocks_v1"
   ];
 
   const DAROL_LEVEL_SPECS = [
@@ -151,9 +151,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     return { popCap, coinsCap, storageCap, buildersTotal };
   }
 
-  function getDivanState() { try { const s = JSON.parse(localStorage.getItem("abadino_divan_v1") || "null"); if (s && Array.isArray(s.activePetitions)) return s; } catch (e) {} return { activePetitions: [], resolvedIds: [], heldOccasions: [], nextTemplateIndex: 0, lastSpawnAt: 0 }; }
-  function saveDivanState(d) { try { localStorage.setItem("abadino_divan_v1", JSON.stringify(d)); } catch (e) {} }
-
   function computeNeighborhoodMetrics(st) {
     const started = hasVillageStarted(st);
     const food = Number((st.storage && st.storage.food) || 0), water = Number(st.water || 0), taxRate = Number(st.taxRate || 0);
@@ -205,7 +202,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     try {
       STORAGE_KEYS_TO_RESET.forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).forEach(key => {
-        if (key.startsWith("abadino_eco") || key.startsWith("abadino_economy") || key.startsWith("abadino_save") || key.startsWith("abadino_player_") || key.startsWith("abadino_placed_") || key.startsWith("abadino_divan")) localStorage.removeItem(key);
+        if (key.startsWith("abadino_eco") || key.startsWith("abadino_economy") || key.startsWith("abadino_save") || key.startsWith("abadino_player_") || key.startsWith("abadino_placed_") || key.startsWith("abadino_divan") || key.startsWith("abadino_rocks")) localStorage.removeItem(key);
       });
     } catch (e) {}
   }
@@ -226,7 +223,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     renderHUD(getZeroStartState());
   }
 
-  function getCaravanData() { try { const s = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "null"); if (s && Array.isArray(s.incoming)) return s; } catch (e) {} return { incoming: [], outgoing: [] }; }
   function getCaravanPermissions() { try { const s = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null"); if (s && typeof s === "object") return s; } catch (e) {} return { allowLodgingProfit: true }; }
   function saveCaravanPermissions(p) { try { localStorage.setItem("abadino_caravan_perm_v1", JSON.stringify(p)); } catch (e) {} }
 
@@ -395,7 +391,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!popoverEl) return;
     if (activePopover === kind) { closePopover(); return; }
     activePopover = kind;
-    const st = getSafeEconomyState(), metrics = computeNeighborhoodMetrics(st), buildings = st.buildings || [];
+    const st = getSafeEconomyState(), metrics = computeNeighborhoodMetrics(st);
     let title = "", body = "";
     if (kind === "pop") {
       title = "👥 وضعیت جمعیت آبادی";
@@ -422,7 +418,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     else openModal("🛢️ ذخایر نفت", `<div class="ab-row-item"><span>ذخیره</span><strong>${fmtNum(st.fuel)} / ${fmtNum(st.fuelCap)}</strong></div>`);
   }
 
-  // نوار جانمایی: پشتیبانی ویژه از راه‌سازی پیوسته و مبدا-تا-مقصد
   function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false) {
     let bar = hudRoot.querySelector("#ab-place-bar");
     if (!bar) {
@@ -839,6 +834,38 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelector("#ab-q-mainmenu").onclick = () => { performFullSave(); closeModal(); if (callbacks.onBackToMainMenu) callbacks.onBackToMainMenu(); else { window.ABADINO_VILLAGE?.close(); document.getElementById("stage-menu")?.classList.remove("hidden"); } };
   }
 
+  function showRockClearCard(rock) {
+    if (!rock) return;
+    const isClearing = Boolean(rock.clearEndAt && rock.clearEndAt > Date.now());
+    const box = openModal(`🪨 ${rock.name || "سنگ"}`, `
+      <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;">
+        تا زمانی که این سنگ در زمین است، امکان ساخت سازه یا راه روی این بخش وجود ندارد.
+      </div>
+      <div class="ab-row-item"><span>🪙 پاداش پاکسازی</span><strong style="color:#4ade80;">+${fmtNum(rock.rewardCoins || 35)} سکه</strong></div>
+      <div class="ab-row-item"><span>⏱️ زمان پاکسازی با کارگر</span><strong>۳ ثانیه</strong></div>
+      ${isClearing
+        ? `<div class="ab-pop-note" style="text-align:center;color:#fde047;">🔨 کارگر در حال خرد کردن سنگ است...</div>`
+        : `<button class="ab-btn-gold" id="ab-rock-clear-btn" style="width:100%;margin-top:6px;">⛏️ پاکسازی سنگ (+${fmtNum(rock.rewardCoins || 35)} سکه)</button>`}
+    `);
+
+    const btn = box.querySelector("#ab-rock-clear-btn");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        if (window.ABADINO_VILLAGE?.startClearingRock?.(rock.id, 3)) {
+          closeModal();
+          toast("⛏️ کارگر مشغول پاکسازی سنگ شد (۳ ثانیه)...");
+        }
+      });
+    }
+  }
+
+  function onRockCleared(rock) {
+    if (!rock) return;
+    const reward = Number(rock.rewardCoins) || 35;
+    unlockProgressAndApplyDelta({ coins: reward, xp: 10 }, true);
+    toast(`🪨 ${rock.name || "سنگ"} پاکسازی شد! +${fmtNum(reward)} سکه`);
+  }
+
   function init(opts = {}) {
     callbacks = opts;
     const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) : null;
@@ -862,6 +889,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   return {
     init, showFirstTimeWelcome, showBuildingInspectCard, onBuildingWorkFinished,
+    showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, toast, close
   };
 })();
