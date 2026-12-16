@@ -1,8 +1,8 @@
 /* =========================================================
-   آبادینو | موتور صحنه سه‌بعدی + راه اصلی ۶ کاشی + اسنپ دقیق مربع‌ها (village.js)
-   - راه اصلی وسط آبادی: عرض ۶ مربع (۲۱۶ واحد) با رنگ خاکی کمی پررنگ‌تر از زمین (بدون قهوه‌ای)
-   - اسنپ دقیق برای ابعاد فرد (۱×۱) و زوج (۲×۲، ۴×۲، ۶×۶، ۱۶×۱۶) روی خطوط شبکه
-   - روشن ماندن خطوط شبکه هنگام راه‌سازی + ساخت لب‌به‌لب دارالحکومه و سازه‌ها با راه اصلی
+   آبادینو | موتور صحنه سه‌بعدی + راه اصلی ۶ کاشی هم‌سطح زمین + ساخت لب‌به‌لب (village.js)
+   - راه اصلی ۶ کاشی (عرض ۲۱۶) منطبق با پستی‌وبلندی زمین از چپ تا راست با رنگ خاکی کمی پررنگ‌تر
+   - رفع کامل باگ قرمز شدن راه تکی (۱×۱) و جاده (۶×۶) کنار راه اصلی
+   - مجاز بودن ساخت‌وساز و راه‌سازی لب‌به‌لب با راه اصلی (فقط کوه و رودخانه غیرمجاز)
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -25,13 +25,12 @@ window.ABADINO_VILLAGE = (() => {
   let currentPixelRatio = 1.1;
 
   const GRID_SIZE = 36;
-  // راه اصلی: عرض ۶ مربع = ۲۱۶ واحد (از z = -108 تا z = +108)
   const MAIN_ROAD_TILES = 6;
   const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5; // 108
 
-  // دارالحکومه ۱۶×۱۶ (halfD = 288): لب‌به‌لب با لبه راه اصلی (-108 - 288 = -396)
+  // دارالحکومه ۱۶×۱۶: لب‌به‌لب با لبه شمالی راه اصلی (-108 - 288 = -396)
   const DAROL_FIXED_X = 0;
-  const DAROL_FIXED_Z = -(MAIN_ROAD_HALF_W + 8 * GRID_SIZE); // -396
+  const DAROL_FIXED_Z = -(MAIN_ROAD_HALF_W + 8 * GRID_SIZE);
 
   let gridLinesMesh = null;
   let lastGridCenterX = 999999;
@@ -124,7 +123,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
   }
 
-  // اسنپ هوشمند: ابعاد فرد (مثل راه ۱×۱) دقیقاً وسط مربع و ابعاد زوج (۲×۲، ۶×۶، ۱۶×۱۶) روی تقاطع خطوط
   function snapForTiles(val, tiles) {
     if (tiles % 2 === 1) {
       return Math.floor(val / GRID_SIZE) * GRID_SIZE + GRID_SIZE * 0.5;
@@ -132,27 +130,24 @@ window.ABADINO_VILLAGE = (() => {
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
   }
 
-  // بافت راه خاکی طبیعی (هم‌جنس خاک محیط و فقط کمی پررنگ‌تر، نه قهوه‌ای)
+  // بافت راه خاکی: هم‌رنگ خاک محیط و فقط کمی پررنگ‌تر (تیره‌تر)، نه قهوه‌ای و نه کم‌رنگ
   function createRoadTileCanvas() {
     const c = document.createElement("canvas");
     c.width = 128; c.height = 128;
     const ctx = c.getContext("2d");
 
-    // رنگ خاکی طبیعی کمی پررنگ‌تر از دشت (#d4b06c -> #bc995c)
-    ctx.fillStyle = "#bc995c";
+    ctx.fillStyle = "#8a6b31";
     ctx.fillRect(0, 0, 128, 128);
 
-    // بافت نرم خاک کوبیده‌شده
     for (let i = 0; i < 420; i++) {
       const x = Math.random() * 128;
       const y = Math.random() * 128;
       const r = 1 + Math.random() * 2;
-      ctx.fillStyle = Math.random() > 0.5 ? "rgba(145, 114, 62, 0.28)" : "rgba(222, 192, 134, 0.24)";
+      ctx.fillStyle = Math.random() > 0.5 ? "rgba(96, 72, 28, 0.3)" : "rgba(166, 132, 68, 0.22)";
       ctx.fillRect(x, y, r, r);
     }
 
-    // خط‌کشی خیلی ملایم دور هر کاشی/مربع راه
-    ctx.strokeStyle = "rgba(130, 102, 56, 0.34)";
+    ctx.strokeStyle = "rgba(84, 63, 24, 0.32)";
     ctx.lineWidth = 3;
     ctx.strokeRect(1.5, 1.5, 125, 125);
     return c;
@@ -167,7 +162,7 @@ window.ABADINO_VILLAGE = (() => {
     return tex;
   }
 
-  // ساخت راه اصلی ۶ کاشی در وسط آبادی (z = -108 تا +108)
+  // راه اصلی ۶ کاشی (۲۱۶ واحد) از چپ تا راست محیط، کاملاً منطبق با ارتفاع زمین
   function buildTiledMainRoad(THREE) {
     if (!scene) return;
     const roadLen = 100000;
@@ -181,14 +176,27 @@ window.ABADINO_VILLAGE = (() => {
     const mat = new THREE.MeshStandardMaterial({
       map: cachedMainRoadTex,
       roughness: 0.94,
-      metalness: 0.02
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
     });
 
-    const geo = new THREE.PlaneGeometry(roadLen, roadW);
+    // ۲۴۰ سگمنت در طول X تا جاده دقیقاً روی پستی‌وبلندی زمین بخوابد و زیر خاک نرود
+    const geo = new THREE.PlaneGeometry(roadLen, roadW, 240, 2);
+    geo.rotateX(-Math.PI * 0.5);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      pos.setY(i, getTerrainHeightSafe(vx, vz) + 1.35);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+
     const roadMesh = new THREE.Mesh(geo, mat);
-    roadMesh.rotation.x = -Math.PI * 0.5;
-    roadMesh.position.set(0, getTerrainHeightSafe(0, 0) + 1.4, 0);
     roadMesh.receiveShadow = true;
+    roadMesh.renderOrder = 1;
     roadMesh.name = "abadinoMainTiledRoad";
     scene.add(roadMesh);
   }
@@ -344,46 +352,51 @@ window.ABADINO_VILLAGE = (() => {
 
   function isCellInRiverOrMountain(x, z) {
     const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-    if (Math.abs(z - rz) < rw + 60) return true;
-    return getTerrainHeightSafe(x, z) > 260;
+    if (Math.abs(z - rz) < rw + 40) return true;
+    return getTerrainHeightSafe(x, z) > 250;
   }
 
   function isRoadType(type) {
     return type === "road_small" || type === "road_big";
   }
 
-  // اجازه ساخت لب‌به‌لب با راه اصلی (±108) بدون هیچ فاصله اضافی
+  // قانون دقیق ساخت: فقط کوه، رودخانه/دریاچه، خود راه اصلی (±108) و سازه‌های دیگر غیرمجازند
+  // لب‌به‌لب با راه اصلی و حتی در جنگل ۱۰۰٪ مجاز (سبز) است
   function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null) {
     const halfW = (tilesW * GRID_SIZE) * 0.5;
     const halfD = (tilesD * GRID_SIZE) * 0.5;
-    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-    if (Math.abs(z - rz) < rw + halfD + 60) return false;
 
-    // فقط روی خود راه اصلی (±108) غیرمجاز است؛ دقیقاً لب‌به‌لب با آن کاملاً مجاز است
-    if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 1) return false;
+    // محدوده نقشه
+    if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < PAN_MIN_Z + 400 || z > PAN_MAX_Z - 400) return false;
+
+    // رودخانه و دریاچه
+    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
+    if (Math.abs(z - rz) < rw + halfD + 30) return false;
+
+    // کوه‌های بلند
     if (getTerrainHeightSafe(x, z) > 230) return false;
 
+    // فقط روی خود راه اصلی (±108) غیرمجاز است؛ لب‌به‌لب با آن کاملاً مجاز است
+    if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
+
+    // عدم همپوشانی با سازه‌ها و راه‌های قبلی
     const list = loadSavedPlacedBuildings();
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
       const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5;
       const bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-      if (Math.abs(x - b.x) < (halfW + bw - 2) && Math.abs(z - b.z) < (halfD + bd - 2)) return false;
+      if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
     }
 
-    const t = getTerrain();
-    if (t && typeof t.isPointBuildable === "function") return t.isPointBuildable(x, z, habitableHalfSize);
-    return x >= unlockedMinX + 500 && x <= unlockedMaxX - 500 && z >= -42000 && z <= 46000;
+    return true;
   }
 
-  // بررسی اتصال سازه‌ها و راه‌ها به راه اصلی (±108)
   function isBuildingConnectedToRoad(buildingId) {
     const list = loadSavedPlacedBuildings();
     const target = list.find(b => b.id === buildingId);
     if (!target) return false;
 
     const targetHalfD = ((target.tilesD || 1) * GRID_SIZE) * 0.5;
-    // اگر خود سازه دقیقاً لب‌به‌لب راه اصلی باشد، مستقیماً متصل است
     if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 6) return true;
 
     const roads = list.filter(b => isRoadType(b.type));
@@ -430,7 +443,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
-  // شبکه مربع‌بندی زمین: هنگام راه‌سازی همیشه روشن می‌ماند تا هر قطعه دقیقاً داخل مربع‌ها دیده شود
   function updateGroundGrid(nowMs) {
     if (!scene || !THREE_LIB) return;
     const isPlacingRoad = Boolean(placementState && placementState.isRoad);
@@ -545,7 +557,6 @@ window.ABADINO_VILLAGE = (() => {
     root.add(arrowsGroup);
   }
 
-  // سازنده راه خاکی (کوچه ۱×۱ و جاده کاروان‌رو ۶×۶) دقیقاً هم‌رنگ راه اصلی
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
     const root = new THREE.Group();
     const buildingGroup = new THREE.Group();
@@ -1064,8 +1075,8 @@ window.ABADINO_VILLAGE = (() => {
 
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
-    const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapForTiles(Math.max(unlockedMinX + 600, Math.min(unlockedMaxX - 600, rawX)), placementState.tilesW);
-    const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapForTiles(Math.max(PAN_MIN_Z + 600, Math.min(PAN_MAX_Z - 600, rawZ)), placementState.tilesD);
+    const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
+    const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
     const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, null);
 
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
@@ -1138,7 +1149,7 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(mesh);
 
     const startX = isFixed ? DAROL_FIXED_X : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 360, tw);
-    const startZ = isFixed ? DAROL_FIXED_Z : snapForTiles(isRoad ? -(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5) : -(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
+    const startZ = isFixed ? DAROL_FIXED_Z : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
     desiredTargetX = startX; desiredTargetZ = startZ;
     targetCamDist = Math.min(targetCamDist, isFixed ? 1550 : (isRoad ? 760 : 680));
 
@@ -1360,7 +1371,6 @@ window.ABADINO_VILLAGE = (() => {
     applyGraphicsQuality(graphicsQuality);
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
 
-    // جایگزینی راه اصلی ۶ کاشی با رنگ خاکی طبیعی پررنگ‌تر
     buildTiledMainRoad(THREE);
 
     if (window.ABADINO_WILDLIFE) {
