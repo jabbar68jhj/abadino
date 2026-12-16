@@ -1,6 +1,5 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین (رنگ زرد-خاکی گرم و شطرنجی دقیق کاریز)
-   - جلوگیری از سفید شدن زمین با تنظیم دقیق شدت نور و پالت گرم شنی-زرد
+   آبادینو | ماژول مستقل زمین (دقیقاً رنگ آفتاب سر ظهر و شطرنجی لطیف کاریز)
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -27,13 +26,6 @@ window.ABADINO_TERRAIN = (() => {
   let snowIntensity = 0;
   let lightningTimer = 5;
   let lightningFlash = 0;
-
-  function isRealDayNightEnabled() {
-    try {
-      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      return Boolean(s && s.realDayNight);
-    } catch (e) { return false; }
-  }
 
   function hash2(x, y) {
     const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -128,7 +120,7 @@ window.ABADINO_TERRAIN = (() => {
 
   function freezeStatic(obj) { obj.matrixAutoUpdate = false; obj.updateMatrix(); }
 
-  // بافت شطرنجی زرد-خاکی گرم و زنده (دقیقاً مثل کاریز)
+  // بافت شطرنجی دقیق کاریز: کرم-زرد گرم و آفتابی با کنتراست خیلی ملایم بین مربع‌ها
   function createKarizCheckerTextures(THREE, maxAniso) {
     const size = 256;
     const c = document.createElement("canvas");
@@ -136,11 +128,11 @@ window.ABADINO_TERRAIN = (() => {
     const ctx = c.getContext("2d");
 
     const half = size / 2;
-    ctx.fillStyle = "#e3d284"; // زرد-خاکی گرم روشن
+    ctx.fillStyle = "#ece2a4"; // مربع روشن‌تر (آفتاب سر ظهر کاریز)
     ctx.fillRect(0, 0, half, half);
     ctx.fillRect(half, half, half, half);
 
-    ctx.fillStyle = "#d6c372"; // زرد-خاکی گرم کمی تیره‌تر
+    ctx.fillStyle = "#e2d694"; // مربع کمی تیره‌تر (خیلی لطیف)
     ctx.fillRect(half, 0, half, half);
     ctx.fillRect(0, half, half, half);
 
@@ -277,7 +269,7 @@ window.ABADINO_TERRAIN = (() => {
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
-      new THREE.MeshStandardMaterial({ color: 0xd9c67a, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+      new THREE.MeshStandardMaterial({ color: 0xe3d796, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
     );
     infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
@@ -289,10 +281,9 @@ window.ABADINO_TERRAIN = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    // رنگ گرم زرد-خاکی روی دشت تا زیر نور اصلاً سفید نشود
-    const cPlain = new THREE.Color(0xfaefc0);
-    const cLockedDarker = new THREE.Color(0xd1be74);
-    const cBeachSand = new THREE.Color(0xedd994);
+    const cPlain = new THREE.Color(0xffffff);
+    const cLockedDarker = new THREE.Color(0xdccfa0);
+    const cBeachSand = new THREE.Color(0xf0e4b8);
     const cRiverShoreGreen = new THREE.Color(0x5d943c);
     const cForestFloor = new THREE.Color(0x41702b);
     const cRiverBed = new THREE.Color(0x8c7349);
@@ -405,33 +396,23 @@ window.ABADINO_TERRAIN = (() => {
     if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.8);
     if (lightningLight) lightningLight.intensity = (lightningFlash > 0.45 && lightningFlash < 0.65 ? 0.2 : lightningFlash) * 3.2;
 
-    const useRealTime = isRealDayNightEnabled();
-    const now = new Date();
-    const hour = useRealTime ? (now.getHours() + now.getMinutes() / 60) : 14.0;
-    const dayAngle = ((hour - 6) / 12) * Math.PI, sunElev = Math.sin(dayAngle), isNight = sunElev <= 0;
-    const twilight = Math.max(0, 1 - Math.abs(sunElev) * 5.0);
-
-    const skyCol = new THREE.Color();
-    if (isNight) skyCol.setHex(0x1f2d45).lerp(new THREE.Color(0xc27a56), twilight * 0.35).lerp(new THREE.Color(0x6d7885), overcastFactor * 0.25);
-    else skyCol.setHex(0xdfd08a).lerp(new THREE.Color(0x9a9c8e), overcastFactor * 0.45);
+    // نور ثابت آفتاب سر ظهرِ گرم و شفاف کاریز (بدون ته‌رنگ آبی شب)
+    const skyCol = new THREE.Color(0xe6db9c).lerp(new THREE.Color(0x9a9c8e), overcastFactor * 0.4);
     if (lightningFlash > 0.05) skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
     scene.background.copy(skyCol);
     if (scene.fog) {
       scene.fog.color.copy(skyCol);
-      scene.fog.density = 0.0000007;
+      scene.fog.density = 0.0000005;
     }
 
-    const overcastDim = 1 - overcastFactor * 0.25, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
-    if (isNight) {
-      sunLight.color.setHex(0x9ec5f8); sunLight.intensity = 0.62 * overcastDim;
-      sunLight.position.set(targetX - sunOffsetDist * 0.55, currentLookY + sunOffsetDist * 0.75, targetZ + sunOffsetDist * 0.35);
-      hemiLight.color.setHex(0x8aa8d6); hemiLight.groundColor.setHex(0x3a4659); hemiLight.intensity = 0.72 * overcastDim;
-    } else {
-      // نور گرم و متعادل کاریز (رنگ زرد-خاکی زنده بدون سفیدشدگی)
-      sunLight.color.setHex(0xffefc2); sunLight.intensity = 0.84 * overcastDim;
-      sunLight.position.set(targetX + sunOffsetDist * 0.55, currentLookY + sunOffsetDist * 0.92, targetZ + sunOffsetDist * 0.42);
-      hemiLight.color.setHex(0xfff4cf); hemiLight.groundColor.setHex(0xb8964e); hemiLight.intensity = 0.68 * overcastDim;
-    }
+    const overcastDim = 1 - overcastFactor * 0.22, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
+    sunLight.color.setHex(0xfff5d6);
+    sunLight.intensity = 0.85 * overcastDim;
+    sunLight.position.set(targetX + sunOffsetDist * 0.52, currentLookY + sunOffsetDist * 0.96, targetZ + sunOffsetDist * 0.38);
+
+    hemiLight.color.setHex(0xfff8dc);
+    hemiLight.groundColor.setHex(0xc4a45a);
+    hemiLight.intensity = 0.72 * overcastDim;
 
     if (rainPoints) {
       rainPoints.material.opacity = rainIntensity * 0.72;
@@ -456,7 +437,7 @@ window.ABADINO_TERRAIN = (() => {
     }
 
     if (dustPoints && camera) {
-      dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 7500;
+      dustPoints.visible = rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 7500;
       if (dustPoints.visible) {
         dustPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 280), camera.position.z);
         const pos = dustPoints.geometry.attributes.position;
