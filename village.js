@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - سبک و مدولار با اتکا به ABADINO_VILLAGE_ENGINE برای مدل‌ها، فلش‌ها و راه‌ها
-   - نورپردازی گرم و لطیف + جابه‌جایی دقیقاً ۱ مربعی با فلش‌های سبز پررنگ مات
+   - حذف کامل خطوط سفید شبکه (معیار: خود مربع‌های شطرنجی زمین)
+   - حذف فیلتر خاکستری‌کننده برای نمایش رنگ واقعی و گرم آفتاب سر ظهر کاریز
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -27,11 +27,6 @@ window.ABADINO_VILLAGE = (() => {
   const MAIN_ROAD_HALF_W = 108;
   const DAROL_FIXED_X = 0;
   const DAROL_FIXED_Z = -(MAIN_ROAD_HALF_W + 8 * GRID_SIZE);
-
-  let gridLinesMesh = null;
-  let lastGridCenterX = 999999;
-  let lastGridCenterZ = 999999;
-  let lastGridUpdateMs = 0;
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
@@ -73,7 +68,6 @@ window.ABADINO_VILLAGE = (() => {
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
-  function snapToGrid(v) { return eng() ? eng().snapToGrid(v) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
 
@@ -90,12 +84,6 @@ window.ABADINO_VILLAGE = (() => {
     if (Math.abs(z - rz) < rw + 120) return rawH;
     if (rawH > -15 && rawH < 55) return 0;
     return rawH;
-  }
-
-  function isCellInRiverOrMountain(x, z) {
-    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-    if (Math.abs(z - rz) < rw + 40) return true;
-    return getTerrainHeightSafe(x, z) > 250;
   }
 
   function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null) {
@@ -139,44 +127,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
-  function updateGroundGrid(nowMs) {
-    if (!scene || !THREE_LIB) return;
-    const isPlacingRoad = Boolean(placementState && placementState.isRoad);
-    const isPlacingOther = Boolean(placementState && !placementState.isRoad);
-    if (isPlacingOther || (!isPlacingRoad && camDist > 2600)) { if (gridLinesMesh) gridLinesMesh.visible = false; return; }
-
-    const opacityFactor = isPlacingRoad ? 0.28 : Math.max(0, Math.min(0.13, (1 - (camDist - 600) / 2000) * 0.13));
-    if (!gridLinesMesh) {
-      gridLinesMesh = new THREE_LIB.LineSegments(new THREE_LIB.BufferGeometry(), new THREE_LIB.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: opacityFactor, depthWrite: false }));
-      gridLinesMesh.renderOrder = 3;
-      scene.add(gridLinesMesh);
-    }
-    gridLinesMesh.visible = opacityFactor > 0.015;
-    gridLinesMesh.material.opacity = opacityFactor;
-
-    if (isDragging && !isPlacingRoad) return;
-    if (!isPlacingRoad && nowMs - lastGridUpdateMs < 180) return;
-
-    const cx = snapToGrid(isPlacingRoad ? placementState.x : targetX), cz = snapToGrid(isPlacingRoad ? placementState.z : targetZ);
-    if (Math.abs(cx - lastGridCenterX) < GRID_SIZE * 2 && Math.abs(cz - lastGridCenterZ) < GRID_SIZE * 2) return;
-    lastGridCenterX = cx; lastGridCenterZ = cz; lastGridUpdateMs = nowMs;
-
-    const radiusCells = 12, positions = [];
-    for (let ix = -radiusCells; ix <= radiusCells; ix++) {
-      for (let iz = -radiusCells; iz <= radiusCells; iz++) {
-        const x0 = cx + ix * GRID_SIZE, z0 = cz + iz * GRID_SIZE;
-        if (isCellInRiverOrMountain(x0, z0)) continue;
-        const y0 = getTerrainHeightSafe(x0, z0) + 0.8;
-        if (ix < radiusCells) { const x1 = x0 + GRID_SIZE; if (!isCellInRiverOrMountain(x1, z0)) positions.push(x0, y0, z0, x1, getTerrainHeightSafe(x1, z0) + 0.8, z0); }
-        if (iz < radiusCells) { const z1 = z0 + GRID_SIZE; if (!isCellInRiverOrMountain(x0, z1)) positions.push(x0, y0, z0, x0, getTerrainHeightSafe(x0, z1) + 0.8, z1); }
-      }
-    }
-    gridLinesMesh.geometry.dispose();
-    const geo = new THREE_LIB.BufferGeometry();
-    geo.setAttribute("position", new THREE_LIB.Float32BufferAttribute(positions, 3));
-    gridLinesMesh.geometry = geo;
-  }
-
   function showServiceRadiusOverlay(x, z, radiusCells) {
     hideServiceRadiusOverlay();
     if (!scene || !THREE_LIB || !radiusCells) return;
@@ -202,8 +152,8 @@ window.ABADINO_VILLAGE = (() => {
       const offRenderer = new THREE_LIB.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
       offRenderer.setSize(220, 160);
       const offScene = new THREE_LIB.Scene();
-      offScene.add(new THREE_LIB.HemisphereLight(0xfff8e7, 0xb5955d, 1.05));
-      const dLight = new THREE_LIB.DirectionalLight(0xfff6e0, 1.25); dLight.position.set(450, 750, 550); offScene.add(dLight);
+      offScene.add(new THREE_LIB.HemisphereLight(0xfff8dc, 0xc4a45a, 0.9));
+      const dLight = new THREE_LIB.DirectionalLight(0xfff5d6, 0.95); dLight.position.set(450, 750, 550); offScene.add(dLight);
       const mesh = createMesh(type, level, false, null, null, true);
       if (mesh) offScene.add(mesh);
       const offCam = new THREE_LIB.PerspectiveCamera(40, 220 / 160, 5, 5000);
@@ -367,17 +317,6 @@ window.ABADINO_VILLAGE = (() => {
     return raycaster.ray.intersectPlane(new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), -currentLookY), hit) ? hit : null;
   }
 
-  function pickPlacementArrowAt(clientX, clientY) {
-    if (!placementState || placementState.isFixed || !placementState.mesh || !camera || !THREE_LIB || !canvas) return null;
-    const arrowsGroup = placementState.mesh.getObjectByName("placementArrows"); if (!arrowsGroup) return null;
-    const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
-    raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
-    const hits = raycaster.intersectObject(arrowsGroup, true); if (!hits.length) return null;
-    let obj = hits[0].object; while (obj && (!obj.userData || !obj.userData.nudgeDir)) obj = obj.parent;
-    return obj && obj.userData ? obj.userData.nudgeDir : null;
-  }
-
   function pickPlacedBuildingAt(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas || !placedMeshes.length) return null;
     const rect = canvas.getBoundingClientRect();
@@ -477,17 +416,18 @@ window.ABADINO_VILLAGE = (() => {
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance" });
     renderer.shadowMap.enabled = graphicsQuality !== "low"; renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.16;
+    // حذف ACESFilmicToneMapping تا رنگ گرم و زرد آفتابی زمین و راه‌ها دقیق و زنده بماند
+    renderer.toneMapping = THREE.NoToneMapping;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xdfd0a6);
-    scene.fog = new THREE.FogExp2(0xdfd0a6, 0.0000018);
+    scene.background = new THREE.Color(0xe6db9c);
+    scene.fog = new THREE.FogExp2(0xe6db9c, 0.0000005);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    hemiLight = new THREE.HemisphereLight(0xfff9eb, 0xb89c66, 0.92);
+    hemiLight = new THREE.HemisphereLight(0xfff8dc, 0xc4a45a, 0.72);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff6e0, 1.38);
+    sunLight = new THREE.DirectionalLight(0xfff5d6, 0.85);
     sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 512 : 1024;
@@ -582,7 +522,7 @@ window.ABADINO_VILLAGE = (() => {
     lastTime = now; const nowSec = now * 0.001, nowMs = Date.now();
 
     if (renderer && scene && camera) {
-      updateCamera(dt); updateGroundGrid(nowMs); updateShadowFrustum(); updateAmbientAudio(dt);
+      updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
       for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
 
@@ -613,7 +553,6 @@ window.ABADINO_VILLAGE = (() => {
   function handleCanvasTap(clientX, clientY) {
     if (placementState) {
       if (placementState.isFixed) return;
-      const arrowDir = pickPlacementArrowAt(clientX, clientY); if (arrowDir) { nudgePlacement(arrowDir.dx, arrowDir.dz); return; }
       const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z);
       return;
     }
@@ -627,7 +566,7 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("mousedown", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY; panVelX = 0; panVelZ = 0;
-      if (placementState && !placementState.isFixed) { const arrowDir = pickPlacementArrowAt(e.clientX, e.clientY); if (arrowDir) { nudgePlacement(arrowDir.dx, arrowDir.dz); isDragging = false; isDraggingBuilding = false; return; } if (isPointerOverPreviewBody(e.clientX, e.clientY)) { isDraggingBuilding = true; isDragging = false; return; } }
+      if (placementState && !placementState.isFixed && isPointerOverPreviewBody(e.clientX, e.clientY)) { isDraggingBuilding = true; isDragging = false; return; }
       isDragging = true; isDraggingBuilding = false;
     });
     window.addEventListener("mousemove", e => {
@@ -643,7 +582,7 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       if (e.touches.length === 1) {
         twoFingerMode = null; panVelX = 0; panVelZ = 0; pointerDownX = dragStartX = e.touches[0].clientX; pointerDownY = dragStartY = e.touches[0].clientY;
-        if (placementState && !placementState.isFixed) { const arrowDir = pickPlacementArrowAt(dragStartX, dragStartY); if (arrowDir) { nudgePlacement(arrowDir.dx, arrowDir.dz); isDragging = false; isDraggingBuilding = false; return; } if (isPointerOverPreviewBody(dragStartX, dragStartY)) { isDraggingBuilding = true; isDragging = false; return; } }
+        if (placementState && !placementState.isFixed && isPointerOverPreviewBody(dragStartX, dragStartY)) { isDraggingBuilding = true; isDragging = false; return; }
         isDragging = true; isDraggingBuilding = false;
       } else if (e.touches.length === 2) {
         isDragging = false; isDraggingBuilding = false; twoFingerMode = null; panVelX = 0; panVelZ = 0;
