@@ -1,7 +1,6 @@
 /* =========================================================
    آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌ها (village-engine.js)
-   - حذف کامل فلش‌های سبز دور سازه‌ها
-   - راه‌های سه‌بعدی برجسته با لبه گرم و سنگریزه‌های ریز (دقیقاً سبک کاریز)
+   - راه‌های دقیقاً مشابه کاریز: رویه صاف خاکی-عسلی، لبه کناری قهوه‌ای گرم و آجرک‌های ریز برجسته
    ========================================================= */
 
 window.ABADINO_VILLAGE_ENGINE = (() => {
@@ -85,40 +84,39 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  // بافت رویه راه دقیقاً شبیه کاریز: رنگ خاکی-عسلی روشن با سنگریزه‌های ریز روشن و درز ظریف کاشی
+  // بافت رویه راه دقیقاً مطابق عکس دوم کاریز: صاف، خاکی-عسلی گرم با آجرک‌های ریز روشن و سایه ظریف
   function createRoadTileCanvas() {
     const c = document.createElement("canvas");
     c.width = 128; c.height = 128;
     const ctx = c.getContext("2d");
 
-    ctx.fillStyle = "#d3a86b";
+    ctx.fillStyle = "#ddb277";
     ctx.fillRect(0, 0, 128, 128);
 
-    // بافت بسیار ملایم
-    for (let i = 0; i < 65; i++) {
-      const x = Math.random() * 128;
-      const y = Math.random() * 128;
-      const r = 1.5 + Math.random() * 2.5;
-      ctx.fillStyle = Math.random() > 0.5 ? "rgba(182, 134, 72, 0.28)" : "rgba(232, 200, 146, 0.25)";
-      ctx.fillRect(x, y, r, r);
-    }
+    // حاشیه بسیار ملایم لبه کاشی
+    ctx.strokeStyle = "rgba(150, 106, 56, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 126, 126);
 
-    // سنگریزه‌های ریز روشن روی سطح راه (دقیقاً مثل کاریز)
-    const pebbles = [
-      [26, 30, 3.2], [92, 24, 2.6], [64, 58, 3.0], [32, 92, 2.8],
-      [98, 86, 3.4], [52, 102, 2.2], [80, 44, 2.4], [18, 66, 2.5]
+    // آجرک‌های ریز مستطیلی روشن با سایه زیرین (دقیقاً مثل عکس نزدیک کاریز)
+    const bricks = [
+      [28, 30, 11, 5, 0.15],
+      [88, 26, 10, 5, -0.2],
+      [62, 66, 12, 5, 0.08],
+      [34, 96, 10, 5, -0.12],
+      [96, 92, 11, 5, 0.18]
     ];
-    pebbles.forEach(([px, py, pr]) => {
-      ctx.fillStyle = "rgba(246, 224, 182, 0.78)";
-      ctx.beginPath();
-      ctx.ellipse(px, py, pr, pr * 0.7, 0.3, 0, Math.PI * 2);
-      ctx.fill();
+    bricks.forEach(([bx, by, bw, bh, rot]) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      ctx.fillStyle = "rgba(115, 76, 36, 0.35)";
+      ctx.fillRect(-bw / 2 + 1, -bh / 2 + 2, bw, bh);
+      ctx.fillStyle = "#f2d8a8";
+      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.restore();
     });
 
-    // درز ظریف بین کاشی‌های راه
-    ctx.strokeStyle = "rgba(120, 82, 38, 0.42)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, 125, 125);
     return c;
   }
 
@@ -310,20 +308,20 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return g;
   }
 
-  // سازنده راه تکی (۱×۱) و جاده کاروان‌رو (۶×۶) دقیقاً به سبک کاریز (برجسته با لبه کناری قهوه‌ای گرم)
+  // راه تکی (۱×۱) و جاده کاروان‌رو (۶×۶) دقیقاً شبیه عکس دوم کاریز
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
-    const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.6;
+    const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 3.2;
 
     const topMat = new THREE.MeshStandardMaterial({
       map: getDirtRoadTexture(THREE, tilesW, tilesD),
-      roughness: 0.88, metalness: 0.02,
+      roughness: 0.9, metalness: 0.0,
       transparent: isPreview, opacity: isPreview ? 0.78 : 1.0
     });
     const sideMat = new THREE.MeshStandardMaterial({
-      color: 0x8b6236,
-      roughness: 0.9, metalness: 0.02,
+      color: 0x9e7342,
+      roughness: 0.92, metalness: 0.0,
       transparent: isPreview, opacity: isPreview ? 0.78 : 1.0
     });
 
@@ -333,6 +331,17 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     slab.receiveShadow = !isPreview;
     slab.castShadow = !isPreview;
     buildingGroup.add(slab);
+
+    // آجرک‌های ریز سه‌بعدی برجسته روی راه تکی (مطابق عکس نزدیک کاریز)
+    if (!isPreview && tilesW === 1 && tilesD === 1) {
+      const chipMat = new THREE.MeshStandardMaterial({ color: 0xf2d9aa, roughness: 0.9 });
+      [[-8, -7, 0.2], [7, 5, -0.3]].forEach(([cx, cz, rot]) => {
+        const chip = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 1.8), chipMat);
+        chip.position.set(cx, h + 0.3, cz);
+        chip.rotation.y = rot;
+        buildingGroup.add(chip);
+      });
+    }
 
     if (isPreview) root.userData.previewMats = [topMat, sideMat];
     return root;
@@ -615,17 +624,17 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return null;
   }
 
-  // راه اصلی ۶ کاشی (هم‌ارتفاع و هم‌رنگ با راه‌های کاریز، با لبه برجسته)
+  // راه اصلی ۶ کاشی (دقیقاً هم‌رنگ و هم‌سبک راه‌های کاریز)
   function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn) {
     if (!scene) return;
     const roadLen = 100000;
     const roadW = MAIN_ROAD_TILES * GRID_SIZE; // 216
-    const h = 2.6;
+    const h = 3.2;
     const tilesAlongX = Math.round(roadLen / GRID_SIZE);
     const tex = (typeof getDirtRoadTexFn === "function") ? getDirtRoadTexFn(tilesAlongX, MAIN_ROAD_TILES) : getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
 
-    const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 });
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x8b6236, roughness: 0.9, metalness: 0.02 });
+    const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.0 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x9e7342, roughness: 0.92, metalness: 0.0 });
     const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 
     const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(roadLen, h, roadW), materials);
