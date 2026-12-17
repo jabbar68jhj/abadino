@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - قفل دوربین در دورترین حالت و محدودیت حرکت تا لبه کوه و جنگل
+   - قفل دوربین در دورترین حالت + دسترسی کامل به کوهپایه و اول جنگل هنگام زوم
    - رنگ محیط طلایی-خاکی متعادل
    - ادامه پخش آهنگ بی‌کلام (#bgm-audio) در داخل بازی
    ========================================================= */
@@ -130,6 +130,7 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
+  // قفل کامل در دورترین حالت + دسترسی کامل به کل کوهپایه و اول جنگل هنگام زوم
   function clampTargetToZoomBounds() {
     const t = getTerrain();
     const cx = t ? t.VALLEY_CENTER_X : 0;
@@ -145,11 +146,11 @@ window.ABADINO_VILLAGE = (() => {
       return;
     }
 
-    const freeRatio = 1 - outRatio;
-    const maxPanLeft = Math.max(0, (cx - unlockedMinX) * 0.72 * freeRatio);
-    const maxPanRight = Math.max(0, (unlockedMaxX - cx) * 0.72 * freeRatio);
-    const maxPanNorth = Math.max(0, (cz - PAN_MIN_Z) * 0.68 * freeRatio);
-    const maxPanSouth = Math.max(0, (PAN_MAX_Z - cz) * 0.68 * freeRatio);
+    const freeRatio = Math.min(1, Math.pow(1 - outRatio, 0.55) * 1.15);
+    const maxPanLeft = Math.max(0, (cx - unlockedMinX) * 0.96 * freeRatio);
+    const maxPanRight = Math.max(0, (unlockedMaxX - cx) * 0.96 * freeRatio);
+    const maxPanNorth = Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio);
+    const maxPanSouth = Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio);
 
     desiredTargetX = Math.max(cx - maxPanLeft, Math.min(cx + maxPanRight, desiredTargetX));
     desiredTargetZ = Math.max(cz - maxPanNorth, Math.min(cz + maxPanSouth, desiredTargetZ));
@@ -387,7 +388,6 @@ window.ABADINO_VILLAGE = (() => {
     return raycaster.intersectObject(body, true).length > 0;
   }
 
-  // فعال نگه داشتن آهنگ بی‌کلام در داخل بازی
   function ensureBgmPlaying() {
     try {
       const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
