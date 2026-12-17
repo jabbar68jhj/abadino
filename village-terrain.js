@@ -1,10 +1,11 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین (نسخه بهبودیافته - کوه‌های واقعی‌تر)
-   - [جدید] قله‌های تیزتر با ridged noise قوی‌تر
-   - [جدید] رنگ‌آمیزی بر اساس شیب (Slope-based coloring)
-   - [جدید] خط برف طبیعی با noise
-   - [جدید] لایه‌های سنگی (rock strata)
-   - [جدید] صخره‌های پراکنده روی شیب‌ها
+   آبادینو | ماژول زمین (نسخه‌ی جدید - کوه سنگی واقعی)
+   - [جدید] حذف شطرنجی (کاریز) از کوه‌ها و رودخانه
+   - [جدید] بافت سنگ طبیعی با نویز ریز و لایه‌های افقی
+   - [جدید] رنگ‌آمیزی کوه بر اساس جنس سنگ (خاکستری)
+   - [جدید] عرض کوه‌ها ۲۵٪ کمتر
+   - [جدید] برف فقط روی قله‌ها و رشته‌ها
+   - [جدید] صخره‌های نازک‌تر و واقعی‌تر
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -90,7 +91,6 @@ window.ABADINO_TERRAIN = (() => {
     return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -42000 && z <= 46000;
   }
 
-  // ✅ [بهبود] کوه‌های تیزتر و طبیعی‌تر
   function getTerrainHeight(x, z) {
     let h = 0;
     const foothillStartZ = -18000, foothillPeakZ = -46000;
@@ -109,16 +109,14 @@ window.ABADINO_TERRAIN = (() => {
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r];
       const spineZ = (NORTH_MOUNTAIN_Z + row.zOff) + Math.sin(x * 0.000045 + r * 1.4) * 2800 + (noise2D(x * 0.00009, row.seed) - 0.5) * 4800;
-      const thickness = (8200 + noise2D(x * 0.00008, row.seed + 5) * 9200) * row.wScale;
+      // ✅ [کمتر شدن عرض کوه] ضخامت ~۲۵٪ کمتر
+      const thickness = (6200 + noise2D(x * 0.00008, row.seed + 5) * 6800) * row.wScale;
       const distRow = Math.abs(z - spineZ);
       if (distRow < thickness) {
         const mask = 1 - smoothstep(thickness * 0.06, thickness, distRow);
-        // ✅ [بهبود] تنوع بیشتر در قله‌ها
         const macroPeaks = 0.42 + Math.pow(noise2D(x * 0.00007 + r, z * 0.00007), 1.55) * 1.85;
-        // ✅ [بهبود] power از 1.28 به 1.55 → قله‌های تیزتر
         const peakShape = Math.pow(ridgedNoise(x * row.freq, z * row.freq, 3), 1.55);
-        const peakH = (peakShape * 6000 * macroPeaks + ridgedNoise(x * (row.freq * 2.2), z * (row.freq * 2.2), 2) * 1100 + 260) * row.amp;
-        // ✅ [بهبود] mask تیزتر
+        const peakH = (peakShape * 6200 * macroPeaks + ridgedNoise(x * (row.freq * 2.2), z * (row.freq * 2.2), 2) * 1100 + 260) * row.amp;
         h += Math.pow(mask, 1.35) * peakH;
       }
     }
@@ -137,33 +135,57 @@ window.ABADINO_TERRAIN = (() => {
 
   function freezeStatic(obj) { obj.matrixAutoUpdate = false; obj.updateMatrix(); }
 
-  function createKarizCheckerTextures(THREE, maxAniso) {
+  // ✅ [جدید] بافت سنگ طبیعی — بدون شطرنجی، فقط نویز ریز + لایه‌های افقی
+  function createRockTexture(THREE, maxAniso) {
     const size = 256;
     const c = document.createElement("canvas");
     c.width = c.height = size;
     const ctx = c.getContext("2d");
 
-    const half = size / 2;
-    ctx.fillStyle = "#d2c693";
-    ctx.fillRect(0, 0, half, half);
-    ctx.fillRect(half, half, half, half);
+    // پایه‌ی خاکستری سنگی
+    ctx.fillStyle = "#9a9488";
+    ctx.fillRect(0, 0, size, size);
 
-    ctx.fillStyle = "#c7ba86";
-    ctx.fillRect(half, 0, half, half);
-    ctx.fillRect(0, half, half, half);
+    // نویز ریز تصادفی (بدون الگوی مربع)
+    for (let i = 0; i < 12000; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const bright = Math.random() > 0.5;
+      const alpha = 0.03 + Math.random() * 0.07;
+      ctx.fillStyle = bright
+        ? `rgba(230, 225, 210, ${alpha})`
+        : `rgba(50, 45, 40, ${alpha})`;
+      const r = 0.5 + Math.random() * 1.8;
+      ctx.fillRect(x, y, r, r);
+    }
 
-    const mapTex = new THREE.CanvasTexture(c);
-    mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
-    const rep = TERRAIN_SIZE / 72;
-    mapTex.repeat.set(rep, rep);
-    mapTex.anisotropy = maxAniso;
+    // لایه‌های افقی ظریف (strata) — موج‌دار
+    for (let y = 0; y < size; y += 2 + Math.random() * 4) {
+      const alpha = Math.random() * 0.12;
+      const wave = Math.sin(y * 0.3) * 1.2;
+      ctx.fillStyle = `rgba(30, 25, 20, ${alpha})`;
+      ctx.fillRect(0, y + wave, size, 0.5 + Math.random() * 1.2);
+    }
 
-    const infiniteMapTex = new THREE.CanvasTexture(c);
-    infiniteMapTex.wrapS = infiniteMapTex.wrapT = THREE.RepeatWrapping;
-    infiniteMapTex.repeat.set(1800000 / 72, 1800000 / 72);
-    infiniteMapTex.anisotropy = maxAniso;
+    // لکه‌های بزرگ‌تر (سنگ‌های مختلف)
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 8 + Math.random() * 22;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const isLight = Math.random() > 0.5;
+      grad.addColorStop(0, isLight ? "rgba(200, 195, 180, 0.12)" : "rgba(60, 55, 48, 0.14)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
 
-    return { mapTex, infiniteMapTex };
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    // ✅ repeat خیلی کم — جزئیات ریز بدون تکرار واضح
+    tex.repeat.set(TERRAIN_SIZE / 320, TERRAIN_SIZE / 320);
+    tex.anisotropy = maxAniso;
+    return tex;
   }
 
   function createFoliageTexture(THREE, baseHex, lightHex, darkHex) {
@@ -257,48 +279,46 @@ window.ABADINO_TERRAIN = (() => {
     undergrowth.instanceMatrix.needsUpdate = true; freezeStatic(undergrowth); scene.add(undergrowth);
   }
 
-  // ✅ [جدید] صخره‌های پراکنده روی شیب‌های کوه
+  // ✅ [جدید] صخره‌های نازک و واقعی
   function buildMountainBoulders(THREE, scene) {
-    const COUNT = 500;
+    const COUNT = 700;
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
     const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x4a4a4a,
-      roughness: 0.94,
+      color: 0x6b6558,
+      roughness: 0.96,
       metalness: 0.02,
       flatShading: true
     });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, COUNT);
     const dummy = new THREE.Object3D();
 
-    let placed = 0;
-    let attempts = 0;
-    const maxAttempts = 3000;
+    let placed = 0, attempts = 0;
+    const maxAttempts = 4000;
 
     while (placed < COUNT && attempts < maxAttempts) {
       attempts++;
-      // محدوده‌ی کوه‌ها: z از -18000 تا -55000
       const x = (Math.random() - 0.5) * 90000;
       const z = -18000 - Math.random() * 35000;
       const y = getTerrainHeight(x, z);
-      if (y < 600) continue; // فقط روی کوه‌ها
+      if (y < 800) continue;
 
-      // بررسی شیب
       const yR = getTerrainHeight(x + 500, z);
       const yU = getTerrainHeight(x, z - 500);
       const slope = Math.max(Math.abs(yR - y), Math.abs(yU - y));
-      if (slope < 60) continue; // فقط روی شیب‌های تند
+      if (slope < 80) continue;
 
-      const scale = 35 + Math.random() * 130;
-      dummy.position.set(x, y + scale * 0.25, z);
+      // ✅ نازک‌تر و کوچک‌تر — ضخامت خیلی کم
+      const scale = 15 + Math.random() * 45;
+      dummy.position.set(x, y + scale * 0.12, z);
       dummy.rotation.set(
-        Math.random() * Math.PI,
+        Math.random() * Math.PI * 0.5,
         Math.random() * Math.PI * 2,
-        Math.random() * Math.PI
+        Math.random() * Math.PI * 0.5
       );
       dummy.scale.set(
-        scale * (0.7 + Math.random() * 0.5),
-        scale * (0.5 + Math.random() * 0.4),
-        scale * (0.7 + Math.random() * 0.5)
+        scale * (0.9 + Math.random() * 0.5),
+        scale * (0.15 + Math.random() * 0.2),   // ✅ خیلی نازک
+        scale * (0.9 + Math.random() * 0.5)
       );
       dummy.updateMatrix();
       rocks.setMatrixAt(placed, dummy.matrix);
@@ -334,13 +354,14 @@ window.ABADINO_TERRAIN = (() => {
 
   function buildScene(THREE, scene, renderer, habitableHalfSize) {
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
-    const { mapTex, infiniteMapTex } = createKarizCheckerTextures(THREE, maxAniso);
+    const rockTex = createRockTexture(THREE, maxAniso);
 
+    // ✅ پس‌زمینه‌ی دور — رنگ ساده‌ی خاکی (بدون شطرنجی)
     const infiniteGroundGeo = new THREE.PlaneGeometry(1800000, 1800000);
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
-      new THREE.MeshStandardMaterial({ color: 0xa6946b, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+      new THREE.MeshStandardMaterial({ color: 0x8a8475, roughness: 0.98, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
     );
     infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
@@ -351,14 +372,14 @@ window.ABADINO_TERRAIN = (() => {
 
     const pos = geo.attributes.position;
 
-    // ✅ [بهبود] پاس اول: فقط موقعیت‌ها
+    // پاس اول: موقعیت‌ها
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i) + VALLEY_CENTER_X, wz = pos.getZ(i) + VALLEY_CENTER_Z;
       pos.setY(i, getTerrainHeight(wx, wz));
     }
     geo.computeVertexNormals();
 
-    // ✅ [بهبود] پاس دوم: رنگ‌آمیزی با استفاده از نرمال‌ها (slope-based)
+    // پاس دوم: رنگ‌آمیزی بر اساس شیب و ارتفاع
     const normalAttr = geo.attributes.normal;
     const colors = new Float32Array(pos.count * 3);
 
@@ -369,13 +390,17 @@ window.ABADINO_TERRAIN = (() => {
     const cForestFloor = new THREE.Color(0x325920);
     const cRiverBed = new THREE.Color(0x6e5938);
 
-    const cFoothillMid = new THREE.Color(0x825b3a);
+    const cFoothillMid = new THREE.Color(0x8a8275);
     const cFoothillGreen = new THREE.Color(0x4b6332);
-    const cMountainBrown = new THREE.Color(0x5e3420);
-    const cMountainDarkBrown = new THREE.Color(0x422315);
-    const cMountainGray = new THREE.Color(0x544b48);
-    const cMountainSnow = new THREE.Color(0xf4f6fa);
-    const cMountainSnowShadow = new THREE.Color(0xcdd6e0); // ✅ [جدید] برف سایه‌دار
+
+    // ✅ [جدید] پالت سنگی واقعی (خاکستری)
+    const cRockDark = new THREE.Color(0x3a3631);
+    const cRockMid = new THREE.Color(0x6e675a);
+    const cRockLight = new THREE.Color(0x9a9082);
+    const cRockWarm = new THREE.Color(0x8a7a68);
+
+    const cSnow = new THREE.Color(0xf4f6fa);
+    const cSnowShadow = new THREE.Color(0xbcc5d2);
 
     const tmpCol = new THREE.Color(), mtnCol = new THREE.Color(), fhCol = new THREE.Color();
 
@@ -383,9 +408,8 @@ window.ABADINO_TERRAIN = (() => {
       const wx = pos.getX(i) + VALLEY_CENTER_X, wz = pos.getZ(i) + VALLEY_CENTER_Z;
       const y = pos.getY(i);
 
-      // ✅ [جدید] محاسبه شیب از نرمال (۰ = صاف، ۱ = عمودی)
       const nx = normalAttr.getX(i), ny = normalAttr.getY(i), nz = normalAttr.getZ(i);
-      const slope = Math.sqrt(nx * nx + nz * nz);
+      const slope = Math.sqrt(nx * nx + nz * nz); // ۰ = صاف، ۱ = عمودی
 
       const rz = riverCenterZ(wx), rw = riverHalfWidth(wx), dzRiver = wz - rz;
       const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.6 : dzRiver;
@@ -408,6 +432,7 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.lerp(cBeachSand, shoreT * 0.65).lerp(cRiverShoreGreen, greenPatch * 0.65);
       }
 
+      // ✅ [جدید] کوه سنگی واقعی
       if (y > 1 || wz < -16000) {
         const fhVal = y + (fbm(wx * 0.00016, wz * 0.00016, 2) - 0.5) * 180;
         const foothillBlend = smoothstep(2, 620, fhVal);
@@ -416,37 +441,43 @@ window.ABADINO_TERRAIN = (() => {
           tmpCol.lerp(fhCol, foothillBlend);
         }
 
-        // ✅ [بهبود] رنگ‌آمیزی کوه بر اساس شیب + خط برف + لایه‌های سنگی
         const mtnBlend = smoothstep(280, 1400, fhVal);
         if (mtnBlend > 0.001) {
-          const rockMix = noise2D(wx * 0.00032, wz * 0.00032);
           const steepFactor = Math.min(1, slope * 1.3);
+          const rockMix = noise2D(wx * 0.00032, wz * 0.00032);
           const organicMtn = noise2D(wx * 0.00045, wz * 0.00045);
 
-          // پایه‌ی سنگ
-          mtnCol.copy(cMountainBrown)
-            .lerp(cMountainDarkBrown, smoothstep(0.3, 0.8, organicMtn) * 0.55 + steepFactor * 0.35)
-            .lerp(cMountainGray, smoothstep(0.5, 0.88, rockMix) * 0.35);
+          // ✅ [جدید] ترکیب سنگی: پایه‌ی سنگ + سایه‌ی شیب + لکه‌های روشن/تیره
+          mtnCol.copy(cRockMid)
+            .lerp(cRockDark, steepFactor * 0.55 + smoothstep(0.35, 0.8, organicMtn) * 0.35)
+            .lerp(cRockLight, smoothstep(0.55, 0.9, rockMix) * 0.45)
+            .lerp(cRockWarm, smoothstep(0.25, 0.7, organicNoise) * 0.3);
 
-          // ✅ لایه‌های سنگی ظریف
-          const strata = Math.sin(y * 0.009 + fbm(wx * 0.0003, wz * 0.0003, 2) * 3.5) * 0.5 + 0.5;
-          mtnCol.lerp(cMountainDarkBrown, strata * 0.16 * steepFactor);
+          // لایه‌های سنگی افقی
+          const strata = Math.sin(y * 0.008 + fbm(wx * 0.00025, wz * 0.00025, 2) * 4.2) * 0.5 + 0.5;
+          mtnCol.lerp(cRockDark, strata * 0.18 * steepFactor);
 
-          // ✅ خط برف با تغییرات طبیعی
-          const snowLineBase = 2200;
-          const snowVar = (fbm(wx * 0.00018, wz * 0.00018, 2) - 0.5) * 1400;
+          // ✅ [جدید] برف فقط روی قله‌ها و رشته‌ها
+          const snowLineBase = 2400;
+          const snowVar = (fbm(wx * 0.00018, wz * 0.00018, 2) - 0.5) * 900;
           const snowLine = snowLineBase + snowVar;
 
-          // ✅ برف بیشتر روی شیب‌های صاف، سنگ بیشتر روی شیب‌های تند
-          const flatness = Math.max(0, 1 - slope * 1.2);
-          const altSnow = smoothstep(snowLine, snowLine + 900, y);
-          const peakSnow = smoothstep(snowLine - 400, snowLine + 400, y) * 0.85;
-          const totalSnow = Math.min(0.95, Math.max(altSnow * (0.35 + flatness * 0.65), peakSnow));
+          // ridge factor — ۱ روی خط الراس، ۰ پایین
+          const ridgeVal = ridgedNoise(wx * 0.00014, wz * 0.00014, 2);
+          const onRidge = smoothstep(0.55, 0.85, ridgeVal);
+
+          // ارتفاع: بالای خط برف + نسبتاً صاف
+          const flatness = Math.max(0, 1 - slope * 1.25);
+          const altSnow = smoothstep(snowLine, snowLine + 700, y);
+          // رشته‌ها: حتی اگه ارتفاع یه‌کم پایین‌تر باشه، نوک رشته برف می‌گیره
+          const ridgeSnow = onRidge * smoothstep(snowLine - 600, snowLine + 200, y);
+
+          const totalSnow = Math.min(0.95, Math.max(altSnow * (0.4 + flatness * 0.6), ridgeSnow * 0.92));
 
           if (totalSnow > 0.01) {
-            // ✅ [جدید] برف روی شیب‌های تند کمی سایه‌دار می‌شه
-            const snowColor = new THREE.Color().copy(cMountainSnow).lerp(cMountainSnowShadow, steepFactor * 0.6);
-            mtnCol.lerp(snowColor, totalSnow);
+            // برف روی شیب‌های تند کمی سایه‌دار
+            const snowCol = new THREE.Color().copy(cSnow).lerp(cSnowShadow, steepFactor * 0.55);
+            mtnCol.lerp(snowCol, totalSnow);
           }
 
           tmpCol.lerp(mtnCol, mtnBlend);
@@ -467,9 +498,10 @@ window.ABADINO_TERRAIN = (() => {
 
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
+    // ✅ [جدید] متریال با بافت سنگ طبیعی (نه شطرنجی)
     terrainMesh = new THREE.Mesh(
       geo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, map: mapTex, roughness: 0.96, metalness: 0.0 })
+      new THREE.MeshStandardMaterial({ vertexColors: true, map: rockTex, roughness: 0.96, metalness: 0.0 })
     );
     terrainMesh.position.set(VALLEY_CENTER_X, 0, VALLEY_CENTER_Z);
     terrainMesh.receiveShadow = true;
@@ -493,7 +525,7 @@ window.ABADINO_TERRAIN = (() => {
     waterShimmerMesh.position.y = 0.9; freezeStatic(waterShimmerMesh); scene.add(waterShimmerMesh);
 
     buildSouthVastForest(THREE, scene);
-    buildMountainBoulders(THREE, scene); // ✅ [جدید]
+    buildMountainBoulders(THREE, scene);
     buildWeatherEffects(THREE, scene);
   }
 
