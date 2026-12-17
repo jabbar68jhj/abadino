@@ -1,5 +1,7 @@
 /* =========================================================
-   آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌های هوشمند (village-engine.js)
+   آبادینو | موتور مکمل سازه‌ها، بافت‌های کاه‌گلی و راه‌های هوشمند (village-engine.js)
+   - تمام سازه‌ها (دارالحکومه، خانه خشتی، خانه اعیانی) کاملاً کاه‌گلی
+   - متریال چوب فقط برای درها و قاب پنجره‌ها
    - نوارهای قهوه‌ای برجسته به‌صورت خودکار فقط در لبه‌های آزاد راه قرار می‌گیرند
    ========================================================= */
 
@@ -12,8 +14,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let cachedKhameneiTex = null;
   let cachedKhomeiniTex = null;
   let cachedMojtabaTex = null;
-  let cachedMudBrickTex = null;
-  let cachedFiredBrickTex = null;
+  let cachedKahgelTex = null;
+  let cachedKahgelDarkTex = null;
   let cachedWoodDoorTex = null;
   let cachedWindowTex = null;
   let cachedDirtRoadTex = null;
@@ -84,7 +86,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  // تشخیص همسایه‌های راه در ۴ جهت (شمال، جنوب، شرق، غرب) برای حذف نوارهای میانی
   function getRoadNeighbors(x, z, tilesW, tilesD) {
     const hw = (tilesW * GRID_SIZE) * 0.5;
     const hd = (tilesD * GRID_SIZE) * 0.5;
@@ -149,54 +150,60 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return tex;
   }
 
-  function getMudBrickTexture(THREE) {
-    if (cachedMudBrickTex) return cachedMudBrickTex;
+  // بافت کاه‌گلی اصیل (گلِ گرم + لکه‌های طبیعی + رگه‌های ریز کاه)
+  function createKahgelCanvas(baseHex, patchRGB, strawLight, strawDark) {
     const c = document.createElement("canvas");
     c.width = 256; c.height = 256;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#cfa76e"; ctx.fillRect(0, 0, 256, 256);
-    const rowH = 32, colW = 64;
-    for (let r = 0; r < 8; r++) {
-      const y = r * rowH, offset = (r % 2) * 32;
-      for (let col = -1; col < 5; col++) {
-        const shade = (Math.random() - 0.5) * 18;
-        ctx.fillStyle = `rgb(${208 + shade}, ${167 + shade}, ${112 + shade})`;
-        ctx.fillRect(col * colW + offset + 2, y + 2, colW - 4, rowH - 4);
-      }
-      ctx.fillStyle = "rgba(92, 66, 36, 0.52)"; ctx.fillRect(0, y, 256, 2.5);
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // سایه‌روشن‌های نرم و طبیعی سطح کاه‌گل
+    for (let i = 0; i < 90; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const r = 10 + Math.random() * 28;
+      const delta = (Math.random() - 0.5) * 20;
+      ctx.fillStyle = `rgba(${patchRGB[0] + delta}, ${patchRGB[1] + delta}, ${patchRGB[2] + delta}, 0.22)`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.fillStyle = "rgba(92, 66, 36, 0.45)";
-    for (let r = 0; r < 8; r++) {
-      const y = r * rowH, offset = (r % 2) * 32;
-      for (let col = 0; col < 5; col++) ctx.fillRect(col * colW + offset, y, 2.2, rowH);
+
+    // دانه‌ها و رگه‌های ریز کاه روی اندود گل
+    for (let i = 0; i < 340; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const len = 3 + Math.random() * 7;
+      const ang = Math.random() * Math.PI;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = i % 3 === 0 ? strawLight : strawDark;
+      ctx.fillRect(-len * 0.5, -0.7, len, 1.4);
+      ctx.restore();
     }
+
+    return c;
+  }
+
+  function getKahgelTexture(THREE) {
+    if (cachedKahgelTex) return cachedKahgelTex;
+    const c = createKahgelCanvas("#d4b17f", [210, 174, 122], "rgba(245, 224, 165, 0.72)", "rgba(155, 118, 68, 0.48)");
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 2);
-    cachedMudBrickTex = tex;
+    cachedKahgelTex = tex;
     return tex;
   }
 
-  function getFiredBrickTexture(THREE) {
-    if (cachedFiredBrickTex) return cachedFiredBrickTex;
-    const c = document.createElement("canvas");
-    c.width = 256; c.height = 256;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#a66939"; ctx.fillRect(0, 0, 256, 256);
-    const rowH = 24, colW = 48;
-    for (let r = 0; r < 11; r++) {
-      const y = r * rowH, offset = (r % 2) * 24;
-      for (let col = -1; col < 7; col++) {
-        const shade = (Math.random() - 0.5) * 20;
-        ctx.fillStyle = `rgb(${176 + shade}, ${112 + shade}, ${64 + shade})`;
-        ctx.fillRect(col * colW + offset + 1.5, y + 1.5, colW - 3, rowH - 3);
-      }
-      ctx.fillStyle = "rgba(68, 42, 20, 0.58)"; ctx.fillRect(0, y, 256, 2);
-    }
+  function getKahgelDarkTexture(THREE) {
+    if (cachedKahgelDarkTex) return cachedKahgelDarkTex;
+    const c = createKahgelCanvas("#bc9460", [184, 144, 92], "rgba(235, 208, 148, 0.65)", "rgba(126, 92, 50, 0.52)");
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 2);
-    cachedFiredBrickTex = tex;
+    cachedKahgelDarkTex = tex;
     return tex;
   }
 
@@ -225,15 +232,15 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const c = document.createElement("canvas");
     c.width = 128; c.height = 128;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#f59e0b"; ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = "#5c3416"; ctx.fillRect(0, 0, 128, 128);
     const colors = ["#fde047", "#38bdf8", "#fb923c", "#4ade80"];
     for (let r = 0; r < 4; r++) {
       for (let col = 0; col < 4; col++) {
         ctx.fillStyle = colors[(r + col) % colors.length];
-        ctx.fillRect(col * 32 + 4, r * 32 + 4, 24, 24);
+        ctx.fillRect(col * 32 + 5, r * 32 + 5, 22, 22);
       }
     }
-    ctx.strokeStyle = "#451a03"; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 122, 122);
+    ctx.strokeStyle = "#451a03"; ctx.lineWidth = 7; ctx.strokeRect(3, 3, 122, 122);
     cachedWindowTex = new THREE.CanvasTexture(c);
     return cachedWindowTex;
   }
@@ -328,7 +335,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return g;
   }
 
-  // راه هوشمند: نوار قهوه‌ای برجسته فقط در لبه‌هایی ساخته می‌شود که به راه دیگری وصل نباشند
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
@@ -392,21 +398,22 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
+  // دارالحکومه کاملاً کاه‌گلی (فقط درها و پنجره‌ها چوبی)
   function createDarolHokomehMesh(THREE, level = 1, isPreview = false, tilesW = 16, tilesD = 16, skipFlagAnim = false, animatedFlagsOut = null) {
     const lvl = Math.max(1, Math.min(15, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
 
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.84, metalness: 0.06, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
-    const mudTex = getMudBrickTexture(THREE), brickTex = getFiredBrickTexture(THREE), doorTex = getWoodDoorTexture(THREE), winTex = getLatticeWindowTexture(THREE);
-    const matStone = mkMat(lvl >= 15 ? 0xe5dfd3 : (lvl >= 10 ? 0xb9aa92 : 0x9b8b76), { roughness: 0.88 });
-    const matCourtyard = mkMat(lvl >= 12 ? 0xf2e4ca : 0xe4cea8, { roughness: 0.88 });
-    const matPath = mkMat(lvl >= 15 ? 0xfaf2e1 : 0xc9b697, { roughness: 0.82 });
-    const matMudBrick = mkMat(lvl >= 13 ? 0xf5e2bc : (lvl >= 7 ? 0xebd1a4 : 0xe0c08c), { map: mudTex, roughness: 0.86 });
-    const matBrick = mkMat(lvl >= 10 ? 0xd99252 : 0xc98850, { map: brickTex, roughness: 0.8 });
-    const matDarkWood = mkMat(0xffffff, { map: doorTex, roughness: 0.72 });
+    const kahgelTex = getKahgelTexture(THREE), kahgelDarkTex = getKahgelDarkTexture(THREE), doorTex = getWoodDoorTexture(THREE), winTex = getLatticeWindowTexture(THREE);
+    const matBase = mkMat(lvl >= 15 ? 0xe3cca6 : (lvl >= 10 ? 0xd2b386 : 0xc4a274), { map: kahgelDarkTex, roughness: 0.92 });
+    const matCourtyard = mkMat(lvl >= 12 ? 0xeed9b4 : 0xe0c496, { map: kahgelTex, roughness: 0.92 });
+    const matPath = mkMat(lvl >= 15 ? 0xf2e2c4 : 0xd0b284, { map: kahgelDarkTex, roughness: 0.88 });
+    const matKahgel = mkMat(lvl >= 13 ? 0xf2dbb0 : (lvl >= 7 ? 0xe8cb9a : 0xdcb984), { map: kahgelTex, roughness: 0.9 });
+    const matKahgelDark = mkMat(lvl >= 10 ? 0xd3a872 : 0xc59a64, { map: kahgelDarkTex, roughness: 0.92 });
+    const matDoorWood = mkMat(0xffffff, { map: doorTex, roughness: 0.72 });
     const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.3, metalness: 0.25, emissive: 0x0369a1, emissiveIntensity: 0.25 });
     const matDome = mkMat(lvl >= 13 ? 0xf59e0b : 0x0ea5e9, { roughness: 0.25, metalness: lvl >= 13 ? 0.72 : 0.28, emissive: lvl >= 13 ? 0xb45309 : 0x0369a1, emissiveIntensity: 0.3 });
     const matGold = mkMat(0xfacc15, { roughness: 0.26, metalness: 0.74 });
@@ -427,19 +434,19 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     };
 
     const fullSize = tilesW * GRID_SIZE;
-    addBox(fullSize, 16, fullSize, 0, 8, 0, matStone, false);
+    addBox(fullSize, 16, fullSize, 0, 8, 0, matBase, false);
     addBox(fullSize - 32, 3, fullSize - 32, 0, 17.5, 0, matCourtyard, false);
     addBox(64, 2, fullSize - 44, 0, 19.5, 0, matPath, false);
     addBox(fullSize - 44, 2, 64, 0, 19.5, 0, matPath, false);
 
     const wallH = lvl >= 10 ? 52 : (lvl >= 6 ? 44 : 38), wallY = 19 + wallH * 0.5, wallT = 16, segLen = 186, halfW = 258;
     [-halfW, halfW].forEach(zPos => {
-      addBox(segLen, wallH, wallT, -156, wallY, zPos, matMudBrick, true); addBox(segLen, wallH, wallT, 156, wallY, zPos, matMudBrick, true);
-      if (lvl >= 3) { const capMat = lvl >= 14 ? matGold : matBrick; for (let cx = -230; cx <= -85; cx += 28) addBox(12, 9, wallT + 2, cx, wallY + wallH * 0.5 + 4, zPos, capMat, false); for (let cx = 85; cx <= 230; cx += 28) addBox(12, 9, wallT + 2, cx, wallY + wallH * 0.5 + 4, zPos, capMat, false); }
+      addBox(segLen, wallH, wallT, -156, wallY, zPos, matKahgel, true); addBox(segLen, wallH, wallT, 156, wallY, zPos, matKahgel, true);
+      if (lvl >= 3) { const capMat = lvl >= 14 ? matGold : matKahgelDark; for (let cx = -230; cx <= -85; cx += 28) addBox(12, 9, wallT + 2, cx, wallY + wallH * 0.5 + 4, zPos, capMat, false); for (let cx = 85; cx <= 230; cx += 28) addBox(12, 9, wallT + 2, cx, wallY + wallH * 0.5 + 4, zPos, capMat, false); }
     });
     [-halfW, halfW].forEach(xPos => {
-      addBox(wallT, wallH, segLen, xPos, wallY, -156, matMudBrick, true); addBox(wallT, wallH, segLen, xPos, wallY, 156, matMudBrick, true);
-      if (lvl >= 3) { const capMat = lvl >= 14 ? matGold : matBrick; for (let cz = -230; cz <= -85; cz += 28) addBox(wallT + 2, 9, 12, xPos, wallY + wallH * 0.5 + 4, cz, capMat, false); for (let cz = 85; cz <= 230; cz += 28) addBox(wallT + 2, 9, 12, xPos, wallY + wallH * 0.5 + 4, cz, capMat, false); }
+      addBox(wallT, wallH, segLen, xPos, wallY, -156, matKahgel, true); addBox(wallT, wallH, segLen, xPos, wallY, 156, matKahgel, true);
+      if (lvl >= 3) { const capMat = lvl >= 14 ? matGold : matKahgelDark; for (let cz = -230; cz <= -85; cz += 28) addBox(wallT + 2, 9, 12, xPos, wallY + wallH * 0.5 + 4, cz, capMat, false); for (let cz = 85; cz <= 230; cz += 28) addBox(wallT + 2, 9, 12, xPos, wallY + wallH * 0.5 + 4, cz, capMat, false); }
     });
 
     const addIranFlag = (fx, fy, fz, scale = 1) => {
@@ -451,9 +458,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const towerH = lvl >= 10 ? 116 : (lvl >= 7 ? 102 : 90);
     [[-258, -258], [258, -258], [-258, 258], [258, 258]].forEach(([tx, tz]) => {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(23, 28, towerH, 10), matMudBrick); body.position.set(tx, 24 + towerH * 0.5, tz);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(23, 28, towerH, 10), matKahgel); body.position.set(tx, 24 + towerH * 0.5, tz);
       if (!isPreview) { body.castShadow = true; body.receiveShadow = true; }
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(28, 24, 16, 10), lvl >= 10 ? matGold : matBrick); crown.position.set(tx, 24 + towerH + 7, tz);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(28, 24, 16, 10), lvl >= 10 ? matGold : matKahgelDark); crown.position.set(tx, 24 + towerH + 7, tz);
       buildingGroup.add(body, crown);
       addIranFlag(tx, 24 + towerH + 14, tz, 0.95);
       if (lvl >= 7) { const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 17, 6), matFlame); flame.position.set(tx, 24 + towerH + 22, tz); buildingGroup.add(flame); }
@@ -462,15 +469,15 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const buildGate = (gx, gz, rotY, hasPortraits) => {
       const g = new THREE.Group(); g.position.set(gx, 19, gz); g.rotation.y = rotY;
       const gH = hasPortraits ? (lvl >= 8 ? 86 : 74) : 64, gW = hasPortraits ? 114 : 86;
-      const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matBrick); leftPillar.position.set(-gW * 0.5 + 12, gH * 0.5, 0);
-      const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matBrick); rightPillar.position.set(gW * 0.5 - 12, gH * 0.5, 0);
-      const topBar = new THREE.Mesh(new THREE.BoxGeometry(gW + 4, 18, 26), matBrick); topBar.position.set(0, gH - 6, 0);
-      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 48, gH * 0.58, 6), matDarkWood); doorWood.position.set(0, gH * 0.29, 0);
+      const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matKahgelDark); leftPillar.position.set(-gW * 0.5 + 12, gH * 0.5, 0);
+      const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matKahgelDark); rightPillar.position.set(gW * 0.5 - 12, gH * 0.5, 0);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(gW + 4, 18, 26), matKahgelDark); topBar.position.set(0, gH - 6, 0);
+      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 48, gH * 0.58, 6), matDoorWood); doorWood.position.set(0, gH * 0.29, 0);
 
       const archShape = new THREE.Shape(), archR = gW * 0.42;
       archShape.moveTo(-archR, 0); archShape.lineTo(archR, 0); archShape.absarc(0, 0, archR, 0, Math.PI, false);
       const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 26, bevelEnabled: false }); archGeo.translate(0, 0, -13);
-      const archWall = new THREE.Mesh(archGeo, matBrick); archWall.position.set(0, gH + 1, 0);
+      const archWall = new THREE.Mesh(archGeo, matKahgelDark); archWall.position.set(0, gH + 1, 0);
 
       const trimShape = new THREE.Shape();
       trimShape.moveTo(-(archR + 2.5), 0); trimShape.absarc(0, 0, archR + 2.5, Math.PI, 0, true);
@@ -486,7 +493,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       }
 
       if (hasPortraits) {
-        const frameMat = lvl >= 10 ? matGold : matDarkWood;
+        const frameMat = lvl >= 10 ? matGold : matKahgelDark;
         const frameL = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameL.position.set(-gW * 0.5 + 12, gH * 0.52, 14);
         const picL = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khomeiniMat); picL.position.set(-gW * 0.5 + 12, gH * 0.52, 15.2);
         const frameR = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameR.position.set(gW * 0.5 - 12, gH * 0.52, 14);
@@ -501,22 +508,22 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildGate(0, halfW, 0, true); buildGate(0, -halfW, Math.PI, true);
     buildGate(halfW, 0, Math.PI * 0.5, false); buildGate(-halfW, 0, -Math.PI * 0.5, false);
 
-    addBox(248, 14, 192, 0, 26, -34, matStone, false);
-    addBox(118, 6, 18, 0, 22, 68, matStone, false);
-    addBox(194, 48, 126, 0, 57, -44, matMudBrick, true);
-    addBox(52, 42, 102, -120, 54, -36, matBrick, true);
-    addBox(52, 42, 102, 120, 54, -36, matBrick, true);
-    addBox(170, 9, 44, 0, 80, 36, matBrick, false);
-    [-68, -40, -14, 14, 40, 68].forEach(px => { const col = new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 46, 8), lvl >= 12 ? matGold : matBrick); col.position.set(px, 55, 48); buildingGroup.add(col); });
+    addBox(248, 14, 192, 0, 26, -34, matBase, false);
+    addBox(118, 6, 18, 0, 22, 68, matBase, false);
+    addBox(194, 48, 126, 0, 57, -44, matKahgel, true);
+    addBox(52, 42, 102, -120, 54, -36, matKahgelDark, true);
+    addBox(52, 42, 102, 120, 54, -36, matKahgelDark, true);
+    addBox(170, 9, 44, 0, 80, 36, matKahgelDark, false);
+    [-68, -40, -14, 14, 40, 68].forEach(px => { const col = new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 46, 8), lvl >= 12 ? matGold : matKahgelDark); col.position.set(px, 55, 48); buildingGroup.add(col); });
     [-52, -18, 18, 52].forEach(wx => addBox(18, 22, 4, wx, 55, 20, matWindowGlow, false));
 
-    if (lvl >= 4) { addBox(154, 44, 102, 0, 103, -44, matMudBrick, true); addBox(162, 7, 110, 0, 127, -44, lvl >= 12 ? matGold : matTurquoise, false); [-46, 0, 46].forEach(wx => addBox(18, 22, 4, wx, 102, 8, matWindowGlow, false)); }
-    if (lvl >= 9) { addBox(110, 38, 76, 0, 148, -44, matMudBrick, true); addBox(118, 7, 84, 0, 169, -44, lvl >= 14 ? matGold : matTurquoise, false); [-30, 0, 30].forEach(wx => addBox(16, 20, 4, wx, 148, -5, matWindowGlow, false)); }
-    if (lvl >= 6) { addBox(26, 68, 22, 64, 128, -90, matBrick, false); addBox(32, 7, 26, 64, 164, -90, matMudBrick, false); }
-    if (lvl >= 9) { addBox(26, 68, 22, -64, 128, -90, matBrick, false); addBox(32, 7, 26, -64, 164, -90, matMudBrick, false); }
+    if (lvl >= 4) { addBox(154, 44, 102, 0, 103, -44, matKahgel, true); addBox(162, 7, 110, 0, 127, -44, lvl >= 12 ? matGold : matTurquoise, false); [-46, 0, 46].forEach(wx => addBox(18, 22, 4, wx, 102, 8, matWindowGlow, false)); }
+    if (lvl >= 9) { addBox(110, 38, 76, 0, 148, -44, matKahgel, true); addBox(118, 7, 84, 0, 169, -44, lvl >= 14 ? matGold : matTurquoise, false); [-30, 0, 30].forEach(wx => addBox(16, 20, 4, wx, 148, -5, matWindowGlow, false)); }
+    if (lvl >= 6) { addBox(26, 68, 22, 64, 128, -90, matKahgelDark, false); addBox(32, 7, 26, 64, 164, -90, matKahgel, false); }
+    if (lvl >= 9) { addBox(26, 68, 22, -64, 128, -90, matKahgelDark, false); addBox(32, 7, 26, -64, 164, -90, matKahgel, false); }
     if (lvl >= 8) {
       const domeBaseY = lvl >= 9 ? 174 : 132;
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(38, 40, 12, 14), matBrick); drum.position.set(0, domeBaseY, -44);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(38, 40, 12, 14), matKahgelDark); drum.position.set(0, domeBaseY, -44);
       const dome = new THREE.Mesh(new THREE.SphereGeometry(38, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), matDome); dome.position.set(0, domeBaseY + 5, -44);
       const finial = new THREE.Mesh(new THREE.ConeGeometry(5, 26, 6), matGold); finial.position.set(0, domeBaseY + 52, -44);
       buildingGroup.add(drum, dome, finial);
@@ -526,7 +533,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const flagY = lvl >= 9 ? 172 : (lvl >= 4 ? 130 : 84);
     addIranFlag(-60, flagY, -4, 0.85); addIranFlag(60, flagY, -4, 0.85);
 
-    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(48, 52, 9, 8), matStone); poolRim.position.set(0, 23, 148);
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(48, 52, 9, 8), matKahgelDark); poolRim.position.set(0, 23, 148);
     const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(42, 42, 10, 8), matTurquoise); poolWater.position.set(0, 24, 148);
     buildingGroup.add(poolRim, poolWater);
 
@@ -543,20 +550,20 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
+  // خانه خشتی کاملاً کاه‌گلی (بدون ایوان چوبی؛ فقط در و پنجره چوبی)
   function createMudHouseMesh(THREE, level = 1, isPreview = false, tilesW = 2, tilesD = 2) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
 
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
-    const matBase = mkMat(0x9b8971);
-    const matMud = mkMat(lvl === 3 ? 0xe5c896 : (lvl === 2 ? 0xdcb87e : 0xd0a76d), { map: getMudBrickTexture(THREE) });
-    const matBrick = mkMat(0xb87642, { map: getFiredBrickTexture(THREE) });
-    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE) });
-    const matWin = mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b, emissiveIntensity: 0.5 });
-    const matWood = mkMat(0x5c381c);
+    const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) });
+    const matKahgel = mkMat(lvl === 3 ? 0xe6ca98 : (lvl === 2 ? 0xdcb87e : 0xd0a76d), { map: getKahgelTexture(THREE) });
+    const matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWin = mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b, emissiveIntensity: 0.5, roughness: 0.35 });
     const matWater = mkMat(0x0ea5e9, { roughness: 0.3 });
     const matGarden = mkMat(0x4b7f36);
 
@@ -568,52 +575,54 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const fullSize = tilesW * GRID_SIZE;
     addBox(fullSize, 4, fullSize, 0, 2, 0, matBase, false);
-    addBox(68, 11, 3.5, 0, 9.5, -33, matMud, false);
-    addBox(3.5, 11, 66, -33, 9.5, 0, matMud, false);
-    addBox(3.5, 11, 66, 33, 9.5, 0, matMud, false);
-    addBox(22, 12, 3.5, -22, 10, 33, matMud, false);
-    addBox(22, 12, 3.5, 22, 10, 33, matMud, false);
-    addBox(22, 4, 4, 0, 17, 33, matBrick, false);
+    addBox(68, 11, 3.5, 0, 9.5, -33, matKahgel, false);
+    addBox(3.5, 11, 66, -33, 9.5, 0, matKahgel, false);
+    addBox(3.5, 11, 66, 33, 9.5, 0, matKahgel, false);
+    addBox(22, 12, 3.5, -22, 10, 33, matKahgel, false);
+    addBox(22, 12, 3.5, 22, 10, 33, matKahgel, false);
+    addBox(22, 4, 4, 0, 17, 33, matKahgelDark, false);
     addBox(16, 14, 2.5, 0, 11, 33, matDoor, false);
 
-    addBox(58, 22, 34, 0, 15, -13, matMud, true);
-    addBox(61, 3, 37, 0, 27, -13, matBrick, false);
+    addBox(58, 22, 34, 0, 15, -13, matKahgel, true);
+    addBox(61, 3, 37, 0, 27, -13, matKahgelDark, false);
     addBox(11, 16, 2, 0, 12, 4.5, matDoor, false);
     addBox(9, 9, 2, -17, 16, 4.5, matWin, false);
     addBox(9, 9, 2, 17, 16, 4.5, matWin, false);
 
-    const mudDome = new THREE.Mesh(new THREE.SphereGeometry(12, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matMud);
+    const mudDome = new THREE.Mesh(new THREE.SphereGeometry(12, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matKahgel);
     mudDome.position.set(0, 28, -13); buildingGroup.add(mudDome);
 
     if (lvl >= 2) {
-      addBox(38, 2.5, 11, 0, 23, 9, matWood, false);
-      [-16, 16].forEach(px => { const p = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 19, 5), matWood); p.position.set(px, 13.5, 13); buildingGroup.add(p); });
+      // ایوان و ستون‌های کاه‌گلی به‌جای چوب
+      addBox(38, 2.5, 11, 0, 23, 9, matKahgelDark, false);
+      [-16, 16].forEach(px => { const p = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 19, 6), matKahgelDark); p.position.set(px, 13.5, 13); buildingGroup.add(p); });
       const pool = new THREE.Mesh(new THREE.CylinderGeometry(8, 9, 2.5, 8), matWater); pool.position.set(0, 5.2, 20); buildingGroup.add(pool);
       addBox(14, 2, 11, -21, 5, 20, matGarden, false); addBox(14, 2, 11, 21, 5, 20, matGarden, false);
     }
     if (lvl >= 3) {
-      addBox(32, 15, 22, -9, 36, -15, matMud, true); addBox(35, 2.5, 24, -9, 44.5, -15, matBrick, false);
+      addBox(32, 15, 22, -9, 36, -15, matKahgel, true); addBox(35, 2.5, 24, -9, 44.5, -15, matKahgelDark, false);
       addBox(8, 8, 2, -9, 36, -3.5, matWin, false);
-      addBox(9, 18, 8, 18, 37, -18, matBrick, false); addBox(11, 2.5, 9, 18, 47, -18, matMud, false);
+      addBox(9, 18, 8, 18, 37, -18, matKahgelDark, false); addBox(11, 2.5, 9, 18, 47, -18, matKahgel, false);
     }
 
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
+  // خانه اعیانی کاملاً کاه‌گلی (فقط در و پنجره چوبی)
   function createNobleHouseMesh(THREE, level = 1, isPreview = false, tilesW = 4, tilesD = 2) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
 
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.84, metalness: 0.08, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
-    const matStone = mkMat(0xb5a68e);
-    const matMud = mkMat(lvl === 3 ? 0xf0d6a4 : 0xe3c28a, { map: getMudBrickTexture(THREE) });
-    const matBrick = mkMat(0xc47d44, { map: getFiredBrickTexture(THREE) });
-    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE) });
-    const matWin = mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b, emissiveIntensity: 0.6 });
+    const matBase = mkMat(0xc8a97c, { map: getKahgelDarkTexture(THREE) });
+    const matKahgel = mkMat(lvl === 3 ? 0xefd5a4 : 0xe2c088, { map: getKahgelTexture(THREE) });
+    const matKahgelDark = mkMat(0xc69b64, { map: getKahgelDarkTexture(THREE) });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWin = mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b, emissiveIntensity: 0.6, roughness: 0.35 });
     const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.3, emissive: 0x0369a1, emissiveIntensity: 0.25 });
     const matGold = mkMat(0xfacc15, { metalness: 0.65, roughness: 0.3 });
     const matGarden = mkMat(0x3f7d32);
@@ -626,19 +635,19 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     };
 
     const fw = tilesW * GRID_SIZE, fd = tilesD * GRID_SIZE;
-    addBox(fw, 5, fd, 0, 2.5, 0, matStone, false);
-    addBox(fw - 6, 13, 4, 0, 11, -33, matBrick, false);
-    addBox(4, 13, fd - 6, -69, 11, 0, matBrick, false);
-    addBox(4, 13, fd - 6, 69, 11, 0, matBrick, false);
-    addBox(54, 14, 4, -43, 12, 33, matBrick, false);
-    addBox(54, 14, 4, 43, 12, 33, matBrick, false);
-    addBox(34, 6, 5, 0, 22, 33, lvl >= 2 ? matTurquoise : matBrick, false);
+    addBox(fw, 5, fd, 0, 2.5, 0, matBase, false);
+    addBox(fw - 6, 13, 4, 0, 11, -33, matKahgelDark, false);
+    addBox(4, 13, fd - 6, -69, 11, 0, matKahgelDark, false);
+    addBox(4, 13, fd - 6, 69, 11, 0, matKahgelDark, false);
+    addBox(54, 14, 4, -43, 12, 33, matKahgelDark, false);
+    addBox(54, 14, 4, 43, 12, 33, matKahgelDark, false);
+    addBox(34, 6, 5, 0, 22, 33, lvl >= 2 ? matTurquoise : matKahgelDark, false);
     addBox(24, 17, 3, 0, 13, 33, matDoor, false);
 
-    addBox(126, 26, 34, 0, 18, -13, matMud, true);
-    addBox(130, 3.5, 38, 0, 32, -13, matBrick, false);
-    addBox(52, 4, 14, 0, 30, 10, matBrick, false);
-    [-20, -7, 7, 20].forEach(px => { const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 25, 6), lvl >= 3 ? matGold : matBrick); c.position.set(px, 17, 15); buildingGroup.add(c); });
+    addBox(126, 26, 34, 0, 18, -13, matKahgel, true);
+    addBox(130, 3.5, 38, 0, 32, -13, matKahgelDark, false);
+    addBox(52, 4, 14, 0, 30, 10, matKahgelDark, false);
+    [-20, -7, 7, 20].forEach(px => { const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 25, 6), lvl >= 3 ? matGold : matKahgelDark); c.position.set(px, 17, 15); buildingGroup.add(c); });
     [-44, -22, 0, 22, 44].forEach(wx => addBox(10, 11, 2, wx, 19, 4.5, matWin, false));
 
     addBox(36, 3, 14, 0, 6.5, 20, matTurquoise, false);
@@ -647,10 +656,10 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     if (lvl >= 2) {
       [-44, 44].forEach(tx => { const t = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18, 6), matCypress); t.position.set(tx, 16, 20); buildingGroup.add(t); });
-      addBox(14, 24, 12, 46, 44, -18, matBrick, false); addBox(17, 3, 15, 46, 57, -18, matMud, false);
+      addBox(14, 24, 12, 46, 44, -18, matKahgelDark, false); addBox(17, 3, 15, 46, 57, -18, matKahgel, false);
     }
     if (lvl >= 3) {
-      addBox(68, 18, 26, -8, 42, -14, matMud, true); addBox(72, 3.5, 30, -8, 52, -14, matTurquoise, false);
+      addBox(68, 18, 26, -8, 42, -14, matKahgel, true); addBox(72, 3.5, 30, -8, 52, -14, matTurquoise, false);
       [-22, -8, 6].forEach(wx => addBox(9, 9, 2, wx, 42, -0.5, matWin, false));
       const dome = new THREE.Mesh(new THREE.SphereGeometry(13, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matTurquoise);
       dome.position.set(-8, 53, -14); buildingGroup.add(dome);
