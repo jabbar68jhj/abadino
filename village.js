@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - ارسال مختصات دقیق به village-engine برای اتصال خودکار نوارهای موازی راه
-   - [اصلاح] باگ ۱: از بین رفتن ساختمان موقع جابه‌جایی
+   - [اصلاح باگ ۱] از بین رفتن ساختمان موقع جابه‌جایی
+   - [اصلاح باگ ۲] کش کردن لیست ساختمان‌ها برای جلوگیری از کندی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -67,6 +67,9 @@ window.ABADINO_VILLAGE = (() => {
   let cloudCanvas = null, cloudCtx = null, cloudActive = false, cloudPhase = "in", cloudProgress = 0, cloudPuffs = [];
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
 
+  // ✅ [اصلاح باگ ۲] کش لیست ساختمان‌ها در حافظه (RAM) تا هر بار از localStorage خونده نشود
+  let _cachedBuildings = null;
+
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
@@ -94,6 +97,7 @@ window.ABADINO_VILLAGE = (() => {
     if (getTerrainHeightSafe(x, z) > 230) return false;
     if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
 
+    // ✅ [باگ ۲] استفاده از کش
     const list = loadSavedPlacedBuildings();
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
@@ -168,8 +172,17 @@ window.ABADINO_VILLAGE = (() => {
     } catch (e) { return ""; }
   }
 
-  function loadSavedPlacedBuildings() { return eng() ? eng().getSavedBuildings() : []; }
-  function savePlacedBuildingsList(list) { try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} }
+  // ✅ [باگ ۲] فقط یک‌بار از localStorage می‌خوانیم و در حافظه نگه می‌داریم
+  function loadSavedPlacedBuildings() {
+    if (_cachedBuildings !== null) return _cachedBuildings;
+    _cachedBuildings = eng() ? eng().getSavedBuildings() : [];
+    return _cachedBuildings;
+  }
+  function savePlacedBuildingsList(list) {
+    _cachedBuildings = list;
+    if (eng() && eng().invalidateCache) eng().invalidateCache();
+    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
+  }
   function clearAllPlacedMeshes() { if (scene) placedMeshes.forEach(m => scene.remove(m)); placedMeshes = []; animatedFlags = []; activeWorkSites = []; }
 
   function spawnBuildingInScene(b) {
@@ -192,7 +205,8 @@ window.ABADINO_VILLAGE = (() => {
   function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
-    const list = loadSavedPlacedBuildings(), idx = list.findIndex(b => b.id === buildingId);
+    const list = loadSavedPlacedBuildings().slice(); // کپی برای ویرایش
+    const idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
     const now = Date.now();
     list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
@@ -200,7 +214,8 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function finishBuildingWorkNow(buildingId) {
-    const list = loadSavedPlacedBuildings(), idx = list.findIndex(b => b.id === buildingId);
+    const list = loadSavedPlacedBuildings().slice();
+    const idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
     const b = list[idx]; if (!b.buildEndAt) return b;
     const maxL = b.type === "darol_hokomeh" ? 15 : 3;
@@ -210,12 +225,14 @@ window.ABADINO_VILLAGE = (() => {
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
   }
 
-  function removeBuildingById(buildingId) { savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId)); restorePlacedBuildings(); return true; }
+  function removeBuildingById(buildingId) {
+    const list = loadSavedPlacedBuildings().filter(b => b.id !== buildingId);
+    savePlacedBuildingsList(list); restorePlacedBuildings(); return true;
+  }
 
-  // ✅ [اصلاح باگ ۱] دیگر حذف نمی‌کند؛ فقط originalId را ذخیره می‌کند
+  // ✅ [باگ ۱] دیگر حذف نمی‌کند؛ فقط originalId را ذخیره می‌کند
   function startMovingExistingBuilding(bld) {
     if (!bld || bld.type === "darol_hokomeh") return false;
-    // ❌ قبلاً اینجا removeBuildingById(bld.id) بود
     return startBuildingPlacement({
       type: bld.type,
       name: bld.name,
@@ -260,7 +277,7 @@ window.ABADINO_VILLAGE = (() => {
   function confirmRoadLine() {
     if (!placementState || !placementState.isRoad || !placementState.roadStart) return { ok: false, reason: "ابتدا نقطه مبدا را ثبت کنید" };
     const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
-    const step = def.type === "road_big" ? GRID_SIZE * 6 : GRID_SIZE, list = loadSavedPlacedBuildings();
+    const step = def.type === "road_big" ? GRID_SIZE * 6 : GRID_SIZE, list = loadSavedPlacedBuildings().slice();
     let placedCount = 0;
     const tryPlaceAt = (px, pz) => {
       const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD);
@@ -308,8 +325,7 @@ window.ABADINO_VILLAGE = (() => {
       tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0
     };
     if (!isReloc && !isRoad) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
-    let list = loadSavedPlacedBuildings();
-    // ✅ [اصلاح باگ ۱] اگر جابه‌جایی است، ابتدا ساختمان قدیمی را حذف کن
+    let list = loadSavedPlacedBuildings().slice();
     if (isReloc && def.originalId) {
       list = list.filter(b => b.id !== def.originalId);
     }
@@ -653,11 +669,15 @@ window.ABADINO_VILLAGE = (() => {
     expandTerritory(side, amount = 25000) { if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount); else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount); },
     isPointBuildable: isPointBuildableSafe,
     registerBuilding(id, type, x, z) { const idx = villageBuildings.findIndex(b => b.id === id); const item = { id, type, x, z }; if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item); },
-    setBuildings(list) { villageBuildings = Array.isArray(list) ? list.slice() : []; if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); } },
+    setBuildings(list) {
+      villageBuildings = Array.isArray(list) ? list.slice() : [];
+      if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); }
+    },
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {}; pauseMenuBgm(); ensureAmbientAudio();
+      _cachedBuildings = null; // ✅ [باگ ۲] وقتی وارد آبادی می‌شویم، کش را ریست کن
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
