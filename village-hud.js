@@ -1,5 +1,6 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل + سیستم راه‌سازی + خانه اعیانی + پاکسازی سنگ‌ها (village-hud.js)
+   آبادینو | رابط کاربری کامل + میدان مرکزی + سیستم راه‌سازی + خانه اعیانی + پاکسازی سنگ‌ها (village-hud.js)
+   - تب «مدیریتی»: میدان مرکزی (۳۲×۳۲ - اولین سازه) و دارالحکومه (۲۰×۲۰ - دومین سازه)
    - تب «راه‌ها و عمومی»: راه خاکی کوچه (۱×۱) و جاده کاروان‌رو (۶×۶)
    - تب «مسکونی»: خانه خشتی (۲×۲) و خانه اعیانی (۴×۲)
    - پنجره پاکسازی سنگ‌های زمین با کارگر و پاداش سکه
@@ -38,7 +39,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const DAROL_LEVEL_SPECS = [
-    { lvl: 1,  buildSec: 15,   coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 2, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار خشتی، حیاط سنگ‌فرش، ۴ دروازه قوسی با ۲ نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۲ بنای اولیه" },
+    { lvl: 1,  buildSec: 15,   coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 2, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار کاه‌گلی، حیاط سنگ‌فرش، ۴ دروازه قوسی با ۲ نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۲ بنای اولیه" },
     { lvl: 2,  buildSec: 30,   coinsCap: 15000,    storageCap: 1200,   hp: 3200,  builders: 2, reqCoins: 2500,    reqWood: 80,    reqBrick: 100,   visual: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه", feature: "افزایش سقف خزانه و انبار برای شروع ساخت خانه‌ها" },
     { lvl: 3,  buildSec: 60,   coinsCap: 35000,    storageCap: 2500,   hp: 4800,  builders: 2, reqCoins: 8000,    reqWood: 200,   reqBrick: 260,   visual: "افزودن کنگره‌های دفاعی بر فراز دیوارهای حصار ارگ", feature: "تقویت استحکام دفاعی و باز شدن سفارش‌های جدید کاروان" },
     { lvl: 4,  buildSec: 120,  coinsCap: 75000,    storageCap: 5000,   hp: 6800,  builders: 3, reqCoins: 20000,   reqWood: 450,   reqBrick: 600,   visual: "کاشی‌کاری فیروزه‌ای بر سردر قوسی هر ۴ دروازه و ساخت طبقه دوم عمارت", feature: "اضافه شدن بنای سوم (۳ کارگر فعال هم‌زمان)" },
@@ -55,16 +56,22 @@ window.ABADINO_VILLAGE_HUD = (() => {
     { lvl: 15, buildSec: 9600, coinsCap: 15000000, storageCap: 500000, hp: 65000, builders: 6, reqCoins: 9500000, reqWood: 90000, reqBrick: 120000, visual: "شکوه نهایی ارگ با هاله طلایی گنبد و سنگ‌فرش مرمر روشن", feature: "تکمیل نهایی ارگ دارالحکومه با حداکثر ظرفیت‌های بازی" }
   ];
 
+  const PLAZA_LEVEL_SPECS = [
+    { lvl: 1, buildSec: 12, hp: 1500, reqCoins: 0,    reqWood: 0,   reqBrick: 0,   visual: "میدان دایره‌ای خشت و سنگ با حوض مرکزی، ۴ ورودی پله‌دار، نیمکت‌های استراحت و باغچه", feature: "مرکزیت آبادی، تقسیم جاده اصلی به دو مسیر ۳ مربعی و باز شدن دارالحکومه" },
+    { lvl: 2, buildSec: 45, hp: 2600, reqCoins: 1800, reqWood: 120, reqBrick: 180, visual: "افزودن فواره فیروزه‌ای حوض، فانوس‌های ورودی و درختان سرو بیشتر", feature: "افزایش رضایت عمومی اهالی و شکوه ورودی آبادی" },
+    { lvl: 3, buildSec: 90, hp: 4200, reqCoins: 4500, reqWood: 280, reqBrick: 420, visual: "سنگ‌فرش روشن، تاج زرین فواره و محوطه‌سازی کامل میدان مرکزی", feature: "بالاترین سطح زیبایی و جذابیت برای کاروان‌های عبوری" }
+  ];
+
   const HOUSE_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 20, popCap: 6,  hp: 400,  reqCoins: 150,  reqWood: 25,  reqBrick: 35,  visual: "خانه خشتی یک‌طبقه با حیاط، در چوبی، پنجره ارسی و گنبد گلی", feature: "افزایش ظرفیت سکونت آبادی به میزان ۶ نفر" },
-    { lvl: 2, buildSec: 45, popCap: 12, hp: 750,  reqCoins: 650,  reqWood: 80,  reqBrick: 110, visual: "افزودن ایوان چوبی، حوضچه فیروزه‌ای کوچک و دو باغچه در حیاط", feature: "افزایش ظرفیت سکونت به ۱۲ نفر و بالا رفتن رضایت محله" },
+    { lvl: 1, buildSec: 20, popCap: 6,  hp: 400,  reqCoins: 150,  reqWood: 25,  reqBrick: 35,  visual: "خانه خشتی یک‌طبقه کاه‌گلی با حیاط، در چوبی، پنجره ارسی و گنبد گلی", feature: "افزایش ظرفیت سکونت آبادی به میزان ۶ نفر" },
+    { lvl: 2, buildSec: 45, popCap: 12, hp: 750,  reqCoins: 650,  reqWood: 80,  reqBrick: 110, visual: "افزودن ایوان کاه‌گلی، حوضچه فیروزه‌ای کوچک و دو باغچه در حیاط", feature: "افزایش ظرفیت سکونت به ۱۲ نفر و بالا رفتن رضایت محله" },
     { lvl: 3, buildSec: 90, popCap: 20, hp: 1200, reqCoins: 1800, reqWood: 190, reqBrick: 260, visual: "ساخت بالاخانه (طبقه دوم) و بادگیر سنتی کوچک روی پشت‌بام", feature: "حداکثر ظرفیت سکونت (۲۰ نفر) و افزایش درآمد مالیاتی" }
   ];
 
   const NOBLE_HOUSE_SPECS = [
-    { lvl: 1, buildSec: 40,  popCap: 14, hp: 900,  reqCoins: 600,  reqWood: 80,  reqBrick: 120, visual: "عمارت اعیانی دو باله با حیاط آجری، ایوان ستون‌دار و حوض فیروزه‌ای", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
-    { lvl: 2, buildSec: 90,  popCap: 26, hp: 1600, reqCoins: 2200, reqWood: 240, reqBrick: 340, visual: "افزودن بادگیر بلند اعیانی، سروهای حیاط و کتیبه فیروزه‌ای سردر", feature: "افزایش ظرفیت سکونت به ۲۶ نفر و رونق محله" },
-    { lvl: 3, buildSec: 180, popCap: 42, hp: 2600, reqCoins: 5500, reqWood: 520, reqBrick: 720, visual: "ساخت طبقه دوم شاه‌نشین، ستون‌های زرین و گنبد فیروزه‌ای", feature: "حداکثر ظرفیت سکونت (۴۲ نفر) و بالاترین درآمد مالیاتی" }
+    { lvl: 1, buildSec: 40,  popCap: 14, hp: 900,  reqCoins: 600,  reqWood: 80,  reqBrick: 120, visual: "عمارت اعیانی کاه‌گلی با سردر فیروزه‌ای، فانوس‌های ورودی، ایوان ستون‌دار و حوض فواره‌دار", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
+    { lvl: 2, buildSec: 90,  popCap: 26, hp: 1600, reqCoins: 2200, reqWood: 240, reqBrick: 340, visual: "افزودن بادگیر بلند اعیانی، ستون‌های زرین ایوان و سروهای حیاط", feature: "افزایش ظرفیت سکونت به ۲۶ نفر و رونق محله" },
+    { lvl: 3, buildSec: 180, popCap: 42, hp: 2600, reqCoins: 5500, reqWood: 520, reqBrick: 720, visual: "ساخت طبقه دوم شاه‌نشین با کتیبه زرین و گنبد فیروزه‌ای", feature: "حداکثر ظرفیت سکونت (۴۲ نفر) و بالاترین درآمد مالیاتی" }
   ];
 
   const REGIONAL_TRADE_CITIES = [
@@ -142,6 +149,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (b.type === "darol_hokomeh") {
         const spec = DAROL_LEVEL_SPECS[Math.max(0, Math.min(14, (b.level || 1) - 1))];
         coinsCap = spec.coinsCap; storageCap = spec.storageCap; buildersTotal = Math.max(buildersTotal, spec.builders);
+      } else if (b.type === "central_plaza") {
+        buildersTotal = Math.max(buildersTotal, 1);
       } else if (b.type === "house" && !isBuildingInitial) {
         popCap += HOUSE_LEVEL_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].popCap;
       } else if (b.type === "noble_house" && !isBuildingInitial) {
@@ -348,7 +357,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
       .ab-bld-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
       .ab-bld-card { display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px; border-radius:15px; background:rgba(255,255,255,0.08); border:1.5px solid rgba(250,204,21,0.4); cursor:pointer; text-align:center; }
-      .ab-bld-thumb { width:100%; height:105px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); }
+      .ab-bld-thumb { width:100%; height:105px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:34px; }
       .ab-bld-name { font-size:13px; font-weight:900; color:#fde68a; }
 
       .ab-cost-pills { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
@@ -429,7 +438,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     let hasRoadStart = false;
     const renderBar = () => {
       const controlsHtml = isFixed
-        ? `<div style="font-size:10.5px;color:#cbd5e1;text-align:center;">محل ثابت چسبیده به جاده اصلی (مدت ساخت: ${formatDuration(buildSec)})</div>`
+        ? `<div style="font-size:10.5px;color:#cbd5e1;text-align:center;">محل ثابت در مرکز/جاده اصلی (مدت ساخت: ${formatDuration(buildSec)})</div>`
         : `
           <div style="display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;">
             <button class="ab-btn-dark" id="ab-nudge-right">➡️</button>
@@ -507,6 +516,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!bld) return;
     const fresh = getPlacedBuildings().find(x => x.id === bld.id) || bld;
     const isRoad = fresh.type === "road_small" || fresh.type === "road_big";
+    const isPlaza = fresh.type === "central_plaza";
     const isDarol = fresh.type === "darol_hokomeh";
     const isHouse = fresh.type === "house";
     const isNoble = fresh.type === "noble_house";
@@ -524,7 +534,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       return;
     }
 
-    const specs = isDarol ? DAROL_LEVEL_SPECS : (isNoble ? NOBLE_HOUSE_SPECS : HOUSE_LEVEL_SPECS);
+    const specs = isPlaza ? PLAZA_LEVEL_SPECS : (isDarol ? DAROL_LEVEL_SPECS : (isNoble ? NOBLE_HOUSE_SPECS : HOUSE_LEVEL_SPECS));
     const maxLvl = isDarol ? 15 : 3;
     const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
     const nextLvl = lvl + 1;
@@ -537,7 +547,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span style="color:#e7dcc8;">${label}</span><strong>${fmtNum(cur)} ${unit}${delta}</strong></div><div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.16);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#4ade80);border-radius:6px;"></div></div></div>`;
     };
 
-    const title = `${isDarol ? "🏰" : (isNoble ? "🏛️" : "🏠")} ${fresh.name} (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`;
+    const icon = isPlaza ? "⛲" : (isDarol ? "🏰" : (isNoble ? "🏛️" : "🏠"));
+    const title = `${icon} ${fresh.name} (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`;
     let actionHtml = "";
     if (isWorking) {
       actionHtml = `<div class="ab-pop-note" style="margin-bottom:10px;">🔨 در حال کار... باقی‌مانده: <strong>${formatDuration((fresh.buildEndAt - now) / 1000)}</strong></div><button class="ab-btn-gold" id="ab-insp-skip" style="width:100%;margin-bottom:8px;">⚡ اتمام فوری (تست)</button>`;
@@ -569,7 +580,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       ${isDarol ? makeStatBar("📦 سقف انبار", specNow.storageCap, specNext ? specNext.storageCap : specNow.storageCap, specMax.storageCap, "واحد") : ""}
       ${(isHouse || isNoble) ? makeStatBar("👥 ظرفیت سکونت", specNow.popCap, specNext ? specNext.popCap : specNow.popCap, specMax.popCap, "نفر") : ""}
       ${actionHtml}
-      ${!isDarol ? `<div style="display:flex;gap:8px;"><button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی و چرخش</button><button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button></div>` : ""}
+      ${(!isDarol && !isPlaza) ? `<div style="display:flex;gap:8px;"><button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی و چرخش</button><button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button></div>` : ""}
     `);
 
     box.querySelector("#ab-insp-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
@@ -591,6 +602,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openBuildModal(cat = "management") {
     const st = getSafeEconomyState();
+    const hasPlaza = (st.buildings || []).some(b => b.type === "central_plaza");
     const hasDarol = (st.buildings || []).some(b => b.type === "darol_hokomeh");
 
     const box = openModal("🏛️ ساخت‌وساز و عمران", `
@@ -606,12 +618,33 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     const body = box.querySelector("#ab-build-body");
     if (cat === "management") {
-      const thumbUrl = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("darol_hokomeh", 1) || "";
-      body.innerHTML = `<div class="ab-bld-grid"><div class="ab-bld-card" id="ab-build-darol" style="${hasDarol ? "opacity:0.55;pointer-events:none;" : ""}">${thumbUrl ? `<img src="${thumbUrl}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏰</div>`}<div class="ab-bld-name">دارالحکومه</div><div style="font-size:10px;color:#86efac;">${hasDarol ? "✅ ساخته‌شده" : "رایگان (شروع)"}</div></div></div>`;
-      const card = body.querySelector("#ab-build-darol");
-      if (card && !hasDarol) card.addEventListener("click", () => {
+      const plazaImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("central_plaza", 1) || "";
+      const darolImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("darol_hokomeh", 1) || "";
+      body.innerHTML = `
+        <div class="ab-bld-grid">
+          <div class="ab-bld-card" id="ab-build-plaza" style="${hasPlaza ? "opacity:0.55;pointer-events:none;" : ""}">
+            ${plazaImg ? `<img src="${plazaImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">⛲</div>`}
+            <div class="ab-bld-name">میدان مرکزی (۳۲×۳۲)</div>
+            <div style="font-size:10px;color:#86efac;">${hasPlaza ? "✅ ساخته‌شده" : "اولین سازه (رایگان)"}</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-darol" style="${(hasDarol || !hasPlaza) ? "opacity:0.55;" : ""}">
+            ${darolImg ? `<img src="${darolImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏰</div>`}
+            <div class="ab-bld-name">دارالحکومه (۲۰×۲۰)</div>
+            <div style="font-size:10px;color:#fde68a;">${hasDarol ? "✅ ساخته‌شده" : (hasPlaza ? "دومین سازه (رایگان)" : "🔒 پس از میدان مرکزی")}</div>
+          </div>
+        </div>
+      `;
+      const pCard = body.querySelector("#ab-build-plaza");
+      if (pCard && !hasPlaza) pCard.addEventListener("click", () => {
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 16, tilesD: 16, fixedPosition: true, serviceRadius: 28 });
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "central_plaza", name: "میدان مرکزی", tilesW: 32, tilesD: 32, fixedPosition: true });
+        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec, false, false);
+      });
+      const dCard = body.querySelector("#ab-build-darol");
+      if (dCard && !hasDarol) dCard.addEventListener("click", () => {
+        if (!hasPlaza) { toast("ابتدا میدان مرکزی را در مرکز آبادی بنا کنید.", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
         showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec, false, false);
       });
     } else if (cat === "public") {
@@ -632,13 +665,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       `;
       body.querySelector("#ab-build-road-s").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا دارالحکومه را بنا کنید", true); return; }
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_small", name: "راه خاکی کوچه", tilesW: 1, tilesD: 1 });
         showPlacementBar("راه خاکی کوچه", false, 0, false, true);
       });
       body.querySelector("#ab-build-road-b").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا دارالحکومه را بنا کنید", true); return; }
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_big", name: "جاده کاروان‌رو", tilesW: 6, tilesD: 6 });
         showPlacementBar("جاده کاروان‌رو", false, 0, false, true);
@@ -661,13 +694,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>
       `;
       body.querySelector("#ab-build-house").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا دارالحکومه را بنا کنید", true); return; }
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "house", name: "خانه خشتی", tilesW: 2, tilesD: 2 });
         showPlacementBar("خانه خشتی", false, HOUSE_LEVEL_SPECS[0].buildSec, false, false);
       });
       body.querySelector("#ab-build-noble").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا دارالحکومه را بنا کنید", true); return; }
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "noble_house", name: "خانه اعیانی", tilesW: 4, tilesD: 2 });
         showPlacementBar("خانه اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec, false, false);
@@ -821,7 +854,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
     const body = box.querySelector("#ab-divan-body");
     if (!started) {
-      body.innerHTML = renderNotStartedBox("📜", "ابتدا دارالحکومه را بنا کنید", "پس از ساخت دارالحکومه دیوان فعال می‌شود.");
+      body.innerHTML = renderNotStartedBox("📜", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید", "پس از ساخت سازه‌های اولیه، دیوان فعال می‌شود.");
     } else if (tab === "petitions") {
       body.innerHTML = PETITION_TEMPLATES.map(p => `
         <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;">
@@ -855,7 +888,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
     const body = box.querySelector("#ab-cv-body");
     if (!started) {
-      body.innerHTML = renderNotStartedBox("🐫", "کاروان‌سرا غیرفعال است", "ابتدا دارالحکومه را بنا کنید.");
+      body.innerHTML = renderNotStartedBox("🐫", "کاروان‌سرا غیرفعال است", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید.");
     } else if (tab === "incoming") {
       body.innerHTML = `<div class="ab-pop-note" style="text-align:center;">فعلاً کاروانی در راه نیست.</div>`;
     } else if (tab === "send") {
@@ -924,10 +957,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelector("#ab-q-help").onclick = () => {
       const hBox = openModal("📖 آموزش بازی", `
         <div class="ab-pop-note" style="margin-top:0;">
-          ۱. ابتدا از دکمه <strong>«ساخت‌وساز»</strong> دارالحکومه را بنا کنید.<br>
-          ۲. سپس از تب <strong>«راه‌ها و عمومی»</strong> کوچه‌ها و از تب <strong>«مسکونی»</strong> خانه‌ها را بسازید.<br>
-          ۳. روی سنگ‌های زمین بزنید تا کارگر آن‌ها را خرد کند و سکه جایزه بگیرید.<br>
-          ۴. از منوی بالا سمت چپ، کاروان‌سرا، بازارچه و دیوان کدخدا را مدیریت کنید.
+          ۱. ابتدا از دکمه <strong>«ساخت‌وساز»</strong>، <strong>میدان مرکزی</strong> را در مرکز آبادی بنا کنید تا جاده اصلی دوطرفه شود.<br>
+          ۲. سپس <strong>دارالحکومه</strong> را در شمال میدان مرکزی بسازید.<br>
+          ۳. از تب <strong>«راه‌ها و عمومی»</strong> کوچه‌ها و از تب <strong>«مسکونی»</strong> خانه‌ها را بسازید.<br>
+          ۴. روی سنگ‌های زمین بزنید تا کارگر آن‌ها را خرد کند و سکه جایزه بگیرید.<br>
+          ۵. از منوی بالا سمت چپ، کاروان‌سرا، بازارچه و دیوان کدخدا را مدیریت کنید.
         </div>
         <button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>
       `);
