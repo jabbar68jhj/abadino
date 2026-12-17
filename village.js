@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - [باگ ۱] از بین رفتن ساختمان موقع جابه‌جایی (حل شد)
-   - [باگ ۲] کش کردن لیست ساختمان‌ها (حل شد)
+   - قفل دوربین در دورترین حالت و محدودیت حرکت تا لبه کوه و جنگل
+   - رنگ محیط طلایی-خاکی متعادل
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -129,6 +129,32 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
+  // قفل دوربین در دورترین حالت و محدود کردن حرکت تا لبه کوه و جنگل
+  function clampTargetToZoomBounds() {
+    const t = getTerrain();
+    const cx = t ? t.VALLEY_CENTER_X : 0;
+    const cz = t ? t.VALLEY_CENTER_Z : 0;
+    const maxDist = getDynamicMaxCamDist();
+    const outRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(1, maxDist - 1200)));
+
+    if (outRatio >= 0.96) {
+      desiredTargetX = cx;
+      desiredTargetZ = cz;
+      panVelX = 0;
+      panVelZ = 0;
+      return;
+    }
+
+    const freeRatio = 1 - outRatio;
+    const maxPanLeft = Math.max(0, (cx - unlockedMinX) * 0.72 * freeRatio);
+    const maxPanRight = Math.max(0, (unlockedMaxX - cx) * 0.72 * freeRatio);
+    const maxPanNorth = Math.max(0, (cz - PAN_MIN_Z) * 0.68 * freeRatio);
+    const maxPanSouth = Math.max(0, (PAN_MAX_Z - cz) * 0.68 * freeRatio);
+
+    desiredTargetX = Math.max(cx - maxPanLeft, Math.min(cx + maxPanRight, desiredTargetX));
+    desiredTargetZ = Math.max(cz - maxPanNorth, Math.min(cz + maxPanSouth, desiredTargetZ));
+  }
+
   function showServiceRadiusOverlay(x, z, radiusCells) {
     hideServiceRadiusOverlay();
     if (!scene || !THREE_LIB || !radiusCells) return;
@@ -146,7 +172,6 @@ window.ABADINO_VILLAGE = (() => {
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ) || null;
   }
 
-  // ✅ نسخه‌ی ساده و پایدار (WebGLRenderer جدید، بدون تداخل با منوها)
   function getBuildingPreviewImage(type = "darol_hokomeh", level = 1) {
     const key = `${type}_${level}`;
     if (previewImageCache[key]) return previewImageCache[key];
@@ -445,14 +470,15 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMapping = THREE.NoToneMapping;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xcab98a);
-    scene.fog = new THREE.FogExp2(0xcab98a, 0.0000012);
+    // رنگ محیط بین طلایی و خاکی
+    scene.background = new THREE.Color(0xc8a96e);
+    scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    hemiLight = new THREE.HemisphereLight(0xfaf0d2, 0x8c7448, 0.58);
+    hemiLight = new THREE.HemisphereLight(0xf3ddb0, 0x87683a, 0.56);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xffecc2, 0.68);
+    sunLight = new THREE.DirectionalLight(0xf7d794, 0.70);
     sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 512 : 1024;
@@ -516,17 +542,20 @@ window.ABADINO_VILLAGE = (() => {
   function updateCamera(dt) {
     if (!camera) return;
     if (!isDragging && !isDraggingBuilding && (Math.abs(panVelX) > 0.5 || Math.abs(panVelZ) > 0.5)) {
-      desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + panVelX * dt));
-      desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + panVelZ * dt));
+      desiredTargetX += panVelX * dt;
+      desiredTargetZ += panVelZ * dt;
       const friction = Math.exp(-7.5 * dt); panVelX *= friction; panVelZ *= friction;
     }
-    const panSmooth = 1 - Math.exp(-15 * dt);
-    targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
 
     const smooth = 1 - Math.exp(-10.5 * dt), maxDist = getDynamicMaxCamDist();
     targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
     camDist += (targetCamDist - camDist) * smooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
+
+    clampTargetToZoomBounds();
+
+    const panSmooth = 1 - Math.exp(-15 * dt);
+    targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
 
     const desiredNear = Math.max(4, Math.min(4000, camDist * 0.025));
     if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(380000, camDist * 6.0); camera.updateProjectionMatrix(); }
@@ -597,8 +626,11 @@ window.ABADINO_VILLAGE = (() => {
     window.addEventListener("mousemove", e => {
       if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
       if (!isDragging) return;
+      const maxDist = getDynamicMaxCamDist();
+      if (camDist >= maxDist * 0.96) return;
       const panSpeed = camDist * 0.0016, dx = -(e.clientX - dragStartX) * panSpeed, dz = -(e.clientY - dragStartY) * panSpeed * 1.25;
-      desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + dx)); desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + dz));
+      desiredTargetX += dx; desiredTargetZ += dz;
+      clampTargetToZoomBounds();
       panVelX = dx * 18; panVelZ = dz * 18; dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mouseup", e => { if (isDragging && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 10) handleCanvasTap(e.clientX, e.clientY); isDragging = false; isDraggingBuilding = false; });
@@ -618,8 +650,11 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("touchmove", e => {
       if (e.touches.length === 1 && isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.touches[0].clientX, e.touches[0].clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); }
       else if (e.touches.length === 1 && isDragging) {
+        const maxDist = getDynamicMaxCamDist();
+        if (camDist >= maxDist * 0.96) return;
         const panSpeed = camDist * 0.00175, dx = -(e.touches[0].clientX - dragStartX) * panSpeed, dz = -(e.touches[0].clientY - dragStartY) * panSpeed * 1.25;
-        desiredTargetX = Math.max(unlockedMinX, Math.min(unlockedMaxX, desiredTargetX + dx)); desiredTargetZ = Math.max(PAN_MIN_Z, Math.min(PAN_MAX_Z, desiredTargetZ + dz));
+        desiredTargetX += dx; desiredTargetZ += dz;
+        clampTargetToZoomBounds();
         panVelX = dx * 20; panVelZ = dz * 20; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
       } else if (e.touches.length === 2 && pinchStartDist > 0) {
         const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
