@@ -2,6 +2,7 @@
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
    - قفل دوربین در دورترین حالت و محدودیت حرکت تا لبه کوه و جنگل
    - رنگ محیط طلایی-خاکی متعادل
+   - ادامه پخش آهنگ بی‌کلام (#bgm-audio) در داخل بازی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -62,7 +63,7 @@ window.ABADINO_VILLAGE = (() => {
   const previewImageCache = {};
 
   let ambCtx = null, ambMasterGain = null, ambWindGain = null, ambWindFilter = null, riverSynthGain = null, ambRunning = false;
-  let bgmWasPlaying = false, riverAudio = null, riverAudioUnlocked = false;
+  let riverAudio = null, riverAudioUnlocked = false;
 
   let cloudCanvas = null, cloudCtx = null, cloudActive = false, cloudPhase = "in", cloudProgress = 0, cloudPuffs = [];
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
@@ -129,7 +130,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
-  // قفل دوربین در دورترین حالت و محدود کردن حرکت تا لبه کوه و جنگل
   function clampTargetToZoomBounds() {
     const t = getTerrain();
     const cx = t ? t.VALLEY_CENTER_X : 0;
@@ -387,8 +387,16 @@ window.ABADINO_VILLAGE = (() => {
     return raycaster.intersectObject(body, true).length > 0;
   }
 
-  function pauseMenuBgm() { const bgm = document.getElementById("bgm-audio"); if (bgm && !bgm.paused) { bgmWasPlaying = true; bgm.pause(); } }
-  function resumeMenuBgm() { const bgm = document.getElementById("bgm-audio"); if (bgm && bgmWasPlaying) { bgmWasPlaying = false; bgm.play().catch(() => {}); } }
+  // فعال نگه داشتن آهنگ بی‌کلام در داخل بازی
+  function ensureBgmPlaying() {
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      if (s && s.muted) return;
+      const bgm = document.getElementById("bgm-audio");
+      if (bgm && bgm.paused) bgm.play().catch(() => {});
+    } catch (e) {}
+  }
+
   function getAmbientVolumeScale() { try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && s.muted) return 0; return Math.max(0, Math.min(1, ((s ? Number(s.masterVol) || 85 : 85) / 100) * ((s ? Number(s.sfxVol) || 80 : 80) / 100))); } catch (e) { return 0.75; } }
   function ensureRiverAudio() { if (!riverAudio) { riverAudio = new Audio("river.mp3"); riverAudio.loop = true; riverAudio.preload = "auto"; riverAudio.volume = 0; } if (!riverAudioUnlocked) riverAudio.play().then(() => { riverAudioUnlocked = true; }).catch(() => {}); }
   function stopRiverAudio() { if (riverAudio) { try { riverAudio.pause(); riverAudio.currentTime = 0; riverAudio.volume = 0; } catch (e) {} } riverAudioUnlocked = false; }
@@ -402,6 +410,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function ensureAmbientAudio() {
+    ensureBgmPlaying();
     ensureRiverAudio(); if (ambRunning) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
@@ -470,7 +479,6 @@ window.ABADINO_VILLAGE = (() => {
     renderer.toneMapping = THREE.NoToneMapping;
 
     scene = new THREE.Scene();
-    // رنگ محیط بین طلایی و خاکی
     scene.background = new THREE.Color(0xc8a96e);
     scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
@@ -672,7 +680,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function close() {
     cancelBuildingPlacement(); if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false;
-    stopAmbientAudio(); resumeMenuBgm();
+    stopAmbientAudio();
     if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
@@ -699,7 +707,7 @@ window.ABADINO_VILLAGE = (() => {
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
-      playerData = data || {}; pauseMenuBgm(); ensureAmbientAudio();
+      playerData = data || {}; ensureBgmPlaying(); ensureAmbientAudio();
       _cachedBuildings = null;
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
