@@ -1,30 +1,15 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل + میدان مرکزی + سیستم راه‌سازی + خانه اعیانی + پاکسازی سنگ‌ها (village-hud.js)
-   - تب «مدیریتی»: میدان مرکزی (۳۲×۳۲ - اولین سازه) و دارالحکومه (۲۰×۲۰ - دومین سازه)
-   - تب «راه‌ها و عمومی»: راه خاکی کوچه (۱×۱) و جاده کاروان‌رو (۶×۶)
-   - تب «مسکونی»: خانه خشتی (۲×۲) و خانه اعیانی (۴×۲)
-   - پنجره پاکسازی سنگ‌های زمین با کارگر و پاداش سکه
-   - تکمیل منوی کشویی: آموزش، گزارش باگ، محله‌ها و بازارچه
+   آبادینو | رابط کاربری کامل (village-hud.js)
+   - تب «راه‌ها و عمومی»: میدان مرکزی (۳۲×۳۲)، میدان کوچک (۸×۸)، راه کوچه، جاده کاروان‌رو، جوی آب جاری، چاه آب
+   - تب «خدمات»: مسجد جامع (۲۰×۲۰ - ثابت روبه‌روی دارالحکومه)
+   - تب «مدیریتی»: دارالحکومه (۲۰×۲۰)
+   - تب «مسکونی»: خانه خشتی و خانه اعیانی
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
-  let hudRoot = null;
-  let styleEl = null;
-  let popoverEl = null;
-  let toastEl = null;
-  let toastTimer = null;
-  let unsubEco = null;
-  let fallbackTickTimer = null;
-  let visibilitySyncTimer = null;
-  let divanStreamTimer = null;
-  let workTimerInterval = null;
-  let isDrawerOpen = false;
-  let activePopover = null;
-  let callbacks = {};
-  let lastSavedTimeStr = "";
-  let isModalLocked = false;
-  let activeAccountKey = null;
-
+  let hudRoot = null, styleEl = null, popoverEl = null, toastEl = null, toastTimer = null;
+  let unsubEco = null, fallbackTickTimer = null, visibilitySyncTimer = null, workTimerInterval = null;
+  let isDrawerOpen = false, activePopover = null, callbacks = {}, lastSavedTimeStr = "", isModalLocked = false, activeAccountKey = null;
   let zeroStartLocked = true;
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
@@ -57,9 +42,27 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const PLAZA_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 12, hp: 1500, reqCoins: 0,    reqWood: 0,   reqBrick: 0,   visual: "میدان دایره‌ای خشت و سنگ با حوض مرکزی، ۴ ورودی پله‌دار، نیمکت‌های استراحت و باغچه", feature: "مرکزیت آبادی، تقسیم جاده اصلی به دو مسیر ۳ مربعی و باز شدن دارالحکومه" },
+    { lvl: 1, buildSec: 12, hp: 1500, reqCoins: 0,    reqWood: 0,   reqBrick: 0,   visual: "میدان دایره‌ای خشت و سنگ با حوض مرکزی، ۴ ورودی پله‌دار، نیمکت و باغچه", feature: "مرکزیت آبادی، تقسیم جاده اصلی به دو مسیر ۳ مربعی و باز شدن دارالحکومه" },
     { lvl: 2, buildSec: 45, hp: 2600, reqCoins: 1800, reqWood: 120, reqBrick: 180, visual: "افزودن فواره فیروزه‌ای حوض، فانوس‌های ورودی و درختان سرو بیشتر", feature: "افزایش رضایت عمومی اهالی و شکوه ورودی آبادی" },
     { lvl: 3, buildSec: 90, hp: 4200, reqCoins: 4500, reqWood: 280, reqBrick: 420, visual: "سنگ‌فرش روشن، تاج زرین فواره و محوطه‌سازی کامل میدان مرکزی", feature: "بالاترین سطح زیبایی و جذابیت برای کاروان‌های عبوری" }
+  ];
+
+  const SMALL_PLAZA_SPECS = [
+    { lvl: 1, buildSec: 15, hp: 700,  reqCoins: 250,  reqWood: 30,  reqBrick: 50,  visual: "میدان کوچک دایره‌ای (۸×۸) با حوضچه وسط، باغچه و نیمکت", feature: "زیباسازی محله‌ها و افزایش رضایت خانه‌های اطراف" },
+    { lvl: 2, buildSec: 35, hp: 1200, reqCoins: 800,  reqWood: 80,  reqBrick: 120, visual: "سنگ‌فرش شکیل‌تر و سرسبزی بیشتر", feature: "رونق بیشتر محله" },
+    { lvl: 3, buildSec: 65, hp: 1800, reqCoins: 1900, reqWood: 160, reqBrick: 240, visual: "محوطه‌سازی کامل میدانچه", feature: "حداکثر رضایت محیطی در محله" }
+  ];
+
+  const MOSQUE_LEVEL_SPECS = [
+    { lvl: 1, buildSec: 35,  hp: 2400, reqCoins: 1200, reqWood: 180, reqBrick: 280, visual: "مسجد جامع کاه‌گلی (۲۰×۲۰) با صحن، حوض وضو، شبستان و دو مناره بلند", feature: "افزایش چشمگیر رضایت مردم و پخش اذان در آبادی" },
+    { lvl: 2, buildSec: 80,  hp: 3800, reqCoins: 3500, reqWood: 380, reqBrick: 550, visual: "کاشی‌کاری فیروزه‌ای گنبد و سردر ورودی شمالی", feature: "افزایش شکوه معنوی و اعتبار آبادی" },
+    { lvl: 3, buildSec: 160, hp: 5600, reqCoins: 7500, reqWood: 720, reqBrick: 980, visual: "تکمیل تزئینات زرین گلدسته‌ها و حوض صحن", feature: "بالاترین سطح آرامش و رضایت عمومی" }
+  ];
+
+  const WELL_LEVEL_SPECS = [
+    { lvl: 1, buildSec: 12, hp: 450,  reqCoins: 120, reqWood: 25, reqBrick: 30, visual: "چاه آب سنتی سنگی-کاه‌گلی با چرخ‌چاه و سطل چوبی", feature: "تأمین آب آشامیدنی و افزایش ذخیره آب آبادی" },
+    { lvl: 2, buildSec: 30, hp: 800,  reqCoins: 450, reqWood: 60, reqBrick: 80, visual: "تقویت دیواره سنگی و سایه‌بان کاه‌گلی", feature: "افزایش سرعت استخراج آب زلال" },
+    { lvl: 3, buildSec: 60, hp: 1200, reqCoins: 1100, reqWood: 120, reqBrick: 160, visual: "چاه عمیق و پرآب محله", feature: "حداکثر بازدهی تأمین آب" }
   ];
 
   const HOUSE_LEVEL_SPECS = [
@@ -79,39 +82,29 @@ window.ABADINO_VILLAGE_HUD = (() => {
     { id: "city_sabzevar", name: "سبزوار و جوین", distance: "نزدیک", specialty: "گندم، جو و خشت", etaMin: 5 },
     { id: "city_north", name: "رشت و گیلان", distance: "دور", specialty: "چوب، الوار و ابریشم", etaMin: 12 },
     { id: "city_south_sea", name: "بوشهر و خلیج فارس", distance: "دور", specialty: "نفت، سوخت و خرما", etaMin: 15 },
-    { id: "city_abadan", name: "آبادان و خوزستان", distance: "دور", specialty: "نفت خام و قیر", etaMin: 14 },
-    { id: "city_center", name: "یزد و اصفهان", distance: "متوسط", specialty: "خشت، آجر و سفال", etaMin: 10 },
-    { id: "city_west", name: "همدان و زاگرس", distance: "دور", specialty: "سنگ، چرم و پشم", etaMin: 13 }
+    { id: "city_center", name: "یزد و اصفهان", distance: "متوسط", specialty: "خشت، آجر و سفال", etaMin: 10 }
   ];
 
   const CARAVAN_ORDER_OPTIONS = [
     { id: "ord_wood_50", label: "سفارش ۵۰ واحد چوب و الوار", cost: 120 },
     { id: "ord_brick_50", label: "سفارش ۵۰ واحد خشت و آجر", cost: 100 },
     { id: "ord_food_60", label: "سفارش ۶۰ واحد گندم و نان", cost: 130 },
-    { id: "ord_oil_40", label: "سفارش ۴۰ بشکه نفت (از شهرهای کنار دریا)", cost: 160 }
+    { id: "ord_oil_40", label: "سفارش ۴۰ بشکه نفت", cost: 160 }
   ];
 
   const PETITION_TEMPLATES = [
-    { id: "pet_baker_bread", author: "🥖 استاد باقر (نانوای محله)", tag: "معیشت و نان", text: "«کدخدا به سلامت باد! تنور محله داغ است؛ اگر ذخیره نان به دست‌کم ۳۰ واحد برسد، خیالتان از بابت نان روزانه اهالی راحت می‌شود.»", reqType: "food", reqAmount: 30, rewardCoins: 80, rewardXp: 25 },
-    { id: "pet_well_water", author: "💧 کربلایی یونس (قنات‌دار آبادی)", tag: "آب و قنات", text: "«کدخدا جان، آب زلال ستون زندگی این دره است. اگر ذخیره آب به دست‌کم ۳۰ واحد برسد، کشت‌وکار و باغ‌ها جان تازه‌ای می‌گیرند.»", reqType: "water", reqAmount: 30, rewardCoins: 75, rewardXp: 20 }
-  ];
-
-  const IRANIAN_OCCASIONS = [
-    { month: 1, day: 1, title: "جشن نوروز باستانی", note: "آغاز سال نو و بهار طبیعت در آبادینو" },
-    { month: 9, day: 30, title: "شب یلدا و بلندترین شب سال", note: "گردهمایی گرم اهالی، شاهنامه‌خوانی و نوید روشنایی" }
+    { id: "pet_baker_bread", author: "🥖 استاد باقر (نانوای محله)", text: "«کدخدا به سلامت باد! اگر ذخیره نان به دست‌کم ۳۰ واحد برسد، خیالتان از بابت نان روزانه اهالی راحت می‌شود.»" },
+    { id: "pet_well_water", author: "💧 کربلایی یونس (قنات‌دار آبادی)", text: "«کدخدا جان، با ساخت چاه آب و جوی‌های کنار کوچه‌ها، کشت‌وکار و باغ‌ها جان تازه‌ای می‌گیرند.»" }
   ];
 
   function formatDuration(sec) {
-    const s = Math.max(0, Math.ceil(sec));
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    const s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
     if (h > 0) return `${toFa(h)} ساعت و ${toFa(m)} دقیقه`;
     if (m > 0) return `${toFa(m)} دقیقه و ${toFa(r)} ثانیه`;
     return `${toFa(r)} ثانیه`;
   }
 
-  function getIranianDateInfo() {
-    return { formatted: `${toFa(25)} آذر ${toFa(1405)}`, occasionKey: "1405_9_30", occasion: IRANIAN_OCCASIONS[1] };
-  }
+  function getIranianDateInfo() { return { formatted: `${toFa(25)} آذر ${toFa(1405)}`, occasion: { title: "شب یلدا و بلندترین شب سال" } }; }
 
   const SVG_ICONS = {
     starLevel: `<svg viewBox="0 0 42 42"><defs><linearGradient id="abStarG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e0f2fe"/><stop offset="42%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><polygon points="21,2 26.8,13.8 39.8,15.7 30.4,24.8 32.6,37.8 21,31.6 9.4,37.8 11.6,24.8 2.2,15.7 15.2,13.8" fill="url(#abStarG)" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
@@ -126,13 +119,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   };
 
   function getZeroStartState() {
-    return {
-      level: 1, xp: 0, xpNext: 100, coins: 0, coinsCap: 5000,
-      water: 0, waterCap: 100, fuel: 0, fuelCap: 100,
-      storage: { wood: 0, brick: 0, food: 0 }, storageCap: 500,
-      population: 0, populationCap: 0, buildersTotal: 0, buildersBusy: 0,
-      satisfaction: 0, taxRate: 0, seasonIndex: 0, buildings: []
-    };
+    return { level: 1, xp: 0, xpNext: 100, coins: 0, coinsCap: 5000, water: 0, waterCap: 100, fuel: 0, fuelCap: 100, storage: { wood: 0, brick: 0, food: 0 }, storageCap: 500, population: 0, populationCap: 0, buildersTotal: 0, buildersBusy: 0, satisfaction: 0, taxRate: 0, seasonIndex: 0, buildings: [] };
   }
 
   function loadZeroLockFlag() { try { zeroStartLocked = localStorage.getItem("abadino_zero_lock_v1") !== "0"; } catch (e) { zeroStartLocked = true; } }
@@ -170,13 +157,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function unlockProgressAndApplyDelta(delta = {}, forceUnlock = false) {
-    const eco = window.ABADINO_ECONOMY;
-    const raw = (eco && typeof eco.getState === "function" && eco.getState()) || getZeroStartState();
+    const eco = window.ABADINO_ECONOMY, raw = (eco && typeof eco.getState === "function" && eco.getState()) || getZeroStartState();
     const placed = getPlacedBuildings(), caps = recalcCapsFromBuildings(placed);
-    const st = Object.assign(getZeroStartState(), raw, {
-      storage: Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {}),
-      buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal
-    });
+    const st = Object.assign(getZeroStartState(), raw, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal });
     if (!forceUnlock && !hasVillageStarted(st)) return st;
     saveZeroLockFlag(false);
     if (typeof delta.coins === "number") st.coins = Math.max(0, (Number(st.coins) || 0) + delta.coins);
@@ -187,9 +170,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (st.populationCap > 0 && st.population < st.populationCap) st.population = Math.min(st.populationCap, Math.max(st.population, Math.ceil(st.populationCap * 0.5)));
     st.satisfaction = computeNeighborhoodMetrics(st).satisfaction;
     if (eco?.getState()) Object.assign(eco.getState(), st);
-    performFullSave();
-    renderHUD(st);
-    return st;
+    performFullSave(); renderHUD(st); return st;
   }
 
   function getSafeEconomyState() {
@@ -198,11 +179,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const placed = getPlacedBuildings();
     if (placed.length === 0) return getZeroStartState();
     const caps = recalcCapsFromBuildings(placed), now = Date.now();
-    const merged = Object.assign(getZeroStartState(), st, {
-      storage: Object.assign({ wood: 0, brick: 0, food: 0 }, st.storage || {}),
-      buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, populationCap: caps.popCap,
-      buildersTotal: caps.buildersTotal, buildersBusy: placed.filter(b => b.buildEndAt && b.buildEndAt > now).length
-    });
+    const merged = Object.assign(getZeroStartState(), st, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, st.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal, buildersBusy: placed.filter(b => b.buildEndAt && b.buildEndAt > now).length });
     merged.satisfaction = computeNeighborhoodMetrics(merged).satisfaction;
     return merged;
   }
@@ -210,26 +187,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function purgeAllStoredProgress() {
     try {
       STORAGE_KEYS_TO_RESET.forEach(k => localStorage.removeItem(k));
-      Object.keys(localStorage).forEach(key => {
-        if (key.startsWith("abadino_eco") || key.startsWith("abadino_economy") || key.startsWith("abadino_save") || key.startsWith("abadino_player_") || key.startsWith("abadino_placed_") || key.startsWith("abadino_divan") || key.startsWith("abadino_rocks")) localStorage.removeItem(key);
-      });
+      Object.keys(localStorage).forEach(key => { if (key.startsWith("abadino_eco") || key.startsWith("abadino_save") || key.startsWith("abadino_player_") || key.startsWith("abadino_placed_") || key.startsWith("abadino_divan") || key.startsWith("abadino_rocks")) localStorage.removeItem(key); });
     } catch (e) {}
   }
 
   function resetAccountProgress(playerData = null) {
     purgeAllStoredProgress(); saveZeroLockFlag(true); lastSavedTimeStr = "";
     const eco = window.ABADINO_ECONOMY;
-    if (eco) {
-      if (typeof eco.reset === "function") eco.reset(playerData || {});
-      const st = eco.getState ? eco.getState() : null;
-      if (st) { forceEconomyToZero(st); if (typeof eco.save === "function") eco.save(); }
-    }
+    if (eco) { if (typeof eco.reset === "function") eco.reset(playerData || {}); const st = eco.getState ? eco.getState() : null; if (st) { forceEconomyToZero(st); eco.save?.(); } }
     window.ABADINO_VILLAGE?.cancelBuildingPlacement?.();
     window.ABADINO_VILLAGE?.setBuildings?.([]);
     hudRoot?.querySelector("#ab-place-bar")?.classList.add("ab-hidden");
     hudRoot?.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
-    updateActiveWorkBanner();
-    renderHUD(getZeroStartState());
+    updateActiveWorkBanner(); renderHUD(getZeroStartState());
   }
 
   function getCaravanPermissions() { try { const s = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null"); if (s && typeof s === "object") return s; } catch (e) {} return { allowLodgingProfit: true }; }
@@ -238,13 +208,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function performFullSave() {
     try {
       const stateToSave = getSafeEconomyState();
-      if (window.ABADINO_ECONOMY?.getState()) {
-        if (!hasVillageStarted(stateToSave)) forceEconomyToZero(window.ABADINO_ECONOMY.getState());
-        else Object.assign(window.ABADINO_ECONOMY.getState(), stateToSave);
-        window.ABADINO_ECONOMY.save?.();
-      }
-      const now = new Date();
-      lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      if (window.ABADINO_ECONOMY?.getState()) { if (!hasVillageStarted(stateToSave)) forceEconomyToZero(window.ABADINO_ECONOMY.getState()); else Object.assign(window.ABADINO_ECONOMY.getState(), stateToSave); window.ABADINO_ECONOMY.save?.(); }
+      const now = new Date(); lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       localStorage.setItem("abadino_full_save_v1", JSON.stringify({ savedAt: now.toISOString(), savedTimeStr: lastSavedTimeStr, accountKey: activeAccountKey, zeroStartLocked, economy: stateToSave }));
       return true;
     } catch (e) { return false; }
@@ -256,13 +221,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function updateActiveWorkBanner() {
     if (!hudRoot) return;
     let banner = hudRoot.querySelector("#ab-work-banner");
-    const placed = getPlacedBuildings(), now = Date.now();
-    const active = placed.find(b => b.buildEndAt && b.buildEndAt > now);
+    const placed = getPlacedBuildings(), now = Date.now(), active = placed.find(b => b.buildEndAt && b.buildEndAt > now);
     if (!active) { if (banner) banner.classList.add("ab-hidden"); return; }
-
     if (!banner) {
-      banner = document.createElement("div");
-      banner.id = "ab-work-banner"; banner.className = "ab-ptr";
+      banner = document.createElement("div"); banner.id = "ab-work-banner"; banner.className = "ab-ptr";
       banner.style.cssText = "position:fixed;bottom:76px;right:14px;z-index:260;display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:14px;background:rgba(10,10,12,0.84);backdrop-filter:blur(12px);border:1.5px solid rgba(250,204,21,0.75);box-shadow:0 8px 22px rgba(0,0,0,0.65);color:#fff8e7;font-size:11px;";
       hudRoot.appendChild(banner);
     }
@@ -275,8 +237,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function onBuildingWorkFinished(bld) {
     if (!bld) return;
-    unlockProgressAndApplyDelta({ xp: 30 }, true);
-    updateActiveWorkBanner();
+    unlockProgressAndApplyDelta({ xp: 30 }, true); updateActiveWorkBanner();
     toast(`🎉 ${bld.name || "سازه"} در سطح ${toFa(bld.level || 1)} تکمیل شد!`);
     const modalEl = hudRoot?.querySelector("#ab-modal-bg");
     if (modalEl && !modalEl.classList.contains("ab-hidden")) {
@@ -287,8 +248,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function injectStyles() {
     if (styleEl) return;
-    styleEl = document.createElement("style");
-    styleEl.id = "abadino-hud-styles";
+    styleEl = document.createElement("style"); styleEl.id = "abadino-hud-styles";
     styleEl.textContent = `
       #ab-hud-root { position:fixed; inset:0; z-index:250; pointer-events:none; font-family:Vazirmatn,sans-serif; direction:rtl; user-select:none; }
       #ab-hud-root * { box-sizing:border-box; }
@@ -297,14 +257,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
       @keyframes abFadeInSlow { from { opacity:0; } to { opacity:1; } }
       @keyframes abPopInSlow { 0% { opacity:0; transform:scale(0.88) translateY(18px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
       @keyframes abPopoverInSlow { 0% { opacity:0; transform:translateX(-50%) scale(0.9) translateY(-10px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-
       #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(12, 12, 14, 0.8) !important; backdrop-filter:blur(8px) !important; border:1.5px solid rgba(250, 204, 21, 0.7) !important; box-shadow:0 6px 14px rgba(0,0,0,0.6) !important; }
       .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:4px 11px; border-radius:14px; background:rgba(8, 8, 10, 0.86); backdrop-filter:blur(12px); border:1.5px solid rgba(255, 255, 255, 0.18); box-shadow:0 8px 22px rgba(0,0,0,0.65); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 4px; border-radius:8px; }
       .ab-stat-chip.clickable { cursor:pointer; }
       .ab-stat-chip svg { width:16px; height:16px; }
       .ab-sep { width:1px; height:14px; background:rgba(255,255,255,0.2); }
-
       .ab-right-stack { position:fixed; top:45px; right:12px; display:flex; flex-direction:column; gap:6px; align-items:flex-start; z-index:250; }
       .ab-clash-bar { position:relative; width:122px; height:21px; background:rgba(10, 10, 12, 0.78); backdrop-filter:blur(6px); border:1.5px solid rgba(255, 255, 255, 0.22); border-radius:9px; padding:2px; display:flex; align-items:center; cursor:pointer; }
       .ab-clash-fill { position:relative; height:100%; border-radius:6px; transition:width 0.3s ease; }
@@ -315,7 +273,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-fill-storage { background:linear-gradient(180deg, #f59e0b, #92400e); }
       .ab-clash-val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding-right:12px; font-size:10px; font-weight:900; color:#fff; text-shadow:0 1.5px 2px #000; z-index:2; }
       .ab-clash-ico { position:absolute; right:-10px; top:50%; transform:translateY(-50%); width:25px; height:25px; z-index:3; }
-
       .ab-drawer-corner { position:fixed; top:0; left:0; z-index:265; direction:ltr; display:flex; flex-direction:column; align-items:flex-start; transform:translate3d(0, calc(-100% + 24px), 0); transition:transform 0.65s cubic-bezier(0.16, 1, 0.3, 1); }
       .ab-drawer-corner.open { transform:translate3d(0, 0, 0); }
       .ab-drawer-panel { direction:rtl; position:relative; width:228px; display:flex; flex-direction:column; gap:7px; padding:11px 10px 12px; background:rgba(12, 12, 15, 0.8); backdrop-filter:blur(14px); border:1.8px solid rgba(250, 204, 21, 0.72); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 18px 38px rgba(0, 0, 0, 0.78); }
@@ -329,21 +286,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-sub { font-size:9.3px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:rgba(12, 12, 15, 0.84); backdrop-filter:blur(10px); border:1.8px solid rgba(250, 204, 21, 0.8); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; }
-
       .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
       .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:rgba(12, 12, 15, 0.82); backdrop-filter:blur(12px); border:1.8px solid rgba(250, 204, 21, 0.85); color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 10px 24px rgba(0, 0, 0, 0.65); }
       .ab-build-ico { width:28px; height:28px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; background:linear-gradient(180deg, #eab308, #a16207); border:1px solid #fef08a; }
       .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
-
       .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:rgba(14, 14, 18, 0.78); backdrop-filter:blur(14px); border:1.5px solid rgba(250, 204, 21, 0.6); border-radius:18px; padding:12px 14px; color:#fff8e7; animation:abPopoverInSlow 0.55s ease; }
       .ab-pop-head { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:6px; margin-bottom:8px; }
       .ab-pop-title { font-size:13.5px; font-weight:900; color:#fde047; }
       .ab-pop-close { width:26px; height:26px; border-radius:8px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; }
       .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.1); }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#f1f5f9; line-height:1.65; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.12); padding:7px 9px; border-radius:11px; }
-
       .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.42); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; backdrop-filter:blur(3px); animation:abFadeInSlow 0.5s ease; }
       .ab-modal-box { width:100%; max-width:450px; max-height:86vh; overflow-y:auto; background:rgba(14, 14, 18, 0.74); backdrop-filter:blur(16px); border:1.6px solid rgba(250, 204, 21, 0.58); border-radius:20px; padding:14px 16px; color:#fdf5e6; box-shadow:0 24px 54px rgba(0,0,0,0.7); animation:abPopInSlow 0.6s ease; }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:9px; }
@@ -352,17 +306,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:13px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.13); margin-bottom:7px; font-size:12px; }
       .ab-sec-label { font-size:11px; font-weight:800; color:#fde047; margin:6px 2px 6px; }
       .ab-tabs { display:flex; gap:5px; margin-bottom:11px; flex-wrap:wrap; }
-      .ab-tab-btn { flex:1; min-width:58px; padding:7px 4px; border-radius:11px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.08); color:#e2e8f0; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer; }
+      .ab-tab-btn { flex:1; min-width:56px; padding:7px 4px; border-radius:11px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.08); color:#e2e8f0; font-family:inherit; font-size:10px; font-weight:800; cursor:pointer; }
       .ab-tab-btn.active { background:linear-gradient(180deg, rgba(234,179,8,0.92), rgba(161,98,7,0.92)); color:#fff; border-color:#fef08a; }
-
       .ab-bld-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
       .ab-bld-card { display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px; border-radius:15px; background:rgba(255,255,255,0.08); border:1.5px solid rgba(250,204,21,0.4); cursor:pointer; text-align:center; }
-      .ab-bld-thumb { width:100%; height:105px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:34px; }
-      .ab-bld-name { font-size:13px; font-weight:900; color:#fde68a; }
-
+      .ab-bld-thumb { width:100%; height:96px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:32px; }
+      .ab-bld-name { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-cost-pills { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
       .ab-cost-pill { padding:3px 8px; border-radius:8px; background:rgba(0,0,0,0.42); border:1px solid rgba(250,204,21,0.35); font-size:10.5px; font-weight:800; color:#fef08a; }
-
       .ab-lock-box { padding:22px 12px; text-align:center; border-radius:14px; background:rgba(0,0,0,0.28); border:1px dashed rgba(250,204,21,0.35); }
       .ab-lock-box .lb-ico { font-size:24px; margin-bottom:6px; }
       .ab-lock-box .lb-title { font-size:12.5px; font-weight:900; color:#fde68a; margin-bottom:5px; }
@@ -385,10 +336,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function toast(msg, isError = false) {
     if (!toastEl) return;
-    toastEl.textContent = msg;
-    toastEl.className = "ab-toast ab-ptr" + (isError ? " err" : "");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2700);
+    toastEl.textContent = msg; toastEl.className = "ab-toast ab-ptr" + (isError ? " err" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2700);
   }
 
   function renderNotStartedBox(icon, title, sub) { return `<div class="ab-lock-box"><div class="lb-ico">${icon}</div><div class="lb-title">${title}</div><div class="lb-sub">${sub}</div></div>`; }
@@ -401,17 +350,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     activePopover = kind;
     const st = getSafeEconomyState(), metrics = computeNeighborhoodMetrics(st);
     let title = "", body = "";
-    if (kind === "pop") {
-      title = "👥 وضعیت جمعیت آبادی";
-      body = `<div class="ab-pop-row"><span>جمعیت فعلی</span><strong>${toFa(st.population)} نفر</strong></div><div class="ab-pop-row"><span>ظرفیت کل سکونت</span><strong>${toFa(st.populationCap)} نفر</strong></div>`;
-    } else if (kind === "worker") {
-      const free = Math.max(0, st.buildersTotal - st.buildersBusy);
-      title = "🔨 وضعیت کارگران و بناها";
-      body = `<div class="ab-pop-row"><span>آماده به کار</span><strong>${toFa(free)} نفر</strong></div><div class="ab-pop-row"><span>کل کارگران</span><strong>${toFa(st.buildersTotal)} نفر</strong></div>`;
-    } else {
-      title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`;
-      body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`;
-    }
+    if (kind === "pop") { title = "👥 وضعیت جمعیت آبادی"; body = `<div class="ab-pop-row"><span>جمعیت فعلی</span><strong>${toFa(st.population)} نفر</strong></div><div class="ab-pop-row"><span>ظرفیت کل سکونت</span><strong>${toFa(st.populationCap)} نفر</strong></div>`; }
+    else if (kind === "worker") { title = "🔨 وضعیت کارگران و بناها"; body = `<div class="ab-pop-row"><span>آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل کارگران</span><strong>${toFa(st.buildersTotal)} نفر</strong></div>`; }
+    else { title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`; body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`; }
     popoverEl.innerHTML = `<div class="ab-pop-head"><span class="ab-pop-title">${title}</span><button class="ab-pop-close" id="ab-pop-x">✕</button></div><div>${body}</div>`;
     popoverEl.querySelector("#ab-pop-x").addEventListener("click", closePopover);
     popoverEl.classList.remove("ab-hidden");
@@ -426,11 +367,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     else openModal("🛢️ ذخایر نفت", `<div class="ab-row-item"><span>ذخیره</span><strong>${fmtNum(st.fuel)} / ${fmtNum(st.fuelCap)}</strong></div>`);
   }
 
-  function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false) {
+  function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false, isChannel = false) {
     let bar = hudRoot.querySelector("#ab-place-bar");
     if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "ab-place-bar"; bar.className = "ab-ptr";
+      bar = document.createElement("div"); bar.id = "ab-place-bar"; bar.className = "ab-ptr";
       bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:rgba(12,12,15,0.86);backdrop-filter:blur(12px);border:1.8px solid rgba(250,204,21,0.85);box-shadow:0 12px 30px rgba(0,0,0,0.75);width:min(345px,94vw);";
       hudRoot.appendChild(bar);
     }
@@ -438,23 +378,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     let hasRoadStart = false;
     const renderBar = () => {
       const controlsHtml = isFixed
-        ? `<div style="font-size:10.5px;color:#cbd5e1;text-align:center;">محل ثابت در مرکز/جاده اصلی (مدت ساخت: ${formatDuration(buildSec)})</div>`
-        : `
-          <div style="display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;">
+        ? `<div style="font-size:10.5px;color:#cbd5e1;text-align:center;">محل ثابت و متقارن (مدت ساخت: ${formatDuration(buildSec)})</div>`
+        : `<div style="display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;">
             <button class="ab-btn-dark" id="ab-nudge-right">➡️</button>
             <button class="ab-btn-dark" id="ab-nudge-up">⬆️</button>
             <button class="ab-btn-dark" id="ab-nudge-down">⬇️</button>
             <button class="ab-btn-dark" id="ab-nudge-left">⬅️</button>
-            ${!isRoad ? `<button class="ab-btn-dark" id="ab-plc-rotate">🔄 چرخش</button>` : `<button class="ab-btn-dark" id="ab-road-line">${hasRoadStart ? "🛣️ ساخت تا مقصد" : "📍 ثبت مبدا"}</button>`}
-          </div>
-        `;
+            ${(!isRoad && !isChannel) ? `<button class="ab-btn-dark" id="ab-plc-rotate">🔄 چرخش</button>` : (isRoad ? `<button class="ab-btn-dark" id="ab-road-line">${hasRoadStart ? "🛣️ ساخت تا مقصد" : "📍 ثبت مبدا"}</button>` : "")}
+          </div>`;
 
       bar.innerHTML = `
-        <div style="font-size:11.5px;font-weight:900;color:#fde68a;text-align:center;">${isRoad ? "🛣️ راه‌سازی:" : (isRelocating ? "📍 جابه‌جایی" : "🏗️ ساخت")} ${title}</div>
+        <div style="font-size:11.5px;font-weight:900;color:#fde68a;text-align:center;">${isChannel ? "💧 نصب جوی آب:" : (isRoad ? "🛣️ راه‌سازی:" : (isRelocating ? "📍 جابه‌جایی" : "🏗️ ساخت"))} ${title}</div>
         ${controlsHtml}
         <div style="display:flex;gap:8px;width:100%;">
-          <button class="ab-btn-gold" id="ab-plc-ok" style="flex:1;">✅ ${isRoad ? "ساخت این قطعه" : (isRelocating ? "تأیید جابه‌جایی" : "تأیید ساخت")}</button>
-          <button class="ab-btn-danger" id="ab-plc-cancel" style="flex:1;">✕ ${isRoad ? "پایان راه‌سازی" : "انصراف"}</button>
+          <button class="ab-btn-gold" id="ab-plc-ok" style="flex:1;">✅ ${isChannel ? "نصب روی این راه" : (isRoad ? "ساخت این قطعه" : (isRelocating ? "تأیید جابه‌جایی" : "تأیید ساخت"))}</button>
+          <button class="ab-btn-danger" id="ab-plc-cancel" style="flex:1;">✕ ${(isRoad || isChannel) ? "پایان" : "انصراف"}</button>
         </div>
       `;
 
@@ -463,18 +401,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
         bar.querySelector("#ab-nudge-down").onclick = () => window.ABADINO_VILLAGE?.nudgePlacement(0, 1);
         bar.querySelector("#ab-nudge-left").onclick = () => window.ABADINO_VILLAGE?.nudgePlacement(-1, 0);
         bar.querySelector("#ab-nudge-right").onclick = () => window.ABADINO_VILLAGE?.nudgePlacement(1, 0);
-        if (!isRoad) {
-          bar.querySelector("#ab-plc-rotate").onclick = () => window.ABADINO_VILLAGE?.rotatePlacement();
-        } else {
+        if (!isRoad && !isChannel) bar.querySelector("#ab-plc-rotate").onclick = () => window.ABADINO_VILLAGE?.rotatePlacement();
+        else if (isRoad) {
           bar.querySelector("#ab-road-line").onclick = () => {
-            if (!hasRoadStart) {
-              window.ABADINO_VILLAGE?.setRoadStartPoint();
-              hasRoadStart = true;
-              toast("مبدا ثبت شد! حالا مقصد را انتخاب کنید و «ساخت تا مقصد» را بزنید.");
-              renderBar();
-            } else {
-              const r = window.ABADINO_VILLAGE?.confirmRoadLine();
-              hasRoadStart = false;
+            if (!hasRoadStart) { window.ABADINO_VILLAGE?.setRoadStartPoint(); hasRoadStart = true; toast("مبدا ثبت شد! حالا مقصد را انتخاب کنید و «ساخت تا مقصد» را بزنید."); renderBar(); }
+            else {
+              const r = window.ABADINO_VILLAGE?.confirmRoadLine(); hasRoadStart = false;
               if (r && r.ok) { performFullSave(); renderHUD(getSafeEconomyState()); toast(`🛣️ مسیر با ${toFa(r.count)} قطعه راه ساخته شد!`); }
               else toast(r?.reason || "مسیر نامعتبر است", true);
               renderBar();
@@ -487,57 +419,44 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!window.ABADINO_VILLAGE?.confirmBuildingPlacement) return;
         const res = window.ABADINO_VILLAGE.confirmBuildingPlacement(buildSec);
         if (!res.ok) { toast(res.reason, true); return; }
-        saveZeroLockFlag(false);
-        performFullSave();
-        renderHUD(getSafeEconomyState());
-        if (res.continuousRoad) {
-          toast("قطعه راه ساخته شد؛ می‌توانید ادامه دهید یا پایان را بزنید.");
-          return;
-        }
-        bar.classList.add("ab-hidden");
-        hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
-        updateActiveWorkBanner();
+        saveZeroLockFlag(false); performFullSave(); renderHUD(getSafeEconomyState());
+        if (res.continuousRoad) { toast(isChannel ? "💧 جوی آب روان در دو لبه این راه نصب شد!" : "قطعه راه ساخته شد؛ می‌توانید ادامه دهید یا پایان را بزنید."); return; }
+        bar.classList.add("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden"); updateActiveWorkBanner();
         toast(res.isRelocating ? `📍 ${title} جابه‌جا شد.` : `🔨 کارگران مشغول ساخت ${title} شدند (${formatDuration(buildSec)})`);
       };
 
       bar.querySelector("#ab-plc-cancel").onclick = () => {
         window.ABADINO_VILLAGE?.cancelBuildingPlacement();
-        bar.classList.add("ab-hidden");
-        hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
+        bar.classList.add("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
       };
     };
 
-    bar.classList.remove("ab-hidden");
-    hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden");
-    renderBar();
+    bar.classList.remove("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden"); renderBar();
   }
 
   function showBuildingInspectCard(bld) {
     if (!bld) return;
     const fresh = getPlacedBuildings().find(x => x.id === bld.id) || bld;
     const isRoad = fresh.type === "road_small" || fresh.type === "road_big";
-    const isPlaza = fresh.type === "central_plaza";
-    const isDarol = fresh.type === "darol_hokomeh";
-    const isHouse = fresh.type === "house";
-    const isNoble = fresh.type === "noble_house";
+    const isPlaza = fresh.type === "central_plaza", isSmallPlaza = fresh.type === "small_plaza";
+    const isDarol = fresh.type === "darol_hokomeh", isMosque = fresh.type === "mosque", isWell = fresh.type === "water_well";
+    const isHouse = fresh.type === "house", isNoble = fresh.type === "noble_house";
+    const isFixedNonMovable = isDarol || isPlaza || isMosque;
     const connected = window.ABADINO_VILLAGE?.isBuildingConnectedToRoad?.(fresh.id);
 
     if (isRoad) {
       const box = openModal(`🛣️ ${fresh.name || "راه خاکی"}`, `
         <div class="ab-row-item"><span>وضعیت اتصال به راه اصلی</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ قطع از راه اصلی"}</strong></div>
+        <div class="ab-row-item"><span>💧 جوی آب جاری</span><strong>${fresh.hasChannel ? "✅ فعال در دو لبه" : "ندارد"}</strong></div>
         <button class="ab-btn-danger" id="ab-insp-remove" style="width:100%;margin-top:6px;">🗑️ برداشتن این قطعه راه</button>
       `);
-      box.querySelector("#ab-insp-remove").addEventListener("click", () => {
-        window.ABADINO_VILLAGE?.removeBuildingById(fresh.id);
-        performFullSave(); closeModal(); toast("قطعه راه برداشته شد.");
-      });
+      box.querySelector("#ab-insp-remove").addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); closeModal(); toast("قطعه راه برداشته شد."); });
       return;
     }
 
-    const specs = isPlaza ? PLAZA_LEVEL_SPECS : (isDarol ? DAROL_LEVEL_SPECS : (isNoble ? NOBLE_HOUSE_SPECS : HOUSE_LEVEL_SPECS));
+    const specs = isPlaza ? PLAZA_LEVEL_SPECS : (isSmallPlaza ? SMALL_PLAZA_SPECS : (isMosque ? MOSQUE_LEVEL_SPECS : (isWell ? WELL_LEVEL_SPECS : (isDarol ? DAROL_LEVEL_SPECS : (isNoble ? NOBLE_HOUSE_SPECS : HOUSE_LEVEL_SPECS)))));
     const maxLvl = isDarol ? 15 : 3;
-    const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
-    const nextLvl = lvl + 1;
+    const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1)), nextLvl = lvl + 1;
     const now = Date.now(), isWorking = Boolean(fresh.buildEndAt && fresh.buildEndAt > now);
     const specNow = specs[lvl - 1] || specs[0], specNext = lvl < maxLvl ? specs[lvl] : null, specMax = specs[specs.length - 1];
 
@@ -547,7 +466,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span style="color:#e7dcc8;">${label}</span><strong>${fmtNum(cur)} ${unit}${delta}</strong></div><div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.16);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#4ade80);border-radius:6px;"></div></div></div>`;
     };
 
-    const icon = isPlaza ? "⛲" : (isDarol ? "🏰" : (isNoble ? "🏛️" : "🏠"));
+    const icon = isPlaza || isSmallPlaza ? "⛲" : (isMosque ? "🕌" : (isWell ? "🪣" : (isDarol ? "🏰" : (isNoble ? "🏛️" : "🏠"))));
     const title = `${icon} ${fresh.name} (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`;
     let actionHtml = "";
     if (isWorking) {
@@ -555,82 +474,90 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } else if (lvl < maxLvl && specNext) {
       actionHtml = `
         <div class="ab-pop-note" style="margin-bottom:10px;">
-          <div style="color:#fde047;font-weight:900;margin-bottom:3px;">⬆️ تغییرات و امکانات سطح ${toFa(nextLvl)}:</div>
+          <div style="color:#fde047;font-weight:900;margin-bottom:3px;">⬆️ تغییرات سطح ${toFa(nextLvl)}:</div>
           <div>• <strong>ظاهر:</strong> ${specNext.visual}</div>
           <div>• <strong>امکانات:</strong> ${specNext.feature}</div>
           <div class="ab-cost-pills"><span class="ab-cost-pill">🪙 ${fmtNum(specNext.reqCoins)} سکه</span><span class="ab-cost-pill">🪵 ${fmtNum(specNext.reqWood)} چوب</span><span class="ab-cost-pill">🧱 ${fmtNum(specNext.reqBrick)} خشت</span><span class="ab-cost-pill">⏱️ ${formatDuration(specNext.buildSec)}</span></div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-          <button class="ab-btn-gold" id="ab-insp-upgrade" style="flex:1;">⬆️ ارتقا به سطح ${toFa(nextLvl)}</button>
-          <div style="font-size:10px;color:#fde68a;text-align:center;background:rgba(0,0,0,0.4);padding:5px 8px;border-radius:9px;border:1px solid rgba(250,204,21,0.35);">🪙 ${fmtNum(specNext.reqCoins)}<br>🪵 ${fmtNum(specNext.reqWood)} • 🧱 ${fmtNum(specNext.reqBrick)}</div>
-        </div>
+        <button class="ab-btn-gold" id="ab-insp-upgrade" style="width:100%;margin-bottom:8px;">⬆️ ارتقا به سطح ${toFa(nextLvl)}</button>
       `;
     } else {
       actionHtml = `<div class="ab-pop-note" style="margin-bottom:10px;color:#fde047;text-align:center;">✨ حداکثر سطح (سطح ${toFa(maxLvl)})</div>`;
     }
 
     const box = openModal(title, `
-      <div class="ab-row-item" style="margin-bottom:8px;">
-        <span>🛣️ اتصال به راه اصلی</span>
-        <strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل به شبکه راه" : "⚠️ نیاز به اتصال راه"}</strong>
-      </div>
+      <div class="ab-row-item" style="margin-bottom:8px;"><span>🛣️ اتصال به راه اصلی</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل به شبکه راه" : "⚠️ نیاز به اتصال راه"}</strong></div>
       <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;"><strong>امکانات فعلی:</strong> ${specNow.feature}<br><span style="color:#fde68a;">✨ ${specNow.visual}</span></div>
       ${makeStatBar("🛡️ استحکام بنا", specNow.hp, specNext ? specNext.hp : specNow.hp, specMax.hp, "")}
       ${isDarol ? makeStatBar("🪙 سقف خزانه", specNow.coinsCap, specNext ? specNext.coinsCap : specNow.coinsCap, specMax.coinsCap, "سکه") : ""}
       ${isDarol ? makeStatBar("📦 سقف انبار", specNow.storageCap, specNext ? specNext.storageCap : specNow.storageCap, specMax.storageCap, "واحد") : ""}
       ${(isHouse || isNoble) ? makeStatBar("👥 ظرفیت سکونت", specNow.popCap, specNext ? specNext.popCap : specNow.popCap, specMax.popCap, "نفر") : ""}
       ${actionHtml}
-      ${(!isDarol && !isPlaza) ? `<div style="display:flex;gap:8px;"><button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی و چرخش</button><button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button></div>` : ""}
+      ${!isFixedNonMovable ? `<div style="display:flex;gap:8px;"><button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی و چرخش</button><button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button></div>` : ""}
     `);
 
     box.querySelector("#ab-insp-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
     box.querySelector("#ab-insp-upgrade")?.addEventListener("click", () => {
       const updated = window.ABADINO_VILLAGE?.startBuildingUpgrade(fresh.id, nextLvl, specNext.buildSec);
-      updateActiveWorkBanner(); renderHUD(getSafeEconomyState());
-      toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
+      updateActiveWorkBanner(); renderHUD(getSafeEconomyState()); toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
       if (updated) showBuildingInspectCard(updated);
     });
-    box.querySelector("#ab-insp-move")?.addEventListener("click", () => {
-      closeModal();
-      if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false);
-    });
-    box.querySelector("#ab-insp-remove")?.addEventListener("click", () => {
-      window.ABADINO_VILLAGE?.removeBuildingById(fresh.id);
-      performFullSave(); renderHUD(getSafeEconomyState()); closeModal(); toast("سازه برداشته شد.");
-    });
+    box.querySelector("#ab-insp-move")?.addEventListener("click", () => { closeModal(); if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false); });
+    box.querySelector("#ab-insp-remove")?.addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); renderHUD(getSafeEconomyState()); closeModal(); toast("سازه برداشته شد."); });
   }
 
-  function openBuildModal(cat = "management") {
+  function openBuildModal(cat = "public") {
     const st = getSafeEconomyState();
     const hasPlaza = (st.buildings || []).some(b => b.type === "central_plaza");
     const hasDarol = (st.buildings || []).some(b => b.type === "darol_hokomeh");
+    const hasMosque = (st.buildings || []).some(b => b.type === "mosque");
 
     const box = openModal("🏛️ ساخت‌وساز و عمران", `
       <div class="ab-tabs">
-        <button class="ab-tab-btn ${cat === "management" ? "active" : ""}" data-c="management">مدیریتی</button>
         <button class="ab-tab-btn ${cat === "public" ? "active" : ""}" data-c="public">راه‌ها و عمومی</button>
+        <button class="ab-tab-btn ${cat === "management" ? "active" : ""}" data-c="management">مدیریتی</button>
+        <button class="ab-tab-btn ${cat === "services" ? "active" : ""}" data-c="services">خدمات</button>
         <button class="ab-tab-btn ${cat === "residential" ? "active" : ""}" data-c="residential">مسکونی</button>
-        <button class="ab-tab-btn ${cat === "production" ? "active" : ""}" data-c="production">تولیدی</button>
         <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
       </div>
       <div id="ab-build-body"></div>
     `);
 
     const body = box.querySelector("#ab-build-body");
-    if (cat === "management") {
-      const plazaImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("central_plaza", 1) || "";
-      const darolImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("darol_hokomeh", 1) || "";
+    const imgOf = t => window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(t, 1) || "";
+
+    if (cat === "public") {
       body.innerHTML = `
         <div class="ab-bld-grid">
           <div class="ab-bld-card" id="ab-build-plaza" style="${hasPlaza ? "opacity:0.55;pointer-events:none;" : ""}">
-            ${plazaImg ? `<img src="${plazaImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">⛲</div>`}
+            ${imgOf("central_plaza") ? `<img src="${imgOf("central_plaza")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">⛲</div>`}
             <div class="ab-bld-name">میدان مرکزی (۳۲×۳۲)</div>
             <div style="font-size:10px;color:#86efac;">${hasPlaza ? "✅ ساخته‌شده" : "اولین سازه (رایگان)"}</div>
           </div>
-          <div class="ab-bld-card" id="ab-build-darol" style="${(hasDarol || !hasPlaza) ? "opacity:0.55;" : ""}">
-            ${darolImg ? `<img src="${darolImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏰</div>`}
-            <div class="ab-bld-name">دارالحکومه (۲۰×۲۰)</div>
-            <div style="font-size:10px;color:#fde68a;">${hasDarol ? "✅ ساخته‌شده" : (hasPlaza ? "دومین سازه (رایگان)" : "🔒 پس از میدان مرکزی")}</div>
+          <div class="ab-bld-card" id="ab-build-small-plaza">
+            ${imgOf("small_plaza") ? `<img src="${imgOf("small_plaza")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">⛲</div>`}
+            <div class="ab-bld-name">میدان کوچک (۸×۸)</div>
+            <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(SMALL_PLAZA_SPECS[0].reqCoins)}</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-road-s">
+            ${imgOf("road_small") ? `<img src="${imgOf("road_small")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🛣️</div>`}
+            <div class="ab-bld-name">راه خاکی کوچه</div>
+            <div style="font-size:10px;color:#cbd5e1;">اتصال سازه‌ها</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-road-b">
+            ${imgOf("road_big") ? `<img src="${imgOf("road_big")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🛤️</div>`}
+            <div class="ab-bld-name">جاده کاروان‌رو</div>
+            <div style="font-size:10px;color:#cbd5e1;">مسیرهای طولانی</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-channel">
+            ${imgOf("water_channel") ? `<img src="${imgOf("water_channel")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">💧</div>`}
+            <div class="ab-bld-name">جوی آب جاری</div>
+            <div style="font-size:10px;color:#7dd3fc;">فقط روی راه‌ها</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-well">
+            ${imgOf("water_well") ? `<img src="${imgOf("water_well")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🪣</div>`}
+            <div class="ab-bld-name">چاه آب سنتی</div>
+            <div style="font-size:10px;color:#7dd3fc;">🪙 ${fmtNum(WELL_LEVEL_SPECS[0].reqCoins)}</div>
           </div>
         </div>
       `;
@@ -638,56 +565,82 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (pCard && !hasPlaza) pCard.addEventListener("click", () => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "central_plaza", name: "میدان مرکزی", tilesW: 32, tilesD: 32, fixedPosition: true });
-        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec, false, false);
+        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec, false, false, false);
       });
-      const dCard = body.querySelector("#ab-build-darol");
-      if (dCard && !hasDarol) dCard.addEventListener("click", () => {
-        if (!hasPlaza) { toast("ابتدا میدان مرکزی را در مرکز آبادی بنا کنید.", true); return; }
+      body.querySelector("#ab-build-small-plaza").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
-        showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec, false, false);
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "small_plaza", name: "میدان کوچک", tilesW: 8, tilesD: 8 });
+        showPlacementBar("میدان کوچک", false, SMALL_PLAZA_SPECS[0].buildSec, false, false, false);
       });
-    } else if (cat === "public") {
-      const rSmallImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("road_small", 1) || "";
-      const rBigImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("road_big", 1) || "";
-      body.innerHTML = `
-        <div class="ab-bld-grid">
-          <div class="ab-bld-card" id="ab-build-road-s">
-            ${rSmallImg ? `<img src="${rSmallImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🛣️</div>`}
-            <div class="ab-bld-name">راه خاکی کوچه</div>
-            <div style="font-size:10px;color:#cbd5e1;">اتصال سازه‌های آبادی</div>
-          </div>
-          <div class="ab-bld-card" id="ab-build-road-b">
-            ${rBigImg ? `<img src="${rBigImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🛤️</div>`}
-            <div class="ab-bld-name">جاده کاروان‌رو</div>
-            <div style="font-size:10px;color:#cbd5e1;">مسیرهای طولانی و اصلی</div>
-          </div>
-        </div>
-      `;
       body.querySelector("#ab-build-road-s").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_small", name: "راه خاکی کوچه", tilesW: 1, tilesD: 1 });
-        showPlacementBar("راه خاکی کوچه", false, 0, false, true);
+        showPlacementBar("راه خاکی کوچه", false, 0, false, true, false);
       });
       body.querySelector("#ab-build-road-b").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_big", name: "جاده کاروان‌رو", tilesW: 6, tilesD: 6 });
-        showPlacementBar("جاده کاروان‌رو", false, 0, false, true);
+        showPlacementBar("جاده کاروان‌رو", false, 0, false, true, false);
+      });
+      body.querySelector("#ab-build-channel").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "water_channel", name: "جوی آب جاری", tilesW: 1, tilesD: 1 });
+        showPlacementBar("جوی آب جاری", false, 0, false, false, true);
+      });
+      body.querySelector("#ab-build-well").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "water_well", name: "چاه آب سنتی", tilesW: 2, tilesD: 2 });
+        showPlacementBar("چاه آب سنتی", false, WELL_LEVEL_SPECS[0].buildSec, false, false, false);
+      });
+    } else if (cat === "management") {
+      body.innerHTML = `
+        <div class="ab-bld-grid">
+          <div class="ab-bld-card" id="ab-build-darol" style="${(hasDarol || !hasPlaza) ? "opacity:0.55;" : ""}">
+            ${imgOf("darol_hokomeh") ? `<img src="${imgOf("darol_hokomeh")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏰</div>`}
+            <div class="ab-bld-name">دارالحکومه (۲۰×۲۰)</div>
+            <div style="font-size:10px;color:#fde68a;">${hasDarol ? "✅ ساخته‌شده" : (hasPlaza ? "دومین سازه (رایگان)" : "🔒 پس از میدان مرکزی")}</div>
+          </div>
+        </div>
+      `;
+      const dCard = body.querySelector("#ab-build-darol");
+      if (dCard && !hasDarol) dCard.addEventListener("click", () => {
+        if (!hasPlaza) { toast("ابتدا میدان مرکزی را از تب «راه‌ها و عمومی» بنا کنید.", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
+        showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec, false, false, false);
+      });
+    } else if (cat === "services") {
+      body.innerHTML = `
+        <div class="ab-bld-grid">
+          <div class="ab-bld-card" id="ab-build-mosque" style="${(hasMosque || !hasDarol) ? "opacity:0.55;" : ""}">
+            ${imgOf("mosque") ? `<img src="${imgOf("mosque")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🕌</div>`}
+            <div class="ab-bld-name">مسجد جامع (۲۰×۲۰)</div>
+            <div style="font-size:10px;color:#fde68a;">${hasMosque ? "✅ ساخته‌شده" : (hasDarol ? "قرینه دارالحکومه" : "🔒 پس از دارالحکومه")}</div>
+          </div>
+        </div>
+      `;
+      const mCard = body.querySelector("#ab-build-mosque");
+      if (mCard && !hasMosque) mCard.addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "mosque", name: "مسجد جامع", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 34 });
+        showPlacementBar("مسجد جامع", true, MOSQUE_LEVEL_SPECS[0].buildSec, false, false, false);
       });
     } else if (cat === "residential") {
-      const hImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("house", 1) || "";
-      const nImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.("noble_house", 1) || "";
       body.innerHTML = `
         <div class="ab-bld-grid">
           <div class="ab-bld-card" id="ab-build-house">
-            ${hImg ? `<img src="${hImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏠</div>`}
+            ${imgOf("house") ? `<img src="${imgOf("house")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏠</div>`}
             <div class="ab-bld-name">خانه خشتی</div>
             <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(HOUSE_LEVEL_SPECS[0].reqCoins)} • 🪵 ${fmtNum(HOUSE_LEVEL_SPECS[0].reqWood)}</div>
           </div>
           <div class="ab-bld-card" id="ab-build-noble">
-            ${nImg ? `<img src="${nImg}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏛️</div>`}
+            ${imgOf("noble_house") ? `<img src="${imgOf("noble_house")}" class="ab-bld-thumb">` : `<div class="ab-bld-thumb">🏛️</div>`}
             <div class="ab-bld-name">خانه اعیانی</div>
             <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(NOBLE_HOUSE_SPECS[0].reqCoins)} • 🪵 ${fmtNum(NOBLE_HOUSE_SPECS[0].reqWood)}</div>
           </div>
@@ -697,16 +650,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "house", name: "خانه خشتی", tilesW: 2, tilesD: 2 });
-        showPlacementBar("خانه خشتی", false, HOUSE_LEVEL_SPECS[0].buildSec, false, false);
+        showPlacementBar("خانه خشتی", false, HOUSE_LEVEL_SPECS[0].buildSec, false, false, false);
       });
       body.querySelector("#ab-build-noble").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "noble_house", name: "خانه اعیانی", tilesW: 4, tilesD: 2 });
-        showPlacementBar("خانه اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec, false, false);
+        showPlacementBar("خانه اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec, false, false, false);
       });
     } else {
-      body.innerHTML = `<div class="ab-lock-box"><div class="lb-ico">🏗️</div><div class="lb-title">در حال آماده‌سازی</div><div class="lb-sub">به‌زودی سازه‌های این دسته اضافه می‌شوند.</div></div>`;
+      body.innerHTML = `<div class="ab-lock-box"><div class="lb-ico">🛡️</div><div class="lb-title">در حال آماده‌سازی</div><div class="lb-sub">به‌زودی سازه‌های دفاعی اضافه می‌شوند.</div></div>`;
     }
 
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
@@ -749,8 +702,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (hudRoot) { syncHudVisibilityWithVillageStage(); renderHUD(getSafeEconomyState()); return; }
     injectStyles(); loadZeroLockFlag(); loadLastSaveMeta(); isDrawerOpen = false;
 
-    hudRoot = document.createElement("div");
-    hudRoot.id = "ab-hud-root";
+    hudRoot = document.createElement("div"); hudRoot.id = "ab-hud-root";
     hudRoot.innerHTML = `
       <div class="ab-top-center ab-ptr" id="ab-top-center">
         <div class="ab-stat-chip clickable" id="ab-chip-pop">${SVG_ICONS.pop}<span id="ab-st-pop">۰/۰</span></div><div class="ab-sep"></div>
@@ -786,14 +738,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     document.body.appendChild(hudRoot);
     const modalEl = hudRoot.querySelector("#ab-modal-bg");
-    popoverEl = hudRoot.querySelector("#ab-popover");
-    toastEl = hudRoot.querySelector("#ab-toast");
+    popoverEl = hudRoot.querySelector("#ab-popover"); toastEl = hudRoot.querySelector("#ab-toast");
     syncHudVisibilityWithVillageStage(); syncDrawer();
 
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
-    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal("management"));
+    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal("public"));
     hudRoot.querySelectorAll(".ab-clash-bar").forEach(bar => bar.addEventListener("click", () => openResourceModal(bar.dataset.res)));
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => { closePopover(); isDrawerOpen = !isDrawerOpen; syncDrawer(); });
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => btn.addEventListener("click", () => {
@@ -821,20 +772,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openModal(title, html, locked = false) {
     closePopover(); isModalLocked = locked;
-    const modalEl = hudRoot?.querySelector("#ab-modal-bg");
-    const box = hudRoot?.querySelector("#ab-modal-box");
+    const modalEl = hudRoot?.querySelector("#ab-modal-bg"), box = hudRoot?.querySelector("#ab-modal-box");
     if (!modalEl || !box) return null;
     box.innerHTML = `<div class="ab-modal-head"><h3 class="ab-modal-title">${title}</h3>${locked ? "" : `<button class="ab-close-x" id="ab-m-close">✕</button>`}</div><div>${html}</div>`;
     box.querySelector("#ab-m-close")?.addEventListener("click", closeModal);
-    modalEl.classList.remove("ab-hidden");
-    return box;
+    modalEl.classList.remove("ab-hidden"); return box;
   }
 
-  function closeModal() {
-    isModalLocked = false;
-    hudRoot?.querySelector("#ab-modal-bg")?.classList.add("ab-hidden");
-    window.ABADINO_VILLAGE?.hideServiceRadiusOverlay?.();
-  }
+  function closeModal() { isModalLocked = false; hudRoot?.querySelector("#ab-modal-bg")?.classList.add("ab-hidden"); window.ABADINO_VILLAGE?.hideServiceRadiusOverlay?.(); }
 
   function openTreasury() {
     const st = getSafeEconomyState(), used = st.storage.wood + st.storage.brick + st.storage.food;
@@ -842,102 +787,37 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function openDivanModal(tab = "petitions") {
-    const st = getSafeEconomyState(), started = hasVillageStarted(st), irDate = getIranianDateInfo();
-    const metrics = computeNeighborhoodMetrics(st);
-    const box = openModal("📜 دیوان کدخدا", `
-      <div class="ab-tabs">
-        <button class="ab-tab-btn ${tab === "petitions" ? "active" : ""}" data-t="petitions">عریضه‌ها</button>
-        <button class="ab-tab-btn ${tab === "neighborhoods" ? "active" : ""}" data-t="neighborhoods">محله‌ها</button>
-        <button class="ab-tab-btn ${tab === "decrees" ? "active" : ""}" data-t="decrees">فرمان و مناسبت</button>
-      </div>
-      <div id="ab-divan-body"></div>
-    `);
+    const st = getSafeEconomyState(), started = hasVillageStarted(st), irDate = getIranianDateInfo(), metrics = computeNeighborhoodMetrics(st);
+    const box = openModal("📜 دیوان کدخدا", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "petitions" ? "active" : ""}" data-t="petitions">عریضه‌ها</button><button class="ab-tab-btn ${tab === "neighborhoods" ? "active" : ""}" data-t="neighborhoods">محله‌ها</button><button class="ab-tab-btn ${tab === "decrees" ? "active" : ""}" data-t="decrees">فرمان و مناسبت</button></div><div id="ab-divan-body"></div>`);
     const body = box.querySelector("#ab-divan-body");
-    if (!started) {
-      body.innerHTML = renderNotStartedBox("📜", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید", "پس از ساخت سازه‌های اولیه، دیوان فعال می‌شود.");
-    } else if (tab === "petitions") {
-      body.innerHTML = PETITION_TEMPLATES.map(p => `
-        <div class="ab-row-item" style="flex-direction:column;align-items:flex-start;">
-          <strong style="color:#fde047;">${p.author}</strong>
-          <div style="font-size:11px;color:#e7dcc8;">${p.text}</div>
-        </div>
-      `).join("");
-    } else if (tab === "neighborhoods") {
-      body.innerHTML = `
-        <div class="ab-row-item"><span>🍞 وضعیت نان محله</span><strong style="color:${metrics.breadStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.breadStatus.label}</strong></div>
-        <div class="ab-row-item"><span>💧 وضعیت آب و قنات</span><strong style="color:${metrics.waterStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.waterStatus.label}</strong></div>
-        <div class="ab-row-item"><span>⚖️ فشار مالیاتی</span><strong style="color:${metrics.taxStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.taxStatus.label}</strong></div>
-        <div class="ab-row-item"><span>😊 رضایت کل محله‌ها</span><strong style="color:#fde047;">${toFa(metrics.satisfaction)}٪</strong></div>
-      `;
-    } else {
-      body.innerHTML = `<div class="ab-row-item"><strong>🗓️ ${irDate.formatted} — ${irDate.occasion.title}</strong></div>`;
-    }
+    if (!started) body.innerHTML = renderNotStartedBox("📜", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید", "پس از ساخت سازه‌های اولیه، دیوان فعال می‌شود.");
+    else if (tab === "petitions") body.innerHTML = PETITION_TEMPLATES.map(p => `<div class="ab-row-item" style="flex-direction:column;align-items:flex-start;"><strong style="color:#fde047;">${p.author}</strong><div style="font-size:11px;color:#e7dcc8;">${p.text}</div></div>`).join("");
+    else if (tab === "neighborhoods") body.innerHTML = `<div class="ab-row-item"><span>🍞 وضعیت نان محله</span><strong style="color:${metrics.breadStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.breadStatus.label}</strong></div><div class="ab-row-item"><span>💧 وضعیت آب و قنات</span><strong style="color:${metrics.waterStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.waterStatus.label}</strong></div><div class="ab-row-item"><span>⚖️ فشار مالیاتی</span><strong style="color:${metrics.taxStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.taxStatus.label}</strong></div><div class="ab-row-item"><span>😊 رضایت کل محله‌ها</span><strong style="color:#fde047;">${toFa(metrics.satisfaction)}٪</strong></div>`;
+    else body.innerHTML = `<div class="ab-row-item"><strong>🗓️ ${irDate.formatted} — ${irDate.occasion.title}</strong></div>`;
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openDivanModal(b.dataset.t)));
   }
 
   function openCaravanModal(tab = "incoming") {
     const st = getSafeEconomyState(), started = hasVillageStarted(st), perms = getCaravanPermissions();
-    const box = openModal("🐫 کاروان‌سرا و تجارت", `
-      <div class="ab-tabs">
-        <button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">در راه</button>
-        <button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام</button>
-        <button class="ab-tab-btn ${tab === "bazaar" ? "active" : ""}" data-t="bazaar">بازارچه</button>
-        <button class="ab-tab-btn ${tab === "permissions" ? "active" : ""}" data-t="permissions">مجوز فروش</button>
-      </div>
-      <div id="ab-cv-body"></div>
-    `);
+    const box = openModal("🐫 کاروان‌سرا و تجارت", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">در راه</button><button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام</button><button class="ab-tab-btn ${tab === "bazaar" ? "active" : ""}" data-t="bazaar">بازارچه</button><button class="ab-tab-btn ${tab === "permissions" ? "active" : ""}" data-t="permissions">مجوز فروش</button></div><div id="ab-cv-body"></div>`);
     const body = box.querySelector("#ab-cv-body");
-    if (!started) {
-      body.innerHTML = renderNotStartedBox("🐫", "کاروان‌سرا غیرفعال است", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید.");
-    } else if (tab === "incoming") {
-      body.innerHTML = `<div class="ab-pop-note" style="text-align:center;">فعلاً کاروانی در راه نیست.</div>`;
-    } else if (tab === "send") {
-      body.innerHTML = `
-        <select class="ab-select">${REGIONAL_TRADE_CITIES.map(c => `<option>${c.name} — ${c.specialty}</option>`).join("")}</select>
-        <select class="ab-select">${CARAVAN_ORDER_OPTIONS.map(o => `<option>${o.label}</option>`).join("")}</select>
-        <button class="ab-btn-gold" id="ab-cv-send-btn" style="width:100%;">🐫 اعزام کاروان</button>
-      `;
+    if (!started) body.innerHTML = renderNotStartedBox("🐫", "کاروان‌سرا غیرفعال است", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید.");
+    else if (tab === "incoming") body.innerHTML = `<div class="ab-pop-note" style="text-align:center;">فعلاً کاروانی در راه نیست.</div>`;
+    else if (tab === "send") {
+      body.innerHTML = `<select class="ab-select">${REGIONAL_TRADE_CITIES.map(c => `<option>${c.name} — ${c.specialty}</option>`).join("")}</select><select class="ab-select">${CARAVAN_ORDER_OPTIONS.map(o => `<option>${o.label}</option>`).join("")}</select><button class="ab-btn-gold" id="ab-cv-send-btn" style="width:100%;">🐫 اعزام کاروان</button>`;
       body.querySelector("#ab-cv-send-btn")?.addEventListener("click", () => toast("کاروان تجاری در مسیر شهر مقصد اعزام شد."));
     } else if (tab === "bazaar") {
-      const items = [
-        { key: "wood", label: "🪵 خرید ۲۰ واحد چوب", cost: 40, amount: 20 },
-        { key: "brick", label: "🧱 خرید ۲۰ واحد خشت", cost: 35, amount: 20 },
-        { key: "food", label: "🍞 خرید ۲۰ واحد نان", cost: 45, amount: 20 }
-      ];
-      body.innerHTML = items.map(it => `
-        <div class="ab-row-item">
-          <span>${it.label}</span>
-          <button class="ab-btn-gold" data-bkey="${it.key}" data-bcost="${it.cost}" data-bamt="${it.amount}">🪙 ${fmtNum(it.cost)}</button>
-        </div>
-      `).join("");
-      body.querySelectorAll("button[data-bkey]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const eco = window.ABADINO_ECONOMY?.getState?.();
-          const cur = getSafeEconomyState();
-          const cost = Number(btn.dataset.bcost), amt = Number(btn.dataset.bamt), key = btn.dataset.bkey;
-          if (cur.coins < cost) { toast("سکه کافی ندارید!", true); return; }
-          if (eco) {
-            eco.coins = Math.max(0, Number(eco.coins || 0) - cost);
-            eco.storage = eco.storage || { wood: 0, brick: 0, food: 0 };
-            eco.storage[key] = Number(eco.storage[key] || 0) + amt;
-          }
-          performFullSave();
-          renderHUD(getSafeEconomyState());
-          toast(`خرید انجام شد (+${fmtNum(amt)} واحد به انبار اضافه شد).`);
-        });
-      });
+      const items = [{ key: "wood", label: "🪵 خرید ۲۰ واحد چوب", cost: 40, amount: 20 }, { key: "brick", label: "🧱 خرید ۲۰ واحد خشت", cost: 35, amount: 20 }, { key: "food", label: "🍞 خرید ۲۰ واحد نان", cost: 45, amount: 20 }];
+      body.innerHTML = items.map(it => `<div class="ab-row-item"><span>${it.label}</span><button class="ab-btn-gold" data-bkey="${it.key}" data-bcost="${it.cost}" data-bamt="${it.amount}">🪙 ${fmtNum(it.cost)}</button></div>`).join("");
+      body.querySelectorAll("button[data-bkey]").forEach(btn => btn.addEventListener("click", () => {
+        const eco = window.ABADINO_ECONOMY?.getState?.(), cur = getSafeEconomyState(), cost = Number(btn.dataset.bcost), amt = Number(btn.dataset.bamt), key = btn.dataset.bkey;
+        if (cur.coins < cost) { toast("سکه کافی ندارید!", true); return; }
+        if (eco) { eco.coins = Math.max(0, Number(eco.coins || 0) - cost); eco.storage = eco.storage || { wood: 0, brick: 0, food: 0 }; eco.storage[key] = Number(eco.storage[key] || 0) + amt; }
+        performFullSave(); renderHUD(getSafeEconomyState()); toast(`خرید انجام شد (+${fmtNum(amt)} واحد به انبار اضافه شد).`);
+      }));
     } else {
-      body.innerHTML = `
-        <div class="ab-row-item">
-          <strong>🏕️ اسکان کاروان‌های عبوری</strong>
-          <button class="${perms.allowLodgingProfit ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-l">${perms.allowLodgingProfit ? "فعال" : "غیرفعال"}</button>
-        </div>
-      `;
-      body.querySelector("#ab-perm-l").onclick = () => {
-        perms.allowLodgingProfit = !perms.allowLodgingProfit;
-        saveCaravanPermissions(perms);
-        openCaravanModal("permissions");
-      };
+      body.innerHTML = `<div class="ab-row-item"><strong>🏕️ اسکان کاروان‌های عبوری</strong><button class="${perms.allowLodgingProfit ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-l">${perms.allowLodgingProfit ? "فعال" : "غیرفعال"}</button></div>`;
+      body.querySelector("#ab-perm-l").onclick = () => { perms.allowLodgingProfit = !perms.allowLodgingProfit; saveCaravanPermissions(perms); openCaravanModal("permissions"); };
     }
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
   }
@@ -955,80 +835,20 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
     box.querySelector("#ab-q-save").onclick = () => { performFullSave(); toast("ذخیره شد."); openQuickMenu(); };
     box.querySelector("#ab-q-help").onclick = () => {
-      const hBox = openModal("📖 آموزش بازی", `
-        <div class="ab-pop-note" style="margin-top:0;">
-          ۱. ابتدا از دکمه <strong>«ساخت‌وساز»</strong>، <strong>میدان مرکزی</strong> را در مرکز آبادی بنا کنید تا جاده اصلی دوطرفه شود.<br>
-          ۲. سپس <strong>دارالحکومه</strong> را در شمال میدان مرکزی بسازید.<br>
-          ۳. از تب <strong>«راه‌ها و عمومی»</strong> کوچه‌ها و از تب <strong>«مسکونی»</strong> خانه‌ها را بسازید.<br>
-          ۴. روی سنگ‌های زمین بزنید تا کارگر آن‌ها را خرد کند و سکه جایزه بگیرید.<br>
-          ۵. از منوی بالا سمت چپ، کاروان‌سرا، بازارچه و دیوان کدخدا را مدیریت کنید.
-        </div>
-        <button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>
-      `);
+      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> را در مرکز آبادی بنا کنید.<br>۲. سپس از تب <strong>«مدیریتی»</strong> دارالحکومه و از تب <strong>«خدمات»</strong> مسجد جامع را روبه‌روی آن بسازید.<br>۳. روی راه‌ها می‌توانید <strong>جوی آب جاری</strong> نصب کنید و در محله‌ها چاه آب و میدان کوچک بسازید.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
       hBox.querySelector("#ab-help-back").onclick = () => openQuickMenu();
     };
     box.querySelector("#ab-q-bug").onclick = () => {
-      const bBox = openModal("🐞 گزارش باگ", `
-        <textarea class="ab-textarea" id="ab-bug-txt" rows="4" placeholder="شرح مشکل یا پیشنهاد خود را بنویسید..."></textarea>
-        <div style="display:flex;gap:8px;">
-          <button class="ab-btn-gold" id="ab-bug-send" style="flex:1;">ثبت گزارش</button>
-          <button class="ab-btn-dark" id="ab-bug-back" style="flex:1;">بازگشت</button>
-        </div>
-      `);
+      const bBox = openModal("🐞 گزارش باگ", `<textarea class="ab-textarea" id="ab-bug-txt" rows="4" placeholder="شرح مشکل یا پیشنهاد خود را بنویسید..."></textarea><div style="display:flex;gap:8px;"><button class="ab-btn-gold" id="ab-bug-send" style="flex:1;">ثبت گزارش</button><button class="ab-btn-dark" id="ab-bug-back" style="flex:1;">بازگشت</button></div>`);
       bBox.querySelector("#ab-bug-back").onclick = () => openQuickMenu();
       bBox.querySelector("#ab-bug-send").onclick = () => {
         const txt = (bBox.querySelector("#ab-bug-txt")?.value || "").trim();
         if (!txt) { toast("متن گزارش خالی است.", true); return; }
-        try {
-          const list = JSON.parse(localStorage.getItem("abadino_bug_reports") || "[]");
-          list.push({ text: txt, at: new Date().toISOString() });
-          localStorage.setItem("abadino_bug_reports", JSON.stringify(list));
-        } catch (e) {}
-        toast("گزارش شما با موفقیت ثبت شد.");
-        openQuickMenu();
+        try { const list = JSON.parse(localStorage.getItem("abadino_bug_reports") || "[]"); list.push({ text: txt, at: new Date().toISOString() }); localStorage.setItem("abadino_bug_reports", JSON.stringify(list)); } catch (e) {}
+        toast("گزارش شما با موفقیت ثبت شد."); openQuickMenu();
       };
     };
-    box.querySelector("#ab-q-mainmenu").onclick = () => {
-      performFullSave();
-      closeModal();
-      if (callbacks.onBackToMainMenu) callbacks.onBackToMainMenu();
-      else {
-        window.ABADINO_VILLAGE?.close();
-        document.getElementById("stage-menu")?.classList.remove("hidden");
-      }
-    };
-  }
-
-  function showRockClearCard(rock) {
-    if (!rock) return;
-    const isClearing = Boolean(rock.clearEndAt && rock.clearEndAt > Date.now());
-    const box = openModal(`🪨 ${rock.name || "سنگ"}`, `
-      <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;">
-        تا زمانی که این سنگ در زمین است، امکان ساخت سازه یا راه روی این بخش وجود ندارد.
-      </div>
-      <div class="ab-row-item"><span>🪙 پاداش پاکسازی</span><strong style="color:#4ade80;">+${fmtNum(rock.rewardCoins || 35)} سکه</strong></div>
-      <div class="ab-row-item"><span>⏱️ زمان پاکسازی با کارگر</span><strong>۳ ثانیه</strong></div>
-      ${isClearing
-        ? `<div class="ab-pop-note" style="text-align:center;color:#fde047;">🔨 کارگر در حال خرد کردن سنگ است...</div>`
-        : `<button class="ab-btn-gold" id="ab-rock-clear-btn" style="width:100%;margin-top:6px;">⛏️ پاکسازی سنگ (+${fmtNum(rock.rewardCoins || 35)} سکه)</button>`}
-    `);
-
-    const btn = box.querySelector("#ab-rock-clear-btn");
-    if (btn) {
-      btn.addEventListener("click", () => {
-        if (window.ABADINO_VILLAGE?.startClearingRock?.(rock.id, 3)) {
-          closeModal();
-          toast("⛏️ کارگر مشغول پاکسازی سنگ شد (۳ ثانیه)...");
-        }
-      });
-    }
-  }
-
-  function onRockCleared(rock) {
-    if (!rock) return;
-    const reward = Number(rock.rewardCoins) || 35;
-    unlockProgressAndApplyDelta({ coins: reward, xp: 10 }, true);
-    toast(`🪨 ${rock.name || "سنگ"} پاکسازی شد! +${fmtNum(reward)} سکه`);
+    box.querySelector("#ab-q-mainmenu").onclick = () => { performFullSave(); closeModal(); if (callbacks.onBackToMainMenu) callbacks.onBackToMainMenu(); else { window.ABADINO_VILLAGE?.close(); document.getElementById("stage-menu")?.classList.remove("hidden"); } };
   }
 
   function init(opts = {}) {
@@ -1036,9 +856,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) : null;
     let savedAccKey = null;
     try { const snap = JSON.parse(localStorage.getItem("abadino_full_save_v1") || "null"); if (snap && snap.accountKey) savedAccKey = String(snap.accountKey); } catch (e) {}
-    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) {
-      activeAccountKey = incomingKey || ("acc_" + Date.now()); buildHUD(); resetAccountProgress(opts.playerData || null); return;
-    }
+    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) { activeAccountKey = incomingKey || ("acc_" + Date.now()); buildHUD(); resetAccountProgress(opts.playerData || null); return; }
     if (incomingKey) activeAccountKey = incomingKey;
     buildHUD();
   }
@@ -1047,14 +865,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function close() {
     if (unsubEco) { unsubEco(); unsubEco = null; }
-    clearInterval(fallbackTickTimer); clearInterval(visibilitySyncTimer); clearInterval(divanStreamTimer); clearInterval(workTimerInterval);
+    clearInterval(fallbackTickTimer); clearInterval(visibilitySyncTimer); clearInterval(workTimerInterval);
     if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
     hudRoot = null;
   }
 
-  return {
-    init, showFirstTimeWelcome, showBuildingInspectCard, onBuildingWorkFinished,
-    showRockClearCard, onRockCleared,
-    resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, toast, close
-  };
+  return { init, showFirstTimeWelcome, showBuildingInspectCard, onBuildingWorkFinished, resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, toast, close };
 })();
