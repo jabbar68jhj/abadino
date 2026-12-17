@@ -1,12 +1,12 @@
 /* =========================================================
    آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌های هوشمند (village-engine.js)
-   - نوارهای قهوه‌ای برجسته به‌صورت خودکار فقط در لبه‌های آزاد راه قرار می‌گیرند
+   - [اصلاح باگ ۲] کش کردن لیست ساختمان‌ها برای جلوگیری از کندی
    ========================================================= */
 
 window.ABADINO_VILLAGE_ENGINE = (() => {
   const GRID_SIZE = 36;
   const MAIN_ROAD_TILES = 6;
-  const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5; // 108
+  const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5;
 
   let cachedIranFlagTex = null;
   let cachedKhameneiTex = null;
@@ -17,6 +17,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let cachedWoodDoorTex = null;
   let cachedWindowTex = null;
   let cachedDirtRoadTex = null;
+
+  // ✅ [اصلاح باگ ۲] کش لیست ساختمان‌ها در حافظه (RAM)
+  let _savedBuildingsCache = null;
 
   function snapToGrid(val) {
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
@@ -33,13 +36,21 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return type === "road_small" || type === "road_big";
   }
 
+  // ✅ [باگ ۲] نسخه‌ی کش‌شده
   function getSavedBuildings() {
+    if (_savedBuildingsCache !== null) return _savedBuildingsCache;
     try {
       const raw = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
-      return Array.isArray(raw) ? raw : [];
+      _savedBuildingsCache = Array.isArray(raw) ? raw : [];
     } catch (e) {
-      return [];
+      _savedBuildingsCache = [];
     }
+    return _savedBuildingsCache;
+  }
+
+  // ✅ [باگ ۲] تابع جدید برای ریست کردن کش (از village.js صدا زده می‌شود)
+  function invalidateCache() {
+    _savedBuildingsCache = null;
   }
 
   function boxesTouch(a, b, tol = 10) {
@@ -84,7 +95,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  // تشخیص همسایه‌های راه در ۴ جهت (شمال، جنوب، شرق، غرب) برای حذف نوارهای میانی
   function getRoadNeighbors(x, z, tilesW, tilesD) {
     const hw = (tilesW * GRID_SIZE) * 0.5;
     const hd = (tilesD * GRID_SIZE) * 0.5;
@@ -140,12 +150,15 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return c;
   }
 
+  // ✅ [باگ ۵ هم در همین تابع حل شد] کش برای همه‌ی repeatX/repeatY
+  const _dirtRoadTexCache = new Map();
   function getDirtRoadTexture(THREE, repeatX = 1, repeatY = 1) {
-    if (repeatX === 1 && repeatY === 1 && cachedDirtRoadTex) return cachedDirtRoadTex;
+    const key = `${repeatX}_${repeatY}`;
+    if (_dirtRoadTexCache.has(key)) return _dirtRoadTexCache.get(key);
     const tex = new THREE.CanvasTexture(createRoadTileCanvas());
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    if (repeatX === 1 && repeatY === 1) cachedDirtRoadTex = tex;
+    _dirtRoadTexCache.set(key, tex);
     return tex;
   }
 
@@ -328,7 +341,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return g;
   }
 
-  // راه هوشمند: نوار قهوه‌ای برجسته فقط در لبه‌هایی ساخته می‌شود که به راه دیگری وصل نباشند
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
@@ -672,7 +684,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn) {
     if (!scene) return;
     const roadLen = 100000;
-    const roadW = MAIN_ROAD_TILES * GRID_SIZE; // 216
+    const roadW = MAIN_ROAD_TILES * GRID_SIZE;
     const h = 2.6;
     const tilesAlongX = Math.round(roadLen / GRID_SIZE);
     const tex = (typeof getDirtRoadTexFn === "function") ? getDirtRoadTexFn(tilesAlongX, MAIN_ROAD_TILES) : getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
@@ -701,6 +713,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W,
     snapToGrid, snapForTiles, isRoadType, getSavedBuildings,
+    invalidateCache, // ✅ [باگ ۲]
     isConnectedToMainRoad, getDirtRoadTexture,
     createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
