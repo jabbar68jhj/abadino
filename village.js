@@ -1,98 +1,75 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - میدان مرکزی (۳۲×۳۲) در مرکز (0,0) با تقسیم خودکار جاده اصلی
-   - دارالحکومه (۲۰×۲۰) چسبیده به شمال جاده دور میدان
+   - مسجد جامع (۲۰×۲۰) قرینه دارالحکومه در جنوب میدان مرکزی (+1044) و غیرقابل جابه‌جایی
+   - ساخت جوی آب جاری فقط روی قطعات راه ساخته‌شده + انیمیشن حرکت آب
+   - اجازه ساخت راه روی مربع‌های ناقص لبه‌ی دایره میدان مرکزی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
-  let api = null;
-  let playerData = null;
-  let canvas = null;
-  let animId = null;
-
-  let THREE_LIB = null;
-  let renderer = null;
-  let scene = null;
-  let camera = null;
-  let sunLight = null;
-  let hemiLight = null;
-  let lightningLight = null;
-  let isSceneBuilt = false;
+  let api = null, playerData = null, canvas = null, animId = null;
+  let THREE_LIB = null, renderer = null, scene = null, camera = null, sunLight = null, hemiLight = null, lightningLight = null, isSceneBuilt = false;
 
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-  let graphicsQuality = "balanced";
-  let currentPixelRatio = 1.1;
+  let graphicsQuality = "balanced", currentPixelRatio = 1.1;
 
-  const GRID_SIZE = 36;
-  const MAIN_ROAD_HALF_W = 108;
-  const PLAZA_RADIUS = 16 * GRID_SIZE; // 576 (قطر 32 مربع)
+  const GRID_SIZE = 36, MAIN_ROAD_HALF_W = 108;
+  const PLAZA_RADIUS = 16 * GRID_SIZE; // 576
   const PLAZA_RING_OUTER_R = PLAZA_RADIUS + 3 * GRID_SIZE; // 684
-  const PLAZA_FIXED_X = 0;
-  const PLAZA_FIXED_Z = 0;
-  const DAROL_FIXED_X = 0;
-  const DAROL_FIXED_Z = -(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // -1044 (چسبیده به شمال جاده دور میدان)
+  const PLAZA_FIXED_X = 0, PLAZA_FIXED_Z = 0;
+  const DAROL_FIXED_X = 0, DAROL_FIXED_Z = -(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // -1044
+  const MOSQUE_FIXED_X = 0, MOSQUE_FIXED_Z = +(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // +1044
 
-  let habitableHalfSize = 4500;
-  let villageBuiltRadius = 0;
+  let habitableHalfSize = 4500, villageBuiltRadius = 0;
+  let unlockedMinX = -50000, unlockedMaxX = 50000;
+  const PAN_MIN_Z = -48000, PAN_MAX_Z = 56000;
 
-  let unlockedMinX = -50000;
-  let unlockedMaxX = 50000;
-  const PAN_MIN_Z = -48000;
-  const PAN_MAX_Z = 56000;
-
-  let targetX = 0, targetZ = 0, desiredTargetX = 0, desiredTargetZ = 0;
-  let panVelX = 0, panVelZ = 0;
-
+  let targetX = 0, targetZ = 0, desiredTargetX = 0, desiredTargetZ = 0, panVelX = 0, panVelZ = 0;
   let currentLookY = 0, camDist = 180000, targetCamDist = 180000;
   const MIN_CAM_DIST = 26;
   let userPitchOffset = 0, targetPitchOffset = 0, lastCamNear = 3;
 
-  let isDragging = false, isDraggingBuilding = false;
-  let dragStartX = 0, dragStartY = 0, pointerDownX = 0, pointerDownY = 0;
-
-  let twoFingerMode = null, pinchStartDist = 0, pinchStartCamDist = 180000;
-  let twoFingerStartY0 = 0, twoFingerStartY1 = 0, twoFingerPrevCenterY = 0;
-
+  let isDragging = false, isDraggingBuilding = false, dragStartX = 0, dragStartY = 0, pointerDownX = 0, pointerDownY = 0;
+  let twoFingerMode = null, pinchStartDist = 0, pinchStartCamDist = 180000, twoFingerStartY0 = 0, twoFingerStartY1 = 0, twoFingerPrevCenterY = 0;
   let lastShadowCamX = 999999, lastShadowCamZ = 999999, lastShadowHalf = -1;
 
-  let villageBuildings = [];
-  let placedMeshes = [];
-  let animatedFlags = [];
-  let activeWorkSites = [];
-  let currentRainIntensity = 0;
-
-  let placementState = null;
-  let serviceRadiusMesh = null;
+  let villageBuildings = [], placedMeshes = [], animatedFlags = [], activeWorkSites = [], currentRainIntensity = 0;
+  let placementState = null, serviceRadiusMesh = null;
   const previewImageCache = {};
 
   let ambCtx = null, ambMasterGain = null, ambWindGain = null, ambWindFilter = null, riverSynthGain = null, ambRunning = false;
   let riverAudio = null, riverAudioUnlocked = false;
-
   let cloudCanvas = null, cloudCtx = null, cloudActive = false, cloudPhase = "in", cloudProgress = 0, cloudPuffs = [];
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
-
   let _cachedBuildings = null;
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
-
   function getTerrain() { return window.ABADINO_TERRAIN || null; }
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
 
   function getTerrainHeightSafe(x, z) {
-    const t = getTerrain();
-    if (!t) return 0;
-    const rawH = t.getTerrainHeight(x, z, habitableHalfSize);
-    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
+    const t = getTerrain(); if (!t) return 0;
+    const rawH = t.getTerrainHeight(x, z, habitableHalfSize), rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
     if (Math.abs(z - rz) < rw + 120) return rawH;
-    if (rawH > -15 && rawH < 55) return 0;
-    return rawH;
+    return (rawH > -15 && rawH < 55) ? 0 : rawH;
   }
 
-  function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null) {
+  function findRoadAt(x, z) {
+    const list = loadSavedPlacedBuildings();
+    return list.find(b => {
+      if (!isRoadType(b.type)) return false;
+      const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(x - b.x) <= bw && Math.abs(z - b.z) <= bd;
+    }) || null;
+  }
+
+  function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null, forType = null) {
+    if (forType === "water_channel") return Boolean(findRoadAt(x, z));
+
+    const isRoad = isRoadType(forType);
     const halfW = (tilesW * GRID_SIZE) * 0.5, halfD = (tilesD * GRID_SIZE) * 0.5;
     if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < PAN_MIN_Z + 400 || z > PAN_MAX_Z - 400) return false;
     const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
@@ -102,19 +79,21 @@ window.ABADINO_VILLAGE = (() => {
 
     const list = loadSavedPlacedBuildings();
     const hasPlaza = list.some(b => b.type === "central_plaza" && (!ignoreId || b.id !== ignoreId));
-    if (hasPlaza && Math.hypot(x, z) < PLAZA_RING_OUTER_R + Math.max(halfW, halfD) - 1.5) return false;
+    if (hasPlaza) {
+      const minR = isRoad ? (PLAZA_RING_OUTER_R - 14) : (PLAZA_RING_OUTER_R + Math.max(halfW, halfD) - 1.5);
+      if (Math.hypot(x, z) < minR) return false;
+    }
 
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
+      if (b.type === "central_plaza") continue;
       const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
       if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
     }
     return true;
   }
 
-  function isBuildingConnectedToRoad(buildingId) {
-    return eng() ? eng().isConnectedToMainRoad(buildingId) : false;
-  }
+  function isBuildingConnectedToRoad(buildingId) { return eng() ? eng().isConnectedToMainRoad(buildingId) : false; }
 
   function readSavedGraphicsQuality() {
     try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && (s.graphicsQuality === "low" || s.graphicsQuality === "balanced" || s.graphicsQuality === "high")) return s.graphicsQuality; } catch (e) {}
@@ -137,42 +116,26 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function clampTargetToZoomBounds() {
-    const t = getTerrain();
-    const cx = t ? t.VALLEY_CENTER_X : 0;
-    const cz = t ? t.VALLEY_CENTER_Z : 0;
-    const maxDist = getDynamicMaxCamDist();
+    const t = getTerrain(), cx = t ? t.VALLEY_CENTER_X : 0, cz = t ? t.VALLEY_CENTER_Z : 0, maxDist = getDynamicMaxCamDist();
     const outRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(1, maxDist - 1200)));
-
-    if (outRatio >= 0.96) {
-      desiredTargetX = cx; desiredTargetZ = cz; panVelX = 0; panVelZ = 0;
-      return;
-    }
-
+    if (outRatio >= 0.96) { desiredTargetX = cx; desiredTargetZ = cz; panVelX = 0; panVelZ = 0; return; }
     const freeRatio = Math.min(1, Math.pow(1 - outRatio, 0.55) * 1.15);
-    const maxPanLeft = Math.max(0, (cx - unlockedMinX) * 0.96 * freeRatio);
-    const maxPanRight = Math.max(0, (unlockedMaxX - cx) * 0.96 * freeRatio);
-    const maxPanNorth = Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio);
-    const maxPanSouth = Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio);
-
-    desiredTargetX = Math.max(cx - maxPanLeft, Math.min(cx + maxPanRight, desiredTargetX));
-    desiredTargetZ = Math.max(cz - maxPanNorth, Math.min(cz + maxPanSouth, desiredTargetZ));
+    desiredTargetX = Math.max(cx - Math.max(0, (cx - unlockedMinX) * 0.96 * freeRatio), Math.min(cx + Math.max(0, (unlockedMaxX - cx) * 0.96 * freeRatio), desiredTargetX));
+    desiredTargetZ = Math.max(cz - Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio), Math.min(cz + Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio), desiredTargetZ));
   }
 
   function showServiceRadiusOverlay(x, z, radiusCells) {
     hideServiceRadiusOverlay();
     if (!scene || !THREE_LIB || !radiusCells) return;
     const size = radiusCells * GRID_SIZE, grp = new THREE_LIB.Group();
-    const fill = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(size, size), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false }));
-    fill.rotation.x = -Math.PI * 0.5;
-    const border = new THREE_LIB.LineSegments(new THREE_LIB.EdgesGeometry(new THREE_LIB.PlaneGeometry(size, size)), new THREE_LIB.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
-    border.rotation.x = -Math.PI * 0.5;
-    grp.add(fill, border); grp.position.set(x, getTerrainHeightSafe(x, z) + 1.2, z);
-    scene.add(grp); serviceRadiusMesh = grp;
+    const fill = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(size, size), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false })); fill.rotation.x = -Math.PI * 0.5;
+    const border = new THREE_LIB.LineSegments(new THREE_LIB.EdgesGeometry(new THREE_LIB.PlaneGeometry(size, size)), new THREE_LIB.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })); border.rotation.x = -Math.PI * 0.5;
+    grp.add(fill, border); grp.position.set(x, getTerrainHeightSafe(x, z) + 1.2, z); scene.add(grp); serviceRadiusMesh = grp;
   }
   function hideServiceRadiusOverlay() { if (serviceRadiusMesh && scene) scene.remove(serviceRadiusMesh); serviceRadiusMesh = null; }
 
-  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null) {
-    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ) || null;
+  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false) {
+    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel) || null;
   }
 
   function getBuildingPreviewImage(type = "darol_hokomeh", level = 1) {
@@ -185,14 +148,15 @@ window.ABADINO_VILLAGE = (() => {
       const offScene = new THREE_LIB.Scene();
       offScene.add(new THREE_LIB.HemisphereLight(0xfff8dc, 0xc4a45a, 0.9));
       const dLight = new THREE_LIB.DirectionalLight(0xfff5d6, 0.95); dLight.position.set(450, 750, 550); offScene.add(dLight);
-      const mesh = createMesh(type, level, false, null, null, true, null, null);
+      const mesh = createMesh(type, level, false, null, null, true, null, null, type === "water_channel");
       if (mesh) offScene.add(mesh);
       const offCam = new THREE_LIB.PerspectiveCamera(40, 220 / 160, 5, 5000);
       if (type === "central_plaza") { offCam.position.set(780, 760, 820); offCam.lookAt(0, 18, 0); }
-      else if (type === "darol_hokomeh") { offCam.position.set(620, 540, 680); offCam.lookAt(0, 56, 0); }
+      else if (type === "small_plaza") { offCam.position.set(220, 220, 240); offCam.lookAt(0, 12, 0); }
+      else if (type === "darol_hokomeh" || type === "mosque") { offCam.position.set(620, 540, 680); offCam.lookAt(0, 56, 0); }
       else if (type === "noble_house") { offCam.position.set(135, 110, 150); offCam.lookAt(0, 18, 0); }
       else if (type === "road_big") { offCam.position.set(180, 190, 200); offCam.lookAt(0, 0, 0); }
-      else if (type === "road_small") { offCam.position.set(42, 46, 48); offCam.lookAt(0, 0, 0); }
+      else if (type === "road_small" || type === "water_channel") { offCam.position.set(42, 46, 48); offCam.lookAt(0, 0, 0); }
       else { offCam.position.set(82, 74, 96); offCam.lookAt(0, 14, 0); }
       offRenderer.render(offScene, offCam);
       const url = offRenderer.domElement.toDataURL("image/png");
@@ -200,16 +164,8 @@ window.ABADINO_VILLAGE = (() => {
     } catch (e) { return ""; }
   }
 
-  function loadSavedPlacedBuildings() {
-    if (_cachedBuildings !== null) return _cachedBuildings;
-    _cachedBuildings = eng() ? eng().getSavedBuildings() : [];
-    return _cachedBuildings;
-  }
-  function savePlacedBuildingsList(list) {
-    _cachedBuildings = list;
-    if (eng() && eng().invalidateCache) eng().invalidateCache();
-    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
-  }
+  function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
+  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} }
   function clearAllPlacedMeshes() { if (scene) placedMeshes.forEach(m => scene.remove(m)); placedMeshes = []; animatedFlags = []; activeWorkSites = []; }
 
   function rebuildMainRoad() {
@@ -220,45 +176,33 @@ window.ABADINO_VILLAGE = (() => {
 
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
-    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z);
+    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel));
     if (!mesh) return;
     mesh.position.set(b.x, getTerrainHeightSafe(b.x, b.z), b.z);
-    const body = mesh.getObjectByName("buildingBody");
-    if (body) body.rotation.y = b.rotY || 0;
+    const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = b.rotY || 0;
     mesh.userData = { buildingId: b.id, buildingType: b.type };
 
     if (!isRoadType(b.type) && b.buildEndAt && b.buildEndAt > Date.now() && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
-      mesh.add(site.group);
-      activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
+      mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
     }
     scene.add(mesh); placedMeshes.push(mesh);
   }
 
-  function restorePlacedBuildings() {
-    clearAllPlacedMeshes();
-    const list = loadSavedPlacedBuildings();
-    villageBuildings = list.slice();
-    list.forEach(spawnBuildingInScene);
-    rebuildMainRoad();
-  }
+  function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); rebuildMainRoad(); }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
-    const list = loadSavedPlacedBuildings().slice();
-    const idx = list.findIndex(b => b.id === buildingId);
+    const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
-    const now = Date.now();
-    list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
+    const now = Date.now(); list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
     savePlacedBuildingsList(list); restorePlacedBuildings(); return list[idx];
   }
 
   function finishBuildingWorkNow(buildingId) {
-    const list = loadSavedPlacedBuildings().slice();
-    const idx = list.findIndex(b => b.id === buildingId);
+    const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
     const b = list[idx]; if (!b.buildEndAt) return b;
-    const maxL = b.type === "darol_hokomeh" ? 15 : 3;
-    b.level = Math.max(1, Math.min(maxL, Number(b.targetLevel) || Number(b.level) || 1));
+    b.level = Math.max(1, Math.min(b.type === "darol_hokomeh" ? 15 : 3, Number(b.targetLevel) || Number(b.level) || 1));
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
     savePlacedBuildingsList(list); restorePlacedBuildings();
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
@@ -267,21 +211,16 @@ window.ABADINO_VILLAGE = (() => {
   function removeBuildingById(buildingId) { savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId)); restorePlacedBuildings(); return true; }
 
   function startMovingExistingBuilding(bld) {
-    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza") return false;
-    return startBuildingPlacement({
-      type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2,
-      level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true,
-      originalId: bld.id, serviceRadius: bld.serviceRadius || 0
-    });
+    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza" || bld.type === "mosque") return false;
+    return startBuildingPlacement({ type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2, level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true, originalId: bld.id, serviceRadius: bld.serviceRadius || 0 });
   }
 
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
-    const isPlaza = placementState.def.type === "central_plaza";
-    const isDarol = placementState.def.type === "darol_hokomeh";
-    const snappedX = placementState.isFixed ? (isPlaza ? PLAZA_FIXED_X : DAROL_FIXED_X) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
-    const snappedZ = placementState.isFixed ? (isPlaza ? PLAZA_FIXED_Z : (isDarol ? DAROL_FIXED_Z : 0)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
-    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null);
+    const type = placementState.def.type;
+    const snappedX = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
+    const snappedZ = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
+    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null, type);
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     placementState.mesh.position.set(snappedX, getTerrainHeightSafe(snappedX, snappedZ), snappedZ);
     if (placementState.def.serviceRadius) showServiceRadiusOverlay(snappedX, snappedZ, placementState.def.serviceRadius);
@@ -312,7 +251,7 @@ window.ABADINO_VILLAGE = (() => {
     let placedCount = 0;
     const tryPlaceAt = (px, pz) => {
       const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD);
-      if (!isPointBuildableSafe(sx, sz, tilesW, tilesD, null)) return;
+      if (!isPointBuildableSafe(sx, sz, tilesW, tilesD, null, def.type)) return;
       list.push({ id: "rd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: sx, z: sz });
       placedCount++;
     };
@@ -328,19 +267,19 @@ window.ABADINO_VILLAGE = (() => {
   function startBuildingPlacement(buildingDef, onConfirm, onCancel) {
     if (!scene || !THREE_LIB) return false;
     cancelBuildingPlacement();
-    const isPlaza = buildingDef.type === "central_plaza";
-    const isDarol = buildingDef.type === "darol_hokomeh";
-    const isRoad = isRoadType(buildingDef.type);
-    const tw = buildingDef.tilesW || (isPlaza ? 32 : (isDarol ? 20 : (buildingDef.type === "noble_house" ? 4 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2)))));
-    const td = buildingDef.tilesD || (isPlaza ? 32 : (isDarol ? 20 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2))));
-    const isFixed = Boolean(buildingDef.fixedPosition || isPlaza || isDarol);
-    const mesh = createMesh(buildingDef.type, buildingDef.level || 1, true, tw, td, false, null, null);
+    const type = buildingDef.type;
+    const isFixed = Boolean(buildingDef.fixedPosition || type === "central_plaza" || type === "darol_hokomeh" || type === "mosque");
+    const isRoad = isRoadType(type);
+    const tw = buildingDef.tilesW || (type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : (type === "noble_house" ? 4 : (type === "road_big" ? 6 : (isRoad || type === "water_channel" ? 1 : 2))))));
+    const td = buildingDef.tilesD || (type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : (type === "road_big" ? 6 : (isRoad || type === "water_channel" ? 1 : 2)))));
+    const mesh = createMesh(type, buildingDef.level || 1, true, tw, td, false, null, null, type === "water_channel");
     if (!mesh) return false;
     scene.add(mesh);
-    const startX = isFixed ? (isPlaza ? PLAZA_FIXED_X : DAROL_FIXED_X) : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 820, tw);
-    const startZ = isFixed ? (isPlaza ? PLAZA_FIXED_Z : DAROL_FIXED_Z) : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
+
+    const startX = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 820, tw);
+    const startZ = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
     desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, isPlaza ? 2400 : (isDarol ? 1850 : (isRoad ? 760 : 680)));
+    targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : ((type === "darol_hokomeh" || type === "mosque") ? 1850 : 760));
     placementState = { def: buildingDef, isFixed, isRoad, roadStart: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
     updatePlacementPreviewPos(startX, startZ);
@@ -349,14 +288,21 @@ window.ABADINO_VILLAGE = (() => {
 
   function confirmBuildingPlacement(durationSec = 15) {
     if (!placementState) return { ok: false, reason: "حالت جانمایی فعال نیست" };
-    if (!placementState.valid) return { ok: false, reason: "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید" };
+    if (!placementState.valid) return { ok: false, reason: placementState.def.type === "water_channel" ? "جوی آب را فقط می‌توان روی قطعات راه ساخت" : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید" };
+
     const { def, tilesW, tilesD, rotY, x, z, isRoad, onConfirm } = placementState;
+    if (def.type === "water_channel") {
+      const list = loadSavedPlacedBuildings().slice();
+      const targetRoad = list.find(b => isRoadType(b.type) && Math.abs(x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 && Math.abs(z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5);
+      if (!targetRoad) return { ok: false, reason: "روی یک قطعه راه بزنید" };
+      targetRoad.hasChannel = true;
+      savePlacedBuildingsList(list);
+      restorePlacedBuildings();
+      return { ok: true, building: targetRoad, continuousRoad: true };
+    }
+
     const now = Date.now(), isReloc = Boolean(def.isRelocating);
-    const newBld = {
-      id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)),
-      type: def.type, name: def.name || "سازه", level: def.level || 1,
-      tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0
-    };
+    const newBld = { id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)), type: def.type, name: def.name || "سازه", level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0 };
     if (!isReloc && !isRoad) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
     let list = loadSavedPlacedBuildings().slice();
     if (isReloc && def.originalId) list = list.filter(b => b.id !== def.originalId);
@@ -379,8 +325,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function raycastGroundPoint(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const rect = canvas.getBoundingClientRect(), raycaster = new THREE_LIB.Raycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
     const hit = new THREE_LIB.Vector3();
     return raycaster.ray.intersectPlane(new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), -currentLookY), hit) ? hit : null;
@@ -388,8 +333,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function pickPlacedBuildingAt(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas || !placedMeshes.length) return null;
-    const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const rect = canvas.getBoundingClientRect(), raycaster = new THREE_LIB.Raycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
     const hits = raycaster.intersectObjects(placedMeshes, true); if (!hits.length) return null;
     let obj = hits[0].object; while (obj && (!obj.userData || !obj.userData.buildingId)) obj = obj.parent;
@@ -399,21 +343,12 @@ window.ABADINO_VILLAGE = (() => {
   function isPointerOverPreviewBody(clientX, clientY) {
     if (!placementState || placementState.isFixed || !placementState.mesh || !camera || !THREE_LIB || !canvas) return false;
     const body = placementState.mesh.getObjectByName("buildingBody"); if (!body) return false;
-    const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const rect = canvas.getBoundingClientRect(), raycaster = new THREE_LIB.Raycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
     return raycaster.intersectObject(body, true).length > 0;
   }
 
-  function ensureBgmPlaying() {
-    try {
-      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      if (s && s.muted) return;
-      const bgm = document.getElementById("bgm-audio");
-      if (bgm && bgm.paused) bgm.play().catch(() => {});
-    } catch (e) {}
-  }
-
+  function ensureBgmPlaying() { try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && s.muted) return; const bgm = document.getElementById("bgm-audio"); if (bgm && bgm.paused) bgm.play().catch(() => {}); } catch (e) {} }
   function getAmbientVolumeScale() { try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && s.muted) return 0; return Math.max(0, Math.min(1, ((s ? Number(s.masterVol) || 85 : 85) / 100) * ((s ? Number(s.sfxVol) || 80 : 80) / 100))); } catch (e) { return 0.75; } }
   function ensureRiverAudio() { if (!riverAudio) { riverAudio = new Audio("river.mp3"); riverAudio.loop = true; riverAudio.preload = "auto"; riverAudio.volume = 0; } if (!riverAudioUnlocked) riverAudio.play().then(() => { riverAudioUnlocked = true; }).catch(() => {}); }
   function stopRiverAudio() { if (riverAudio) { try { riverAudio.pause(); riverAudio.currentTime = 0; riverAudio.volume = 0; } catch (e) {} } riverAudioUnlocked = false; }
@@ -427,8 +362,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function ensureAmbientAudio() {
-    ensureBgmPlaying();
-    ensureRiverAudio(); if (ambRunning) return;
+    ensureBgmPlaying(); ensureRiverAudio(); if (ambRunning) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
       if (!ambCtx) ambCtx = new AudioCtx(); if (ambCtx.state === "suspended") ambCtx.resume();
@@ -479,8 +413,7 @@ window.ABADINO_VILLAGE = (() => {
       const shadowHalf = Math.min(3200, Math.max(300, Math.round((camDist * 1.1) / 150) * 150));
       if (Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.35 || Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.35 || Math.abs(shadowHalf - lastShadowHalf) > 400) {
         lastShadowCamX = targetX; lastShadowCamZ = targetZ; lastShadowHalf = shadowHalf;
-        sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf;
-        sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
+        sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf; sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
         sunLight.shadow.camera.updateProjectionMatrix(); sunLight.target.position.set(targetX, currentLookY, targetZ);
       }
     }
@@ -492,48 +425,29 @@ window.ABADINO_VILLAGE = (() => {
     const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance" });
-    renderer.shadowMap.enabled = graphicsQuality !== "low"; renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.enabled = graphicsQuality !== "low"; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping;
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xc8a96e);
-    scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0xc8a96e); scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    hemiLight = new THREE.HemisphereLight(0xf3ddb0, 0x87683a, 0.56);
-    scene.add(hemiLight);
-
+    hemiLight = new THREE.HemisphereLight(0xf3ddb0, 0x87683a, 0.56); scene.add(hemiLight);
     sunLight = new THREE.DirectionalLight(0xf7d794, 0.70);
     sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 512 : 1024;
-    sunLight.shadow.mapSize.width = shadowRes; sunLight.shadow.mapSize.height = shadowRes;
-    sunLight.shadow.camera.near = 100; sunLight.shadow.camera.far = 65000; sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.mapSize.width = shadowRes; sunLight.shadow.mapSize.height = shadowRes; sunLight.shadow.camera.near = 100; sunLight.shadow.camera.far = 65000; sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0); lightningLight.position.set(centerX, 18000, centerZ); scene.add(lightningLight);
-
     applyGraphicsQuality(graphicsQuality);
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
-
-    if (window.ABADINO_WILDLIFE) {
-      try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
-    }
-    if (window.ABADINO_CITIZENS) {
-      try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {}
-    }
-
+    if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
+    if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {} }
     restorePlacedBuildings();
     isSceneBuilt = true;
   }
 
-  function ensureCloudLayer() {
-    if (cloudCanvas) return;
-    cloudCanvas = document.createElement("canvas");
-    cloudCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:9999;pointer-events:none;";
-    document.body.appendChild(cloudCanvas); cloudCtx = cloudCanvas.getContext("2d");
-  }
-
+  function ensureCloudLayer() { if (cloudCanvas) return; cloudCanvas = document.createElement("canvas"); cloudCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:9999;pointer-events:none;"; document.body.appendChild(cloudCanvas); cloudCtx = cloudCanvas.getContext("2d"); }
   function startCloudTransition(onCovered, onCleared) {
     ensureCloudLayer(); cloudCanvas.width = window.innerWidth; cloudCanvas.height = window.innerHeight;
     onCloudsCoveredCallback = onCovered; onCloudsClearedCallback = onCleared || null; cloudPuffs = [];
@@ -543,85 +457,57 @@ window.ABADINO_VILLAGE = (() => {
 
   function renderClouds(dt) {
     if (!cloudActive || !cloudCtx) return;
-    const w = cloudCanvas.width, h = cloudCanvas.height, diag = Math.hypot(w, h);
-    cloudCtx.clearRect(0, 0, w, h);
-    if (cloudPhase === "in") {
-      cloudProgress = Math.min(1, cloudProgress + dt * 1.65);
-      if (cloudProgress >= 1) { if (onCloudsCoveredCallback) { const cb = onCloudsCoveredCallback; onCloudsCoveredCallback = null; cb(); } cloudPhase = "out"; cloudProgress = 0; }
-    } else {
-      cloudProgress = Math.min(1, cloudProgress + dt * 1.15);
-      if (cloudProgress >= 1) { cloudActive = false; cloudCtx.clearRect(0, 0, w, h); if (onCloudsClearedCallback) { const cb = onCloudsClearedCallback; onCloudsClearedCallback = null; cb(); } return; }
-    }
+    const w = cloudCanvas.width, h = cloudCanvas.height, diag = Math.hypot(w, h); cloudCtx.clearRect(0, 0, w, h);
+    if (cloudPhase === "in") { cloudProgress = Math.min(1, cloudProgress + dt * 1.65); if (cloudProgress >= 1) { if (onCloudsCoveredCallback) { const cb = onCloudsCoveredCallback; onCloudsCoveredCallback = null; cb(); } cloudPhase = "out"; cloudProgress = 0; } }
+    else { cloudProgress = Math.min(1, cloudProgress + dt * 1.15); if (cloudProgress >= 1) { cloudActive = false; cloudCtx.clearRect(0, 0, w, h); if (onCloudsClearedCallback) { const cb = onCloudsClearedCallback; onCloudsClearedCallback = null; cb(); } return; } }
     for (const p of cloudPuffs) {
       let cx = p.nx * w, cy = p.ny * h, alpha = 0.98;
       if (cloudPhase === "in") { const ease = 1 - Math.pow(1 - cloudProgress, 3), off = (1 - ease) * diag * 0.65 * p.speed; cx += (cx < w * 0.5 ? -off : off); cy += (cy < h * 0.5 ? -off * 0.4 : off * 0.4); alpha = Math.min(0.99, ease * 1.2); }
       else { const ease = Math.pow(cloudProgress, 2.1), off = ease * diag * 0.88 * p.speed; cx += (cx < w * 0.5 ? -off : off); cy += (cy < h * 0.5 ? -off * 0.35 : off * 0.35); alpha = Math.max(0, 1 - ease * 1.05); }
       const r = p.rad * Math.max(w, h) / 560, grad = cloudCtx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
-      grad.addColorStop(0, p.bright ? `rgba(255,252,245,${alpha})` : `rgba(240,234,222,${alpha})`);
-      grad.addColorStop(0.6, `rgba(218,209,194,${alpha * 0.82})`); grad.addColorStop(1, "rgba(180,168,150,0)");
+      grad.addColorStop(0, p.bright ? `rgba(255,252,245,${alpha})` : `rgba(240,234,222,${alpha})`); grad.addColorStop(0.6, `rgba(218,209,194,${alpha * 0.82})`); grad.addColorStop(1, "rgba(180,168,150,0)");
       cloudCtx.fillStyle = grad; cloudCtx.beginPath(); cloudCtx.arc(cx, cy, r, 0, Math.PI * 2); cloudCtx.fill();
     }
   }
 
   function updateCamera(dt) {
     if (!camera) return;
-    if (!isDragging && !isDraggingBuilding && (Math.abs(panVelX) > 0.5 || Math.abs(panVelZ) > 0.5)) {
-      desiredTargetX += panVelX * dt;
-      desiredTargetZ += panVelZ * dt;
-      const friction = Math.exp(-7.5 * dt); panVelX *= friction; panVelZ *= friction;
-    }
-
+    if (!isDragging && !isDraggingBuilding && (Math.abs(panVelX) > 0.5 || Math.abs(panVelZ) > 0.5)) { desiredTargetX += panVelX * dt; desiredTargetZ += panVelZ * dt; const friction = Math.exp(-7.5 * dt); panVelX *= friction; panVelZ *= friction; }
     const smooth = 1 - Math.exp(-10.5 * dt), maxDist = getDynamicMaxCamDist();
     targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
-    camDist += (targetCamDist - camDist) * smooth;
-    userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
-
+    camDist += (targetCamDist - camDist) * smooth; userPitchOffset += (targetPitchOffset - userPitchOffset) * smooth;
     clampTargetToZoomBounds();
-
-    const panSmooth = 1 - Math.exp(-15 * dt);
-    targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
-
+    const panSmooth = 1 - Math.exp(-15 * dt); targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
     const desiredNear = Math.max(4, Math.min(4000, camDist * 0.025));
     if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(380000, camDist * 6.0); camera.updateProjectionMatrix(); }
-
-    const desiredGroundY = Math.max(0, getTerrainHeightSafe(targetX, targetZ));
-    currentLookY += (desiredGroundY - currentLookY) * smooth;
-
+    currentLookY += (Math.max(0, getTerrainHeightSafe(targetX, targetZ)) - currentLookY) * smooth;
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
     const basePitch = 0.60 + zoomRatio * 0.68, pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
-
-    camera.position.set(targetX, currentLookY + Math.sin(pitch) * camDist, targetZ + Math.cos(pitch) * camDist);
-    camera.lookAt(targetX, currentLookY, targetZ);
+    camera.position.set(targetX, currentLookY + Math.sin(pitch) * camDist, targetZ + Math.cos(pitch) * camDist); camera.lookAt(targetX, currentLookY, targetZ);
   }
 
   let lastTime = performance.now();
   function animate(now) {
     const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now; const nowSec = now * 0.001, nowMs = Date.now();
-
     if (renderer && scene && camera) {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
+      eng()?.updateWaterChannels?.(dt, nowSec);
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
       for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
-
       let completedIds = [];
       for (const site of activeWorkSites) {
-        const b = site.building, total = Math.max(1000, (b.buildEndAt || 0) - (b.buildStartAt || 0));
-        const pct = Math.min(1, Math.max(0, (nowMs - (b.buildStartAt || 0)) / total));
+        const b = site.building, total = Math.max(1000, (b.buildEndAt || 0) - (b.buildStartAt || 0)), pct = Math.min(1, Math.max(0, (nowMs - (b.buildStartAt || 0)) / total));
         if (b.workMode === "build" && site.bodyMesh) site.bodyMesh.scale.y = 0.22 + pct * 0.78;
         for (const w of site.workers) { const swing = Math.sin(nowSec * 8.5 + w.phase); w.armPivot.rotation.x = -0.6 + swing * 0.85; w.spark.visible = swing > 0.65; }
         if (nowMs >= b.buildEndAt) completedIds.push(site.buildingId);
       }
       if (completedIds.length) completedIds.forEach(id => finishBuildingWorkNow(id));
-
       const t = getTerrain();
-      if (t) {
-        t.update(dt, nowSec, { THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist, onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); }, onWeatherRainChange: r => { currentRainIntensity = r; } });
-      }
+      if (t) t.update(dt, nowSec, { THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist, onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); }, onWeatherRainChange: r => { currentRainIntensity = r; } });
       if (window.ABADINO_AUDIO) { window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt()); window.ABADINO_AUDIO.updateSpatial(dt, { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings }); }
       if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.update(dt, nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
       if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {} }
-
       renderer.render(scene, camera);
     }
     renderClouds(dt);
@@ -629,11 +515,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function handleCanvasTap(clientX, clientY) {
-    if (placementState) {
-      if (placementState.isFixed) return;
-      const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z);
-      return;
-    }
+    if (placementState) { if (placementState.isFixed) return; const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
     hideServiceRadiusOverlay();
     const bld = pickPlacedBuildingAt(clientX, clientY);
     if (bld) { if (bld.serviceRadius) showServiceRadiusOverlay(bld.x, bld.z, bld.serviceRadius); if (window.ABADINO_VILLAGE_HUD?.showBuildingInspectCard) window.ABADINO_VILLAGE_HUD.showBuildingInspectCard(bld); }
@@ -649,40 +531,22 @@ window.ABADINO_VILLAGE = (() => {
     });
     window.addEventListener("mousemove", e => {
       if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
-      if (!isDragging) return;
-      const maxDist = getDynamicMaxCamDist();
-      if (camDist >= maxDist * 0.96) return;
+      if (!isDragging || camDist >= getDynamicMaxCamDist() * 0.96) return;
       const panSpeed = camDist * 0.0016, dx = -(e.clientX - dragStartX) * panSpeed, dz = -(e.clientY - dragStartY) * panSpeed * 1.25;
-      desiredTargetX += dx; desiredTargetZ += dz;
-      clampTargetToZoomBounds();
-      panVelX = dx * 18; panVelZ = dz * 18; dragStartX = e.clientX; dragStartY = e.clientY;
+      desiredTargetX += dx; desiredTargetZ += dz; clampTargetToZoomBounds(); panVelX = dx * 18; panVelZ = dz * 18; dragStartX = e.clientX; dragStartY = e.clientY;
     });
     window.addEventListener("mouseup", e => { if (isDragging && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 10) handleCanvasTap(e.clientX, e.clientY); isDragging = false; isDraggingBuilding = false; });
     canvas.addEventListener("wheel", e => { e.preventDefault(); if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), targetCamDist * (e.deltaY > 0 ? 1.24 : 0.78))); }, { passive: false });
     canvas.addEventListener("touchstart", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
-      if (e.touches.length === 1) {
-        twoFingerMode = null; panVelX = 0; panVelZ = 0; pointerDownX = dragStartX = e.touches[0].clientX; pointerDownY = dragStartY = e.touches[0].clientY;
-        if (placementState && !placementState.isFixed && isPointerOverPreviewBody(dragStartX, dragStartY)) { isDraggingBuilding = true; isDragging = false; return; }
-        isDragging = true; isDraggingBuilding = false;
-      } else if (e.touches.length === 2) {
-        isDragging = false; isDraggingBuilding = false; twoFingerMode = null; panVelX = 0; panVelZ = 0;
-        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pinchStartCamDist = targetCamDist;
-        twoFingerStartY0 = e.touches[0].clientY; twoFingerStartY1 = e.touches[1].clientY; twoFingerPrevCenterY = (twoFingerStartY0 + twoFingerStartY1) * 0.5;
-      }
+      if (e.touches.length === 1) { twoFingerMode = null; panVelX = 0; panVelZ = 0; pointerDownX = dragStartX = e.touches[0].clientX; pointerDownY = dragStartY = e.touches[0].clientY; if (placementState && !placementState.isFixed && isPointerOverPreviewBody(dragStartX, dragStartY)) { isDraggingBuilding = true; isDragging = false; return; } isDragging = true; isDraggingBuilding = false; }
+      else if (e.touches.length === 2) { isDragging = false; isDraggingBuilding = false; twoFingerMode = null; panVelX = 0; panVelZ = 0; pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pinchStartCamDist = targetCamDist; twoFingerStartY0 = e.touches[0].clientY; twoFingerStartY1 = e.touches[1].clientY; twoFingerPrevCenterY = (twoFingerStartY0 + twoFingerStartY1) * 0.5; }
     }, { passive: true });
     canvas.addEventListener("touchmove", e => {
       if (e.touches.length === 1 && isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.touches[0].clientX, e.touches[0].clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); }
-      else if (e.touches.length === 1 && isDragging) {
-        const maxDist = getDynamicMaxCamDist();
-        if (camDist >= maxDist * 0.96) return;
-        const panSpeed = camDist * 0.00175, dx = -(e.touches[0].clientX - dragStartX) * panSpeed, dz = -(e.touches[0].clientY - dragStartY) * panSpeed * 1.25;
-        desiredTargetX += dx; desiredTargetZ += dz;
-        clampTargetToZoomBounds();
-        panVelX = dx * 20; panVelZ = dz * 20; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
-      } else if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        const y0 = e.touches[0].clientY, y1 = e.touches[1].clientY, centerY = (y0 + y1) * 0.5;
+      else if (e.touches.length === 1 && isDragging) { if (camDist >= getDynamicMaxCamDist() * 0.96) return; const panSpeed = camDist * 0.00175, dx = -(e.touches[0].clientX - dragStartX) * panSpeed, dz = -(e.touches[0].clientY - dragStartY) * panSpeed * 1.25; desiredTargetX += dx; desiredTargetZ += dz; clampTargetToZoomBounds(); panVelX = dx * 20; panVelZ = dz * 20; dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY; }
+      else if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), y0 = e.touches[0].clientY, y1 = e.touches[1].clientY, centerY = (y0 + y1) * 0.5;
         if (!twoFingerMode) { const distDelta = Math.abs(dist - pinchStartDist), dy0 = y0 - twoFingerStartY0, dy1 = y1 - twoFingerStartY1, avgVert = Math.abs((dy0 + dy1) * 0.5); if ((dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10 && avgVert > distDelta * 1.45 && avgVert > 16) { twoFingerMode = "tilt"; twoFingerPrevCenterY = centerY; } else if (distDelta > 12) twoFingerMode = "zoom"; }
         if (twoFingerMode === "zoom") targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
         else if (twoFingerMode === "tilt") { targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + (centerY - twoFingerPrevCenterY) * 0.0024)); twoFingerPrevCenterY = centerY; }
@@ -695,8 +559,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function close() {
-    cancelBuildingPlacement(); if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false;
-    stopAmbientAudio();
+    cancelBuildingPlacement(); if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false; stopAmbientAudio();
     if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
     if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
@@ -716,15 +579,11 @@ window.ABADINO_VILLAGE = (() => {
     expandTerritory(side, amount = 25000) { if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount); else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount); },
     isPointBuildable: isPointBuildableSafe,
     registerBuilding(id, type, x, z) { const idx = villageBuildings.findIndex(b => b.id === id); const item = { id, type, x, z }; if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item); },
-    setBuildings(list) {
-      villageBuildings = Array.isArray(list) ? list.slice() : [];
-      if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); rebuildMainRoad(); }
-    },
+    setBuildings(list) { villageBuildings = Array.isArray(list) ? list.slice() : []; if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); rebuildMainRoad(); } },
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
-      playerData = data || {}; ensureBgmPlaying(); ensureAmbientAudio();
-      _cachedBuildings = null;
+      playerData = data || {}; ensureBgmPlaying(); ensureAmbientAudio(); _cachedBuildings = null;
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
