@@ -1,18 +1,79 @@
 /* =========================================================
-   آبادینو | ماژول حیات‌وحش بهینه‌شده (village-wildlife.js)
-   - اسب‌های آزاد Low-Poly خوش‌فرم با ExtrudeGeometry پخ‌خورده (سیاه، سفید، قهوه‌ای)
+   آبادینو | ماژول حیات‌وحش با GLTFLoader و AnimationMixer (village-wildlife.js)
+   - اسب‌های آزاد با مدل abadino_horse_rigged.glb و انیمیشن Walk Cycle
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
+  const HORSE_MODEL_URL = "abadino_horse_rigged.glb";
+
   let rootGroup = null;
   let birds = [];
   let fishes = [];
   let landAnimals = [];
   let shared = null;
+  let threeRef = null;
+  let lastBuildOpts = null;
 
   let getHeightFn = () => 0;
   let riverCenterZFn = () => 48000;
   let riverHalfWidthFn = () => 1200;
+
+  let horseGltfTemplate = null;
+  let horseGltfLoading = false;
+
+  function getSkeletonUtils(THREE) {
+    return THREE.SkeletonUtils || (window.THREE && window.THREE.SkeletonUtils) || null;
+  }
+
+  function cloneHorseGltf(THREE) {
+    if (!horseGltfTemplate || !horseGltfTemplate.scene) return null;
+    const skelUtils = getSkeletonUtils(THREE);
+    const clonedScene = skelUtils ? skelUtils.clone(horseGltfTemplate.scene) : horseGltfTemplate.scene.clone(true);
+
+    clonedScene.traverse(obj => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        if (obj.material) {
+          obj.material = obj.material.clone();
+          if (obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color) {
+            obj.material.vertexColors = true;
+          }
+        }
+      }
+    });
+
+    const mixer = new THREE.AnimationMixer(clonedScene);
+    const clips = horseGltfTemplate.animations || [];
+    if (clips.length > 0) {
+      const walkClip = clips.find(c => /walk/i.test(c.name)) || clips[0];
+      const action = mixer.clipAction(walkClip);
+      action.reset();
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.play();
+    }
+
+    return { scene: clonedScene, mixer };
+  }
+
+  function preloadHorseModel(THREE, onDone) {
+    const LoaderCtor = THREE.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
+    if (!LoaderCtor || horseGltfTemplate || horseGltfLoading) return;
+    horseGltfLoading = true;
+    const loader = new LoaderCtor();
+    loader.load(
+      HORSE_MODEL_URL,
+      gltf => {
+        horseGltfLoading = false;
+        horseGltfTemplate = { scene: gltf.scene, animations: gltf.animations || [] };
+        if (typeof onDone === "function") onDone();
+      },
+      undefined,
+      () => {
+        horseGltfLoading = false;
+      }
+    );
+  }
 
   function lpMat(THREE, colorHex, opts = {}) {
     return new THREE.MeshStandardMaterial({
@@ -24,83 +85,20 @@ window.ABADINO_WILDLIFE = (() => {
     });
   }
 
-  function buildFacetedProfileGeo(THREE, pts, depth, bevelSize, bevelThick) {
-    const shape = new THREE.Shape();
-    shape.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth, bevelEnabled: true, bevelThickness: bevelThick, bevelSize, bevelSegments: 1
-    });
-    geo.translate(0, 0, -depth * 0.5);
-    geo.rotateY(-Math.PI * 0.5);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
   function initSharedAssets(THREE) {
     if (shared) return shared;
-
-    const horsePalettes = [
-      {
-        main: lpMat(THREE, 0x3b3836, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0x242220, { roughness: 0.78 }),
-        mane: lpMat(THREE, 0x1a1918, { roughness: 0.82 }),
-        sock: lpMat(THREE, 0xe2dfd9, { roughness: 0.76 }),
-        hoof: lpMat(THREE, 0x9e9a93, { roughness: 0.68 })
-      },
-      {
-        main: lpMat(THREE, 0xebe8e1, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0xcfcac0, { roughness: 0.78 }),
-        mane: lpMat(THREE, 0xd9d4ca, { roughness: 0.82 }),
-        sock: lpMat(THREE, 0xffffff, { roughness: 0.76 }),
-        hoof: lpMat(THREE, 0x4a453f, { roughness: 0.68 })
-      },
-      {
-        main: lpMat(THREE, 0x7a4426, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0x522c17, { roughness: 0.78 }),
-        mane: lpMat(THREE, 0x26140b, { roughness: 0.82 }),
-        sock: lpMat(THREE, 0xebe4d8, { roughness: 0.76 }),
-        hoof: lpMat(THREE, 0x36241a, { roughness: 0.68 })
-      }
-    ];
-
-    const deerPalette = { main: lpMat(THREE, 0xb5743c), dark: lpMat(THREE, 0x693f1d), light: lpMat(THREE, 0xe8cca4), hoof: lpMat(THREE, 0x29211b) };
-    const goatPalette = { main: lpMat(THREE, 0x8a7c6a), dark: lpMat(THREE, 0x4f473d), light: lpMat(THREE, 0xc2b6a6), hoof: lpMat(THREE, 0x29211b) };
-    const fishPalettes = [
-      { body: lpMat(THREE, 0x475569, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x38bdf8, { doubleSide: true }) },
-      { body: lpMat(THREE, 0xd97706, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0xfbbf24, { doubleSide: true }) },
-      { body: lpMat(THREE, 0x0284c7, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0xe0f2fe, { doubleSide: true }) },
-      { body: lpMat(THREE, 0xe2e8f0, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x64748b, { doubleSide: true }) }
-    ];
-
-    const horseBodyGeo = buildFacetedProfileGeo(THREE, [
-      [-0.78, 0.22], [-0.46, 0.38], [0.06, 0.30], [0.46, 0.44],
-      [0.74, 0.14], [0.66, -0.22], [0.22, -0.24], [-0.36, -0.20], [-0.74, -0.10]
-    ], 0.28, 0.09, 0.11);
-
-    const horseNeckGeo = buildFacetedProfileGeo(THREE, [
-      [-0.14, 0.0], [0.22, -0.10], [0.44, 0.56], [0.26, 0.86], [0.02, 0.76], [-0.10, 0.36]
-    ], 0.14, 0.055, 0.075);
-
-    const horseManeGeo = buildFacetedProfileGeo(THREE, [
-      [-0.18, 0.24], [-0.04, 0.74], [0.22, 0.90], [0.34, 0.86], [0.16, 0.72], [-0.04, 0.32]
-    ], 0.05, 0.025, 0.03);
-
-    const horseHeadGeo = buildFacetedProfileGeo(THREE, [
-      [-0.08, 0.18], [0.10, 0.22], [0.42, -0.18], [0.34, -0.34], [0.18, -0.32], [-0.06, -0.08]
-    ], 0.11, 0.045, 0.06);
-
-    const horseTailGeo = buildFacetedProfileGeo(THREE, [
-      [0.0, 0.04], [-0.14, -0.06], [-0.26, -0.44], [-0.18, -0.84], [-0.02, -0.94], [-0.06, -0.48], [0.04, -0.12]
-    ], 0.06, 0.03, 0.04);
-
     shared = {
       icoGeo: new THREE.IcosahedronGeometry(1, 0),
       sphereGeo: new THREE.SphereGeometry(1, 8, 6),
       mats: {
-        horsePalettes, deerPalette, goatPalette, fishPalettes,
+        deerPalette: { main: lpMat(THREE, 0xb5743c), dark: lpMat(THREE, 0x693f1d), light: lpMat(THREE, 0xe8cca4), hoof: lpMat(THREE, 0x29211b) },
+        goatPalette: { main: lpMat(THREE, 0x8a7c6a), dark: lpMat(THREE, 0x4f473d), light: lpMat(THREE, 0xc2b6a6), hoof: lpMat(THREE, 0x29211b) },
+        fishPalettes: [
+          { body: lpMat(THREE, 0x475569, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x38bdf8, { doubleSide: true }) },
+          { body: lpMat(THREE, 0xd97706, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0xfbbf24, { doubleSide: true }) },
+          { body: lpMat(THREE, 0x0284c7, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0xe0f2fe, { doubleSide: true }) },
+          { body: lpMat(THREE, 0xe2e8f0, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x64748b, { doubleSide: true }) }
+        ],
         eagleBodyMat: lpMat(THREE, 0x5c3e28),
         eagleWingMat: lpMat(THREE, 0x3b2617, { doubleSide: true }),
         gullBodyMat: lpMat(THREE, 0xf1f5f9),
@@ -112,12 +110,6 @@ window.ABADINO_WILDLIFE = (() => {
       },
       geos: {
         shadowCircle: new THREE.CircleGeometry(0.65, 10),
-        horseBodyGeo, horseNeckGeo, horseManeGeo, horseHeadGeo, horseTailGeo,
-        horseUpperLeg: new THREE.CylinderGeometry(0.115, 0.065, 0.56, 5),
-        horseLowerLeg: new THREE.CylinderGeometry(0.058, 0.045, 0.44, 5),
-        horseSock: new THREE.CylinderGeometry(0.048, 0.062, 0.14, 5),
-        horseHoof: new THREE.CylinderGeometry(0.062, 0.082, 0.09, 5),
-        horseEar: new THREE.ConeGeometry(0.045, 0.20, 4),
         wildUpperLeg: new THREE.CylinderGeometry(0.065, 0.09, 0.48, 6),
         wildLowerLeg: new THREE.CylinderGeometry(0.035, 0.05, 0.46, 6),
         hornCone: new THREE.ConeGeometry(0.045, 0.34, 5),
@@ -152,55 +144,21 @@ window.ABADINO_WILDLIFE = (() => {
     mesh.castShadow = true; parent.add(mesh); return mesh;
   }
 
-  function createWildLowPolyHorse(THREE) {
-    const s = initSharedAssets(THREE);
-    const { mats, geos } = s;
-    const pal = mats.horsePalettes[Math.floor(Math.random() * mats.horsePalettes.length)];
-
+  function createWildHorseFromGltf(THREE) {
+    const cloned = cloneHorseGltf(THREE);
     const root = new THREE.Group();
-    root.scale.setScalar(8.0);
 
-    const shadow = new THREE.Mesh(geos.shadowCircle, mats.shadowMat);
-    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(0.85, 1.55, 1);
-    root.add(shadow);
+    if (cloned && cloned.scene) {
+      cloned.scene.rotation.x = -Math.PI * 0.5;
+      cloned.scene.scale.setScalar(7.2);
+      root.add(cloned.scene);
+    } else {
+      const fallback = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.5, 8.5), lpMat(THREE, 0x3b3836));
+      fallback.position.y = 3.25;
+      root.add(fallback);
+    }
 
-    const bodyPivot = new THREE.Group();
-    root.add(bodyPivot);
-
-    addShared(geos.horseBodyGeo, pal.main, bodyPivot, 0, 1.32, 0);
-
-    const neck = new THREE.Group();
-    neck.position.set(0, 1.48, 0.46);
-    bodyPivot.add(neck);
-    addShared(geos.horseNeckGeo, pal.main, neck, 0, 0, 0);
-    addShared(geos.horseManeGeo, pal.mane, neck, 0, 0, 0);
-
-    const head = new THREE.Group();
-    head.position.set(0, 0.78, 0.34);
-    neck.add(head);
-    addShared(geos.horseHeadGeo, pal.dark, head, 0, 0, 0);
-    addShared(geos.horseEar, pal.dark, head, 0.075, 0.26, -0.02, -0.18, 0, -0.14);
-    addShared(geos.horseEar, pal.dark, head, -0.075, 0.26, -0.02, -0.18, 0, 0.14);
-
-    const legs = [];
-    [[0.16, 1.14, 0.48], [-0.16, 1.14, 0.48], [0.16, 1.14, -0.52], [-0.16, 1.14, -0.52]].forEach((p, i) => {
-      const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); bodyPivot.add(hipPivot);
-      addShared(geos.horseUpperLeg, i < 2 ? pal.main : pal.dark, hipPivot, 0, -0.28, 0);
-
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.54, 0); hipPivot.add(kneePivot);
-      addShared(geos.horseLowerLeg, pal.dark, kneePivot, 0, -0.22, 0);
-      addShared(geos.horseSock, pal.sock, kneePivot, 0, -0.47, 0);
-      addShared(geos.horseHoof, pal.hoof, kneePivot, 0, -0.56, 0.015);
-
-      legs.push({ hipPivot, kneePivot, phase: i % 2 === 0 ? 0 : Math.PI });
-    });
-
-    const tail = new THREE.Group();
-    tail.position.set(0, 1.56, -0.78);
-    bodyPivot.add(tail);
-    addShared(geos.horseTailGeo, pal.mane, tail, 0, 0, 0);
-
-    return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
+    return { mesh: root, mixer: cloned ? cloned.mixer : null, legs: [] };
   }
 
   function createLowPolyWildAnimal(THREE, type = "deer") {
@@ -252,7 +210,7 @@ window.ABADINO_WILDLIFE = (() => {
     const tail = new THREE.Group(); tail.position.set(0, 1.32, -0.66); bodyPivot.add(tail);
     addEllipsoid(THREE, tail, 0, -0.12, -0.06, 0.07, 0.16, 0.07, pal.light);
 
-    return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
+    return { mesh: root, mixer: null, bodyPivot, neck, head, tail, legs, canGraze: true };
   }
 
   function createLowPolyBird(THREE, isEagle = false) {
@@ -297,6 +255,9 @@ window.ABADINO_WILDLIFE = (() => {
   }
 
   function buildAll(THREE, opts = {}) {
+    threeRef = THREE;
+    lastBuildOpts = opts;
+
     if (rootGroup && opts.scene) opts.scene.remove(rootGroup);
     birds = []; fishes = []; landAnimals = [];
 
@@ -336,16 +297,20 @@ window.ABADINO_WILDLIFE = (() => {
       if (isNearVillage) {
         homeX = (Math.random() - 0.5) * 11000;
         homeZ = (i % 2 === 0 ? 1 : -1) * (900 + Math.random() * 4800);
-        animalObj = mod === 0 ? createWildLowPolyHorse(THREE) : createLowPolyWildAnimal(THREE, mod === 1 ? "deer" : "goat");
+        animalObj = mod === 0 ? createWildHorseFromGltf(THREE) : createLowPolyWildAnimal(THREE, mod === 1 ? "deer" : "goat");
       } else {
         homeX = (Math.random() - 0.5) * 44000;
-        if (mod === 0) { animalObj = createWildLowPolyHorse(THREE); homeZ = i % 6 === 0 ? (-6500 - Math.random() * 14000) : (8000 + Math.random() * 22000); }
+        if (mod === 0) { animalObj = createWildHorseFromGltf(THREE); homeZ = i % 6 === 0 ? (-6500 - Math.random() * 14000) : (8000 + Math.random() * 22000); }
         else if (mod === 1) { animalObj = createLowPolyWildAnimal(THREE, "goat"); homeZ = -22000 - Math.random() * 15000; }
         else { animalObj = createLowPolyWildAnimal(THREE, "deer"); homeZ = riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 600 + Math.random() * 6500; }
       }
       rootGroup.add(animalObj.mesh);
       landAnimals.push({ ...animalObj, x: homeX, z: homeZ, homeX, homeZ, heading: Math.random() * Math.PI * 2, speed: 9 + Math.random() * 3.5, time: Math.random() * 20 });
     }
+
+    preloadHorseModel(THREE, () => {
+      if (threeRef && lastBuildOpts) buildAll(threeRef, lastBuildOpts);
+    });
   }
 
   function update(dt, nowSec, opts = {}) {
@@ -378,7 +343,7 @@ window.ABADINO_WILDLIFE = (() => {
     for (let i = 0; i < landAnimals.length; i++) {
       const a = landAnimals[i]; a.mesh.visible = showDetails; if (!showDetails) continue;
       a.time += dt;
-      const grazing = Math.sin(a.time * 0.25) > 0.25, walkAmount = grazing ? 0.05 : 1;
+      const grazing = a.canGraze && Math.sin(a.time * 0.25) > 0.25, walkAmount = grazing ? 0.05 : 1;
       if (!grazing) {
         const dx = a.homeX - a.x, dz = a.homeZ - a.z;
         if (Math.hypot(dx, dz) > 2200) a.heading += (Math.atan2(dx, dz) - a.heading) * Math.min(1, dt * 1.5);
@@ -386,6 +351,9 @@ window.ABADINO_WILDLIFE = (() => {
         const nextX = a.x + Math.sin(a.heading) * a.speed * dt, nextZ = a.z + Math.cos(a.heading) * a.speed * dt;
         if (Math.abs(nextZ) > 500) { a.x = nextX; a.z = nextZ; } else a.heading += Math.PI * 0.75;
       }
+
+      if (a.mixer) a.mixer.update(dt * (a.speed / 10) * walkAmount);
+
       for (let l = 0; l < a.legs.length; l++) {
         const item = a.legs[l];
         item.hipPivot.rotation.x = Math.sin(a.time * 3 + item.phase) * 0.32 * walkAmount;
@@ -394,7 +362,7 @@ window.ABADINO_WILDLIFE = (() => {
       if (a.neck) a.neck.rotation.x += ((grazing ? 0.85 : 0) - a.neck.rotation.x) * Math.min(dt * 2, 1);
       if (a.head) a.head.rotation.x = grazing ? -0.15 + Math.sin(a.time * 2) * 0.08 : 0;
       if (a.tail) a.tail.rotation.z = Math.sin(a.time * 2) * 0.15;
-      a.mesh.position.set(a.x, getHeightFn(a.x, a.z) + Math.abs(Math.sin(a.time * 3)) * 0.18 * walkAmount + 0.55, a.z);
+      a.mesh.position.set(a.x, getHeightFn(a.x, a.z) + (a.mixer ? 0 : Math.abs(Math.sin(a.time * 3)) * 0.18 * walkAmount) + 0.15, a.z);
       a.mesh.rotation.y = a.heading;
     }
   }
