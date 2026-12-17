@@ -1,7 +1,13 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - [اصلاح باگ ۱] از بین رفتن ساختمان موقع جابه‌جایی
-   - [اصلاح باگ ۲] کش کردن لیست ساختمان‌ها برای جلوگیری از کندی
+   - [باگ ۱] از بین رفتن ساختمان موقع جابه‌جایی (حل شد)
+   - [باگ ۲] کش کردن لیست ساختمان‌ها (حل شد)
+   - [باگ ۳] افزودن/حذف تکی meshها به‌جای rebuild کل صحنه (حل شد)
+   - [باگ ۴] null check دکمه‌های HUD (حل شد)
+   - [باگ ۸] بازگرداندن صدای منو (حل شد)
+   - [باگ ۱۵] محدود کردن دوربین در portrait (حل شد)
+   - [باگ ۱۶] جلوگیری از ساخت WebGLRenderer جدید (حل شد)
+   - [باگ ۱۸] کش کردن Raycaster و Plane (حل شد)
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -53,6 +59,7 @@ window.ABADINO_VILLAGE = (() => {
 
   let villageBuildings = [];
   let placedMeshes = [];
+  let placedMeshById = new Map(); // ✅ [باگ ۳] دسترسی سریع به mesh هر ساختمون
   let animatedFlags = [];
   let activeWorkSites = [];
   let currentRainIntensity = 0;
@@ -67,8 +74,23 @@ window.ABADINO_VILLAGE = (() => {
   let cloudCanvas = null, cloudCtx = null, cloudActive = false, cloudPhase = "in", cloudProgress = 0, cloudPuffs = [];
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
 
-  // ✅ [اصلاح باگ ۲] کش لیست ساختمان‌ها در حافظه (RAM) تا هر بار از localStorage خونده نشود
   let _cachedBuildings = null;
+
+  // ✅ [باگ ۱۸] کش Raycaster و Plane
+  let _raycaster = null, _groundPlane = null, _hitVec = null;
+
+  function getRaycaster() {
+    if (!_raycaster && THREE_LIB) _raycaster = new THREE_LIB.Raycaster();
+    return _raycaster;
+  }
+  function getGroundPlane() {
+    if (!_groundPlane && THREE_LIB) _groundPlane = new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), -currentLookY);
+    return _groundPlane;
+  }
+  function getHitVec() {
+    if (!_hitVec && THREE_LIB) _hitVec = new THREE_LIB.Vector3();
+    return _hitVec;
+  }
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
@@ -97,7 +119,6 @@ window.ABADINO_VILLAGE = (() => {
     if (getTerrainHeightSafe(x, z) > 230) return false;
     if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
 
-    // ✅ [باگ ۲] استفاده از کش
     const list = loadSavedPlacedBuildings();
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
@@ -124,11 +145,15 @@ window.ABADINO_VILLAGE = (() => {
     if (sunLight) sunLight.castShadow = graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 10000 : 7000);
   }
 
+  // ✅ [باگ ۱۵] جلوگیری از فاصله‌ی خیلی زیاد دوربین در حالت portrait
   function getDynamicMaxCamDist() {
     const halfSpan = Math.max(50000, (unlockedMaxX - unlockedMinX) * 0.5) + 8000;
     const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
     const tanHalfV = Math.tan((46 * Math.PI) / 360);
-    return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
+    const baseDist = Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04;
+    // ✅ در portrait خیلی بلند محدودیت اعمال کن
+    const maxAllowed = aspect < 0.55 ? 220000 : 340000;
+    return Math.min(maxAllowed, Math.max(155000, baseDist));
   }
 
   function showServiceRadiusOverlay(x, z, radiusCells) {
@@ -148,13 +173,29 @@ window.ABADINO_VILLAGE = (() => {
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ) || null;
   }
 
+  // ✅ [باگ ۱۶] به‌جای WebGLRenderer جدید، از renderer موجود یا یه بار ساخته استفاده کن
   function getBuildingPreviewImage(type = "darol_hokomeh", level = 1) {
     const key = `${type}_${level}`;
     if (previewImageCache[key]) return previewImageCache[key];
     if (!THREE_LIB || !eng()) return "";
     try {
-      const offRenderer = new THREE_LIB.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-      offRenderer.setSize(220, 160);
+      // ✅ به‌جای ساختن WebGLRenderer جدید، از renderer موجود استفاده کن
+      if (!renderer) return "";
+      const prevTarget = renderer.getRenderTarget();
+      const prevSize = new THREE_LIB.Vector2();
+      renderer.getSize(prevSize);
+      const prevPR = renderer.getPixelRatio();
+      const prevClear = renderer.getClearColor(new THREE_LIB.Color());
+      const prevClearAlpha = renderer.getClearAlpha();
+      const prevShadowAuto = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+
+      renderer.setSize(220, 160, false);
+      renderer.setPixelRatio(1);
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = 220; tempCanvas.height = 160;
+
+      // رندر روی صحنه‌ی موقت
       const offScene = new THREE_LIB.Scene();
       offScene.add(new THREE_LIB.HemisphereLight(0xfff8dc, 0xc4a45a, 0.9));
       const dLight = new THREE_LIB.DirectionalLight(0xfff5d6, 0.95); dLight.position.set(450, 750, 550); offScene.add(dLight);
@@ -166,13 +207,31 @@ window.ABADINO_VILLAGE = (() => {
       else if (type === "road_big") { offCam.position.set(180, 190, 200); offCam.lookAt(0, 0, 0); }
       else if (type === "road_small") { offCam.position.set(42, 46, 48); offCam.lookAt(0, 0, 0); }
       else { offCam.position.set(82, 74, 96); offCam.lookAt(0, 14, 0); }
-      offRenderer.render(offScene, offCam);
-      const url = offRenderer.domElement.toDataURL("image/png");
-      offRenderer.dispose(); previewImageCache[key] = url; return url;
+
+      const prevBackground = scene.background;
+      const prevScene = renderer.getRenderTarget();
+      renderer.setRenderTarget(null);
+      renderer.render(offScene, offCam);
+
+      // کپی از canvas به tempCanvas
+      const glCanvas = renderer.domElement;
+      const tctx = tempCanvas.getContext("2d");
+      tctx.drawImage(glCanvas, 0, 0, 220, 160);
+      const url = tempCanvas.toDataURL("image/png");
+
+      // بازگردانی
+      renderer.setSize(prevSize.x, prevSize.y, false);
+      renderer.setPixelRatio(prevPR);
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClear, prevClearAlpha);
+      renderer.shadowMap.autoUpdate = prevShadowAuto;
+      scene.background = prevBackground;
+
+      previewImageCache[key] = url;
+      return url;
     } catch (e) { return ""; }
   }
 
-  // ✅ [باگ ۲] فقط یک‌بار از localStorage می‌خوانیم و در حافظه نگه می‌داریم
   function loadSavedPlacedBuildings() {
     if (_cachedBuildings !== null) return _cachedBuildings;
     _cachedBuildings = eng() ? eng().getSavedBuildings() : [];
@@ -183,10 +242,19 @@ window.ABADINO_VILLAGE = (() => {
     if (eng() && eng().invalidateCache) eng().invalidateCache();
     try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
   }
-  function clearAllPlacedMeshes() { if (scene) placedMeshes.forEach(m => scene.remove(m)); placedMeshes = []; animatedFlags = []; activeWorkSites = []; }
+  function clearAllPlacedMeshes() {
+    if (scene) placedMeshes.forEach(m => scene.remove(m));
+    placedMeshes = [];
+    placedMeshById.clear();
+    animatedFlags = [];
+    activeWorkSites = [];
+  }
 
-  function spawnBuildingInScene(b) {
+  // ✅ [باگ ۳] فقط یه ساختمون رو به صحنه اضافه می‌کنه
+  function addBuildingToScene(b) {
     if (!scene || !THREE_LIB || !b) return;
+    if (placedMeshById.has(b.id)) return; // جلوگیری از اضافه‌ی تکراری
+
     const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z);
     if (!mesh) return;
     mesh.position.set(b.x, getTerrainHeightSafe(b.x, b.z), b.z);
@@ -199,18 +267,66 @@ window.ABADINO_VILLAGE = (() => {
       mesh.add(site.group);
       activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
     }
-    scene.add(mesh); placedMeshes.push(mesh);
+    scene.add(mesh);
+    placedMeshes.push(mesh);
+    placedMeshById.set(b.id, mesh);
   }
 
-  function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); }
+  // ✅ [باگ ۳] فقط یه ساختمون رو از صحنه حذف می‌کنه
+  function removeBuildingFromScene(id) {
+    const mesh = placedMeshById.get(id);
+    if (!mesh) return;
+    if (scene) scene.remove(mesh);
+    const idx = placedMeshes.indexOf(mesh);
+    if (idx >= 0) placedMeshes.splice(idx, 1);
+    placedMeshById.delete(id);
+    // حذف از activeWorkSites اگه بود
+    for (let i = activeWorkSites.length - 1; i >= 0; i--) {
+      if (activeWorkSites[i].buildingId === id) activeWorkSites.splice(i, 1);
+    }
+  }
+
+  // ✅ [باگ ۳] فقط یه ساختمون رو به‌روزرسانی می‌کنه
+  function updateBuildingInScene(b) {
+    if (!b) return;
+    const existing = placedMeshById.get(b.id);
+    if (!existing) { addBuildingToScene(b); return; }
+    // اگه سطح یا وضعیت ساخت عوض شد، حذف و اضافه کن
+    const existingData = villageBuildings.find(v => v.id === b.id);
+    const needRebuild = !existingData || existingData.level !== b.level || 
+      (Boolean(existingData.buildEndAt) !== Boolean(b.buildEndAt)) ||
+      (existingData.workMode !== b.workMode);
+    if (needRebuild) {
+      removeBuildingFromScene(b.id);
+      addBuildingToScene(b);
+    } else {
+      // فقط موقعیت رو به‌روزرسانی کن
+      existing.position.set(b.x, getTerrainHeightSafe(b.x, b.z), b.z);
+      const body = existing.getObjectByName("buildingBody");
+      if (body) body.rotation.y = b.rotY || 0;
+    }
+  }
+
+  // ✅ [باگ ۳] فقط برای بار اول یا reset
+  function restorePlacedBuildings() {
+    clearAllPlacedMeshes();
+    const list = loadSavedPlacedBuildings();
+    villageBuildings = list.slice();
+    list.forEach(addBuildingToScene);
+  }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
-    const list = loadSavedPlacedBuildings().slice(); // کپی برای ویرایش
+    const list = loadSavedPlacedBuildings().slice();
     const idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
     const now = Date.now();
     list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); return list[idx];
+    savePlacedBuildingsList(list);
+    // ✅ [باگ ۳] فقط ساختمون‌های تغییریافته رو به‌روزرسانی کن
+    const updated = list[idx];
+    villageBuildings = list.slice();
+    updateBuildingInScene(updated);
+    return updated;
   }
 
   function finishBuildingWorkNow(buildingId) {
@@ -221,28 +337,30 @@ window.ABADINO_VILLAGE = (() => {
     const maxL = b.type === "darol_hokomeh" ? 15 : 3;
     b.level = Math.max(1, Math.min(maxL, Number(b.targetLevel) || Number(b.level) || 1));
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
-    savePlacedBuildingsList(list); restorePlacedBuildings();
-    window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    // ✅ [باگ ۳] فقط این ساختمون رو به‌روزرسانی کن
+    updateBuildingInScene(b);
+    window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b);
+    return b;
   }
 
   function removeBuildingById(buildingId) {
     const list = loadSavedPlacedBuildings().filter(b => b.id !== buildingId);
-    savePlacedBuildingsList(list); restorePlacedBuildings(); return true;
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    // ✅ [باگ ۳] فقط این ساختمون رو حذف کن
+    removeBuildingFromScene(buildingId);
+    return true;
   }
 
   // ✅ [باگ ۱] دیگر حذف نمی‌کند؛ فقط originalId را ذخیره می‌کند
   function startMovingExistingBuilding(bld) {
     if (!bld || bld.type === "darol_hokomeh") return false;
     return startBuildingPlacement({
-      type: bld.type,
-      name: bld.name,
-      tilesW: bld.tilesW || 2,
-      tilesD: bld.tilesD || 2,
-      level: bld.level || 1,
-      rotY: bld.rotY || 0,
-      isRelocating: true,
-      originalId: bld.id,
-      serviceRadius: bld.serviceRadius || 0
+      type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2,
+      level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true,
+      originalId: bld.id, serviceRadius: bld.serviceRadius || 0
     });
   }
 
@@ -279,10 +397,12 @@ window.ABADINO_VILLAGE = (() => {
     const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
     const step = def.type === "road_big" ? GRID_SIZE * 6 : GRID_SIZE, list = loadSavedPlacedBuildings().slice();
     let placedCount = 0;
+    const newOnes = [];
     const tryPlaceAt = (px, pz) => {
       const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD);
       if (!isPointBuildableSafe(sx, sz, tilesW, tilesD, null)) return;
-      list.push({ id: "rd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: sx, z: sz });
+      const nb = { id: "rd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: sx, z: sz };
+      list.push(nb); newOnes.push(nb);
       placedCount++;
     };
     const dirX = endX >= roadStart.x ? 1 : -1;
@@ -290,7 +410,13 @@ window.ABADINO_VILLAGE = (() => {
     const dirZ = endZ >= roadStart.z ? 1 : -1;
     for (let cz = roadStart.z; dirZ > 0 ? cz <= endZ : cz >= endZ; cz += dirZ * step) tryPlaceAt(endX, cz);
     placementState.roadStart = null;
-    if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
+    if (placedCount > 0) {
+      savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      // ✅ [باگ ۳] فقط راه‌های جدید رو اضافه کن
+      newOnes.forEach(addBuildingToScene);
+      return { ok: true, count: placedCount };
+    }
     return { ok: false, reason: "هیچ قطعه راه جدیدی در این مسیر قابل ساخت نبود" };
   }
 
@@ -328,10 +454,14 @@ window.ABADINO_VILLAGE = (() => {
     let list = loadSavedPlacedBuildings().slice();
     if (isReloc && def.originalId) {
       list = list.filter(b => b.id !== def.originalId);
+      // ✅ [باگ ۳] حذف mesh قدیمی
+      removeBuildingFromScene(def.originalId);
     }
     list.push(newBld);
     savePlacedBuildingsList(list);
-    restorePlacedBuildings();
+    villageBuildings = list.slice();
+    // ✅ [باگ ۳] فقط ساختمون جدید رو اضافه کن (نه rebuild کل)
+    addBuildingToScene(newBld);
     if (isRoad) { nudgePlacement(0, -(def.type === "road_big" ? 6 : 1)); return { ok: true, building: newBld, continuousRoad: true }; }
     hideServiceRadiusOverlay(); scene.remove(placementState.mesh); placementState = null;
     if (typeof onConfirm === "function") onConfirm(newBld);
@@ -346,19 +476,22 @@ window.ABADINO_VILLAGE = (() => {
     if (typeof cb === "function") cb();
   }
 
+  // ✅ [باگ ۱۸] استفاده از raycaster و plane کش‌شده
   function raycastGroundPoint(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const raycaster = getRaycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
-    const hit = new THREE_LIB.Vector3();
-    return raycaster.ray.intersectPlane(new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), -currentLookY), hit) ? hit : null;
+    const plane = getGroundPlane();
+    plane.constant = -currentLookY; // ✅ هر بار به‌روزرسانی کن
+    const hit = getHitVec();
+    return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
   }
 
   function pickPlacedBuildingAt(clientX, clientY) {
     if (!camera || !THREE_LIB || !canvas || !placedMeshes.length) return null;
     const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const raycaster = getRaycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
     const hits = raycaster.intersectObjects(placedMeshes, true); if (!hits.length) return null;
     let obj = hits[0].object; while (obj && (!obj.userData || !obj.userData.buildingId)) obj = obj.parent;
@@ -369,13 +502,20 @@ window.ABADINO_VILLAGE = (() => {
     if (!placementState || placementState.isFixed || !placementState.mesh || !camera || !THREE_LIB || !canvas) return false;
     const body = placementState.mesh.getObjectByName("buildingBody"); if (!body) return false;
     const rect = canvas.getBoundingClientRect();
-    const raycaster = new THREE_LIB.Raycaster();
+    const raycaster = getRaycaster();
     raycaster.setFromCamera({ x: ((clientX - rect.left) / rect.width) * 2 - 1, y: -((clientY - rect.top) / rect.height) * 2 + 1 }, camera);
     return raycaster.intersectObject(body, true).length > 0;
   }
 
   function pauseMenuBgm() { const bgm = document.getElementById("bgm-audio"); if (bgm && !bgm.paused) { bgmWasPlaying = true; bgm.pause(); } }
-  function resumeMenuBgm() { const bgm = document.getElementById("bgm-audio"); if (bgm && bgmWasPlaying) { bgmWasPlaying = false; bgm.play().catch(() => {}); } }
+  // ✅ [باگ ۸] همیشه سعی کن پخش کنی، حتی اگه bgmWasPlaying false باشه
+  function resumeMenuBgm() {
+    const bgm = document.getElementById("bgm-audio");
+    if (bgm) {
+      bgmWasPlaying = false;
+      if (bgm.paused) bgm.play().catch(() => {});
+    }
+  }
   function getAmbientVolumeScale() { try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && s.muted) return 0; return Math.max(0, Math.min(1, ((s ? Number(s.masterVol) || 85 : 85) / 100) * ((s ? Number(s.sfxVol) || 80 : 80) / 100))); } catch (e) { return 0.75; } }
   function ensureRiverAudio() { if (!riverAudio) { riverAudio = new Audio("river.mp3"); riverAudio.loop = true; riverAudio.preload = "auto"; riverAudio.volume = 0; } if (!riverAudioUnlocked) riverAudio.play().then(() => { riverAudioUnlocked = true; }).catch(() => {}); }
   function stopRiverAudio() { if (riverAudio) { try { riverAudio.pause(); riverAudio.currentTime = 0; riverAudio.volume = 0; } catch (e) {} } riverAudioUnlocked = false; }
@@ -598,8 +738,10 @@ window.ABADINO_VILLAGE = (() => {
     if (bld) { if (bld.serviceRadius) showServiceRadiusOverlay(bld.x, bld.z, bld.serviceRadius); if (window.ABADINO_VILLAGE_HUD?.showBuildingInspectCard) window.ABADINO_VILLAGE_HUD.showBuildingInspectCard(bld); }
   }
 
+  // ✅ [باگ ۴] null check برای همه‌ی دکمه‌ها
   function bindControls() {
     window.addEventListener("resize", () => { if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); } if (cloudCanvas) { cloudCanvas.width = window.innerWidth; cloudCanvas.height = window.innerHeight; } });
+    if (!canvas) return;
     canvas.addEventListener("mousedown", e => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY; panVelX = 0; panVelZ = 0;
@@ -642,9 +784,14 @@ window.ABADINO_VILLAGE = (() => {
       }
     }, { passive: true });
     canvas.addEventListener("touchend", e => { if (isDragging && e.changedTouches && e.changedTouches.length === 1) { const t = e.changedTouches[0]; if (Math.hypot(t.clientX - pointerDownX, t.clientY - pointerDownY) < 14) handleCanvasTap(t.clientX, t.clientY); } isDragging = false; isDraggingBuilding = false; pinchStartDist = 0; twoFingerMode = null; });
-    document.getElementById("btn-village-zoom-in").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64); });
-    document.getElementById("btn-village-zoom-out").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55); });
-    document.getElementById("btn-village-center").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); const t = getTerrain(); desiredTargetX = t ? t.VALLEY_CENTER_X : 0; desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0; panVelX = 0; panVelZ = 0; targetCamDist = getDynamicMaxCamDist(); targetPitchOffset = 0; });
+
+    // ✅ [باگ ۴] null check برای دکمه‌ها
+    const zoomIn = document.getElementById("btn-village-zoom-in");
+    if (zoomIn) zoomIn.addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64); });
+    const zoomOut = document.getElementById("btn-village-zoom-out");
+    if (zoomOut) zoomOut.addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55); });
+    const centerBtn = document.getElementById("btn-village-center");
+    if (centerBtn) centerBtn.addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); const t = getTerrain(); desiredTargetX = t ? t.VALLEY_CENTER_X : 0; desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0; panVelX = 0; panVelZ = 0; targetCamDist = getDynamicMaxCamDist(); targetPitchOffset = 0; });
   }
 
   function close() {
@@ -677,7 +824,7 @@ window.ABADINO_VILLAGE = (() => {
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
     openWithClouds(data, worldAbadisList, onSwitchScreen) {
       playerData = data || {}; pauseMenuBgm(); ensureAmbientAudio();
-      _cachedBuildings = null; // ✅ [باگ ۲] وقتی وارد آبادی می‌شویم، کش را ریست کن
+      _cachedBuildings = null;
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
