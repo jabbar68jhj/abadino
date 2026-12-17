@@ -14,7 +14,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -128,7 +128,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۸.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۹.۰</div>
   </div>
 
   <!-- پنجره تأیید خروج از حساب -->
@@ -397,18 +397,20 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <script src="data.js?v=28"></script>
-  <script src="story.js?v=28"></script>
-  <script src="map.js?v=28"></script>
-  <script src="village-audio.js?v=28"></script>
-  <script src="village-wildlife.js?v=28"></script>
-  <script src="village-terrain.js?v=28"></script>
-  <script src="village-economy.js?v=28"></script>
-  <script src="village-buildings.js?v=28"></script>
-  <script src="village-citizens.js?v=28"></script>
-  <script src="village-hud.js?v=28"></script>
-  <script src="village-engine.js?v=28"></script>
-  <script src="village.js?v=28"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="data.js?v=29"></script>
+  <script src="story.js?v=29"></script>
+  <script src="map.js?v=29"></script>
+  <script src="village-audio.js?v=29"></script>
+  <script src="village-wildlife.js?v=29"></script>
+  <script src="village-terrain.js?v=29"></script>
+  <script src="village-economy.js?v=29"></script>
+  <script src="village-buildings.js?v=29"></script>
+  <script src="village-citizens.js?v=29"></script>
+  <script src="village-hud.js?v=29"></script>
+  <script src="village-engine.js?v=29"></script>
+  <script src="village.js?v=29"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
@@ -662,7 +664,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.8.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.9.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
