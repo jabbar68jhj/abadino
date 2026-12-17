@@ -1,7 +1,6 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - حذف کامل خطوط سفید شبکه (معیار: خود مربع‌های شطرنجی زمین)
-   - حذف فیلتر خاکستری‌کننده برای نمایش رنگ واقعی و گرم آفتاب سر ظهر کاریز
+   - ارسال مختصات دقیق به village-engine برای اتصال خودکار نوارهای موازی راه
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -140,8 +139,9 @@ window.ABADINO_VILLAGE = (() => {
   }
   function hideServiceRadiusOverlay() { if (serviceRadiusMesh && scene) scene.remove(serviceRadiusMesh); serviceRadiusMesh = null; }
 
-  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false) {
-    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags) || null;
+  // ارسال posX و posZ برای تشخیص خودکار همسایه‌های راه
+  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null) {
+    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ) || null;
   }
 
   function getBuildingPreviewImage(type = "darol_hokomeh", level = 1) {
@@ -154,7 +154,7 @@ window.ABADINO_VILLAGE = (() => {
       const offScene = new THREE_LIB.Scene();
       offScene.add(new THREE_LIB.HemisphereLight(0xfff8dc, 0xc4a45a, 0.9));
       const dLight = new THREE_LIB.DirectionalLight(0xfff5d6, 0.95); dLight.position.set(450, 750, 550); offScene.add(dLight);
-      const mesh = createMesh(type, level, false, null, null, true);
+      const mesh = createMesh(type, level, false, null, null, true, null, null);
       if (mesh) offScene.add(mesh);
       const offCam = new THREE_LIB.PerspectiveCamera(40, 220 / 160, 5, 5000);
       if (type === "darol_hokomeh") { offCam.position.set(500, 460, 580); offCam.lookAt(0, 48, 0); }
@@ -174,7 +174,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
-    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false);
+    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z);
     if (!mesh) return;
     mesh.position.set(b.x, getTerrainHeightSafe(b.x, b.z), b.z);
     const body = mesh.getObjectByName("buildingBody");
@@ -273,7 +273,7 @@ window.ABADINO_VILLAGE = (() => {
     const tw = buildingDef.tilesW || (isDarol ? 16 : (buildingDef.type === "noble_house" ? 4 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2))));
     const td = buildingDef.tilesD || (isDarol ? 16 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2)));
     const isFixed = Boolean(buildingDef.fixedPosition || isDarol);
-    const mesh = createMesh(buildingDef.type, buildingDef.level || 1, true, tw, td, false);
+    const mesh = createMesh(buildingDef.type, buildingDef.level || 1, true, tw, td, false, null, null);
     if (!mesh) return false;
     scene.add(mesh);
     const startX = isFixed ? DAROL_FIXED_X : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 360, tw);
@@ -416,18 +416,17 @@ window.ABADINO_VILLAGE = (() => {
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance" });
     renderer.shadowMap.enabled = graphicsQuality !== "low"; renderer.shadowMap.type = THREE.PCFShadowMap;
-    // حذف ACESFilmicToneMapping تا رنگ گرم و زرد آفتابی زمین و راه‌ها دقیق و زنده بماند
     renderer.toneMapping = THREE.NoToneMapping;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe6db9c);
-    scene.fog = new THREE.FogExp2(0xe6db9c, 0.0000005);
+    scene.background = new THREE.Color(0xcab98a);
+    scene.fog = new THREE.FogExp2(0xcab98a, 0.0000012);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
 
-    hemiLight = new THREE.HemisphereLight(0xfff8dc, 0xc4a45a, 0.72);
+    hemiLight = new THREE.HemisphereLight(0xfaf0d2, 0x8c7448, 0.58);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff5d6, 0.85);
+    sunLight = new THREE.DirectionalLight(0xffecc2, 0.68);
     sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
     scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 512 : 1024;
