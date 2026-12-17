@@ -40,7 +40,7 @@ window.ABADINO_CITIZENS = (() => {
   }
 
   function getSkeletonUtils(THREE) {
-    return THREE.SkeletonUtils || (window.THREE && window.THREE.SkeletonUtils) || null;
+    return (window.THREE && window.THREE.SkeletonUtils) || THREE.SkeletonUtils || null;
   }
 
   function cloneGltfAsset(THREE, key) {
@@ -48,18 +48,39 @@ window.ABADINO_CITIZENS = (() => {
     if (!asset || !asset.scene) return null;
 
     const skelUtils = getSkeletonUtils(THREE);
-    const clonedScene = skelUtils ? skelUtils.clone(asset.scene) : asset.scene.clone(true);
+    if (!skelUtils || typeof skelUtils.clone !== "function") {
+      showDebugNotice("❌ SkeletonUtils لود نشد", true);
+      return null;
+    }
+
+    const clonedScene = skelUtils.clone(asset.scene);
+    clonedScene.updateMatrixWorld(true);
+
+    const fallbackColorMap = {
+      horse: 0x5c3c24,
+      camel: 0xc89656,
+      woman: 0x8d3b32,
+      elder: 0x9c8f7a,
+      young: 0x2f646b
+    };
 
     clonedScene.traverse(obj => {
       if (obj.isMesh) {
+        obj.visible = true;
+        obj.frustumCulled = false;
         obj.castShadow = true;
         obj.receiveShadow = true;
-        if (obj.material) {
-          obj.material = obj.material.clone();
-          if (obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color) {
-            obj.material.vertexColors = true;
-          }
-        }
+
+        const hasVertexColor = !!(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color);
+        obj.material = new THREE.MeshStandardMaterial({
+          color: hasVertexColor ? 0xffffff : (fallbackColorMap[key] || 0xb5844c),
+          vertexColors: hasVertexColor,
+          roughness: 0.82,
+          metalness: 0.05,
+          flatShading: true,
+          side: THREE.DoubleSide,
+          skinning: !!obj.isSkinnedMesh
+        });
       }
     });
 
@@ -71,6 +92,7 @@ window.ABADINO_CITIZENS = (() => {
       action.reset();
       action.setLoop(THREE.LoopRepeat, Infinity);
       action.play();
+      mixer.update(0.016);
     }
 
     return { scene: clonedScene, mixer };
@@ -79,14 +101,22 @@ window.ABADINO_CITIZENS = (() => {
   function preloadGltfModels(THREE, onLoadedCallback) {
     const LoaderCtor = THREE.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
     if (!LoaderCtor) {
-      showDebugNotice("❌ کتابخانه GLTFLoader لود نشد (اینترنت یا لینک CDN را چک کن)", true);
+      showDebugNotice("❌ کتابخانه GLTFLoader لود نشد", true);
       return;
     }
 
-    showDebugNotice("⏳ در حال بارگذاری مدل‌های سه‌بعدی...", false);
     const loader = new LoaderCtor();
     const keys = Object.keys(MODEL_URLS);
-    let loadedCount = 0;
+    const statusMap = {};
+    keys.forEach(k => (statusMap[k] = "⏳"));
+
+    const renderStatus = () => {
+      const text = keys.map(k => `${k}:${statusMap[k]}`).join(" | ");
+      const hasErr = Object.values(statusMap).some(v => v.startsWith("❌"));
+      showDebugNotice(text, hasErr);
+    };
+
+    renderStatus();
 
     keys.forEach(key => {
       const url = MODEL_URLS[key];
@@ -100,16 +130,18 @@ window.ABADINO_CITIZENS = (() => {
             scene: gltf.scene,
             animations: gltf.animations || []
           };
-          loadedCount++;
-          showDebugNotice(`✅ مدل لود شد (${loadedCount}/${keys.length}): ${key}`, false);
+          statusMap[key] = "✅";
+          renderStatus();
           if (typeof onLoadedCallback === "function") {
             onLoadedCallback(key);
           }
         },
         undefined,
-        () => {
+        err => {
           gltfLoading[key] = false;
-          showDebugNotice(`❌ خطا در خواندن فایل: ${url}`, true);
+          const reason = err && err.message ? err.message : "خطا";
+          statusMap[key] = `❌(${reason.slice(0, 18)})`;
+          renderStatus();
         }
       );
     });
@@ -432,10 +464,10 @@ window.ABADINO_CITIZENS = (() => {
     caravans = [];
     roadWalkers = [];
 
-    spawnCaravan(THREE, -2400, 1, "large");
-    spawnCaravan(THREE, 2400, -1, "large");
-    for (let k = 0; k < 12; k++) {
-      spawnRoadWalkers(THREE, (Math.random() - 0.5) * 76000);
+    spawnCaravan(THREE, -110, 1, "small");
+    spawnCaravan(THREE, 130, -1, "small");
+    for (let k = 0; k < 10; k++) {
+      spawnRoadWalkers(THREE, -160 + k * 34);
     }
   }
 
