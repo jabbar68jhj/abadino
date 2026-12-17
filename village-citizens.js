@@ -1,7 +1,5 @@
 /* =========================================================
    آبادینو | ماژول کاروان‌ها و رهگذران جاده با GLTFLoader و AnimationMixer (village-citizens.js)
-   - لود مدل‌های Rigged با انیمیشن داخلی Walk Cycle
-   - حرکت کاروان‌ها در لاین‌های ±52 و رهگذران در محدوده راه با تراز ROAD_SURFACE_Y = 2.65
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
@@ -23,9 +21,23 @@ window.ABADINO_CITIZENS = (() => {
   let threeRef = null;
   let terrainHeightFn = () => 0;
   let shared = null;
+  let debugBox = null;
 
   const gltfTemplates = {};
   const gltfLoading = {};
+
+  function showDebugNotice(msg, isError = false) {
+    if (!debugBox) {
+      debugBox = document.createElement("div");
+      debugBox.style.cssText =
+        "position:fixed;top:64px;left:12px;right:12px;z-index:9999;padding:8px 12px;" +
+        "border-radius:10px;font-family:Vazirmatn,sans-serif;font-size:12px;text-align:center;" +
+        "pointer-events:none;background:rgba(15,23,42,0.88);color:#fde68a;border:1px solid rgba(245,185,66,0.45);";
+      document.body.appendChild(debugBox);
+    }
+    debugBox.style.color = isError ? "#fca5a5" : "#86efac";
+    debugBox.textContent = msg;
+  }
 
   function getSkeletonUtils(THREE) {
     return THREE.SkeletonUtils || (window.THREE && window.THREE.SkeletonUtils) || null;
@@ -66,10 +78,18 @@ window.ABADINO_CITIZENS = (() => {
 
   function preloadGltfModels(THREE, onLoadedCallback) {
     const LoaderCtor = THREE.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
-    if (!LoaderCtor) return;
+    if (!LoaderCtor) {
+      showDebugNotice("❌ کتابخانه GLTFLoader لود نشد (اینترنت یا لینک CDN را چک کن)", true);
+      return;
+    }
 
+    showDebugNotice("⏳ در حال بارگذاری مدل‌های سه‌بعدی...", false);
     const loader = new LoaderCtor();
-    Object.entries(MODEL_URLS).forEach(([key, url]) => {
+    const keys = Object.keys(MODEL_URLS);
+    let loadedCount = 0;
+
+    keys.forEach(key => {
+      const url = MODEL_URLS[key];
       if (gltfTemplates[key] || gltfLoading[key]) return;
       gltfLoading[key] = true;
       loader.load(
@@ -80,6 +100,8 @@ window.ABADINO_CITIZENS = (() => {
             scene: gltf.scene,
             animations: gltf.animations || []
           };
+          loadedCount++;
+          showDebugNotice(`✅ مدل لود شد (${loadedCount}/${keys.length}): ${key}`, false);
           if (typeof onLoadedCallback === "function") {
             onLoadedCallback(key);
           }
@@ -87,6 +109,7 @@ window.ABADINO_CITIZENS = (() => {
         undefined,
         () => {
           gltfLoading[key] = false;
+          showDebugNotice(`❌ خطا در خواندن فایل: ${url}`, true);
         }
       );
     });
@@ -158,7 +181,6 @@ window.ABADINO_CITIZENS = (() => {
 
     const root = new THREE.Group();
     if (cloned && cloned.scene) {
-      // مدل کاراکتر در فضای Z بالا ساخته شده؛ با چرخش -90 درجه حول X عمودی و رو به +Z می‌شود
       cloned.scene.rotation.x = -Math.PI * 0.5;
       cloned.scene.scale.setScalar(3.35);
       root.add(cloned.scene);
