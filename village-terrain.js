@@ -1,5 +1,5 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین (مرزهای محو و طبیعی + کوه قهوه‌ای + شب ملایم)
+   آبادینو | ماژول مستقل زمین (تراز دقیق شبکه ۳۶×۳۶ + رنگ طلایی-خاکی + کوه قهوه‌ای + شب ملایم)
    ========================================================= */
 
 window.ABADINO_TERRAIN = (() => {
@@ -127,6 +127,7 @@ window.ABADINO_TERRAIN = (() => {
 
   function freezeStatic(obj) { obj.matrixAutoUpdate = false; obj.updateMatrix(); }
 
+  // بافت شطرنجی طلایی-خاکی با تراز دقیق روی GRID_SIZE = 36 در مرکز (0, 0)
   function createKarizCheckerTextures(THREE, maxAniso) {
     const size = 256;
     const c = document.createElement("canvas");
@@ -134,11 +135,11 @@ window.ABADINO_TERRAIN = (() => {
     const ctx = c.getContext("2d");
 
     const half = size / 2;
-    ctx.fillStyle = "#d2c693";
+    ctx.fillStyle = "#d4ba82";
     ctx.fillRect(0, 0, half, half);
     ctx.fillRect(half, half, half, half);
 
-    ctx.fillStyle = "#c7ba86";
+    ctx.fillStyle = "#c7ac73";
     ctx.fillRect(half, 0, half, half);
     ctx.fillRect(0, half, half, half);
 
@@ -146,11 +147,16 @@ window.ABADINO_TERRAIN = (() => {
     mapTex.wrapS = mapTex.wrapT = THREE.RepeatWrapping;
     const rep = TERRAIN_SIZE / 72;
     mapTex.repeat.set(rep, rep);
+    const alignOff = -((rep * 0.5) % 1);
+    mapTex.offset.set(alignOff, alignOff);
     mapTex.anisotropy = maxAniso;
 
     const infiniteMapTex = new THREE.CanvasTexture(c);
     infiniteMapTex.wrapS = infiniteMapTex.wrapT = THREE.RepeatWrapping;
-    infiniteMapTex.repeat.set(1800000 / 72, 1800000 / 72);
+    const infRep = 1800000 / 72;
+    infiniteMapTex.repeat.set(infRep, infRep);
+    const infOff = -((infRep * 0.5) % 1);
+    infiniteMapTex.offset.set(infOff, infOff);
     infiniteMapTex.anisotropy = maxAniso;
 
     return { mapTex, infiniteMapTex };
@@ -275,7 +281,7 @@ window.ABADINO_TERRAIN = (() => {
     infiniteGroundGeo.rotateX(-Math.PI * 0.5);
     const infiniteGround = new THREE.Mesh(
       infiniteGroundGeo,
-      new THREE.MeshStandardMaterial({ color: 0xa6946b, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+      new THREE.MeshStandardMaterial({ color: 0xa88f60, map: infiniteMapTex, roughness: 0.96, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
     );
     infiniteGround.position.set(VALLEY_CENTER_X, -22, VALLEY_CENTER_Z);
     freezeStatic(infiniteGround);
@@ -288,13 +294,12 @@ window.ABADINO_TERRAIN = (() => {
     const colors = new Float32Array(pos.count * 3);
 
     const cPlain = new THREE.Color(0xffffff);
-    const cLockedDarker = new THREE.Color(0xa6946b);
-    const cBeachSand = new THREE.Color(0xcfb982);
+    const cLockedDarker = new THREE.Color(0xa88f60);
+    const cBeachSand = new THREE.Color(0xcfb478);
     const cRiverShoreGreen = new THREE.Color(0x4b7d31);
     const cForestFloor = new THREE.Color(0x325920);
     const cRiverBed = new THREE.Color(0x6e5938);
 
-    // رنگ قهوه‌ای خالص برای کوهپایه و کوهستان (بدون زردی)
     const cFoothillMid = new THREE.Color(0x825b3a);
     const cFoothillGreen = new THREE.Color(0x4b6332);
     const cMountainBrown = new THREE.Color(0x5e3420);
@@ -314,7 +319,6 @@ window.ABADINO_TERRAIN = (() => {
       const organicNoise = noise2D(wx * 0.00045, wz * 0.00045);
       const borderNoise = (fbm(wx * 0.00012, wz * 0.00012, 2) - 0.5) * 3200;
 
-      // شروع همیشه از رنگ دشت، سپس محو شدن کاملاً تدریجی و بدون خط صاف
       tmpCol.copy(cPlain);
 
       if (absRiverDist < rw - 120) {
@@ -325,13 +329,11 @@ window.ABADINO_TERRAIN = (() => {
         const fBlend = smoothstep(southForestStart - 400, southForestStart + 900, wz + borderNoise * 0.3) * (1 - smoothstep(southForestEnd - 2400, southForestEnd + 2400, wz)) * (0.75 + organicNoise * 0.25);
         tmpCol.lerp(cForestFloor, Math.min(0.95, fBlend));
       } else if (wz < rz && absRiverDist < rw + 3600 + borderNoise * 0.4 && y < 140) {
-        // ساحل محوشونده و طبیعی کنار رودخانه
         const shoreT = smoothstep(rw + 3400 + borderNoise * 0.4, rw + 300, absRiverDist);
         const greenPatch = smoothstep(0.36, 0.72, organicNoise) * smoothstep(rw + 2800, rw + 900, absRiverDist);
         tmpCol.lerp(cBeachSand, shoreT * 0.65).lerp(cRiverShoreGreen, greenPatch * 0.65);
       }
 
-      // کوهپایه و کوهستان با محو شدن نرم (بدون هیچ خط صاف افقی)
       if (y > 1 || wz < -16000) {
         const fhVal = y + (fbm(wx * 0.00016, wz * 0.00016, 2) - 0.5) * 180;
         const foothillBlend = smoothstep(2, 620, fhVal);
@@ -352,7 +354,6 @@ window.ABADINO_TERRAIN = (() => {
         }
       }
 
-      // محو شدن تدریجی و نامنظم مرز چپ و راست زمین (بدون خط صاف)
       const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 4500, PLAYABLE_HALF_X + 4500, Math.abs(wx) + borderNoise);
       if (sideLockBlend > 0.001 && absRiverDist >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd)) {
         tmpCol.lerp(cLockedDarker, sideLockBlend * 0.75);
@@ -422,13 +423,13 @@ window.ABADINO_TERRAIN = (() => {
     if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.8);
     if (lightningLight) lightningLight.intensity = (lightningFlash > 0.45 && lightningFlash < 0.65 ? 0.2 : lightningFlash) * 3.2;
 
-    // اگر در تنظیمات «شب و روز واقعی» روشن باشد و خورشید نباشد، محیط فقط کمی و ملایم تاریک می‌شود
     const useRealNight = isRealDayNightEnabled();
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
     const isNight = useRealNight && (hour < 6 || hour >= 19);
 
-    const skyCol = new THREE.Color(isNight ? 0x6c7587 : 0xcab98a).lerp(new THREE.Color(0x7c8280), overcastFactor * 0.45);
+    // رنگ آسمان و مه روز: طلایی-خاکی گرم
+    const skyCol = new THREE.Color(isNight ? 0x6c7587 : 0xc8a96e).lerp(new THREE.Color(0x7c8280), overcastFactor * 0.45);
     if (lightningFlash > 0.05) skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
     scene.background.copy(skyCol);
     if (scene.fog) {
@@ -438,7 +439,6 @@ window.ABADINO_TERRAIN = (() => {
 
     const overcastDim = 1 - overcastFactor * 0.25, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
     if (isNight) {
-      // شب ملایم (فقط کمی تاریک‌تر از روز تا بازی همچنان خوانا و زیبا باشد)
       sunLight.color.setHex(0xc8d8f0);
       sunLight.intensity = 0.46 * overcastDim;
       sunLight.position.set(targetX - sunOffsetDist * 0.4, currentLookY + sunOffsetDist * 0.85, targetZ + sunOffsetDist * 0.35);
@@ -446,12 +446,12 @@ window.ABADINO_TERRAIN = (() => {
       hemiLight.groundColor.setHex(0x6e604a);
       hemiLight.intensity = 0.46 * overcastDim;
     } else {
-      sunLight.color.setHex(0xffecc2);
-      sunLight.intensity = 0.68 * overcastDim;
+      sunLight.color.setHex(0xf7d794);
+      sunLight.intensity = 0.70 * overcastDim;
       sunLight.position.set(targetX + sunOffsetDist * 0.52, currentLookY + sunOffsetDist * 0.92, targetZ + sunOffsetDist * 0.38);
-      hemiLight.color.setHex(0xfaf0d2);
-      hemiLight.groundColor.setHex(0x8c7448);
-      hemiLight.intensity = 0.58 * overcastDim;
+      hemiLight.color.setHex(0xf3ddb0);
+      hemiLight.groundColor.setHex(0x87683a);
+      hemiLight.intensity = 0.56 * overcastDim;
     }
 
     if (rainPoints) {
