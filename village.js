@@ -1,6 +1,7 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
    - ارسال مختصات دقیق به village-engine برای اتصال خودکار نوارهای موازی راه
+   - [اصلاح] باگ ۱: از بین رفتن ساختمان موقع جابه‌جایی
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -139,7 +140,6 @@ window.ABADINO_VILLAGE = (() => {
   }
   function hideServiceRadiusOverlay() { if (serviceRadiusMesh && scene) scene.remove(serviceRadiusMesh); serviceRadiusMesh = null; }
 
-  // ارسال posX و posZ برای تشخیص خودکار همسایه‌های راه
   function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null) {
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ) || null;
   }
@@ -212,17 +212,28 @@ window.ABADINO_VILLAGE = (() => {
 
   function removeBuildingById(buildingId) { savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId)); restorePlacedBuildings(); return true; }
 
+  // ✅ [اصلاح باگ ۱] دیگر حذف نمی‌کند؛ فقط originalId را ذخیره می‌کند
   function startMovingExistingBuilding(bld) {
     if (!bld || bld.type === "darol_hokomeh") return false;
-    removeBuildingById(bld.id);
-    return startBuildingPlacement({ type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2, level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true, originalId: bld.id, serviceRadius: bld.serviceRadius || 0 });
+    // ❌ قبلاً اینجا removeBuildingById(bld.id) بود
+    return startBuildingPlacement({
+      type: bld.type,
+      name: bld.name,
+      tilesW: bld.tilesW || 2,
+      tilesD: bld.tilesD || 2,
+      level: bld.level || 1,
+      rotY: bld.rotY || 0,
+      isRelocating: true,
+      originalId: bld.id,
+      serviceRadius: bld.serviceRadius || 0
+    });
   }
 
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
     const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
     const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
-    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, null);
+    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null);
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     placementState.mesh.position.set(snappedX, getTerrainHeightSafe(snappedX, snappedZ), snappedZ);
     if (placementState.def.serviceRadius) showServiceRadiusOverlay(snappedX, snappedZ, placementState.def.serviceRadius);
@@ -291,9 +302,20 @@ window.ABADINO_VILLAGE = (() => {
     if (!placementState.valid) return { ok: false, reason: "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید" };
     const { def, tilesW, tilesD, rotY, x, z, isRoad, onConfirm } = placementState;
     const now = Date.now(), isReloc = Boolean(def.isRelocating);
-    const newBld = { id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)), type: def.type, name: def.name || "سازه", level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0 };
+    const newBld = {
+      id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)),
+      type: def.type, name: def.name || "سازه", level: def.level || 1,
+      tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: def.serviceRadius || 0
+    };
     if (!isReloc && !isRoad) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
-    const list = loadSavedPlacedBuildings(); list.push(newBld); savePlacedBuildingsList(list); restorePlacedBuildings();
+    let list = loadSavedPlacedBuildings();
+    // ✅ [اصلاح باگ ۱] اگر جابه‌جایی است، ابتدا ساختمان قدیمی را حذف کن
+    if (isReloc && def.originalId) {
+      list = list.filter(b => b.id !== def.originalId);
+    }
+    list.push(newBld);
+    savePlacedBuildingsList(list);
+    restorePlacedBuildings();
     if (isRoad) { nudgePlacement(0, -(def.type === "road_big" ? 6 : 1)); return { ok: true, building: newBld, continuousRoad: true }; }
     hideServiceRadiusOverlay(); scene.remove(placementState.mesh); placementState = null;
     if (typeof onConfirm === "function") onConfirm(newBld);
