@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | ماژول حیات‌وحش بهینه‌شده (village-wildlife.js)
-   - اسب‌های آزاد Low-Poly خوش‌فرم با ExtrudeGeometry پخ‌خورده (سیاه، سفید، قهوه‌ای)
+   - اسب آزاد، آهو و بز کوهی همگی با سبک چندتکه و زاویه‌دار buildFacetedProfileGeo
    ========================================================= */
 
 window.ABADINO_WILDLIFE = (() => {
@@ -44,30 +44,46 @@ window.ABADINO_WILDLIFE = (() => {
 
     const horsePalettes = [
       {
-        main: lpMat(THREE, 0x3b3836, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0x242220, { roughness: 0.78 }),
-        mane: lpMat(THREE, 0x1a1918, { roughness: 0.82 }),
+        main: lpMat(THREE, 0x3b3836, { roughness: 0.72 }),
+        mid: lpMat(THREE, 0x2f2d2b, { roughness: 0.75 }),
+        dark: lpMat(THREE, 0x22201e, { roughness: 0.78 }),
+        mane: lpMat(THREE, 0x171615, { roughness: 0.82 }),
         sock: lpMat(THREE, 0xe2dfd9, { roughness: 0.76 }),
         hoof: lpMat(THREE, 0x9e9a93, { roughness: 0.68 })
       },
       {
-        main: lpMat(THREE, 0xebe8e1, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0xcfcac0, { roughness: 0.78 }),
+        main: lpMat(THREE, 0xebe8e1, { roughness: 0.72 }),
+        mid: lpMat(THREE, 0xdcd7ce, { roughness: 0.75 }),
+        dark: lpMat(THREE, 0xc7c1b6, { roughness: 0.78 }),
         mane: lpMat(THREE, 0xd9d4ca, { roughness: 0.82 }),
         sock: lpMat(THREE, 0xffffff, { roughness: 0.76 }),
         hoof: lpMat(THREE, 0x4a453f, { roughness: 0.68 })
       },
       {
-        main: lpMat(THREE, 0x7a4426, { roughness: 0.74 }),
-        dark: lpMat(THREE, 0x522c17, { roughness: 0.78 }),
+        main: lpMat(THREE, 0x7a4426, { roughness: 0.72 }),
+        mid: lpMat(THREE, 0x63361d, { roughness: 0.75 }),
+        dark: lpMat(THREE, 0x4b2814, { roughness: 0.78 }),
         mane: lpMat(THREE, 0x26140b, { roughness: 0.82 }),
         sock: lpMat(THREE, 0xebe4d8, { roughness: 0.76 }),
         hoof: lpMat(THREE, 0x36241a, { roughness: 0.68 })
       }
     ];
 
-    const deerPalette = { main: lpMat(THREE, 0xb5743c), dark: lpMat(THREE, 0x693f1d), light: lpMat(THREE, 0xe8cca4), hoof: lpMat(THREE, 0x29211b) };
-    const goatPalette = { main: lpMat(THREE, 0x8a7c6a), dark: lpMat(THREE, 0x4f473d), light: lpMat(THREE, 0xc2b6a6), hoof: lpMat(THREE, 0x29211b) };
+    const deerPalette = {
+      main: lpMat(THREE, 0xb5743c),
+      mid: lpMat(THREE, 0x9e622f),
+      dark: lpMat(THREE, 0x693f1d),
+      light: lpMat(THREE, 0xe8cca4),
+      hoof: lpMat(THREE, 0x29211b)
+    };
+    const goatPalette = {
+      main: lpMat(THREE, 0x8a7c6a),
+      mid: lpMat(THREE, 0x736656),
+      dark: lpMat(THREE, 0x4f473d),
+      light: lpMat(THREE, 0xc2b6a6),
+      hoof: lpMat(THREE, 0x29211b)
+    };
+
     const fishPalettes = [
       { body: lpMat(THREE, 0x475569, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x38bdf8, { doubleSide: true }) },
       { body: lpMat(THREE, 0xd97706, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0xfbbf24, { doubleSide: true }) },
@@ -75,26 +91,66 @@ window.ABADINO_WILDLIFE = (() => {
       { body: lpMat(THREE, 0xe2e8f0, { roughness: 0.45, metalness: 0.2 }), fin: lpMat(THREE, 0x64748b, { doubleSide: true }) }
     ];
 
-    const horseBodyGeo = buildFacetedProfileGeo(THREE, [
-      [-0.78, 0.22], [-0.46, 0.38], [0.06, 0.30], [0.46, 0.44],
-      [0.74, 0.14], [0.66, -0.22], [0.22, -0.24], [-0.36, -0.20], [-0.74, -0.10]
-    ], 0.28, 0.09, 0.11);
+    // قطعات چندتکه اسب
+    const horseRumpGeo = buildFacetedProfileGeo(THREE, [
+      [-0.80, 0.16], [-0.52, 0.40], [-0.14, 0.34], [-0.18, -0.22], [-0.56, -0.22], [-0.78, -0.06]
+    ], 0.28, 0.08, 0.10);
+    const horseMidBackGeo = buildFacetedProfileGeo(THREE, [
+      [-0.18, 0.34], [0.22, 0.31], [0.26, -0.24], [-0.20, -0.23]
+    ], 0.30, 0.085, 0.105);
+    const horseChestGeo = buildFacetedProfileGeo(THREE, [
+      [0.20, 0.32], [0.56, 0.44], [0.76, 0.12], [0.64, -0.24], [0.22, -0.25]
+    ], 0.27, 0.08, 0.10);
+    const horseNeckLowerGeo = buildFacetedProfileGeo(THREE, [
+      [-0.16, 0.0], [0.24, -0.10], [0.34, 0.42], [-0.06, 0.42]
+    ], 0.15, 0.05, 0.07);
+    const horseNeckUpperGeo = buildFacetedProfileGeo(THREE, [
+      [-0.08, 0.38], [0.32, 0.38], [0.46, 0.74], [0.24, 0.90], [0.02, 0.78]
+    ], 0.13, 0.045, 0.065);
+    const horseManeUpperGeo = buildFacetedProfileGeo(THREE, [
+      [-0.06, 0.42], [0.06, 0.78], [0.28, 0.94], [0.36, 0.88], [0.14, 0.74]
+    ], 0.055, 0.022, 0.03);
+    const horseManeLowerGeo = buildFacetedProfileGeo(THREE, [
+      [-0.18, 0.20], [-0.08, 0.45], [0.02, 0.45], [-0.08, 0.24]
+    ], 0.055, 0.022, 0.03);
+    const horseSkullGeo = buildFacetedProfileGeo(THREE, [
+      [-0.10, 0.20], [0.12, 0.24], [0.22, 0.02], [0.14, -0.18], [-0.08, -0.12]
+    ], 0.12, 0.04, 0.055);
+    const horseMuzzleGeo = buildFacetedProfileGeo(THREE, [
+      [0.18, 0.06], [0.44, -0.16], [0.36, -0.34], [0.12, -0.16]
+    ], 0.095, 0.035, 0.045);
+    const horseTailTopGeo = buildFacetedProfileGeo(THREE, [
+      [0.0, 0.04], [-0.15, -0.08], [-0.24, -0.44], [-0.12, -0.48], [-0.04, -0.14]
+    ], 0.06, 0.025, 0.035);
+    const horseTailTipGeo = buildFacetedProfileGeo(THREE, [
+      [-0.23, -0.42], [-0.13, -0.46], [-0.02, -0.94], [-0.19, -0.86]
+    ], 0.055, 0.022, 0.032);
 
-    const horseNeckGeo = buildFacetedProfileGeo(THREE, [
-      [-0.14, 0.0], [0.22, -0.10], [0.44, 0.56], [0.26, 0.86], [0.02, 0.76], [-0.10, 0.36]
-    ], 0.14, 0.055, 0.075);
-
-    const horseManeGeo = buildFacetedProfileGeo(THREE, [
-      [-0.18, 0.24], [-0.04, 0.74], [0.22, 0.90], [0.34, 0.86], [0.16, 0.72], [-0.04, 0.32]
-    ], 0.05, 0.025, 0.03);
-
-    const horseHeadGeo = buildFacetedProfileGeo(THREE, [
-      [-0.08, 0.18], [0.10, 0.22], [0.42, -0.18], [0.34, -0.34], [0.18, -0.32], [-0.06, -0.08]
-    ], 0.11, 0.045, 0.06);
-
-    const horseTailGeo = buildFacetedProfileGeo(THREE, [
-      [0.0, 0.04], [-0.14, -0.06], [-0.26, -0.44], [-0.18, -0.84], [-0.02, -0.94], [-0.06, -0.48], [0.04, -0.12]
-    ], 0.06, 0.03, 0.04);
+    // قطعات چندتکه آهو و بز کوهی (ظریف‌تر و زاویه‌دار به همان سبک اسب)
+    const wildRumpGeo = buildFacetedProfileGeo(THREE, [
+      [-0.64, 0.12], [-0.40, 0.32], [-0.10, 0.26], [-0.14, -0.18], [-0.46, -0.18], [-0.62, -0.04]
+    ], 0.22, 0.065, 0.08);
+    const wildMidGeo = buildFacetedProfileGeo(THREE, [
+      [-0.14, 0.26], [0.18, 0.24], [0.22, -0.20], [-0.16, -0.18]
+    ], 0.24, 0.07, 0.085);
+    const wildChestGeo = buildFacetedProfileGeo(THREE, [
+      [0.16, 0.25], [0.46, 0.34], [0.60, 0.08], [0.50, -0.20], [0.18, -0.20]
+    ], 0.21, 0.065, 0.08);
+    const wildNeckLowerGeo = buildFacetedProfileGeo(THREE, [
+      [-0.10, 0.0], [0.18, -0.08], [0.26, 0.38], [-0.04, 0.38]
+    ], 0.11, 0.038, 0.052);
+    const wildNeckUpperGeo = buildFacetedProfileGeo(THREE, [
+      [-0.05, 0.34], [0.24, 0.34], [0.34, 0.72], [0.16, 0.82], [0.00, 0.70]
+    ], 0.095, 0.034, 0.046);
+    const wildSkullGeo = buildFacetedProfileGeo(THREE, [
+      [-0.08, 0.16], [0.10, 0.20], [0.18, 0.02], [0.10, -0.14], [-0.06, -0.10]
+    ], 0.10, 0.032, 0.044);
+    const wildMuzzleGeo = buildFacetedProfileGeo(THREE, [
+      [0.14, 0.04], [0.36, -0.10], [0.30, -0.22], [0.08, -0.12]
+    ], 0.075, 0.026, 0.034);
+    const wildTailGeo = buildFacetedProfileGeo(THREE, [
+      [0.0, 0.04], [-0.12, -0.04], [-0.16, -0.24], [-0.04, -0.22]
+    ], 0.05, 0.018, 0.024);
 
     shared = {
       icoGeo: new THREE.IcosahedronGeometry(1, 0),
@@ -112,16 +168,27 @@ window.ABADINO_WILDLIFE = (() => {
       },
       geos: {
         shadowCircle: new THREE.CircleGeometry(0.65, 10),
-        horseBodyGeo, horseNeckGeo, horseManeGeo, horseHeadGeo, horseTailGeo,
-        horseUpperLeg: new THREE.CylinderGeometry(0.115, 0.065, 0.56, 5),
-        horseLowerLeg: new THREE.CylinderGeometry(0.058, 0.045, 0.44, 5),
-        horseSock: new THREE.CylinderGeometry(0.048, 0.062, 0.14, 5),
-        horseHoof: new THREE.CylinderGeometry(0.062, 0.082, 0.09, 5),
-        horseEar: new THREE.ConeGeometry(0.045, 0.20, 4),
-        wildUpperLeg: new THREE.CylinderGeometry(0.065, 0.09, 0.48, 6),
-        wildLowerLeg: new THREE.CylinderGeometry(0.035, 0.05, 0.46, 6),
-        hornCone: new THREE.ConeGeometry(0.045, 0.34, 5),
-        earCone: new THREE.ConeGeometry(0.075, 0.24, 5),
+        horseRumpGeo, horseMidBackGeo, horseChestGeo,
+        horseNeckLowerGeo, horseNeckUpperGeo,
+        horseManeUpperGeo, horseManeLowerGeo,
+        horseSkullGeo, horseMuzzleGeo,
+        horseTailTopGeo, horseTailTipGeo,
+        horseThigh: new THREE.CylinderGeometry(0.13, 0.072, 0.34, 5),
+        horseGaskin: new THREE.CylinderGeometry(0.082, 0.056, 0.28, 5),
+        horseCannon: new THREE.CylinderGeometry(0.056, 0.044, 0.28, 5),
+        horseSock: new THREE.CylinderGeometry(0.052, 0.068, 0.15, 5),
+        horseHoof: new THREE.CylinderGeometry(0.066, 0.088, 0.10, 5),
+        horseEar: new THREE.ConeGeometry(0.045, 0.22, 4),
+
+        wildRumpGeo, wildMidGeo, wildChestGeo,
+        wildNeckLowerGeo, wildNeckUpperGeo,
+        wildSkullGeo, wildMuzzleGeo, wildTailGeo,
+        wildThigh: new THREE.CylinderGeometry(0.095, 0.055, 0.30, 5),
+        wildGaskin: new THREE.CylinderGeometry(0.060, 0.042, 0.26, 5),
+        wildCannon: new THREE.CylinderGeometry(0.042, 0.034, 0.26, 5),
+        wildHoof: new THREE.CylinderGeometry(0.046, 0.062, 0.08, 5),
+        hornCone: new THREE.ConeGeometry(0.042, 0.36, 5),
+        earCone: new THREE.ConeGeometry(0.06, 0.22, 4),
         wingInner: new THREE.BoxGeometry(1.8, 0.12, 1.15),
         wingOuter: new THREE.BoxGeometry(1.6, 0.09, 0.85)
       }
@@ -167,40 +234,52 @@ window.ABADINO_WILDLIFE = (() => {
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    addShared(geos.horseBodyGeo, pal.main, bodyPivot, 0, 1.32, 0);
+    addShared(geos.horseRumpGeo, pal.main, bodyPivot, 0, 1.32, 0);
+    addShared(geos.horseMidBackGeo, pal.mid, bodyPivot, 0, 1.32, 0);
+    addShared(geos.horseChestGeo, pal.main, bodyPivot, 0, 1.32, 0);
 
     const neck = new THREE.Group();
     neck.position.set(0, 1.48, 0.46);
     bodyPivot.add(neck);
-    addShared(geos.horseNeckGeo, pal.main, neck, 0, 0, 0);
-    addShared(geos.horseManeGeo, pal.mane, neck, 0, 0, 0);
+    addShared(geos.horseNeckLowerGeo, pal.main, neck, 0, 0, 0);
+    addShared(geos.horseNeckUpperGeo, pal.mid, neck, 0, 0, 0);
+    addShared(geos.horseManeLowerGeo, pal.mane, neck, 0, 0, 0);
+    addShared(geos.horseManeUpperGeo, pal.mane, neck, 0, 0, 0);
 
     const head = new THREE.Group();
     head.position.set(0, 0.78, 0.34);
     neck.add(head);
-    addShared(geos.horseHeadGeo, pal.dark, head, 0, 0, 0);
-    addShared(geos.horseEar, pal.dark, head, 0.075, 0.26, -0.02, -0.18, 0, -0.14);
-    addShared(geos.horseEar, pal.dark, head, -0.075, 0.26, -0.02, -0.18, 0, 0.14);
+    addShared(geos.horseSkullGeo, pal.mid, head, 0, 0, 0);
+    addShared(geos.horseMuzzleGeo, pal.dark, head, 0, 0, 0);
+    addShared(geos.horseEar, pal.dark, head, 0.075, 0.28, -0.02, -0.18, 0, -0.14);
+    addShared(geos.horseEar, pal.dark, head, -0.075, 0.28, -0.02, -0.18, 0, 0.14);
 
     const legs = [];
     [[0.16, 1.14, 0.48], [-0.16, 1.14, 0.48], [0.16, 1.14, -0.52], [-0.16, 1.14, -0.52]].forEach((p, i) => {
       const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); bodyPivot.add(hipPivot);
-      addShared(geos.horseUpperLeg, i < 2 ? pal.main : pal.dark, hipPivot, 0, -0.28, 0);
+      addShared(geos.horseThigh, i < 2 ? pal.main : pal.mid, hipPivot, 0, -0.17, 0);
 
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.54, 0); hipPivot.add(kneePivot);
-      addShared(geos.horseLowerLeg, pal.dark, kneePivot, 0, -0.22, 0);
-      addShared(geos.horseSock, pal.sock, kneePivot, 0, -0.47, 0);
-      addShared(geos.horseHoof, pal.hoof, kneePivot, 0, -0.56, 0.015);
+      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.34, 0); hipPivot.add(kneePivot);
+      addShared(geos.horseGaskin, pal.mid, kneePivot, 0, -0.14, 0);
 
-      legs.push({ hipPivot, kneePivot, phase: i % 2 === 0 ? 0 : Math.PI });
+      const anklePivot = new THREE.Group(); anklePivot.position.set(0, -0.28, 0); kneePivot.add(anklePivot);
+      addShared(geos.horseCannon, pal.dark, anklePivot, 0, -0.14, 0);
+      addShared(geos.horseSock, pal.sock, anklePivot, 0, -0.32, 0);
+      addShared(geos.horseHoof, pal.hoof, anklePivot, 0, -0.43, 0.015);
+
+      legs.push({ hipPivot, kneePivot, anklePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
     });
 
     const tail = new THREE.Group();
     tail.position.set(0, 1.56, -0.78);
     bodyPivot.add(tail);
-    addShared(geos.horseTailGeo, pal.mane, tail, 0, 0, 0);
+    addShared(geos.horseTailTopGeo, pal.mane, tail, 0, 0, 0);
+    const tailTip = new THREE.Group();
+    tailTip.position.set(0, -0.44, -0.18);
+    tail.add(tailTip);
+    addShared(geos.horseTailTipGeo, pal.mane, tailTip, 0, 0.44, 0.18);
 
-    return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
+    return { mesh: root, bodyPivot, neck, head, tail, tailTip, legs, canGraze: true };
   }
 
   function createLowPolyWildAnimal(THREE, type = "deer") {
@@ -210,47 +289,61 @@ window.ABADINO_WILDLIFE = (() => {
     const pal = isGoat ? mats.goatPalette : mats.deerPalette;
 
     const root = new THREE.Group();
-    root.scale.setScalar(isGoat ? 6.8 : 7.2);
+    root.scale.setScalar(isGoat ? 6.8 : 7.4);
 
     const shadow = new THREE.Mesh(geos.shadowCircle, mats.shadowMat);
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(0.65, 1.25, 1);
     root.add(shadow);
 
-    const bodyPivot = new THREE.Group(); root.add(bodyPivot);
-    addEllipsoid(THREE, bodyPivot, 0, 1.15, 0, 0.27, 0.35, 0.68, pal.main);
-    addEllipsoid(THREE, bodyPivot, 0, 1.20, 0.42, 0.26, 0.34, 0.30, pal.light);
-    addEllipsoid(THREE, bodyPivot, 0, 1.18, -0.42, 0.26, 0.33, 0.32, pal.main);
+    const bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
 
-    const neck = new THREE.Group(); neck.position.set(0, 1.32, 0.38); bodyPivot.add(neck);
-    addEllipsoid(THREE, neck, 0, 0.38, 0.12, 0.17, 0.48, 0.19, pal.main, -0.2);
+    // بدنه ۳تکه زاویه‌دار
+    addShared(geos.wildRumpGeo, pal.main, bodyPivot, 0, 1.12, 0);
+    addShared(geos.wildMidGeo, pal.mid, bodyPivot, 0, 1.12, 0);
+    addShared(geos.wildChestGeo, pal.light, bodyPivot, 0, 1.12, 0);
 
-    const head = new THREE.Group(); head.position.set(0, 0.76, 0.22); neck.add(head);
-    addEllipsoid(THREE, head, 0, 0, 0, 0.18, 0.23, 0.23, pal.main);
-    addEllipsoid(THREE, head, 0, -0.10, 0.18, 0.12, 0.10, 0.17, pal.light);
-    addEllipsoid(THREE, head, 0.15, 0.05, 0.09, 0.032, 0.045, 0.032, mats.eyeWhiteMat);
-    addEllipsoid(THREE, head, -0.15, 0.05, 0.09, 0.032, 0.045, 0.032, mats.eyeWhiteMat);
-    addEllipsoid(THREE, head, 0.17, 0.05, 0.10, 0.022, 0.035, 0.025, mats.eyeMat);
-    addEllipsoid(THREE, head, -0.17, 0.05, 0.10, 0.022, 0.035, 0.025, mats.eyeMat);
-    addShared(geos.earCone, pal.main, head, 0.12, 0.22, -0.04, -0.1, 0, -0.35);
-    addShared(geos.earCone, pal.main, head, -0.12, 0.22, -0.04, -0.1, 0, 0.35);
+    // گردن ۲تکه زاویه‌دار
+    const neck = new THREE.Group();
+    neck.position.set(0, 1.26, 0.36);
+    bodyPivot.add(neck);
+    addShared(geos.wildNeckLowerGeo, pal.main, neck, 0, 0, 0);
+    addShared(geos.wildNeckUpperGeo, pal.mid, neck, 0, 0, 0);
 
-    const hornTilt = isGoat ? -0.45 : -0.15;
-    addShared(geos.hornCone, pal.dark, head, 0.07, 0.32, -0.07, hornTilt, 0, 0);
-    addShared(geos.hornCone, pal.dark, head, -0.07, 0.32, -0.07, hornTilt, 0, 0);
-    if (isGoat) addPoly(THREE, head, 0, -0.22, 0.14, 0.06, 0.14, 0.06, pal.dark);
+    // سر و پوزه ۲تکه + گوش و شاخ
+    const head = new THREE.Group();
+    head.position.set(0, 0.72, 0.24);
+    neck.add(head);
+    addShared(geos.wildSkullGeo, pal.mid, head, 0, 0, 0);
+    addShared(geos.wildMuzzleGeo, pal.light, head, 0, 0, 0);
+    addShared(geos.earCone, pal.main, head, 0.10, 0.22, -0.02, -0.12, 0, -0.32);
+    addShared(geos.earCone, pal.main, head, -0.10, 0.22, -0.02, -0.12, 0, 0.32);
 
+    const hornTilt = isGoat ? -0.48 : -0.18;
+    addShared(geos.hornCone, pal.dark, head, 0.065, 0.30, -0.05, hornTilt, 0, -0.10);
+    addShared(geos.hornCone, pal.dark, head, -0.065, 0.30, -0.05, hornTilt, 0, 0.10);
+    if (isGoat) addPoly(THREE, head, 0, -0.20, 0.16, 0.05, 0.13, 0.05, pal.dark);
+
+    // ۴ پای ۳مفصله
     const legs = [];
-    [[0.17, 0.96, 0.38], [-0.17, 0.96, 0.38], [0.17, 0.96, -0.42], [-0.17, 0.96, -0.42]].forEach((p, i) => {
+    [[0.14, 0.96, 0.38], [-0.14, 0.96, 0.38], [0.14, 0.96, -0.40], [-0.14, 0.96, -0.40]].forEach((p, i) => {
       const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); bodyPivot.add(hipPivot);
-      addShared(geos.wildUpperLeg, pal.main, hipPivot, 0, -0.24, 0);
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.46, 0); hipPivot.add(kneePivot);
-      addShared(geos.wildLowerLeg, pal.dark, kneePivot, 0, -0.23, 0);
-      addPoly(THREE, kneePivot, 0, -0.48, 0, 0.08, 0.07, 0.09, pal.hoof);
-      legs.push({ hipPivot, kneePivot, phase: i % 2 === 0 ? 0 : Math.PI });
+      addShared(geos.wildThigh, i < 2 ? pal.main : pal.mid, hipPivot, 0, -0.15, 0);
+
+      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.30, 0); hipPivot.add(kneePivot);
+      addShared(geos.wildGaskin, pal.mid, kneePivot, 0, -0.13, 0);
+
+      const anklePivot = new THREE.Group(); anklePivot.position.set(0, -0.26, 0); kneePivot.add(anklePivot);
+      addShared(geos.wildCannon, pal.dark, anklePivot, 0, -0.13, 0);
+      addShared(geos.wildHoof, pal.hoof, anklePivot, 0, -0.28, 0.01);
+
+      legs.push({ hipPivot, kneePivot, anklePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
     });
 
-    const tail = new THREE.Group(); tail.position.set(0, 1.32, -0.66); bodyPivot.add(tail);
-    addEllipsoid(THREE, tail, 0, -0.12, -0.06, 0.07, 0.16, 0.07, pal.light);
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.24, -0.62);
+    bodyPivot.add(tail);
+    addShared(geos.wildTailGeo, pal.light, tail, 0, 0, 0);
 
     return { mesh: root, bodyPivot, neck, head, tail, legs, canGraze: true };
   }
@@ -390,10 +483,12 @@ window.ABADINO_WILDLIFE = (() => {
         const item = a.legs[l];
         item.hipPivot.rotation.x = Math.sin(a.time * 3 + item.phase) * 0.32 * walkAmount;
         item.kneePivot.rotation.x = Math.max(0, Math.sin(a.time * 3 + item.phase)) * 0.40 * walkAmount;
+        if (item.anklePivot) item.anklePivot.rotation.x = -Math.max(0, Math.sin(a.time * 3 + item.phase + 0.5)) * 0.22 * walkAmount;
       }
       if (a.neck) a.neck.rotation.x += ((grazing ? 0.85 : 0) - a.neck.rotation.x) * Math.min(dt * 2, 1);
       if (a.head) a.head.rotation.x = grazing ? -0.15 + Math.sin(a.time * 2) * 0.08 : 0;
       if (a.tail) a.tail.rotation.z = Math.sin(a.time * 2) * 0.15;
+      if (a.tailTip) a.tailTip.rotation.x = Math.sin(a.time * 2.4) * 0.14;
       a.mesh.position.set(a.x, getHeightFn(a.x, a.z) + Math.abs(Math.sin(a.time * 3)) * 0.18 * walkAmount + 0.55, a.z);
       a.mesh.rotation.y = a.heading;
     }
