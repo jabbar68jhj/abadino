@@ -1,17 +1,9 @@
 /* =========================================================
-   آبادینو | ماژول کاروان‌ها و رهگذران جاده با GLTFLoader و AnimationMixer (village-citizens.js)
+   آبادینو | ماژول کاروان‌ها و رهگذران جاده (village-citizens.js)
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
   const ROAD_SURFACE_Y = 2.65;
-
-  const MODEL_URLS = {
-    horse: "abadino_horse_rigged.glb",
-    camel: "abadino_camel_rigged.glb",
-    woman: "abadino_hijab_woman_rigged.glb",
-    elder: "abadino_elder_man_rigged.glb",
-    young: "abadino_young_man_rigged.glb"
-  };
 
   let rootGroup = null;
   let caravans = [];
@@ -21,131 +13,6 @@ window.ABADINO_CITIZENS = (() => {
   let threeRef = null;
   let terrainHeightFn = () => 0;
   let shared = null;
-  let debugBox = null;
-
-  const gltfTemplates = {};
-  const gltfLoading = {};
-
-  function showDebugNotice(msg, isError = false) {
-    if (!debugBox) {
-      debugBox = document.createElement("div");
-      debugBox.style.cssText =
-        "position:fixed;top:64px;left:12px;right:12px;z-index:9999;padding:8px 12px;" +
-        "border-radius:10px;font-family:Vazirmatn,sans-serif;font-size:12px;text-align:center;" +
-        "pointer-events:none;background:rgba(15,23,42,0.88);color:#fde68a;border:1px solid rgba(245,185,66,0.45);";
-      document.body.appendChild(debugBox);
-    }
-    debugBox.style.color = isError ? "#fca5a5" : "#86efac";
-    debugBox.textContent = msg;
-  }
-
-  function getSkeletonUtils(THREE) {
-    return (window.THREE && window.THREE.SkeletonUtils) || THREE.SkeletonUtils || null;
-  }
-
-  function cloneGltfAsset(THREE, key) {
-    const asset = gltfTemplates[key];
-    if (!asset || !asset.scene) return null;
-
-    const skelUtils = getSkeletonUtils(THREE);
-    if (!skelUtils || typeof skelUtils.clone !== "function") {
-      showDebugNotice("❌ SkeletonUtils لود نشد", true);
-      return null;
-    }
-
-    const clonedScene = skelUtils.clone(asset.scene);
-    clonedScene.updateMatrixWorld(true);
-
-    const fallbackColorMap = {
-      horse: 0x5c3c24,
-      camel: 0xc89656,
-      woman: 0x8d3b32,
-      elder: 0x9c8f7a,
-      young: 0x2f646b
-    };
-
-    clonedScene.traverse(obj => {
-      if (obj.isMesh) {
-        obj.visible = true;
-        obj.frustumCulled = false;
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-
-        const hasVertexColor = !!(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color);
-        obj.material = new THREE.MeshStandardMaterial({
-          color: hasVertexColor ? 0xffffff : (fallbackColorMap[key] || 0xb5844c),
-          vertexColors: hasVertexColor,
-          roughness: 0.82,
-          metalness: 0.05,
-          flatShading: true,
-          side: THREE.DoubleSide,
-          skinning: !!obj.isSkinnedMesh
-        });
-      }
-    });
-
-    const mixer = new THREE.AnimationMixer(clonedScene);
-    const clips = asset.animations || [];
-    if (clips.length > 0) {
-      const walkClip = clips.find(c => /walk/i.test(c.name)) || clips[0];
-      const action = mixer.clipAction(walkClip);
-      action.reset();
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      action.play();
-      mixer.update(0.016);
-    }
-
-    return { scene: clonedScene, mixer };
-  }
-
-  function preloadGltfModels(THREE, onLoadedCallback) {
-    const LoaderCtor = THREE.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
-    if (!LoaderCtor) {
-      showDebugNotice("❌ کتابخانه GLTFLoader لود نشد", true);
-      return;
-    }
-
-    const loader = new LoaderCtor();
-    const keys = Object.keys(MODEL_URLS);
-    const statusMap = {};
-    keys.forEach(k => (statusMap[k] = "⏳"));
-
-    const renderStatus = () => {
-      const text = keys.map(k => `${k}:${statusMap[k]}`).join(" | ");
-      const hasErr = Object.values(statusMap).some(v => v.startsWith("❌"));
-      showDebugNotice(text, hasErr);
-    };
-
-    renderStatus();
-
-    keys.forEach(key => {
-      const url = MODEL_URLS[key];
-      if (gltfTemplates[key] || gltfLoading[key]) return;
-      gltfLoading[key] = true;
-      loader.load(
-        url,
-        gltf => {
-          gltfLoading[key] = false;
-          gltfTemplates[key] = {
-            scene: gltf.scene,
-            animations: gltf.animations || []
-          };
-          statusMap[key] = "✅";
-          renderStatus();
-          if (typeof onLoadedCallback === "function") {
-            onLoadedCallback(key);
-          }
-        },
-        undefined,
-        err => {
-          gltfLoading[key] = false;
-          const reason = err && err.message ? err.message : "خطا";
-          statusMap[key] = `❌(${reason.slice(0, 18)})`;
-          renderStatus();
-        }
-      );
-    });
-  }
 
   function lpMat(THREE, colorHex, opts = {}) {
     return new THREE.MeshStandardMaterial({
@@ -191,115 +58,93 @@ window.ABADINO_CITIZENS = (() => {
         sack: new THREE.IcosahedronGeometry(1.55, 0),
         amphora: new THREE.CylinderGeometry(0.48, 1.05, 2.7, 7),
         carpetRoll: new THREE.CylinderGeometry(0.76, 0.76, 5.8, 7),
-        saddle: new THREE.BoxGeometry(3.3, 0.85, 3.7),
         cargoPack: new THREE.BoxGeometry(2.2, 3.1, 4.5)
       }
     };
     return shared;
   }
 
-  function createFallbackCapsuleMesh(THREE, colorHex, h = 6, r = 1.6) {
-    const m = new THREE.Mesh(
-      new THREE.CylinderGeometry(r * 0.8, r, h, 6),
-      lpMat(THREE, colorHex)
-    );
-    m.position.y = h * 0.5;
-    return m;
+  function createPersonUnit(THREE, variant = "young") {
+    const colorHex = variant === "woman" ? 0x94362e : (variant === "elder" ? 0x8b7e66 : 0x2a5c63);
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.5, 6.5, 6), lpMat(THREE, colorHex));
+    body.position.y = 3.25;
+    body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 0), lpMat(THREE, 0xd8a47f));
+    head.position.y = 7.4;
+    head.castShadow = true;
+    group.add(body, head);
+    return { mesh: group, type: "human" };
   }
 
-  function createGltfHumanUnit(THREE, variant = "young") {
-    const key = MODEL_URLS[variant] ? variant : "young";
-    const cloned = cloneGltfAsset(THREE, key);
+  function createHorseUnit(THREE, hasRider = true, isGuardRider = false) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.4, 8.2), lpMat(THREE, 0x3b3836));
+    body.position.y = 5.4;
+    body.castShadow = true;
+    group.add(body);
 
-    const root = new THREE.Group();
-    if (cloned && cloned.scene) {
-      cloned.scene.rotation.x = -Math.PI * 0.5;
-      cloned.scene.scale.setScalar(3.35);
-      root.add(cloned.scene);
-    } else {
-      root.add(createFallbackCapsuleMesh(THREE, variant === "woman" ? 0x94362e : 0x2a5c63, 7.5, 1.5));
-    }
+    const legGeo = new THREE.BoxGeometry(0.75, 4.0, 0.75);
+    const legMat = lpMat(THREE, 0x262321);
+    const legs = [];
+    [[-1.0, 2.0, -3.0], [1.0, 2.0, -3.0], [-1.0, 2.0, 3.0], [1.0, 2.0, 3.0]].forEach((p, idx) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(p[0], p[1], p[2]);
+      leg.castShadow = true;
+      group.add(leg);
+      legs.push({ mesh: leg, phase: idx % 2 === 0 ? 0 : Math.PI });
+    });
 
-    return {
-      mesh: root,
-      mixer: cloned ? cloned.mixer : null,
-      type: "human"
-    };
-  }
-
-  function createGltfHorseUnit(THREE, hasRider = true, isGuardRider = false) {
-    const cloned = cloneGltfAsset(THREE, "horse");
-    const root = new THREE.Group();
-
-    if (cloned && cloned.scene) {
-      cloned.scene.rotation.x = -Math.PI * 0.5;
-      cloned.scene.scale.setScalar(6.4);
-      root.add(cloned.scene);
-    } else {
-      root.add(createFallbackCapsuleMesh(THREE, 0x3b3836, 9.5, 2.4));
-    }
-
-    let riderUnit = null;
     if (hasRider) {
-      riderUnit = createGltfHumanUnit(THREE, isGuardRider ? "elder" : "young");
-      riderUnit.mesh.position.set(0, 10.2, 0.2);
-      root.add(riderUnit.mesh);
+      const rider = createPersonUnit(THREE, isGuardRider ? "elder" : "young");
+      rider.mesh.position.set(0, 7.1, 0.2);
+      group.add(rider.mesh);
     }
 
-    return {
-      mesh: root,
-      mixer: cloned ? cloned.mixer : null,
-      riderMixer: riderUnit ? riderUnit.mixer : null,
-      type: "horse"
-    };
+    return { mesh: group, legs, type: "horse" };
   }
 
-  function createGltfCamelUnit(THREE, hasRider = true, hasCargo = true) {
+  function createCamelUnit(THREE, hasRider = true, hasCargo = true) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
-    const cloned = cloneGltfAsset(THREE, "camel");
+    const group = new THREE.Group();
 
-    const root = new THREE.Group();
-    if (cloned && cloned.scene) {
-      cloned.scene.rotation.x = -Math.PI * 0.5;
-      cloned.scene.scale.setScalar(6.6);
-      root.add(cloned.scene);
-    } else {
-      root.add(createFallbackCapsuleMesh(THREE, 0xc99c5d, 11.5, 2.8));
-    }
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.8, 8.6), lpMat(THREE, 0xc99c5d));
+    body.position.y = 6.2;
+    body.castShadow = true;
+    const hump = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1, 0), lpMat(THREE, 0xb8894a));
+    hump.position.set(0, 8.8, 0.2);
+    hump.castShadow = true;
+    group.add(body, hump);
+
+    const legGeo = new THREE.BoxGeometry(0.8, 4.6, 0.8);
+    const legMat = lpMat(THREE, 0x8f6632);
+    const legs = [];
+    [[-1.15, 2.3, -3.2], [1.15, 2.3, -3.2], [-1.15, 2.3, 3.2], [1.15, 2.3, 3.2]].forEach((p, idx) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(p[0], p[1], p[2]);
+      leg.castShadow = true;
+      group.add(leg);
+      legs.push({ mesh: leg, phase: idx % 2 === 0 ? 0 : Math.PI });
+    });
 
     if (hasCargo) {
-      const cargoGroup = new THREE.Group();
-      cargoGroup.position.set(0, 11.2, -0.2);
-      [-2.8, 2.8].forEach(sideX => {
+      [-2.6, 2.6].forEach(sideX => {
         const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat);
         pack.scale.set(0.85, 0.85, 0.85);
-        pack.position.set(sideX, 0, 0);
+        pack.position.set(sideX, 8.6, -0.2);
         pack.castShadow = true;
-        cargoGroup.add(pack);
-
-        const roll = new THREE.Mesh(geos.carpetRoll, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-        roll.rotation.x = Math.PI * 0.5;
-        roll.scale.set(0.72, 0.72, 0.72);
-        roll.position.set(sideX * 0.85, 1.5, 0);
-        cargoGroup.add(roll);
+        group.add(pack);
       });
-      root.add(cargoGroup);
     }
 
-    let riderUnit = null;
     if (hasRider) {
-      riderUnit = createGltfHumanUnit(THREE, "elder");
-      riderUnit.mesh.position.set(0, 13.4, 0.3);
-      root.add(riderUnit.mesh);
+      const rider = createPersonUnit(THREE, "elder");
+      rider.mesh.position.set(0, 9.8, 0.3);
+      group.add(rider.mesh);
     }
 
-    return {
-      mesh: root,
-      mixer: cloned ? cloned.mixer : null,
-      riderMixer: riderUnit ? riderUnit.mixer : null,
-      type: "camel"
-    };
+    return { mesh: group, legs, type: "camel" };
   }
 
   function createWorkerWithCart(THREE) {
@@ -307,7 +152,7 @@ window.ABADINO_CITIZENS = (() => {
     const { mats, geos } = s;
 
     const group = new THREE.Group();
-    const worker = createGltfHumanUnit(THREE, "young");
+    const worker = createPersonUnit(THREE, "young");
     worker.mesh.position.set(0, 0, 11.8);
     group.add(worker.mesh);
 
@@ -389,7 +234,7 @@ window.ABADINO_CITIZENS = (() => {
 
     group.add(cart);
     group.scale.setScalar(1.12);
-    return { mesh: group, workerMixer: worker.mixer, wheels, type: "cart" };
+    return { mesh: group, wheels, type: "cart" };
   }
 
   function spawnCaravan(THREE, startX, dir = 1, size = "large") {
@@ -408,11 +253,11 @@ window.ABADINO_CITIZENS = (() => {
       zCursor -= zGap;
     };
 
-    addUnit(createGltfHorseUnit(THREE, true, true), 0, 32);
+    addUnit(createHorseUnit(THREE, true, true), 0, 32);
 
     const camelCount = size === "large" ? 4 : 2;
     for (let i = 0; i < camelCount; i++) {
-      addUnit(createGltfCamelUnit(THREE, i % 2 === 0, true), i % 2 === 0 ? -8 : 8, 36);
+      addUnit(createCamelUnit(THREE, i % 2 === 0, true), i % 2 === 0 ? -8 : 8, 36);
     }
 
     const cartCount = size === "large" ? 3 : 2;
@@ -420,11 +265,11 @@ window.ABADINO_CITIZENS = (() => {
       addUnit(createWorkerWithCart(THREE), c % 2 === 0 ? -10 : 10, 38);
     }
 
-    addUnit(createGltfHumanUnit(THREE, "elder"), 12, 22);
-    addUnit(createGltfHumanUnit(THREE, "young"), -12, 24);
+    addUnit(createPersonUnit(THREE, "elder"), 12, 22);
+    addUnit(createPersonUnit(THREE, "young"), -12, 24);
     if (size === "large") {
-      addUnit(createGltfHorseUnit(THREE, true, false), 10, 32);
-      addUnit(createGltfHumanUnit(THREE, "woman"), 0, 24);
+      addUnit(createHorseUnit(THREE, true, false), 10, 32);
+      addUnit(createPersonUnit(THREE, "woman"), 0, 24);
     }
 
     caravanGroup.position.set(startX, 0, laneZ);
@@ -444,7 +289,7 @@ window.ABADINO_CITIZENS = (() => {
 
     for (let i = 0; i < count; i++) {
       const variant = variants[Math.floor(Math.random() * variants.length)];
-      const human = createGltfHumanUnit(THREE, variant);
+      const human = createPersonUnit(THREE, variant);
       const wx = startX - dir * i * 11 + (Math.random() - 0.5) * 3;
       const wz = Math.max(-95, Math.min(95, baseZ + (Math.random() - 0.5) * 6));
       const wy = terrainHeightFn(wx, wz) + ROAD_SURFACE_Y;
@@ -464,10 +309,10 @@ window.ABADINO_CITIZENS = (() => {
     caravans = [];
     roadWalkers = [];
 
-    spawnCaravan(THREE, -110, 1, "small");
-    spawnCaravan(THREE, 130, -1, "small");
-    for (let k = 0; k < 10; k++) {
-      spawnRoadWalkers(THREE, -160 + k * 34);
+    spawnCaravan(THREE, -2400, 1, "large");
+    spawnCaravan(THREE, 2400, -1, "large");
+    for (let k = 0; k < 12; k++) {
+      spawnRoadWalkers(THREE, (Math.random() - 0.5) * 76000);
     }
   }
 
@@ -483,10 +328,6 @@ window.ABADINO_CITIZENS = (() => {
     spawnTimer = 38;
     walkerSpawnTimer = 3.5;
     rebuildPopulation(THREE);
-
-    preloadGltfModels(THREE, () => {
-      if (rootGroup && threeRef) rebuildPopulation(threeRef);
-    });
   }
 
   function update(dt, nowSec, opts = {}) {
@@ -519,7 +360,6 @@ window.ABADINO_CITIZENS = (() => {
         continue;
       }
 
-      const animDt = dt * (cv.speed / 12);
       for (let u = 0; u < cv.units.length; u++) {
         const item = cv.units[u];
         const obj = item.obj;
@@ -528,9 +368,11 @@ window.ABADINO_CITIZENS = (() => {
         const worldZ = cv.z - cv.dir * item.localX;
         obj.mesh.position.y = terrainHeightFn(worldX, worldZ) + ROAD_SURFACE_Y;
 
-        if (obj.mixer) obj.mixer.update(animDt);
-        if (obj.riderMixer) obj.riderMixer.update(animDt);
-        if (obj.workerMixer) obj.workerMixer.update(animDt * 1.1);
+        if (obj.legs) {
+          for (let l = 0; l < obj.legs.length; l++) {
+            obj.legs[l].mesh.rotation.x = Math.sin(nowSec * 6 + obj.legs[l].phase) * 0.35;
+          }
+        }
 
         if (obj.type === "cart" && obj.wheels) {
           for (let w = 0; w < obj.wheels.length; w++) {
@@ -545,7 +387,6 @@ window.ABADINO_CITIZENS = (() => {
       rw.x += rw.dir * rw.speed * dt;
       const gy = terrainHeightFn(rw.x, rw.z) + ROAD_SURFACE_Y;
       rw.human.mesh.position.set(rw.x, gy, rw.z);
-      if (rw.human.mixer) rw.human.mixer.update(dt * (rw.speed / 11));
 
       if (Math.abs(rw.x) > 51500) {
         rootGroup.remove(rw.human.mesh);
