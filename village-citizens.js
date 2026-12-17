@@ -1,7 +1,6 @@
 /* =========================================================
-   آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌های Low-Poly، شترها و گاری‌ها (village-citizens.js)
-   - اسب‌های Low-Poly چندتکه و زاویه‌دار الهام‌گرفته از فرم عضلانی تصویر مرجع
-   - حرکت مردم و کاروان‌ها صرفاً روی راه و تراز دقیق روی ارتفاع سطح راه
+   آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌ها و شترهای Low-Poly چندتکه (village-citizens.js)
+   - اسب و شتر هر دو با روش چندتکه و زاویه‌دار buildFacetedProfileGeo
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
@@ -119,53 +118,79 @@ window.ABADINO_CITIZENS = (() => {
     ];
 
     const camelPalette = {
-      main: lpMat(THREE, 0xc99c5d), dark: lpMat(THREE, 0x966e38),
-      light: lpMat(THREE, 0xe0ba82), hoof: lpMat(THREE, 0x3d2e1e)
+      main: lpMat(THREE, 0xcf944d, { roughness: 0.82 }),
+      mid: lpMat(THREE, 0xb67a36, { roughness: 0.84 }),
+      dark: lpMat(THREE, 0x8a5620, { roughness: 0.86 }),
+      light: lpMat(THREE, 0xe2b06f, { roughness: 0.80 }),
+      hoof: lpMat(THREE, 0x3d2412, { roughness: 0.78 })
     };
 
+    // قطعات چندتکه اسب
     const horseRumpGeo = buildFacetedProfileGeo(THREE, [
       [-0.80, 0.16], [-0.52, 0.40], [-0.14, 0.34], [-0.18, -0.22], [-0.56, -0.22], [-0.78, -0.06]
     ], 0.28, 0.08, 0.10);
-
     const horseMidBackGeo = buildFacetedProfileGeo(THREE, [
       [-0.18, 0.34], [0.22, 0.31], [0.26, -0.24], [-0.20, -0.23]
     ], 0.30, 0.085, 0.105);
-
     const horseChestGeo = buildFacetedProfileGeo(THREE, [
       [0.20, 0.32], [0.56, 0.44], [0.76, 0.12], [0.64, -0.24], [0.22, -0.25]
     ], 0.27, 0.08, 0.10);
-
     const horseNeckLowerGeo = buildFacetedProfileGeo(THREE, [
       [-0.16, 0.0], [0.24, -0.10], [0.34, 0.42], [-0.06, 0.42]
     ], 0.15, 0.05, 0.07);
-
     const horseNeckUpperGeo = buildFacetedProfileGeo(THREE, [
       [-0.08, 0.38], [0.32, 0.38], [0.46, 0.74], [0.24, 0.90], [0.02, 0.78]
     ], 0.13, 0.045, 0.065);
-
     const horseManeUpperGeo = buildFacetedProfileGeo(THREE, [
       [-0.06, 0.42], [0.06, 0.78], [0.28, 0.94], [0.36, 0.88], [0.14, 0.74]
     ], 0.055, 0.022, 0.03);
-
     const horseManeLowerGeo = buildFacetedProfileGeo(THREE, [
       [-0.18, 0.20], [-0.08, 0.45], [0.02, 0.45], [-0.08, 0.24]
     ], 0.055, 0.022, 0.03);
-
     const horseSkullGeo = buildFacetedProfileGeo(THREE, [
       [-0.10, 0.20], [0.12, 0.24], [0.22, 0.02], [0.14, -0.18], [-0.08, -0.12]
     ], 0.12, 0.04, 0.055);
-
     const horseMuzzleGeo = buildFacetedProfileGeo(THREE, [
       [0.18, 0.06], [0.44, -0.16], [0.36, -0.34], [0.12, -0.16]
     ], 0.095, 0.035, 0.045);
-
     const horseTailTopGeo = buildFacetedProfileGeo(THREE, [
       [0.0, 0.04], [-0.15, -0.08], [-0.24, -0.44], [-0.12, -0.48], [-0.04, -0.14]
     ], 0.06, 0.025, 0.035);
-
     const horseTailTipGeo = buildFacetedProfileGeo(THREE, [
       [-0.23, -0.42], [-0.13, -0.46], [-0.02, -0.94], [-0.19, -0.86]
     ], 0.055, 0.022, 0.032);
+
+    // قطعات چندتکه و زاویه‌دار شتر (به همان سبک اسب)
+    const camelRumpGeo = buildFacetedProfileGeo(THREE, [
+      [-0.84, 0.10], [-0.50, 0.42], [-0.16, 0.46], [-0.20, -0.26], [-0.62, -0.22], [-0.82, -0.08]
+    ], 0.30, 0.085, 0.105);
+    const camelMidGeo = buildFacetedProfileGeo(THREE, [
+      [-0.22, 0.46], [0.24, 0.34], [0.28, -0.28], [-0.22, -0.26]
+    ], 0.32, 0.09, 0.11);
+    const camelChestGeo = buildFacetedProfileGeo(THREE, [
+      [0.20, 0.36], [0.58, 0.34], [0.76, 0.02], [0.60, -0.28], [0.22, -0.28]
+    ], 0.28, 0.08, 0.10);
+    const camelHumpGeo = buildFacetedProfileGeo(THREE, [
+      [-0.46, 0.34], [-0.16, 0.94], [0.06, 0.92], [0.28, 0.32]
+    ], 0.22, 0.07, 0.09);
+    const camelNeckLowerGeo = buildFacetedProfileGeo(THREE, [
+      [-0.12, -0.08], [0.24, -0.18], [0.48, 0.28], [0.16, 0.40]
+    ], 0.16, 0.05, 0.07);
+    const camelNeckUpperGeo = buildFacetedProfileGeo(THREE, [
+      [0.14, 0.34], [0.46, 0.24], [0.58, 0.88], [0.36, 0.96], [0.24, 0.72]
+    ], 0.13, 0.045, 0.065);
+    const camelSkullGeo = buildFacetedProfileGeo(THREE, [
+      [-0.10, 0.18], [0.12, 0.22], [0.22, 0.02], [0.14, -0.14], [-0.08, -0.10]
+    ], 0.13, 0.04, 0.055);
+    const camelMuzzleGeo = buildFacetedProfileGeo(THREE, [
+      [0.16, 0.08], [0.46, -0.04], [0.42, -0.20], [0.12, -0.14]
+    ], 0.105, 0.035, 0.045);
+    const camelTailTopGeo = buildFacetedProfileGeo(THREE, [
+      [0.0, 0.02], [-0.10, -0.08], [-0.16, -0.36], [-0.06, -0.38]
+    ], 0.045, 0.018, 0.025);
+    const camelTailTipGeo = buildFacetedProfileGeo(THREE, [
+      [-0.16, -0.34], [-0.06, -0.36], [-0.02, -0.68], [-0.14, -0.62]
+    ], 0.042, 0.016, 0.022);
 
     shared = {
       icoGeo: new THREE.IcosahedronGeometry(1, 0),
@@ -222,6 +247,16 @@ window.ABADINO_CITIZENS = (() => {
         horseHoof: new THREE.CylinderGeometry(0.066, 0.088, 0.10, 5),
         horseEar: new THREE.ConeGeometry(0.045, 0.22, 4),
 
+        camelRumpGeo, camelMidGeo, camelChestGeo, camelHumpGeo,
+        camelNeckLowerGeo, camelNeckUpperGeo,
+        camelSkullGeo, camelMuzzleGeo,
+        camelTailTopGeo, camelTailTipGeo,
+        camelThigh: new THREE.CylinderGeometry(0.125, 0.075, 0.42, 5),
+        camelGaskin: new THREE.CylinderGeometry(0.078, 0.052, 0.38, 5),
+        camelCannon: new THREE.CylinderGeometry(0.052, 0.044, 0.36, 5),
+        camelHoof: new THREE.CylinderGeometry(0.075, 0.125, 0.10, 5),
+        camelEar: new THREE.ConeGeometry(0.04, 0.16, 4),
+
         cartBed: new THREE.BoxGeometry(8.8, 0.65, 14.2),
         cartSideRail: new THREE.BoxGeometry(0.42, 2.2, 14.2),
         cartFrontRail: new THREE.BoxGeometry(8.8, 2.2, 0.42),
@@ -246,14 +281,6 @@ window.ABADINO_CITIZENS = (() => {
     return shared;
   }
 
-  function addPolyPart(THREE, parent, x, y, z, sx, sy, sz, material, rx = 0, ry = 0, rz = 0) {
-    const s = initSharedAssets(THREE);
-    const mesh = new THREE.Mesh(s.icoGeo, material);
-    mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
-    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
-    mesh.castShadow = true; parent.add(mesh); return mesh;
-  }
-
   function addEllipsoid(THREE, parent, x, y, z, sx, sy, sz, material, useHeadGeo = false, rz = 0) {
     const s = initSharedAssets(THREE);
     const mesh = new THREE.Mesh(useHeadGeo ? s.sphereHeadGeo : s.sphereGeo, material);
@@ -267,11 +294,6 @@ window.ABADINO_CITIZENS = (() => {
     mesh.position.set(x, y, z);
     if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
     mesh.castShadow = true; parent.add(mesh); return mesh;
-  }
-
-  function addPolyBone(THREE, parent, length, radius, material) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.7, radius, length, 5), material);
-    mesh.position.y = -length / 2; mesh.castShadow = true; parent.add(mesh); return mesh;
   }
 
   function createDetailedHuman(THREE, role = "merchant") {
@@ -464,6 +486,7 @@ window.ABADINO_CITIZENS = (() => {
     return { mesh: root, bodyPivot: horse, baseY: 0.04 * S, neck, head, tail, tailTip, legs, type: "horse" };
   }
 
+  // شتر Low-Poly چندتکه و زاویه‌دار (دقیقاً به سبک اسب جدید)
   function createDetailedCamel(THREE, hasRider = true, hasCargo = true) {
     const s = initSharedAssets(THREE);
     const { mats, geos } = s;
@@ -471,54 +494,83 @@ window.ABADINO_CITIZENS = (() => {
 
     const root = new THREE.Group();
     const camel = new THREE.Group();
-    const S = 7.8; camel.scale.setScalar(S); camel.position.y = 0.08 * S; root.add(camel);
+    const S = 7.8;
+    camel.scale.setScalar(S);
+    camel.position.y = 0.06 * S;
+    root.add(camel);
 
-    addPolyPart(THREE, camel, 0, 1.52, 0, 0.38, 0.50, 0.84, pal.main);
-    addPolyPart(THREE, camel, 0, 1.56, 0.52, 0.36, 0.46, 0.38, pal.light);
-    addPolyPart(THREE, camel, 0, 1.50, -0.52, 0.36, 0.44, 0.40, pal.main);
-    addPolyPart(THREE, camel, 0, 2.05, -0.04, 0.34, 0.46, 0.46, pal.dark);
+    // بدنه ۳تکه + کوهان زاویه‌دار
+    addShared(geos.camelRumpGeo, pal.main, camel, 0, 1.48, 0);
+    addShared(geos.camelMidGeo, pal.mid, camel, 0, 1.48, 0);
+    addShared(geos.camelChestGeo, pal.light, camel, 0, 1.48, 0);
+    addShared(geos.camelHumpGeo, pal.dark, camel, 0, 1.48, 0);
 
-    const neck = new THREE.Group(); neck.position.set(0, 1.62, 0.62); camel.add(neck);
-    addPolyPart(THREE, neck, 0, 0.12, 0.32, 0.22, 0.26, 0.42, pal.main);
-    addPolyPart(THREE, neck, 0, 0.58, 0.52, 0.19, 0.48, 0.22, pal.light);
+    // گردن خمیده ۲تکه
+    const neck = new THREE.Group();
+    neck.position.set(0, 1.50, 0.56);
+    camel.add(neck);
+    addShared(geos.camelNeckLowerGeo, pal.main, neck, 0, 0, 0);
+    addShared(geos.camelNeckUpperGeo, pal.light, neck, 0, 0, 0);
 
-    const head = new THREE.Group(); head.position.set(0, 1.05, 0.56); neck.add(head);
-    addPolyPart(THREE, head, 0, 0, 0.08, 0.22, 0.24, 0.34, pal.main);
-    addPolyPart(THREE, head, 0, -0.06, 0.32, 0.16, 0.14, 0.22, pal.light);
-    addPolyPart(THREE, head, 0.19, 0.07, 0.10, 0.035, 0.05, 0.045, mats.eyeMat);
-    addPolyPart(THREE, head, -0.19, 0.07, 0.10, 0.035, 0.05, 0.045, mats.eyeMat);
+    // سر و پوزه ۲تکه + گوش‌ها
+    const head = new THREE.Group();
+    head.position.set(0, 0.88, 0.44);
+    neck.add(head);
+    addShared(geos.camelSkullGeo, pal.mid, head, 0, 0, 0);
+    addShared(geos.camelMuzzleGeo, pal.light, head, 0, 0, 0);
+    addShared(geos.camelEar, pal.dark, head, 0.08, 0.24, -0.02, -0.12, 0, -0.20);
+    addShared(geos.camelEar, pal.dark, head, -0.08, 0.24, -0.02, -0.12, 0, 0.20);
 
     const carpet = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-    carpet.scale.set(0.28, 0.12, 0.34); carpet.position.set(0, 2.02, -0.04); camel.add(carpet);
+    carpet.scale.set(0.24, 0.10, 0.30); carpet.position.set(0, 2.02, -0.06); camel.add(carpet);
 
     if (hasCargo) {
-      [-0.45, 0.45].forEach(sideX => {
-        const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat); pack.scale.set(0.16, 0.16, 0.16); pack.position.set(sideX, 1.78, -0.05); pack.castShadow = true; camel.add(pack);
-        const roll = new THREE.Mesh(geos.carpetRoll, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]); roll.rotation.x = Math.PI * 0.5; roll.scale.set(0.15, 0.14, 0.15); roll.position.set(sideX * 0.9, 2.08, -0.05); camel.add(roll);
+      [-0.44, 0.44].forEach(sideX => {
+        const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat); pack.scale.set(0.15, 0.15, 0.15); pack.position.set(sideX, 1.78, -0.08); pack.castShadow = true; camel.add(pack);
+        const roll = new THREE.Mesh(geos.carpetRoll, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]); roll.rotation.x = Math.PI * 0.5; roll.scale.set(0.14, 0.13, 0.14); roll.position.set(sideX * 0.9, 2.06, -0.08); camel.add(roll);
       });
-      const lantern = new THREE.Mesh(geos.lantern, mats.lanternGlowMat); lantern.scale.setScalar(0.16); lantern.position.set(0, 1.42, 0.88); camel.add(lantern);
+      const lantern = new THREE.Mesh(geos.lantern, mats.lanternGlowMat); lantern.scale.setScalar(0.15); lantern.position.set(0, 1.38, 0.86); camel.add(lantern);
     }
 
+    // ۴ پای ۳مفصله (ران، ساق، قلم و کف پای پهن و تیره)
     const legs = [];
-    [[0.21, 1.28, 0.48], [-0.21, 1.28, 0.48], [0.21, 1.28, -0.50], [-0.21, 1.28, -0.50]].forEach((p, i) => {
-      const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); camel.add(hipPivot);
-      addPolyBone(THREE, hipPivot, 0.64, 0.12, pal.main);
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.62, 0); hipPivot.add(kneePivot);
-      addPolyBone(THREE, kneePivot, 0.62, 0.065, pal.light);
-      addPolyPart(THREE, kneePivot, 0, -0.64, 0, 0.13, 0.08, 0.14, pal.hoof);
-      legs.push({ hipPivot, kneePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
+    [[0.20, 1.24, 0.48], [-0.20, 1.24, 0.48], [0.20, 1.24, -0.52], [-0.20, 1.24, -0.52]].forEach((p, i) => {
+      const hipPivot = new THREE.Group();
+      hipPivot.position.set(p[0], p[1], p[2]);
+      camel.add(hipPivot);
+      addShared(geos.camelThigh, i < 2 ? pal.main : pal.mid, hipPivot, 0, -0.21, 0);
+
+      const kneePivot = new THREE.Group();
+      kneePivot.position.set(0, -0.42, 0);
+      hipPivot.add(kneePivot);
+      addShared(geos.camelGaskin, pal.light, kneePivot, 0, -0.19, 0);
+
+      const anklePivot = new THREE.Group();
+      anklePivot.position.set(0, -0.38, 0);
+      kneePivot.add(anklePivot);
+      addShared(geos.camelCannon, pal.mid, anklePivot, 0, -0.18, 0);
+      addShared(geos.camelHoof, pal.hoof, anklePivot, 0, -0.39, 0.02);
+
+      legs.push({ hipPivot, kneePivot, anklePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
     });
 
-    const tail = new THREE.Group(); tail.position.set(0, 1.72, -0.82); camel.add(tail);
-    addPolyPart(THREE, tail, 0, -0.28, -0.08, 0.08, 0.32, 0.08, pal.dark);
+    // دم ۲تکه
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.56, -0.82);
+    camel.add(tail);
+    addShared(geos.camelTailTopGeo, pal.dark, tail, 0, 0, 0);
+    const tailTip = new THREE.Group();
+    tailTip.position.set(0, -0.36, -0.14);
+    tail.add(tailTip);
+    addShared(geos.camelTailTipGeo, pal.hoof, tailTip, 0, 0.36, 0.14);
 
     if (hasRider) {
       const rider = createDetailedHuman(THREE, "rider");
-      rider.mesh.position.set(0, 11.2, -0.05);
+      rider.mesh.position.set(0, 11.4, -0.06);
       root.add(rider.mesh);
     }
 
-    return { mesh: root, bodyPivot: camel, baseY: 0.08 * S, neck, head, tail, legs, type: "camel" };
+    return { mesh: root, bodyPivot: camel, baseY: 0.06 * S, neck, head, tail, tailTip, legs, type: "camel" };
   }
 
   function createWorkerWithCart(THREE) {
