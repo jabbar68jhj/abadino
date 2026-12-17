@@ -1,6 +1,6 @@
 /* =========================================================
-   آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌ها (village-engine.js)
-   - راه‌های دقیقاً مشابه کاریز: رویه صاف خاکی-عسلی، نوار قهوه‌ای برجسته در دو طرف و آجرک‌های ریز
+   آبادینو | موتور مکمل سازه‌ها، بافت‌ها و راه‌های هوشمند (village-engine.js)
+   - نوارهای قهوه‌ای برجسته به‌صورت خودکار فقط در لبه‌های آزاد راه قرار می‌گیرند
    ========================================================= */
 
 window.ABADINO_VILLAGE_ENGINE = (() => {
@@ -84,7 +84,29 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  // بافت رویه راه: صاف، خاکی-عسلی گرم با آجرک‌های ریز روشن و سایه ظریف
+  // تشخیص همسایه‌های راه در ۴ جهت (شمال، جنوب، شرق، غرب) برای حذف نوارهای میانی
+  function getRoadNeighbors(x, z, tilesW, tilesD) {
+    const hw = (tilesW * GRID_SIZE) * 0.5;
+    const hd = (tilesD * GRID_SIZE) * 0.5;
+    const list = getSavedBuildings().filter(b => isRoadType(b.type));
+
+    const hasRoadAt = (tx, tz) => {
+      if (Math.abs(tz) < MAIN_ROAD_HALF_W - 1) return true;
+      return list.some(r => {
+        const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+        const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+        return Math.abs(tx - r.x) < rw - 1 && Math.abs(tz - r.z) < rd - 1;
+      });
+    };
+
+    return {
+      n: hasRoadAt(x, z - hd - 6),
+      s: hasRoadAt(x, z + hd + 6),
+      e: hasRoadAt(x + hw + 6, z),
+      w: hasRoadAt(x - hw - 6, z)
+    };
+  }
+
   function createRoadTileCanvas() {
     const c = document.createElement("canvas");
     c.width = 128; c.height = 128;
@@ -306,8 +328,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return g;
   }
 
-  // راه تکی (۱×۱) و جاده کاروان‌رو (۶×۶) با نوار قهوه‌ای برجسته در دو طرف (دقیقاً سبک کاریز)
-  function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1) {
+  // راه هوشمند: نوار قهوه‌ای برجسته فقط در لبه‌هایی ساخته می‌شود که به راه دیگری وصل نباشند
+  function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.6;
@@ -330,13 +352,31 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     slab.castShadow = !isPreview;
     buildingGroup.add(slab);
 
-    // نوار قهوه‌ای برجسته‌تر از کف راه در دو طرف
+    const nb = (!isPreview && posX !== null && posZ !== null)
+      ? getRoadNeighbors(posX, posZ, tilesW, tilesD)
+      : { n: false, s: false, e: false, w: false };
+
     const curbW = 2.8, curbH = 1.4;
-    const curbTop = new THREE.Mesh(new THREE.BoxGeometry(w, curbH, curbW), curbMat);
-    curbTop.position.set(0, h + curbH * 0.5, -(d * 0.5 - curbW * 0.5));
-    const curbBot = new THREE.Mesh(new THREE.BoxGeometry(w, curbH, curbW), curbMat);
-    curbBot.position.set(0, h + curbH * 0.5, (d * 0.5 - curbW * 0.5));
-    buildingGroup.add(curbTop, curbBot);
+    if (!nb.n) {
+      const cN = new THREE.Mesh(new THREE.BoxGeometry(w, curbH, curbW), curbMat);
+      cN.position.set(0, h + curbH * 0.5, -(d * 0.5 - curbW * 0.5));
+      buildingGroup.add(cN);
+    }
+    if (!nb.s) {
+      const cS = new THREE.Mesh(new THREE.BoxGeometry(w, curbH, curbW), curbMat);
+      cS.position.set(0, h + curbH * 0.5, (d * 0.5 - curbW * 0.5));
+      buildingGroup.add(cS);
+    }
+    if (!nb.e) {
+      const cE = new THREE.Mesh(new THREE.BoxGeometry(curbW, curbH, d), curbMat);
+      cE.position.set((w * 0.5 - curbW * 0.5), h + curbH * 0.5, 0);
+      buildingGroup.add(cE);
+    }
+    if (!nb.w) {
+      const cW = new THREE.Mesh(new THREE.BoxGeometry(curbW, curbH, d), curbMat);
+      cW.position.set(-(w * 0.5 - curbW * 0.5), h + curbH * 0.5, 0);
+      buildingGroup.add(cW);
+    }
 
     if (!isPreview && tilesW === 1 && tilesD === 1) {
       const chipMat = new THREE.MeshStandardMaterial({ color: 0xf2d9aa, roughness: 0.9 });
@@ -620,16 +660,15 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  function createBuildingMeshByType(THREE, type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, animatedFlagsOut = null) {
+  function createBuildingMeshByType(THREE, type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, animatedFlagsOut = null, posX = null, posZ = null) {
     if (type === "darol_hokomeh") return createDarolHokomehMesh(THREE, level, isPreview, tilesW || 16, tilesD || 16, skipFlagAnim, animatedFlagsOut);
     if (type === "house") return createMudHouseMesh(THREE, level, isPreview, tilesW || 2, tilesD || 2);
     if (type === "noble_house") return createNobleHouseMesh(THREE, level, isPreview, tilesW || 4, tilesD || 2);
-    if (type === "road_small") return createRoadMesh(THREE, "road_small", isPreview, 1, 1);
-    if (type === "road_big") return createRoadMesh(THREE, "road_big", isPreview, 6, 6);
+    if (type === "road_small") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ);
+    if (type === "road_big") return createRoadMesh(THREE, "road_big", isPreview, 6, 6, posX, posZ);
     return null;
   }
 
-  // راه اصلی ۶ کاشی با دو نوار قهوه‌ای برجسته در دو طرف (ارتفاع بیشتر از کف راه)
   function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn) {
     if (!scene) return;
     const roadLen = 100000;
@@ -649,7 +688,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     slab.receiveShadow = true;
     roadGroup.add(slab);
 
-    // دو نوار قهوه‌ای برجسته در لبه شمالی و جنوبی راه اصلی
     const curbW = 4.2, curbH = 1.8;
     const northCurb = new THREE.Mesh(new THREE.BoxGeometry(roadLen, curbH, curbW), curbMat);
     northCurb.position.set(0, h + curbH * 0.5, -(roadW * 0.5 - curbW * 0.5));
