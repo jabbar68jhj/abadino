@@ -1,8 +1,7 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی و جانمایی (village.js)
-   - قفل دوربین در دورترین حالت + دسترسی کامل به کوهپایه و اول جنگل هنگام زوم
-   - رنگ محیط طلایی-خاکی متعادل
-   - ادامه پخش آهنگ بی‌کلام (#bgm-audio) در داخل بازی
+   - میدان مرکزی (۳۲×۳۲) در مرکز (0,0) با تقسیم خودکار جاده اصلی
+   - دارالحکومه (۲۰×۲۰) چسبیده به شمال جاده دور میدان
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -26,8 +25,12 @@ window.ABADINO_VILLAGE = (() => {
 
   const GRID_SIZE = 36;
   const MAIN_ROAD_HALF_W = 108;
+  const PLAZA_RADIUS = 16 * GRID_SIZE; // 576 (قطر 32 مربع)
+  const PLAZA_RING_OUTER_R = PLAZA_RADIUS + 3 * GRID_SIZE; // 684
+  const PLAZA_FIXED_X = 0;
+  const PLAZA_FIXED_Z = 0;
   const DAROL_FIXED_X = 0;
-  const DAROL_FIXED_Z = -(MAIN_ROAD_HALF_W + 8 * GRID_SIZE);
+  const DAROL_FIXED_Z = -(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // -1044 (چسبیده به شمال جاده دور میدان)
 
   let habitableHalfSize = 4500;
   let villageBuiltRadius = 0;
@@ -98,6 +101,9 @@ window.ABADINO_VILLAGE = (() => {
     if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
 
     const list = loadSavedPlacedBuildings();
+    const hasPlaza = list.some(b => b.type === "central_plaza" && (!ignoreId || b.id !== ignoreId));
+    if (hasPlaza && Math.hypot(x, z) < PLAZA_RING_OUTER_R + Math.max(halfW, halfD) - 1.5) return false;
+
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
       const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
@@ -130,7 +136,6 @@ window.ABADINO_VILLAGE = (() => {
     return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
   }
 
-  // قفل کامل در دورترین حالت + دسترسی کامل به کل کوهپایه و اول جنگل هنگام زوم
   function clampTargetToZoomBounds() {
     const t = getTerrain();
     const cx = t ? t.VALLEY_CENTER_X : 0;
@@ -139,10 +144,7 @@ window.ABADINO_VILLAGE = (() => {
     const outRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(1, maxDist - 1200)));
 
     if (outRatio >= 0.96) {
-      desiredTargetX = cx;
-      desiredTargetZ = cz;
-      panVelX = 0;
-      panVelZ = 0;
+      desiredTargetX = cx; desiredTargetZ = cz; panVelX = 0; panVelZ = 0;
       return;
     }
 
@@ -186,7 +188,8 @@ window.ABADINO_VILLAGE = (() => {
       const mesh = createMesh(type, level, false, null, null, true, null, null);
       if (mesh) offScene.add(mesh);
       const offCam = new THREE_LIB.PerspectiveCamera(40, 220 / 160, 5, 5000);
-      if (type === "darol_hokomeh") { offCam.position.set(500, 460, 580); offCam.lookAt(0, 48, 0); }
+      if (type === "central_plaza") { offCam.position.set(780, 760, 820); offCam.lookAt(0, 18, 0); }
+      else if (type === "darol_hokomeh") { offCam.position.set(620, 540, 680); offCam.lookAt(0, 56, 0); }
       else if (type === "noble_house") { offCam.position.set(135, 110, 150); offCam.lookAt(0, 18, 0); }
       else if (type === "road_big") { offCam.position.set(180, 190, 200); offCam.lookAt(0, 0, 0); }
       else if (type === "road_small") { offCam.position.set(42, 46, 48); offCam.lookAt(0, 0, 0); }
@@ -209,6 +212,12 @@ window.ABADINO_VILLAGE = (() => {
   }
   function clearAllPlacedMeshes() { if (scene) placedMeshes.forEach(m => scene.remove(m)); placedMeshes = []; animatedFlags = []; activeWorkSites = []; }
 
+  function rebuildMainRoad() {
+    if (!scene || !THREE_LIB || !eng()) return;
+    const hasPlaza = loadSavedPlacedBuildings().some(b => b.type === "central_plaza");
+    eng().buildTiledMainRoad(THREE_LIB, scene, (rx, ry) => eng().getDirtRoadTexture(THREE_LIB, rx, ry), hasPlaza);
+  }
+
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
     const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z);
@@ -226,7 +235,13 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(mesh); placedMeshes.push(mesh);
   }
 
-  function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); }
+  function restorePlacedBuildings() {
+    clearAllPlacedMeshes();
+    const list = loadSavedPlacedBuildings();
+    villageBuildings = list.slice();
+    list.forEach(spawnBuildingInScene);
+    rebuildMainRoad();
+  }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
     const list = loadSavedPlacedBuildings().slice();
@@ -252,7 +267,7 @@ window.ABADINO_VILLAGE = (() => {
   function removeBuildingById(buildingId) { savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId)); restorePlacedBuildings(); return true; }
 
   function startMovingExistingBuilding(bld) {
-    if (!bld || bld.type === "darol_hokomeh") return false;
+    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza") return false;
     return startBuildingPlacement({
       type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2,
       level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true,
@@ -262,8 +277,10 @@ window.ABADINO_VILLAGE = (() => {
 
   function updatePlacementPreviewPos(rawX, rawZ) {
     if (!placementState || !placementState.mesh) return;
-    const snappedX = placementState.isFixed ? DAROL_FIXED_X : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
-    const snappedZ = placementState.isFixed ? DAROL_FIXED_Z : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
+    const isPlaza = placementState.def.type === "central_plaza";
+    const isDarol = placementState.def.type === "darol_hokomeh";
+    const snappedX = placementState.isFixed ? (isPlaza ? PLAZA_FIXED_X : DAROL_FIXED_X) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
+    const snappedZ = placementState.isFixed ? (isPlaza ? PLAZA_FIXED_Z : (isDarol ? DAROL_FIXED_Z : 0)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
     const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null);
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     placementState.mesh.position.set(snappedX, getTerrainHeightSafe(snappedX, snappedZ), snappedZ);
@@ -311,17 +328,19 @@ window.ABADINO_VILLAGE = (() => {
   function startBuildingPlacement(buildingDef, onConfirm, onCancel) {
     if (!scene || !THREE_LIB) return false;
     cancelBuildingPlacement();
-    const isDarol = buildingDef.type === "darol_hokomeh", isRoad = isRoadType(buildingDef.type);
-    const tw = buildingDef.tilesW || (isDarol ? 16 : (buildingDef.type === "noble_house" ? 4 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2))));
-    const td = buildingDef.tilesD || (isDarol ? 16 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2)));
-    const isFixed = Boolean(buildingDef.fixedPosition || isDarol);
+    const isPlaza = buildingDef.type === "central_plaza";
+    const isDarol = buildingDef.type === "darol_hokomeh";
+    const isRoad = isRoadType(buildingDef.type);
+    const tw = buildingDef.tilesW || (isPlaza ? 32 : (isDarol ? 20 : (buildingDef.type === "noble_house" ? 4 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2)))));
+    const td = buildingDef.tilesD || (isPlaza ? 32 : (isDarol ? 20 : (buildingDef.type === "road_big" ? 6 : (isRoad ? 1 : 2))));
+    const isFixed = Boolean(buildingDef.fixedPosition || isPlaza || isDarol);
     const mesh = createMesh(buildingDef.type, buildingDef.level || 1, true, tw, td, false, null, null);
     if (!mesh) return false;
     scene.add(mesh);
-    const startX = isFixed ? DAROL_FIXED_X : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 360, tw);
-    const startZ = isFixed ? DAROL_FIXED_Z : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
+    const startX = isFixed ? (isPlaza ? PLAZA_FIXED_X : DAROL_FIXED_X) : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 820, tw);
+    const startZ = isFixed ? (isPlaza ? PLAZA_FIXED_Z : DAROL_FIXED_Z) : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
     desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, isFixed ? 1550 : (isRoad ? 760 : 680));
+    targetCamDist = Math.min(targetCamDist, isPlaza ? 2400 : (isDarol ? 1850 : (isRoad ? 760 : 680)));
     placementState = { def: buildingDef, isFixed, isRoad, roadStart: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
     updatePlacementPreviewPos(startX, startZ);
@@ -340,9 +359,7 @@ window.ABADINO_VILLAGE = (() => {
     };
     if (!isReloc && !isRoad) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
     let list = loadSavedPlacedBuildings().slice();
-    if (isReloc && def.originalId) {
-      list = list.filter(b => b.id !== def.originalId);
-    }
+    if (isReloc && def.originalId) list = list.filter(b => b.id !== def.originalId);
     list.push(newBld);
     savePlacedBuildingsList(list);
     restorePlacedBuildings();
@@ -498,7 +515,6 @@ window.ABADINO_VILLAGE = (() => {
 
     applyGraphicsQuality(graphicsQuality);
     if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
-    eng()?.buildTiledMainRoad?.(THREE, scene, (rx, ry) => eng().getDirtRoadTexture(THREE, rx, ry));
 
     if (window.ABADINO_WILDLIFE) {
       try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
@@ -702,7 +718,7 @@ window.ABADINO_VILLAGE = (() => {
     registerBuilding(id, type, x, z) { const idx = villageBuildings.findIndex(b => b.id === id); const item = { id, type, x, z }; if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item); },
     setBuildings(list) {
       villageBuildings = Array.isArray(list) ? list.slice() : [];
-      if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); }
+      if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); rebuildMainRoad(); }
     },
     playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
     setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
