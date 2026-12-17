@@ -455,4 +455,3 @@ window.ABADINO_TERRAIN = (() => {
     isPointBuildable, getTerrainHeight, buildScene, update
   };
 })();
-
