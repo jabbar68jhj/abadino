@@ -2,11 +2,11 @@
   "name": "abadino",
   "version": "1.0.0",
   "dependencies": {
-    "@capacitor/core": "^6.0.0",
-    "@capacitor-firebase/authentication": "^6.0.0"
+    "@capacitor/core": "6.0.0",
+    "@capacitor-firebase/authentication": "6.0.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/cli": "^6.0.0"
+    "@capacitor/android": "6.0.0",
+    "@capacitor/cli": "6.0.0"
   }
 }
