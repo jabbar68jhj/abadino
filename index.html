@@ -436,7 +436,10 @@
       }, 420);
     }
 
-    if (/Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) document.getElementById("webview-banner").classList.remove("hidden");
+    const isCapacitorNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if (!isCapacitorNative() && /Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) {
+      document.getElementById("webview-banner").classList.remove("hidden");
+    }
     if (window.ABADINO_VISUALS) window.ABADINO_VISUALS.initAmbientBackground(() => settings);
 
     const bgmAudio = document.getElementById("bgm-audio"), narratorAudio = document.getElementById("narrator-audio"), storyAudio = document.getElementById("story-audio"), audioLoadingToast = document.getElementById("audio-loading-toast");
@@ -744,8 +747,23 @@
       playUiChime(523, 0.1);
       if (!fbAuth) { showStatus(authStatus, "در حال اتصال به سرور گوگل...", true); await initFirebase(); return; }
       btnGoogleLogin.disabled = true; showStatus(authStatus, "در حال اتصال به حساب گوگل...", false);
-      try { await fbMods.signInWithPopup(fbAuth, fbProvider); }
-      catch (err) { showStatus(authStatus, err.code === "auth/popup-closed-by-user" ? "پنجره ورود گوگل بسته شد." : "خطا در ورود با گوگل. فیلترشکن و کروم را بررسی کنید.", true); btnGoogleLogin.disabled = false; }
+      try {
+        if (isCapacitorNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication) {
+          const result = await window.Capacitor.Plugins.FirebaseAuthentication.signInWithGoogle();
+          const idToken = result && result.credential && result.credential.idToken;
+          if (!idToken) throw new Error("توکن گوگل دریافت نشد.");
+          const credential = fbMods.GoogleAuthProvider.credential(idToken);
+          await fbMods.signInWithCredential(fbAuth, credential);
+        } else {
+          await fbMods.signInWithPopup(fbAuth, fbProvider);
+        }
+      } catch (err) {
+        const msg = err && err.code === "auth/popup-closed-by-user"
+          ? "پنجره ورود گوگل بسته شد."
+          : "خطا در ورود با گوگل: " + ((err && err.message) ? err.message : "فیلترشکن و اتصال اینترنت را بررسی کنید.");
+        showStatus(authStatus, msg, true);
+        btnGoogleLogin.disabled = false;
+      }
     });
 
     function ensureVillageReady() {
@@ -863,35 +881,3 @@
       closeModalSmooth(logoutModal);
     });
     document.getElementById("btn-close-logout-modal").addEventListener("click", () => {
-      playUiChime(440, 0.09);
-      closeModalSmooth(logoutModal);
-    });
-    document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
-      playUiChime(392, 0.12);
-      closeModalSmooth(logoutModal, async () => {
-        try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
-        try { if (fbAuth && fbMods.signOut) await fbMods.signOut(fbAuth); } catch (e) {}
-        showScreen("auth");
-      });
-    });
-
-    document.getElementById("btn-reset-test").addEventListener("click", async () => {
-      try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
-      if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.resetAccountProgress) {
-        window.ABADINO_VILLAGE_HUD.resetAccountProgress();
-      }
-      if (!currentUser || !fbDb) {
-        alert("اکانت تست از حافظه گوشی پاک شد.");
-        return;
-      }
-      try {
-        await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid));
-        currentPlayerData = null;
-        alert("اکانت تست شما با موفقیت پاک شد!");
-      } catch (e) {
-        alert("خطا در پاک کردن اکانت تست.");
-      }
-    });
-  </script>
-</body>
-</html>
