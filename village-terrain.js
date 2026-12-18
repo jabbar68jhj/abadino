@@ -1,6 +1,7 @@
 /* =========================================================
-   آبادینو | ماژول مستقل زمین و سیستم خشکسالی (village-terrain.js)
-   - رنگ شطرنجی دقیق (#a37e3f / #967237) و حذف شطرنجی از روی کوه‌ها
+   آبادینو | ماژول مستقل زمین، کوهپایه قهوه‌ای و سیستم خشکسالی (village-terrain.js)
+   - رنگ شطرنجی دقیق (#a37e3f / #967237) روی زمین اصلی و تفکیک واضح کوهپایه قهوه‌ای
+   - حذف کامل نوار سفید کوهپایه و محاسبه دقیق ارتفاع مثلث‌های رندرشده برای رفع فرورفتن سازه‌ها
    - سیستم خشکسالی: قطع کامل بارش و خشک شدن تدریجی آب رودخانه
    ========================================================= */
 
@@ -11,10 +12,17 @@ window.ABADINO_TERRAIN = (() => {
   const SOUTH_RIVER_Z = 50000;
   const PLAYABLE_HALF_X = 50000;
 
+  // مرزهای دقیق کوهپایه قهوه‌ای (جدا از زمین اصلی) و نوار مجاز مادرچاه
+  const FOOTHILL_START_Z = -34000;
+  const FOOTHILL_MOTHER_WELL_MAX_Z = -35200; // بلافاصله بعد از مرز زمین اصلی داخل کوهپایه قهوه‌ای
+  const FOOTHILL_MOTHER_WELL_MIN_Z = -39600; // اجازه ندادن به ساخت مادرچاه خیلی بالاتر روی کوه
+  const FOOTHILL_MAX_BUILD_Z = -41500;       // سقف ساخت‌وساز داخل کوهپایه (قبل از صخره‌های تند کوه)
+
   const TERRAIN_SIZE = 200000;
   const TERRAIN_SEGS = 240;
 
   let terrainMesh = null;
+  let terrainHeightGrid = null;
   let waterMesh = null;
   let waterShimmerMesh = null;
   let rainPoints = null;
@@ -34,16 +42,28 @@ window.ABADINO_TERRAIN = (() => {
   let droughtTimer = 420; // شروع اولین خشکسالی پس از ۷ دقیقه
   let droughtFactor = 0;
 
+  // کش تنظیمات و رنگ‌های آماده برای حذف تخصیص حافظه در هر فریم (افزایش FPS)
+  let cachedRealDayNight = false;
+  let lastSettingsCheckMs = 0;
+  let tmpSkyCol = null;
+  let tmpOvercastCol = null;
+  let tmpDroughtCol = null;
+  let tmpLightningCol = null;
+
   function isDroughtActive() { return droughtActive; }
   function getDroughtInfo() {
     return { active: droughtActive, remainingSec: Math.max(0, Math.ceil(droughtTimer)), factor: droughtFactor };
   }
 
   function isRealDayNightEnabled() {
+    const now = performance.now();
+    if (now - lastSettingsCheckMs < 1500) return cachedRealDayNight;
+    lastSettingsCheckMs = now;
     try {
       const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
-      return Boolean(s && s.realDayNight);
-    } catch (e) { return false; }
+      cachedRealDayNight = Boolean(s && s.realDayNight);
+    } catch (e) { cachedRealDayNight = false; }
+    return cachedRealDayNight;
   }
 
   function hash2(x, y) {
@@ -92,17 +112,44 @@ window.ABADINO_TERRAIN = (() => {
     return Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
   }
 
+  function getFoothillBounds() {
+    return {
+      startZ: FOOTHILL_START_Z,
+      motherWellMaxZ: FOOTHILL_MOTHER_WELL_MAX_Z,
+      motherWellMinZ: FOOTHILL_MOTHER_WELL_MIN_Z,
+      maxBuildZ: FOOTHILL_MAX_BUILD_Z
+    };
+  }
+
+  // آیا نقطه دقیقاً در محدوده کوهپایه قهوه‌ای (جدا از زمین اصلی) قرار دارد؟
+  function isInFoothillZone(x, z) {
+    if (x < -PLAYABLE_HALF_X + 500 || x > PLAYABLE_HALF_X - 500) return false;
+    return z <= FOOTHILL_START_Z - 180 && z >= FOOTHILL_MAX_BUILD_Z;
+  }
+
+  // آیا نقطه در نوار مجاز ساخت مادرچاه (کوهپایه قهوه‌ای، درست بعد از مرز زمین و نه خیلی بالاتر) است؟
+  function isMotherWellZone(x, z) {
+    if (x < -PLAYABLE_HALF_X + 500 || x > PLAYABLE_HALF_X - 500) return false;
+    return z <= FOOTHILL_MOTHER_WELL_MAX_Z && z >= FOOTHILL_MOTHER_WELL_MIN_Z;
+  }
+
+  // آیا نقطه در زمین اصلی دشت (پایین‌تر از مرز کوهپایه) قرار دارد؟
+  function isInMainPlainZone(x, z) {
+    if (Math.abs(z) < 108) return false;
+    return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z > FOOTHILL_START_Z && z <= 46500;
+  }
+
   function isPointBuildable(x, z) {
     if (Math.abs(z) < 108) return false;
-    return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= -46000 && z <= 46500;
+    return x >= -PLAYABLE_HALF_X + 500 && x <= PLAYABLE_HALF_X - 500 && z >= FOOTHILL_MAX_BUILD_Z && z <= 46500;
   }
 
   function getTerrainHeight(x, z) {
     let h = 0;
-    const foothillStartZ = -34000, foothillPeakZ = -52000;
+    const foothillStartZ = FOOTHILL_START_Z, foothillPeakZ = -52000;
     if (z < foothillStartZ && z > -64000) {
       const slopeT = smoothstep(foothillStartZ, foothillPeakZ, z) * (1 - smoothstep(-57000, -64000, z));
-      h += Math.pow(slopeT, 1.55) * 950 * (0.65 + fbm(x * 0.00014, z * 0.00014, 3) * 0.7);
+      h += Math.pow(slopeT, 1.55) * 920 * (0.72 + fbm(x * 0.00014, z * 0.00014, 3) * 0.56);
     }
 
     const rows = [
@@ -134,6 +181,68 @@ window.ABADINO_TERRAIN = (() => {
     const edgeDist = Math.max(Math.abs(x - VALLEY_CENTER_X), Math.abs(z - VALLEY_CENTER_Z));
     const edgeBlend = smoothstep(TERRAIN_SIZE * 0.44, TERRAIN_SIZE * 0.495, edgeDist);
     return h * (1 - edgeBlend) + (-18) * edgeBlend;
+  }
+
+  // محاسبه دقیق ارتفاع روی مثلث‌های واقعی مش زمین (رفع کامل باگ فرورفتن سازه‌ها در شیب کوهپایه)
+  function getRenderedTerrainHeight(x, z) {
+    if (!terrainHeightGrid) return getTerrainHeight(x, z);
+    const half = TERRAIN_SIZE * 0.5;
+    const cellSize = TERRAIN_SIZE / TERRAIN_SEGS;
+    const gx = (x - VALLEY_CENTER_X + half) / cellSize;
+    const gz = (z - VALLEY_CENTER_Z + half) / cellSize;
+    if (gx < 0 || gz < 0 || gx >= TERRAIN_SEGS || gz >= TERRAIN_SEGS) {
+      return getTerrainHeight(x, z);
+    }
+
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const fx = gx - ix;
+    const fz = gz - iz;
+    const stride = TERRAIN_SEGS + 1;
+
+    const ya = terrainHeightGrid[iz * stride + ix];
+    const yb = terrainHeightGrid[(iz + 1) * stride + ix];
+    const yc = terrainHeightGrid[(iz + 1) * stride + (ix + 1)];
+    const yd = terrainHeightGrid[iz * stride + (ix + 1)];
+
+    // مطابق با مثلث‌بندی دقیق PlaneGeometry در Three.js: (a, b, d) و (b, c, d)
+    if (fx + fz <= 1) {
+      return ya + (yd - ya) * fx + (yb - ya) * fz;
+    }
+    return yc + (yb - yc) * (1 - fx) + (yd - yc) * (1 - fz);
+  }
+
+  // محاسبه اطلاعات کامل استقرار سازه روی شیب (حداکثر ارتفاع برای جلوگیری از فرورفتن، عمق پی، و زاویه شیب)
+  function getTerrainPlacementData(x, z, halfW = 18, halfD = 18) {
+    const hw = Math.max(6, Number(halfW) || 18);
+    const hd = Math.max(6, Number(halfD) || 18);
+    const centerY = getRenderedTerrainHeight(x, z);
+    const yNW = getRenderedTerrainHeight(x - hw, z - hd);
+    const yNE = getRenderedTerrainHeight(x + hw, z - hd);
+    const ySW = getRenderedTerrainHeight(x - hw, z + hd);
+    const ySE = getRenderedTerrainHeight(x + hw, z + hd);
+    const yN = getRenderedTerrainHeight(x, z - hd);
+    const yS = getRenderedTerrainHeight(x, z + hd);
+    const yW = getRenderedTerrainHeight(x - hw, z);
+    const yE = getRenderedTerrainHeight(x + hw, z);
+
+    const maxY = Math.max(centerY, yNW, yNE, ySW, ySE, yN, yS, yW, yE);
+    const minY = Math.min(centerY, yNW, yNE, ySW, ySE, yN, yS, yW, yE);
+    const avgY = (centerY + yNW + yNE + ySW + ySE) / 5;
+    const slopeX = Math.atan2(yE - yW, hw * 2);
+    const slopeZ = Math.atan2(yS - yN, hd * 2);
+    const drop = Math.max(0, maxY - minY);
+
+    return {
+      centerY,
+      minY,
+      maxY,
+      avgY,
+      slopeX,
+      slopeZ,
+      drop,
+      skirtHeight: drop > 0.5 ? drop + 6 : 0
+    };
   }
 
   function freezeStatic(obj) { obj.matrixAutoUpdate = false; obj.updateMatrix(); }
@@ -223,7 +332,7 @@ window.ABADINO_TERRAIN = (() => {
     const oakCount = 7500, oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2f661e", "#4e8f30", "#18380e"), roughness: 0.82, flatShading: true });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount), oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount), oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
     for (let i = 0; i < oakCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 200 + Math.pow(Math.random(), 0.85) * getSouthForestDepth(tx), ty = getTerrainHeight(tx, tz), sc = 0.9 + Math.random() * 1.65, rot = Math.random() * Math.PI * 2;
+      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 200 + Math.pow(Math.random(), 0.85) * getSouthForestDepth(tx), ty = getRenderedTerrainHeight(tx, tz), sc = 0.9 + Math.random() * 1.65, rot = Math.random() * Math.PI * 2;
       dummy.position.set(tx, ty + 21 * sc, tz); dummy.rotation.set(0, rot, 0); dummy.scale.set(sc, sc, sc); dummy.updateMatrix(); oakTrunks.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx, ty + 56 * sc, tz); dummy.scale.set(sc * 1.2, sc * 0.94, sc * 1.14); dummy.updateMatrix(); oakC1.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 45 * sc, tz + Math.sin(rot) * 18 * sc); dummy.scale.set(sc * 0.86, sc * 0.76, sc * 0.86); dummy.updateMatrix(); oakC2.setMatrixAt(i, dummy.matrix);
@@ -233,7 +342,7 @@ window.ABADINO_TERRAIN = (() => {
     const cypressCount = 6000, cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#204d1b", "#387330", "#102b0d"), roughness: 0.84, flatShading: true });
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount), cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount), cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
     for (let i = 0; i < cypressCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 240 + Math.pow(Math.random(), 0.9) * getSouthForestDepth(tx), ty = getTerrainHeight(tx, tz), sc = 0.95 + Math.random() * 1.7;
+      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 240 + Math.pow(Math.random(), 0.9) * getSouthForestDepth(tx), ty = getRenderedTerrainHeight(tx, tz), sc = 0.95 + Math.random() * 1.7;
       dummy.position.set(tx, ty + 23 * sc, tz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 0.86, sc * 1.34, sc * 0.86); dummy.updateMatrix(); cyTrunks.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx, ty + 54 * sc, tz); dummy.scale.set(sc * 1.14, sc * 1.44, sc * 1.14); dummy.updateMatrix(); cyT1.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx, ty + 88 * sc, tz); dummy.scale.set(sc * 0.74, sc * 1.38, sc * 0.74); dummy.updateMatrix(); cyT2.setMatrixAt(i, dummy.matrix);
@@ -242,7 +351,7 @@ window.ABADINO_TERRAIN = (() => {
 
     const undergrowthCount = 4800, undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c1e", "#468531", "#14330e"), roughness: 0.88, flatShading: true }), undergrowthCount);
     for (let i = 0; i < undergrowthCount; i++) {
-      const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getTerrainHeight(ux, uz), sc = 0.85 + Math.random() * 1.6;
+      const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getRenderedTerrainHeight(ux, uz), sc = 0.85 + Math.random() * 1.6;
       dummy.position.set(ux, uy + 7.5 * sc, uz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3); dummy.updateMatrix(); undergrowth.setMatrixAt(i, dummy.matrix);
     }
     undergrowth.instanceMatrix.needsUpdate = true; freezeStatic(undergrowth); scene.add(undergrowth);
@@ -284,17 +393,33 @@ window.ABADINO_TERRAIN = (() => {
 
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI * 0.5);
-    const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const foothillMasks = new Float32Array(pos.count);
+    terrainHeightGrid = new Float32Array(pos.count);
 
-    const cPlain = new THREE.Color(0xffffff), cLockedDarker = new THREE.Color(0x8f7343), cBeachSand = new THREE.Color(0xc9ab70);
-    const cRiverShoreGreen = new THREE.Color(0x4b7d31), cForestFloor = new THREE.Color(0x325920), cRiverBed = new THREE.Color(0x6e5938);
-    const cFoothillMid = new THREE.Color(0x825b3a), cFoothillGreen = new THREE.Color(0x4b6332), cMountainBrown = new THREE.Color(0x5e3420);
-    const cMountainDarkBrown = new THREE.Color(0x422315), cMountainGray = new THREE.Color(0x544b48), cMountainSnow = new THREE.Color(0xf4f6fa);
+    const cPlain = new THREE.Color(0xffffff);
+    const cLockedDarker = new THREE.Color(0x8f7343);
+    const cBeachSand = new THREE.Color(0xc9ab70);
+    const cRiverShoreGreen = new THREE.Color(0x4b7d31);
+    const cForestFloor = new THREE.Color(0x325920);
+    const cRiverBed = new THREE.Color(0x6e5938);
+
+    // رنگ قهوه‌ای خالص و طبیعی کوهپایه (کاملاً متمایز از زمین اصلی و بدون هیچ نوار سفیدی)
+    const cFoothillBase = new THREE.Color(0x7c5332);
+    const cFoothillWarm = new THREE.Color(0x8e623d);
+    const cFoothillDark = new THREE.Color(0x644025);
+    const cMountainBrown = new THREE.Color(0x5e3420);
+    const cMountainDarkBrown = new THREE.Color(0x422315);
+    const cMountainGray = new THREE.Color(0x544b48);
+    const cMountainSnow = new THREE.Color(0xf4f6fa);
     const tmpCol = new THREE.Color(), mtnCol = new THREE.Color(), fhCol = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i) + VALLEY_CENTER_X, wz = pos.getZ(i) + VALLEY_CENTER_Z;
-      const y = getTerrainHeight(wx, wz); pos.setY(i, y);
+      const y = getTerrainHeight(wx, wz);
+      pos.setY(i, y);
+      terrainHeightGrid[i] = y;
 
       const rz = riverCenterZ(wx), rw = riverHalfWidth(wx), dzRiver = wz - rz;
       const absRiverDist = dzRiver < 0 ? Math.abs(dzRiver) / 1.6 : dzRiver;
@@ -314,18 +439,35 @@ window.ABADINO_TERRAIN = (() => {
         tmpCol.lerp(cBeachSand, shoreT * 0.65).lerp(cRiverShoreGreen, greenPatch * 0.65);
       }
 
-      if (y > 8) {
-        const fhVal = y + (fbm(wx * 0.00016, wz * 0.00016, 2) - 0.5) * 140;
-        const foothillBlend = smoothstep(10, 520, fhVal);
-        if (foothillBlend > 0.001) {
-          fhCol.copy(cFoothillMid).lerp(cFoothillGreen, smoothstep(0.42, 0.78, organicNoise) * (1 - smoothstep(380, 1200, y)) * 0.28);
-          tmpCol.lerp(fhCol, foothillBlend);
-        }
-        const mtnBlend = smoothstep(260, 1300, fhVal);
+      // ماسک یکپارچه مرز کوهپایه: دقیقاً از مرز FOOTHILL_START_Z شروع می‌شود تا کوهپایه کاملاً از زمین جدا و قهوه‌ای باشد
+      const zFoothillMask = smoothstep(FOOTHILL_START_Z + 120, FOOTHILL_START_Z - 420, wz);
+      const elevFoothillMask = smoothstep(3.0, 26.0, y);
+      const foothillMask = Math.max(zFoothillMask, elevFoothillMask);
+      foothillMasks[i] = foothillMask;
+
+      if (foothillMask > 0.001) {
+        const detailNoise = fbm(wx * 0.00024, wz * 0.00024, 2);
+        fhCol.copy(cFoothillBase)
+          .lerp(cFoothillWarm, smoothstep(0.32, 0.78, organicNoise) * 0.55)
+          .lerp(cFoothillDark, smoothstep(0.45, 0.85, detailNoise) * 0.42);
+        tmpCol.lerp(fhCol, foothillMask);
+
+        // انتقال نرم از کوهپایه قهوه‌ای به صخره‌های کوهستان در ارتفاعات بالاتر
+        const mtnBlend = smoothstep(380, 1450, y + (detailNoise - 0.5) * 140);
         if (mtnBlend > 0.001) {
           const rockMix = noise2D(wx * 0.00032, wz * 0.00032);
-          mtnCol.copy(cMountainBrown).lerp(cMountainDarkBrown, smoothstep(0.3, 0.8, organicNoise) * 0.65).lerp(cMountainGray, smoothstep(0.5, 0.88, rockMix) * 0.35);
-          const totalSnow = Math.min(0.95, Math.max(smoothstep(2850, 4150, y), smoothstep(1850, 2900, y) * smoothstep(0.56, 0.78, fbm(wx * 0.00038, wz * 0.00038, 3)) * 0.65));
+          mtnCol.copy(cMountainBrown)
+            .lerp(cMountainDarkBrown, smoothstep(0.3, 0.8, organicNoise) * 0.65)
+            .lerp(cMountainGray, smoothstep(0.5, 0.88, rockMix) * 0.35);
+
+          // برف فقط روی قله‌های خیلی مرتفع کوهستان (هرگز وارد کوهپایه نشود تا سازه‌ها محو نشوند)
+          const totalSnow = Math.min(
+            0.92,
+            Math.max(
+              smoothstep(3150, 4400, y),
+              smoothstep(2650, 3600, y) * smoothstep(0.60, 0.82, fbm(wx * 0.00038, wz * 0.00038, 3)) * 0.55
+            )
+          );
           if (totalSnow > 0.01) mtnCol.lerp(cMountainSnow, totalSnow);
           tmpCol.lerp(mtnCol, mtnBlend);
         }
@@ -335,7 +477,9 @@ window.ABADINO_TERRAIN = (() => {
       if (behindMountainBlend > 0.001 && y < 120) tmpCol.lerp(cLockedDarker, behindMountainBlend);
 
       const sideLockBlend = smoothstep(PLAYABLE_HALF_X - 4500, PLAYABLE_HALF_X + 4500, Math.abs(wx) + borderNoise);
-      if (sideLockBlend > 0.001 && absRiverDist >= rw + 240 && y < 60 && !(wz >= southForestStart && wz <= southForestEnd)) tmpCol.lerp(cLockedDarker, sideLockBlend * 0.75);
+      if (sideLockBlend > 0.001 && absRiverDist >= rw + 240 && foothillMask < 0.1 && !(wz >= southForestStart && wz <= southForestEnd)) {
+        tmpCol.lerp(cLockedDarker, sideLockBlend * 0.75);
+      }
 
       const edgeDist = Math.max(Math.abs(wx - VALLEY_CENTER_X), Math.abs(wz - VALLEY_CENTER_Z));
       tmpCol.lerp(cLockedDarker, smoothstep(TERRAIN_SIZE * 0.41, TERRAIN_SIZE * 0.495, edgeDist + borderNoise));
@@ -345,20 +489,24 @@ window.ABADINO_TERRAIN = (() => {
     }
 
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("aFoothillMask", new THREE.BufferAttribute(foothillMasks, 1));
     geo.computeVertexNormals();
 
-    const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: mapTex, roughness: 0.96, metalness: 0.0 });
+    const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: mapTex, roughness: 0.95, metalness: 0.0 });
     terrainMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vTerrElev;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerrElev = position.y;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTerrElev;").replace(
-        "#include <map_fragment>",
-        `#ifdef USE_MAP
-          vec4 texelColor = texture2D( map, vUv );
-          texelColor = mapTexelToLinear( texelColor );
-          float mtnMask = smoothstep( 14.0, 95.0, vTerrElev );
-          diffuseColor *= mix( texelColor, vec4( 1.0 ), mtnMask );
-        #endif`
-      );
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aFoothillMask;\nvarying float vFoothillMask;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFoothillMask = aFoothillMask;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vFoothillMask;")
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+            vec4 texelColor = texture2D( map, vUv );
+            texelColor = mapTexelToLinear( texelColor );
+            diffuseColor *= mix( texelColor, vec4( 1.0 ), clamp( vFoothillMask, 0.0, 1.0 ) );
+          #endif`
+        );
     };
 
     terrainMesh = new THREE.Mesh(geo, terrainMat);
@@ -441,21 +589,28 @@ window.ABADINO_TERRAIN = (() => {
     const hour = new Date().getHours() + new Date().getMinutes() / 60;
     const isNight = useRealNight && (hour < 6 || hour >= 19);
 
-    const skyCol = new THREE.Color(isNight ? 0x6c7587 : 0xc8a96e).lerp(new THREE.Color(0x7c8280), overcastFactor * 0.45);
-    if (droughtFactor > 0.05 && !isNight) skyCol.lerp(new THREE.Color(0xd9a86c), droughtFactor * 0.35);
-    if (lightningFlash > 0.05) skyCol.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.45);
-    scene.background.copy(skyCol);
-    if (scene.fog) { scene.fog.color.copy(skyCol); scene.fog.density = 0.0000012; }
+    if (!tmpSkyCol) {
+      tmpSkyCol = new THREE.Color();
+      tmpOvercastCol = new THREE.Color(0x7c8280);
+      tmpDroughtCol = new THREE.Color(0xd9a86c);
+      tmpLightningCol = new THREE.Color(0xdbeafe);
+    }
+
+    tmpSkyCol.setHex(isNight ? 0x6c7587 : 0xc8a96e).lerp(tmpOvercastCol, overcastFactor * 0.45);
+    if (droughtFactor > 0.05 && !isNight) tmpSkyCol.lerp(tmpDroughtCol, droughtFactor * 0.35);
+    if (lightningFlash > 0.05) tmpSkyCol.lerp(tmpLightningCol, lightningFlash * 0.45);
+    scene.background.copy(tmpSkyCol);
+    if (scene.fog) { scene.fog.color.copy(tmpSkyCol); scene.fog.density = 0.0000012; }
 
     const overcastDim = 1 - overcastFactor * 0.25, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
     if (isNight) {
-      sunLight.color.setHex(0xc8d8f0); sunLight.intensity = 0.46 * overcastDim;
+      sunLight.color.setHex(0xc8d8f0); sunLight.intensity = 0.48 * overcastDim;
       sunLight.position.set(targetX - sunOffsetDist * 0.4, currentLookY + sunOffsetDist * 0.85, targetZ + sunOffsetDist * 0.35);
-      hemiLight.color.setHex(0xb4c4de); hemiLight.groundColor.setHex(0x6e604a); hemiLight.intensity = 0.46 * overcastDim;
+      hemiLight.color.setHex(0xb4c4de); hemiLight.groundColor.setHex(0x6e604a); hemiLight.intensity = 0.48 * overcastDim;
     } else {
-      sunLight.color.setHex(0xf7d794); sunLight.intensity = (0.70 + droughtFactor * 0.08) * overcastDim;
+      sunLight.color.setHex(0xf9dda0); sunLight.intensity = (0.76 + droughtFactor * 0.08) * overcastDim;
       sunLight.position.set(targetX + sunOffsetDist * 0.52, currentLookY + sunOffsetDist * 0.92, targetZ + sunOffsetDist * 0.38);
-      hemiLight.color.setHex(0xf3ddb0); hemiLight.groundColor.setHex(0x87683a); hemiLight.intensity = 0.56 * overcastDim;
+      hemiLight.color.setHex(0xf6e3bc); hemiLight.groundColor.setHex(0x8a6a3d); hemiLight.intensity = 0.58 * overcastDim;
     }
 
     if (rainPoints) {
@@ -483,8 +638,8 @@ window.ABADINO_TERRAIN = (() => {
     if (dustPoints && camera) {
       dustPoints.visible = !isNight && rainIntensity < 0.2 && snowIntensity < 0.2 && camDist < 7500;
       if (dustPoints.visible) {
-        dustPoints.material.opacity = 0.28 + droughtFactor * 0.28;
         dustPoints.position.set(camera.position.x, Math.max(0, camera.position.y - 280), camera.position.z);
+        dustPoints.material.opacity = 0.28 + droughtFactor * 0.28;
         const pos = dustPoints.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) { let x = pos.getX(i) + dt * 45; if (x > 1400) x = -1400; pos.setX(i, x); }
         pos.needsUpdate = true;
@@ -495,7 +650,10 @@ window.ABADINO_TERRAIN = (() => {
   return {
     VALLEY_CENTER_X, VALLEY_CENTER_Z, VALLEY_HALF: PLAYABLE_HALF_X,
     NORTH_MOUNTAIN_Z, SOUTH_RIVER_Z,
+    FOOTHILL_START_Z, FOOTHILL_MOTHER_WELL_MAX_Z, FOOTHILL_MOTHER_WELL_MIN_Z, FOOTHILL_MAX_BUILD_Z,
+    getFoothillBounds, isInFoothillZone, isMotherWellZone, isInMainPlainZone,
     riverCenterZ, riverHalfWidth, squareDistFromCenter,
-    isPointBuildable, getTerrainHeight, isDroughtActive, getDroughtInfo, buildScene, update
+    isPointBuildable, getTerrainHeight, getRenderedTerrainHeight, getTerrainPlacementData,
+    isDroughtActive, getDroughtInfo, buildScene, update
   };
 })();
