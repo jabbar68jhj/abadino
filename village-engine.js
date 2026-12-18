@@ -6,6 +6,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   const GRID_SIZE = 36;
   const MAIN_ROAD_TILES = 6;
   const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5; // 108
+  const MAIN_ROAD_CHANNEL_BLOCK_TILES = 6;
+  const MAIN_ROAD_CHANNEL_BLOCK_SIZE = MAIN_ROAD_CHANNEL_BLOCK_TILES * GRID_SIZE; // 216
   const PLAZA_INNER_R = 16 * GRID_SIZE; // 576
   const PLAZA_OUTER_R = 19 * GRID_SIZE; // 684
   const PLAZA_RING_SEGMENTS = 24;
@@ -21,12 +23,23 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let cachedWoodDoorTex = null;
   let cachedWindowTex = null;
   let cachedDirtRoadTex = null;
+  const cachedDirtRoadTexMap = new Map();
   let cachedChannelWaterTex = null;
   let cachedWarnWaterTex = null;
   let cachedWarnRoadTex = null;
 
+  let sharedRoadCurbMat = null;
+  let sharedChannelStoneMat = null;
+  let sharedChannelWaterMat = null;
+
   const nightWindowMats = [];
   let isNightNow = false;
+
+  function applyTexQuality(tex) {
+    if (!tex) return tex;
+    tex.anisotropy = 4;
+    return tex;
+  }
 
   function snapToGrid(val) { return Math.round(val / GRID_SIZE) * GRID_SIZE; }
   function snapForTiles(val, tiles) { return tiles % 2 === 1 ? Math.floor(val / GRID_SIZE) * GRID_SIZE + GRID_SIZE * 0.5 : Math.round(val / GRID_SIZE) * GRID_SIZE; }
@@ -44,6 +57,40 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function savePlazaRingChannels(arr) {
     try { localStorage.setItem("abadino_plaza_ring_channels_v1", JSON.stringify(arr)); } catch (e) {}
+  }
+
+  // فعال‌سازی یکپارچه جوی آب برای کل دور میدان مرکزی با یک کلیک
+  function activateFullPlazaRingChannels() {
+    const allSegs = [];
+    for (let i = 0; i < PLAZA_RING_SEGMENTS; i++) {
+      allSegs.push(i);
+    }
+    savePlazaRingChannels(allSegs);
+    return allSegs;
+  }
+
+  // ذخیره و بازیابی بلوک‌های ۶×۶ جوی آب روی راه اصلی (چپ به راست)
+  function getMainRoadChannels() {
+    try { const raw = JSON.parse(localStorage.getItem("abadino_main_road_channels_v1") || "[]"); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+  }
+
+  function saveMainRoadChannels(arr) {
+    try { localStorage.setItem("abadino_main_road_channels_v1", JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function getMainRoadBlockIndex(x) {
+    return Math.floor(x / MAIN_ROAD_CHANNEL_BLOCK_SIZE);
+  }
+
+  function addMainRoadChannelBlock(x) {
+    const idx = getMainRoadBlockIndex(x);
+    const list = getMainRoadChannels();
+    if (!list.includes(idx)) {
+      list.push(idx);
+      saveMainRoadChannels(list);
+      return { added: true, blockIndex: idx, list };
+    }
+    return { added: false, blockIndex: idx, list };
   }
 
   function boxesTouch(a, b, tol = 10) {
@@ -127,13 +174,27 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const channelRoads = list.filter(b => isRoadType(b.type) && b.hasChannel);
     if (channelRoads.some(r => boxesTouch(target, r, 14))) return true;
 
-    // ۴. جوی آب روی قطعات جاده دور میدان مرکزی
+    // ۴. جوی آب روی بلوک‌های ۶×۶ راه اصلی (چپ به راست)
+    const mainCh = getMainRoadChannels();
+    if (mainCh.length > 0) {
+      const targetHalfW = ((target.tilesW || 2) * GRID_SIZE) * 0.5;
+      const targetHalfD = ((target.tilesD || 2) * GRID_SIZE) * 0.5;
+      if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 24) {
+        const minIdx = getMainRoadBlockIndex(target.x - targetHalfW - 14);
+        const maxIdx = getMainRoadBlockIndex(target.x + targetHalfW + 14);
+        for (let bIdx = minIdx; bIdx <= maxIdx; bIdx++) {
+          if (mainCh.includes(bIdx)) return true;
+        }
+      }
+    }
+
+    // ۵. جوی آب روی قطعات جاده دور میدان مرکزی
     const ringCh = getPlazaRingChannels();
     if (ringCh.length > 0) {
       const dist = Math.hypot(target.x, target.z);
       const rad = Math.max(((target.tilesW || 2) * GRID_SIZE) * 0.5, ((target.tilesD || 2) * GRID_SIZE) * 0.5);
       if (dist - rad <= PLAZA_OUTER_R + 28) {
-        let ang = Math.atan2(target.z, target.x);
+        let ang = Math.atan2(-target.z, target.x);
         if (ang < 0) ang += Math.PI * 2;
         const segIdx = Math.floor((ang / (Math.PI * 2)) * PLAZA_RING_SEGMENTS) % PLAZA_RING_SEGMENTS;
         if (ringCh.includes(segIdx) || ringCh.includes((segIdx + 1) % PLAZA_RING_SEGMENTS) || ringCh.includes((segIdx + PLAZA_RING_SEGMENTS - 1) % PLAZA_RING_SEGMENTS)) return true;
@@ -142,20 +203,36 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return false;
   }
 
+  // بررسی وجود راه یا تقاطع در یک نقطه دقیق جهانی (برای جلوگیری از رسم نوار قهوه‌ای و جوی در تقاطع‌ها)
+  function hasWalkableRoadAtPoint(tx, tz, allList, hasPlaza, walkableRoads, includeMainAndPlaza = true, tol = 1) {
+    if (includeMainAndPlaza) {
+      if (Math.abs(tz) < MAIN_ROAD_HALF_W - 1) return true;
+      if (hasPlaza && Math.hypot(tx, tz) <= PLAZA_OUTER_R + 6) return true;
+    }
+    return walkableRoads.some(r => {
+      const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+      const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(tx - r.x) < rw - tol && Math.abs(tz - r.z) < rd - tol;
+    });
+  }
+
+  function isPointAtMainRoadIntersection(tx, edgeZ, walkableRoads) {
+    const sign = edgeZ < 0 ? -1 : 1;
+    const probeZ = edgeZ + sign * 8;
+    return walkableRoads.some(r => {
+      const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+      const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(tx - r.x) < rw - 1 && Math.abs(probeZ - r.z) < rd + 2;
+    });
+  }
+
   function getRoadNeighbors(x, z, tilesW, tilesD) {
     const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
     const allList = getSavedBuildings();
     const hasPlaza = allList.some(b => b.type === "central_plaza");
     const roads = allList.filter(b => isWalkablePathType(b.type));
 
-    const hasRoadAt = (tx, tz) => {
-      if (Math.abs(tz) < MAIN_ROAD_HALF_W - 1) return true;
-      if (hasPlaza && Math.hypot(tx, tz) <= PLAZA_OUTER_R + 8) return true;
-      return roads.some(r => {
-        const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5, rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
-        return Math.abs(tx - r.x) < rw - 1 && Math.abs(tz - r.z) < rd - 1;
-      });
-    };
+    const hasRoadAt = (tx, tz) => hasWalkableRoadAtPoint(tx, tz, allList, hasPlaza, roads, true, 1);
 
     return {
       n: hasRoadAt(x, z - hd - 4) || (hasPlaza && Math.hypot(x, z - hd) <= PLAZA_OUTER_R + 4),
@@ -180,9 +257,12 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function getDirtRoadTexture(THREE, repeatX = 1, repeatY = 1) {
     if (repeatX === 1 && repeatY === 1 && cachedDirtRoadTex) return cachedDirtRoadTex;
-    const tex = new THREE.CanvasTexture(createRoadTileCanvas());
+    const key = `${repeatX}_${repeatY}`;
+    if (cachedDirtRoadTexMap.has(key)) return cachedDirtRoadTexMap.get(key);
+    const tex = applyTexQuality(new THREE.CanvasTexture(createRoadTileCanvas()));
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeatX, repeatY);
     if (repeatX === 1 && repeatY === 1) cachedDirtRoadTex = tex;
+    cachedDirtRoadTexMap.set(key, tex);
     return tex;
   }
 
@@ -195,13 +275,50 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       ctx.fillStyle = i % 2 === 0 ? "rgba(195, 245, 255, 0.55)" : "rgba(10, 96, 128, 0.38)";
       ctx.fillRect(Math.random() * 110, Math.random() * 124, 14 + Math.random() * 26, 2.5);
     }
-    const tex = new THREE.CanvasTexture(c);
+    const tex = applyTexQuality(new THREE.CanvasTexture(c));
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 1);
     cachedChannelWaterTex = tex; return tex;
   }
 
+  function getSharedRoadCurbMaterial(THREE) {
+    if (!sharedRoadCurbMat) {
+      sharedRoadCurbMat = new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0 });
+    }
+    return sharedRoadCurbMat;
+  }
+
+  function getSharedChannelStoneMaterial(THREE) {
+    if (!sharedChannelStoneMat) {
+      sharedChannelStoneMat = new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92, metalness: 0.02 });
+    }
+    return sharedChannelStoneMat;
+  }
+
+  function getSharedChannelWaterMaterial(THREE) {
+    if (!sharedChannelWaterMat) {
+      sharedChannelWaterMat = new THREE.MeshStandardMaterial({
+        map: getChannelWaterTexture(THREE),
+        color: isDroughtNow() ? 0x8a795d : 0x38bdf8,
+        roughness: 0.18,
+        metalness: 0.15,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+    }
+    return sharedChannelWaterMat;
+  }
+
   function updateWaterChannels(dt, nowSec) {
-    if (cachedChannelWaterTex && !isDroughtNow()) {
+    const drought = isDroughtNow();
+    if (sharedChannelWaterMat) {
+      const targetHex = drought ? 0x8a795d : 0x38bdf8;
+      if (sharedChannelWaterMat.color.getHex() !== targetHex) {
+        sharedChannelWaterMat.color.setHex(targetHex);
+      }
+    }
+    if (cachedChannelWaterTex && !drought) {
       cachedChannelWaterTex.offset.x -= dt * 0.85;
       cachedChannelWaterTex.offset.y = Math.sin(nowSec * 2.4) * 0.08;
     }
@@ -230,13 +347,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function getKahgelTexture(THREE) {
     if (cachedKahgelTex) return cachedKahgelTex;
-    const tex = new THREE.CanvasTexture(createKahgelCanvas("#d4b17f", [210, 174, 122], "rgba(248, 228, 172, 0.72)", "rgba(150, 112, 62, 0.48)"));
+    const tex = applyTexQuality(new THREE.CanvasTexture(createKahgelCanvas("#d4b17f", [210, 174, 122], "rgba(248, 228, 172, 0.72)", "rgba(150, 112, 62, 0.48)")));
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); cachedKahgelTex = tex; return tex;
   }
 
   function getKahgelDarkTexture(THREE) {
     if (cachedKahgelDarkTex) return cachedKahgelDarkTex;
-    const tex = new THREE.CanvasTexture(createKahgelCanvas("#bc9460", [184, 144, 92], "rgba(238, 212, 152, 0.65)", "rgba(122, 88, 48, 0.52)"));
+    const tex = applyTexQuality(new THREE.CanvasTexture(createKahgelCanvas("#bc9460", [184, 144, 92], "rgba(238, 212, 152, 0.65)", "rgba(122, 88, 48, 0.52)")));
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); cachedKahgelDarkTex = tex; return tex;
   }
 
@@ -249,7 +366,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       for (let col = -1; col < 9; col++) { const s = (Math.random() - 0.5) * 18; ctx.fillStyle = `rgb(${192 + s}, ${126 + s}, ${76 + s})`; ctx.fillRect(col * 32 + off + 1.5, y + 1.5, 29, 13); }
       ctx.fillStyle = "rgba(72, 46, 26, 0.45)"; ctx.fillRect(0, y, 256, 1.5);
     }
-    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedFiredBrickTex = tex; return tex;
+    const tex = applyTexQuality(new THREE.CanvasTexture(c)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedFiredBrickTex = tex; return tex;
   }
 
   function getDressedStoneTexture(THREE) {
@@ -261,7 +378,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       for (let col = -1; col < 5; col++) { const s = (Math.random() - 0.5) * 16; ctx.fillStyle = `rgb(${212 + s}, ${204 + s}, ${188 + s})`; ctx.fillRect(col * 64 + off + 2, y + 2, 60, 28); }
       ctx.fillStyle = "rgba(110, 102, 90, 0.45)"; ctx.fillRect(0, y, 256, 2);
     }
-    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedDressedStoneTex = tex; return tex;
+    const tex = applyTexQuality(new THREE.CanvasTexture(c)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedDressedStoneTex = tex; return tex;
   }
 
   function getWoodDoorTexture(THREE) {
@@ -271,7 +388,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     for (let x = 0; x < 128; x += 21) { ctx.fillStyle = x % 42 === 0 ? "#56341c" : "#442712"; ctx.fillRect(x + 1, 0, 19, 192); }
     ctx.fillStyle = "#221106"; ctx.fillRect(62, 0, 4, 192);
     [34, 96, 158].forEach(y => { ctx.fillStyle = "#2f1b0d"; ctx.fillRect(4, y, 120, 12); ctx.fillStyle = "#cbd5e1"; for (let x = 14; x < 120; x += 24) { ctx.beginPath(); ctx.arc(x, y + 6, 3, 0, Math.PI * 2); ctx.fill(); } });
-    cachedWoodDoorTex = new THREE.CanvasTexture(c); return cachedWoodDoorTex;
+    cachedWoodDoorTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedWoodDoorTex;
   }
 
   function getLatticeWindowTexture(THREE) {
@@ -281,7 +398,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const colors = ["#b48a3c", "#2d6f8e", "#a85a2a", "#326e48"];
     for (let r = 0; r < 4; r++) for (let col = 0; col < 4; col++) { ctx.fillStyle = colors[(r + col) % colors.length]; ctx.fillRect(col * 32 + 5, r * 32 + 5, 22, 22); }
     ctx.strokeStyle = "#3a1c08"; ctx.lineWidth = 7; ctx.strokeRect(3, 3, 122, 122);
-    cachedWindowTex = new THREE.CanvasTexture(c); return cachedWindowTex;
+    cachedWindowTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedWindowTex;
   }
 
   function registerWindowMat(mat, isPreview) { if (!isPreview) nightWindowMats.push(mat); mat.emissiveIntensity = isNightNow ? 0.95 : 0.0; return mat; }
@@ -300,14 +417,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     ctx.fillStyle = "#da0000"; ctx.beginPath(); ctx.arc(64, 42, 8.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(64, 41, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#da0000"; ctx.fillRect(62.5, 33, 3, 18);
-    cachedIranFlagTex = new THREE.CanvasTexture(c); return cachedIranFlagTex;
+    cachedIranFlagTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedIranFlagTex;
   }
 
   function getPortraitTexture(THREE, fileName) {
     if (fileName === "khamenei.jpg" && cachedKhameneiTex) return cachedKhameneiTex;
     if (fileName === "khomeini.jpg" && cachedKhomeiniTex) return cachedKhomeiniTex;
     if (fileName === "mojtaba.jpg" && cachedMojtabaTex) return cachedMojtabaTex;
-    const tex = new THREE.TextureLoader().load(fileName);
+    const tex = applyTexQuality(new THREE.TextureLoader().load(fileName));
     if (fileName === "khamenei.jpg") cachedKhameneiTex = tex; else if (fileName === "khomeini.jpg") cachedKhomeiniTex = tex; else if (fileName === "mojtaba.jpg") cachedMojtabaTex = tex;
     return tex;
   }
@@ -393,44 +510,92 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     g.add(legs, torso, belt, head, helmet, spear, tip); return g;
   }
 
-  // راه هوشمند + جوی آب جاری در لبه داخلی نوار قهوه‌ای دو طرف راه
+  // راه هوشمند + نوار قهوه‌ای و جوی آب دقیق خانه به خانه (بدون رسم نوار یا جوی در تقاطع‌ها)
   function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null, hasChannel = false) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.4;
+    const hw = w * 0.5, hd = d * 0.5;
 
-    const topMat = new THREE.MeshStandardMaterial({ map: getDirtRoadTexture(THREE, tilesW, tilesD), roughness: 0.9, metalness: 0.0, transparent: isPreview, opacity: isPreview ? 0.78 : 1.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0, transparent: isPreview, opacity: isPreview ? 0.78 : 1.0 });
+    const topMat = new THREE.MeshStandardMaterial({
+      map: getDirtRoadTexture(THREE, tilesW, tilesD),
+      roughness: 0.9,
+      metalness: 0.0,
+      transparent: isPreview,
+      opacity: isPreview ? 0.78 : 1.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const curbMat = isPreview
+      ? new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0, transparent: true, opacity: 0.78 })
+      : getSharedRoadCurbMaterial(THREE);
 
     const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [curbMat, curbMat, topMat, curbMat, curbMat, curbMat]);
     slab.position.set(0, h * 0.5, 0); slab.receiveShadow = !isPreview;
     buildingGroup.add(slab);
 
-    const nb = (!isPreview && posX !== null && posZ !== null) ? getRoadNeighbors(posX, posZ, tilesW, tilesD) : { n: false, s: false, e: false, w: false };
     const curbW = 2.6, curbH = 1.35, chW = 3.2;
-    const chStoneMat = hasChannel ? new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92 }) : null;
-    const chWaterMat = hasChannel ? new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: isDroughtNow() ? 0x8a795d : 0x38bdf8, roughness: 0.18, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : null;
+    const chStoneMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92, transparent: true, opacity: 0.78 }) : getSharedChannelStoneMaterial(THREE)) : null;
+    const chWaterMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: 0x38bdf8, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.78 }) : getSharedChannelWaterMaterial(THREE)) : null;
 
-    const addEdge = (isHoriz, sign) => {
-      const len = isHoriz ? w : d, offset = ((isHoriz ? d : w) * 0.5) - curbW * 0.5;
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? len : curbW, curbH, isHoriz ? curbW : len), curbMat);
-      curb.position.set(isHoriz ? 0 : sign * offset, h + curbH * 0.5, isHoriz ? sign * offset : 0);
+    const canCheckNeighbors = (!isPreview && posX !== null && posZ !== null);
+    const allList = canCheckNeighbors ? getSavedBuildings() : [];
+    const hasPlaza = canCheckNeighbors ? allList.some(b => b.type === "central_plaza") : false;
+    const walkableRoads = canCheckNeighbors ? allList.filter(b => isWalkablePathType(b.type)) : [];
+
+    // رسم یک قطعه نوار قهوه‌ای (و در صورت داشتن جوی، بستر سنگی و آب) برای بازه‌ای پیوسته بدون تقاطع
+    const addEdgeRun = (isHoriz, sign, startIdx, endIdx) => {
+      const count = endIdx - startIdx;
+      if (count <= 0) return;
+      const runLen = count * GRID_SIZE;
+      const totalLen = isHoriz ? w : d;
+      const runCenter = (-totalLen * 0.5) + (startIdx + count * 0.5) * GRID_SIZE;
+      const edgeOffset = ((isHoriz ? d : w) * 0.5) - curbW * 0.5;
+
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : curbW, curbH, isHoriz ? curbW : runLen), curbMat);
+      curb.position.set(isHoriz ? runCenter : sign * edgeOffset, h + curbH * 0.5, isHoriz ? sign * edgeOffset : runCenter);
       buildingGroup.add(curb);
 
       if (hasChannel && chStoneMat && chWaterMat) {
-        const innerOff = offset - curbW * 0.5 - chW * 0.5;
-        const bed = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? len : chW + 0.8, 0.7, isHoriz ? chW + 0.8 : len), chStoneMat);
-        bed.position.set(isHoriz ? 0 : sign * innerOff, h + 0.35, isHoriz ? sign * innerOff : 0);
-        const water = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? len : chW - 0.5, 0.4, isHoriz ? chW - 0.5 : len), chWaterMat);
-        water.position.set(isHoriz ? 0 : sign * innerOff, h + 0.85, isHoriz ? sign * innerOff : 0);
+        const innerOff = edgeOffset - curbW * 0.5 - chW * 0.5;
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : chW + 0.8, 0.7, isHoriz ? chW + 0.8 : runLen), chStoneMat);
+        bed.position.set(isHoriz ? runCenter : sign * innerOff, h + 0.35, isHoriz ? sign * innerOff : runCenter);
+        const water = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : chW - 0.5, 0.4, isHoriz ? chW - 0.5 : runLen), chWaterMat);
+        water.position.set(isHoriz ? runCenter : sign * innerOff, h + 0.85, isHoriz ? sign * innerOff : runCenter);
         buildingGroup.add(bed, water);
       }
     };
 
-    if (!nb.n) addEdge(true, -1);
-    if (!nb.s) addEdge(true, 1);
-    if (!nb.e) addEdge(false, 1);
-    if (!nb.w) addEdge(false, -1);
+    const buildEdgeWithIntersectionCheck = (isHoriz, sign) => {
+      const tileCount = isHoriz ? tilesW : tilesD;
+      if (!canCheckNeighbors) {
+        addEdgeRun(isHoriz, sign, 0, tileCount);
+        return;
+      }
+      let runStart = -1;
+      for (let i = 0; i < tileCount; i++) {
+        const localAlong = (-(tileCount * GRID_SIZE) * 0.5) + (i + 0.5) * GRID_SIZE;
+        const probeX = isHoriz ? (posX + localAlong) : (posX + sign * (hw + 6));
+        const probeZ = isHoriz ? (posZ + sign * (hd + 6)) : (posZ + localAlong);
+        const hasIntersection = hasWalkableRoadAtPoint(probeX, probeZ, allList, hasPlaza, walkableRoads, true, 1);
+
+        if (!hasIntersection) {
+          if (runStart === -1) runStart = i;
+        } else if (runStart !== -1) {
+          addEdgeRun(isHoriz, sign, runStart, i);
+          runStart = -1;
+        }
+      }
+      if (runStart !== -1) {
+        addEdgeRun(isHoriz, sign, runStart, tileCount);
+      }
+    };
+
+    buildEdgeWithIntersectionCheck(true, -1); // شمال
+    buildEdgeWithIntersectionCheck(true, 1);  // جنوب
+    buildEdgeWithIntersectionCheck(false, 1); // شرق
+    buildEdgeWithIntersectionCheck(false, -1);// غرب
 
     if (isPreview) root.userData.previewMats = [topMat, curbMat];
     return root;
@@ -496,57 +661,369 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // آب‌انبار سنتی (۳×۳) — گنبد کاه‌گلی، بادگیرها و ورودی پله‌دار (نجات‌بخش دوران خشکسالی)
+  // آب‌انبار سنتی حرفه‌ای (۳×۳) — گنبد تخم‌مرغی آجری/کاه‌گلی، بادگیرهای دریچه‌دار با چوب‌بست، سردر طاق‌دار پاشیر با پله و سنگاب
   function createAbAnbarMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
 
-    const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) });
-    const matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) }), matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25 }), matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE) });
+    const matStone = mkMat(0xc4bbb0, { map: getDressedStoneTexture(THREE), roughness: 0.86 });
+    const matBrick = mkMat(0xc47e4a, { map: getFiredBrickTexture(THREE), roughness: 0.84 });
+    const matKahgel = mkMat(0xdeb982, { map: getKahgelTexture(THREE), roughness: 0.9 });
+    const matKahgelDark = mkMat(0xbc915a, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.22, emissive: 0x0369a1, emissiveIntensity: 0.22 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.72 });
+    const matWood = mkMat(0x5c381c, { roughness: 0.82 });
+    const matDarkVoid = mkMat(0x1e150e, { roughness: 0.98 });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.16, metalness: 0.18, emissive: 0x0284c7, emissiveIntensity: 0.28 });
+    const matClayJar = mkMat(0xb8663a, { roughness: 0.82 });
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
 
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(108, 5, 108), matBase); pad.position.y = 2.5; pad.receiveShadow = !isPreview;
-    const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(36, 38, 12, 18), matKahgelDark); domeBase.position.y = 11;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(36, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), matKahgel); dome.position.y = 15; if (!isPreview) dome.castShadow = true;
-    // سردر ورودی پاشیر
-    const portal = new THREE.Mesh(new THREE.BoxGeometry(26, 24, 18), matKahgelDark); portal.position.set(0, 17, 40);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(14, 16, 2), matDoor); door.position.set(0, 13, 49.5);
-    buildingGroup.add(pad, domeBase, dome, portal, door);
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
+      else if (!isPreview) m.receiveShadow = true;
+      buildingGroup.add(m);
+      return m;
+    };
 
-    // بادگیرها (سطح ۱: دو بادگیر، سطح ۲ و ۳: چهار بادگیر)
-    const badgirs = lvl >= 2 ? [[-36, -34], [36, -34], [-36, 22], [36, 22]] : [[-36, -26], [36, -26]];
-    badgirs.forEach(([bx, bz]) => {
-      const bH = lvl === 3 ? 62 : 52;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(14, bH, 12), matKahgel); tower.position.set(bx, 5 + bH * 0.5, bz); if (!isPreview) tower.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(17, 4, 15), lvl === 3 ? matTurquoise : matKahgelDark); cap.position.set(bx, 5 + bH + 2, bz);
-      buildingGroup.add(tower, cap);
+    // سکوی سنگی پله‌ای و کف محوطه آب‌انبار
+    addBox(108, 4.5, 108, 0, 2.25, 0, matStone, false);
+    addBox(100, 2.2, 100, 0, 5.5, 0, matKahgelDark, false);
+
+    // دیوارک کوتاه حاشیه و ستونک‌های گوشه
+    addBox(100, 5, 3.5, 0, 8.5, -48, matBrick, false);
+    addBox(3.5, 5, 96, -48, 8.5, 0, matBrick, false);
+    addBox(3.5, 5, 96, 48, 8.5, 0, matBrick, false);
+    [[-48, -48], [48, -48], [-48, 48], [48, 48]].forEach(([cx, cz]) => {
+      addBox(7, 9, 7, cx, 10, cz, matStone, false);
     });
+
+    // بدنه مخزن و گریو آجری/فیروزه‌ای گنبد
+    const drumBase = new THREE.Mesh(new THREE.CylinderGeometry(35, 38, 12, 24), matBrick);
+    drumBase.position.set(0, 12, -4);
+    if (!isPreview) { drumBase.castShadow = true; drumBase.receiveShadow = true; }
+    buildingGroup.add(drumBase);
+
+    const drumCollar = new THREE.Mesh(new THREE.CylinderGeometry(35.8, 35.8, 3.2, 24), lvl >= 2 ? matTurquoise : matKahgelDark);
+    drumCollar.position.set(0, 18.8, -4);
+    buildingGroup.add(drumCollar);
+
+    // گنبد تخم‌مرغی سنتی ایرانی (کشیده به سمت بالا برای اصالت معماری یزد و کویر)
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(34.5, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), lvl === 3 ? matBrick : matKahgel);
+    dome.scale.set(1, 1.18, 1);
+    dome.position.set(0, 17.5, -4);
+    if (!isPreview) { dome.castShadow = true; dome.receiveShadow = true; }
+    buildingGroup.add(dome);
+
+    // کمربند تزئینی و دنده‌های روی گنبد
+    const domeRing = new THREE.Mesh(new THREE.TorusGeometry(27.5, 1.3, 8, 24), lvl >= 3 ? matGold : matKahgelDark);
+    domeRing.rotation.x = Math.PI * 0.5;
+    domeRing.position.set(0, 39, -4);
+    buildingGroup.add(domeRing);
+
+    // سرگنبد (عَلَم و گوی بالای گنبد)
+    const finialBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, 5, 10), lvl >= 2 ? matTurquoise : matBrick);
+    finialBase.position.set(0, 58.5, -4);
+    const finialTip = new THREE.Mesh(new THREE.ConeGeometry(2.2, 9, 8), lvl >= 2 ? matGold : matBrick);
+    finialTip.position.set(0, 65, -4);
+    buildingGroup.add(finialBase, finialTip);
+
+    // سردر باشکوه پاشیر با طاق قوسی واقعی، کتیبه فیروزه‌ای و پله‌های رو به پایین
+    const portalZ = 37;
+    addBox(34, 28, 18, 0, 19.5, portalZ, matBrick, true);
+    addBox(37, 3.2, 20, 0, 34.5, portalZ, lvl >= 2 ? matTurquoise : matKahgelDark, false);
+
+    // طاق قوسی بالای سردر
+    const archShape = new THREE.Shape();
+    archShape.moveTo(-15, 0);
+    archShape.lineTo(15, 0);
+    archShape.absarc(0, 0, 15, 0, Math.PI, false);
+    const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 18, bevelEnabled: false });
+    archGeo.translate(0, 0, -9);
+    const archWall = new THREE.Mesh(archGeo, matKahgel);
+    archWall.position.set(0, 35, portalZ);
+    buildingGroup.add(archWall);
+
+    const trimShape = new THREE.Shape();
+    trimShape.moveTo(-16.5, 0);
+    trimShape.absarc(0, 0, 16.5, Math.PI, 0, true);
+    trimShape.lineTo(13.2, 0);
+    trimShape.absarc(0, 0, 13.2, 0, Math.PI, false);
+    const trimGeo = new THREE.ExtrudeGeometry(trimShape, { depth: 19.5, bevelEnabled: false });
+    trimGeo.translate(0, 0, -9.75);
+    const archTrim = new THREE.Mesh(trimGeo, lvl >= 3 ? matGold : matTurquoise);
+    archTrim.position.set(0, 35, portalZ);
+    buildingGroup.add(archTrim);
+
+    // طاقچه توخالی ورودی، درب چوبی و پله‌های پاشیر
+    addBox(16, 20, 4, 0, 16, portalZ + 7.5, matDarkVoid, false);
+    addBox(13, 17, 2, 0, 15, portalZ + 8.6, matDoor, false);
+    for (let st = 0; st < 3; st++) {
+      addBox(20, 1.8, 3.6, 0, 6.5 - st * 0.6, portalZ + 10.5 + st * 3.2, matStone, false);
+    }
+
+    // فانوس آویز سردر پاشیر (شب‌ها روشن می‌شود)
+    const lanternRod = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 5, 5), matWood);
+    lanternRod.position.set(0, 29, portalZ + 9.5);
+    const lanternBulb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 8), matGlow);
+    lanternBulb.position.set(0, 26, portalZ + 9.5);
+    buildingGroup.add(lanternRod, lanternBulb);
+
+    // سنگاب و کوزه‌های سفالی کنار ورودی
+    const troughOuter = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 4.6, 5.2, 10), matStone);
+    troughOuter.position.set(-25, 9.2, 38);
+    const troughWater = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 1.2, 10), matWater);
+    troughWater.position.set(-25, 11.6, 38);
+    buildingGroup.add(troughOuter, troughWater);
+
+    [[24, 37, 1.0], [29, 41, 0.78]].forEach(([jx, jz, sc]) => {
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(2.2 * sc, 3.1 * sc, 6.5 * sc, 8), matClayJar);
+      jar.position.set(jx, 6.5 + 3.2 * sc, jz);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.5 * sc, 1.1 * sc, 2.2 * sc, 8), matClayJar);
+      neck.position.set(jx, 6.5 + 7.2 * sc, jz);
+      buildingGroup.add(jar, neck);
+    });
+
+    // ساخت بادگیرهای حرفه‌ای سنتی با دریچه‌های عمودی و چوب‌بست
+    const buildBadgir = (bx, bz) => {
+      const bH = lvl === 3 ? 66 : (lvl === 2 ? 58 : 50);
+      const bW = 15, bD = 12;
+      const g = new THREE.Group();
+      g.position.set(bx, 6.5, bz);
+
+      // بدنه اصلی بادگیر
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), matKahgel);
+      shaft.position.y = bH * 0.5;
+      if (!isPreview) { shaft.castShadow = true; shaft.receiveShadow = true; }
+      g.add(shaft);
+
+      // پی آجری پای بادگیر
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(bW + 2.4, 8, bD + 2.4), matBrick);
+      plinth.position.y = 4;
+      g.add(plinth);
+
+      // کمربند کاشی یا آجر زیر تاج بادگیر
+      const band = new THREE.Mesh(new THREE.BoxGeometry(bW + 1.2, 3.2, bD + 1.2), lvl >= 2 ? matTurquoise : matBrick);
+      band.position.y = bH - 15;
+      g.add(band);
+
+      // چوب‌بست‌های بیرون‌زده سنتی روی بدنه بادگیر
+      [bH * 0.42, bH * 0.62].forEach(py => {
+        const poleX = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, bW + 5.5, 5), matWood);
+        poleX.rotation.z = Math.PI * 0.5;
+        poleX.position.y = py;
+        const poleZ = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, bD + 5.5, 5), matWood);
+        poleZ.rotation.x = Math.PI * 0.5;
+        poleZ.position.y = py;
+        g.add(poleX, poleZ);
+      });
+
+      // دریچه‌های عمودی بادگیر در قسمت فوقانی
+      const ventH = 11;
+      const ventY = bH - 7.5;
+      const ventCore = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.5, ventH, bD + 0.5), matDarkVoid);
+      ventCore.position.y = ventY;
+      g.add(ventCore);
+
+      [-5.2, -1.7, 1.7, 5.2].forEach(vx => {
+        const finF = new THREE.Mesh(new THREE.BoxGeometry(1.4, ventH + 1, 2.2), matKahgelDark);
+        finF.position.set(vx, ventY, bD * 0.5);
+        const finB = new THREE.Mesh(new THREE.BoxGeometry(1.4, ventH + 1, 2.2), matKahgelDark);
+        finB.position.set(vx, ventY, -bD * 0.5);
+        g.add(finF, finB);
+      });
+      [-3.6, 0, 3.6].forEach(vz => {
+        const finL = new THREE.Mesh(new THREE.BoxGeometry(2.2, ventH + 1, 1.4), matKahgelDark);
+        finL.position.set(-bW * 0.5, ventY, vz);
+        const finR = new THREE.Mesh(new THREE.BoxGeometry(2.2, ventH + 1, 1.4), matKahgelDark);
+        finR.position.set(bW * 0.5, ventY, vz);
+        g.add(finL, finR);
+      });
+
+      // تاج پله‌ای بالای بادگیر
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(bW + 3.2, 3.2, bD + 3.2), matBrick);
+      cap1.position.y = bH + 1.2;
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(bW + 1.2, 2.5, bD + 1.2), lvl === 3 ? matGold : (lvl === 2 ? matTurquoise : matKahgelDark));
+      cap2.position.y = bH + 4;
+      g.add(cap1, cap2);
+
+      buildingGroup.add(g);
+    };
+
+    const badgirCoords = lvl >= 2
+      ? [[-35, -34], [35, -34], [-35, 18], [35, 18]]
+      : [[-35, -28], [35, -28]];
+    badgirCoords.forEach(([bx, bz]) => buildBadgir(bx, bz));
 
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
-  // انبار آذوقه و مصالح (۳×۳)
+  // انبار آذوقه و مصالح حرفه‌ای (۳×۳) — پی سنگی، سقف سه‌طاق آهنگ با نورگیر، پشت‌بند آجری، سایه‌بان چوبی و بارهای چیده‌شده
   function createWarehouseMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
 
-    const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) });
-    const matKahgelDark = mkMat(0xbc915a, { map: getKahgelDarkTexture(THREE) }), matWood = mkMat(0x7c4d25), matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE) });
+    const matStone = mkMat(0xc5bdb0, { map: getDressedStoneTexture(THREE), roughness: 0.86 });
+    const matBrick = mkMat(0xc27b47, { map: getFiredBrickTexture(THREE), roughness: 0.84 });
+    const matKahgel = mkMat(0xdeb984, { map: getKahgelTexture(THREE), roughness: 0.9 });
+    const matKahgelDark = mkMat(0xbb8f57, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const matWood = mkMat(0x6e421f, { roughness: 0.82 });
+    const matWoodLight = mkMat(0x9a6434, { roughness: 0.8 });
+    const matSack = mkMat(0xd6c29b, { roughness: 0.95 });
+    const matClay = mkMat(0xb05f36, { roughness: 0.82 });
+    const matIron = mkMat(0x475569, { metalness: 0.65, roughness: 0.4 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.2 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.7 });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
 
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(108, 5, 108), matBase); pad.position.y = 2.5; pad.receiveShadow = !isPreview;
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(84, lvl >= 2 ? 36 : 28, 66), matKahgel); hall.position.set(0, lvl >= 2 ? 23 : 19, -8); if (!isPreview) hall.castShadow = true;
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(33, 33, 86, 12, 1, false, 0, Math.PI), matKahgelDark);
-    roof.rotation.z = Math.PI * 0.5; roof.position.set(0, lvl >= 2 ? 41 : 33, -8);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(24, 22, 3), matDoor); door.position.set(0, 16, 25.5);
-    const crate1 = new THREE.Mesh(new THREE.BoxGeometry(14, 12, 14), matWood); crate1.position.set(-28, 11, 36);
-    const crate2 = new THREE.Mesh(new THREE.BoxGeometry(12, 10, 12), matWood); crate2.position.set(28, 10, 36);
-    buildingGroup.add(pad, hall, roof, door, crate1, crate2);
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
+      else if (!isPreview) m.receiveShadow = true;
+      buildingGroup.add(m);
+      return m;
+    };
+
+    // سکوی سنگی مستحکم و حیاط سنگ‌فرش جلوی انبار
+    addBox(108, 5, 108, 0, 2.5, 0, matStone, false);
+    addBox(98, 2, 34, 0, 5.8, 34, matKahgelDark, false);
+
+    // بدنه اصلی تالار انبار (با ارتفاع بیشتر در سطوح بالاتر)
+    const hallH = lvl >= 3 ? 38 : (lvl === 2 ? 34 : 29);
+    const hallW = 88, hallD = 62, hallZ = -12;
+    addBox(hallW, hallH, hallD, 0, 5 + hallH * 0.5, hallZ, matKahgel, true);
+
+    // ازاره سنگی دور تا دور بدنه انبار
+    addBox(hallW + 2.4, 8, hallD + 2.4, 0, 9, hallZ, matStone, false);
+
+    // پشت‌بندهای آجری مستحکم روی دیوارهای جانبی و پشتی
+    [-34, -12, 12, 34].forEach(bx => {
+      addBox(7, hallH - 2, 4.5, bx, 5 + (hallH - 2) * 0.5, hallZ - hallD * 0.5 - 1.5, matBrick, false);
+    });
+    [-32, -12, 8].forEach(bz => {
+      addBox(4.5, hallH - 2, 7, -hallW * 0.5 - 1.5, 5 + (hallH - 2) * 0.5, bz, matBrick, false);
+      addBox(4.5, hallH - 2, 7, hallW * 0.5 + 1.5, 5 + (hallH - 2) * 0.5, bz, matBrick, false);
+    });
+
+    // پیشانی و قرنیز آجری/فیروزه‌ای بالای دیوارها
+    addBox(hallW + 3, 3.6, hallD + 3, 0, 5 + hallH + 1.4, hallZ, lvl >= 3 ? matTurquoise : matBrick, false);
+
+    // سقف سه‌طاق آهنگ ردیفی (معماری اصیل انبارها و کاروانسراهای ایرانی) + نورگیرهای تهویه
+    const roofBaseY = 5 + hallH + 3;
+    [-27, 0, 27].forEach(vx => {
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 13.5, hallD + 2, 14, 1, false, 0, Math.PI), matKahgelDark);
+      vault.rotation.y = Math.PI * 0.5;
+      vault.rotation.z = Math.PI * 0.5;
+      vault.position.set(vx, roofBaseY, hallZ);
+      if (!isPreview) { vault.castShadow = true; vault.receiveShadow = true; }
+      buildingGroup.add(vault);
+
+      // نوار آجری روی تاج هر طاق و نورگیر تهویه
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, hallD + 2.5), matBrick);
+      ridge.position.set(vx, roofBaseY + 13.4, hallZ);
+      buildingGroup.add(ridge);
+
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.4, 4.2, 8), matBrick);
+      cupola.position.set(vx, roofBaseY + 15.2, hallZ);
+      const cupolaCap = new THREE.Mesh(new THREE.ConeGeometry(4.5, 3.2, 8), lvl >= 2 ? matTurquoise : matKahgelDark);
+      cupolaCap.position.set(vx, roofBaseY + 18.8, hallZ);
+      buildingGroup.add(cupola, cupolaCap);
+    });
+
+    // سردر دروازه بزرگ بارگیری با قاب آجری و درب دولنگه چوبی
+    const frontZ = hallZ + hallD * 0.5;
+    addBox(34, 26, 6, 0, 18, frontZ + 1.5, matBrick, true);
+    addBox(24, 21, 3, 0, 15.5, frontZ + 4, matDoor, false);
+    // کتیبه بالایی سردر
+    addBox(26, 4.5, 3.5, 0, 29, frontZ + 3.5, lvl >= 3 ? matGold : (lvl >= 2 ? matTurquoise : matWood), false);
+
+    // سایه‌بان چوبی تیرک‌دار روی سکوی بارگیری جلو دروازه
+    addBox(38, 2.4, 14, 0, 27.5, frontZ + 9.5, matWood, true);
+    [-16, 16].forEach(px => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 22, 6), matWood);
+      post.position.set(px, 16.5, frontZ + 14.5);
+      buildingGroup.add(post);
+
+      // فانوس‌های شب‌تاب روی ستون‌های سایه‌بان
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 8), matGlow);
+      lamp.position.set(px, 24.5, frontZ + 16.5);
+      buildingGroup.add(lamp);
+    });
+
+    // پنجره‌های مشبک کوچک هواکش روی نمای جلو
+    [-29, 29].forEach(wx => {
+      addBox(11, 10, 2.2, wx, 21, frontZ + 0.8, matWin, false);
+      addBox(13, 2, 3, wx, 15.5, frontZ + 1.2, matBrick, false);
+    });
+
+    // چیدمان حرفه‌ای محموله‌ها در حیاط جلویی (جعبه‌های چوبی، گونی‌های غلات، خمره‌های سفالی و چرخ دستی)
+    // سمت چپ: جعبه‌های چوبی چیده‌شده روی هم با تسمه آهنی
+    const addCrate = (cx, cy, cz, s) => {
+      addBox(s, s, s, cx, cy, cz, matWoodLight, true);
+      addBox(s + 0.6, 1.4, s + 0.6, cx, cy + s * 0.28, cz, matWood, false);
+      addBox(s + 0.6, 1.4, s + 0.6, cx, cy - s * 0.28, cz, matWood, false);
+    };
+    addCrate(-34, 12, 33, 11);
+    addCrate(-21, 11, 35, 9.5);
+    addCrate(-29, 21.5, 34, 8.5);
+
+    // سمت راست: گونی‌های گندم و خمره‌های آذوقه
+    [[26, 9.5, 32], [34, 9.5, 32], [30, 9.5, 39], [30, 14.5, 34]].forEach(([sx, sy, sz]) => {
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(4.4, 8, 7), matSack);
+      sack.scale.set(1.15, 0.72, 1.0);
+      sack.position.set(sx, sy, sz);
+      if (!isPreview) sack.castShadow = true;
+      buildingGroup.add(sack);
+    });
+
+    [[41, 38], [41, 29]].forEach(([jx, jz]) => {
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, 7.5, 8), matClay);
+      jar.position.set(jx, 10.2, jz);
+      buildingGroup.add(jar);
+    });
+
+    // چرخ دستی چوبی باربری جلوی حیاط
+    addBox(13, 3.5, 8, -36, 11.5, 44, matWood, false);
+    [-40, -32].forEach(wx => {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.75, 6, 10), matIron);
+      wheel.rotation.y = Math.PI * 0.5;
+      wheel.position.set(wx, 9.5, 44);
+      buildingGroup.add(wheel);
+    });
+
+    // ارتقای ظاهری سطح ۲ و ۳: اتاقک سرانباردار روی بام و پرچم/تزئینات طلایی
+    if (lvl >= 2) {
+      addBox(30, 14, 22, 0, roofBaseY + 12, hallZ + 12, matKahgel, true);
+      addBox(32, 2.6, 24, 0, roofBaseY + 20, hallZ + 12, lvl === 3 ? matGold : matBrick, false);
+      addBox(10, 7, 2, 0, roofBaseY + 12, hallZ + 23.4, matWin, false);
+    }
+    if (lvl >= 3) {
+      [-44, 44].forEach(px => {
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(2.4, 8, 6), matGold);
+        finial.position.set(px, 5 + hallH + 7, frontZ);
+        buildingGroup.add(finial);
+      });
+    }
 
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
@@ -901,25 +1378,91 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return null;
   }
 
-  // ساخت جاده اصلی + قطعات مربع‌بافت دور میدان مرکزی با نوار قهوه‌ای و جوی آب دوجانبه
+  // ساخت جاده اصلی (با نوار قهوه‌ای بدون تقاطع + جوی‌های ۶×۶) و دور میدان مرکزی (بدون جوی و نوار در تقاطع‌ها)
   function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn, hasPlaza = false) {
     if (!scene) return;
     const old = scene.getObjectByName("abadinoMainTiledRoad");
     if (old) scene.remove(old);
     const roadLen = 100000, roadW = MAIN_ROAD_TILES * GRID_SIZE, h = 2.6;
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0 });
+    const curbMat = getSharedRoadCurbMaterial(THREE);
+    const chStoneMat = getSharedChannelStoneMaterial(THREE);
+    const chWaterMat = getSharedChannelWaterMaterial(THREE);
     const roadGroup = new THREE.Group(); roadGroup.name = "abadinoMainTiledRoad";
+
+    const allBuildings = getSavedBuildings();
+    const walkableRoads = allBuildings.filter(b => isWalkablePathType(b.type));
+
+    // محاسبه بازه‌های باز (تقاطع‌ها) در امتداد لبه شمالی یا جنوبی راه اصلی
+    const getEdgeIntersectionIntervals = (segMinX, segMaxX, edgeZ) => {
+      const sign = edgeZ < 0 ? -1 : 1;
+      const intervals = [];
+      walkableRoads.forEach(r => {
+        const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+        const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+        const touchesEdge = sign < 0
+          ? (r.z + rd >= edgeZ - 4 && r.z - rd < edgeZ + 4)
+          : (r.z - rd <= edgeZ + 4 && r.z + rd > edgeZ - 4);
+        if (touchesEdge) {
+          const a = Math.max(segMinX, r.x - rw);
+          const b = Math.min(segMaxX, r.x + rw);
+          if (b > a + 1) intervals.push([a, b]);
+        }
+      });
+      intervals.sort((p, q) => p[0] - q[0]);
+      const merged = [];
+      for (const iv of intervals) {
+        if (merged.length === 0 || iv[0] > merged[merged.length - 1][1] + 0.5) {
+          merged.push([iv[0], iv[1]]);
+        } else {
+          merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], iv[1]);
+        }
+      }
+      return merged;
+    };
+
+    // رسم نوار قهوه‌ای پیوسته با ایجاد شکاف دقیق در محل تقاطع‌ها (با کمترین تعداد Mesh برای فریم‌ریت بالا)
+    const addCurbWithGaps = (segMinX, segMaxX, edgeZ, curbW, curbH) => {
+      const sign = edgeZ < 0 ? -1 : 1;
+      const curbZ = sign * (roadW * 0.5 - curbW * 0.5);
+      const gaps = getEdgeIntersectionIntervals(segMinX, segMaxX, edgeZ);
+      let cursor = segMinX;
+      for (const [gStart, gEnd] of gaps) {
+        if (gStart - cursor > 1) {
+          const len = gStart - cursor;
+          const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
+          m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
+          roadGroup.add(m);
+        }
+        cursor = Math.max(cursor, gEnd);
+      }
+      if (segMaxX - cursor > 1) {
+        const len = segMaxX - cursor;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
+        m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
+        roadGroup.add(m);
+      }
+    };
 
     const addStraightSeg = (cx, len) => {
       const tilesAlongX = Math.max(1, Math.round(len / GRID_SIZE));
       const tex = (typeof getDirtRoadTexFn === "function") ? getDirtRoadTexFn(tilesAlongX, MAIN_ROAD_TILES) : getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
       const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.0 });
       const slab = new THREE.Mesh(new THREE.BoxGeometry(len, h, roadW), [curbMat, curbMat, topMat, curbMat, curbMat, curbMat]);
-      slab.position.set(cx, h * 0.5, 0); slab.receiveShadow = true; roadGroup.add(slab);
+      slab.position.set(cx, h * 0.5, 0);
+      slab.receiveShadow = true;
+      slab.userData = { isMainRoadSlab: true };
+      roadGroup.add(slab);
+
       const curbW = 4.2, curbH = 1.8;
-      const nC = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat); nC.position.set(cx, h + curbH * 0.5, -(roadW * 0.5 - curbW * 0.5));
-      const sC = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat); sC.position.set(cx, h + curbH * 0.5, (roadW * 0.5 - curbW * 0.5));
-      roadGroup.add(nC, sC);
+      const segMinX = cx - len * 0.5;
+      const segMaxX = cx + len * 0.5;
+      // برای جلوگیری از کشیده شدن نوار قهوه‌ای داخل دایره میدان مرکزی، از لبه بیرونی میدان به بعد نوار می‌کشیم
+      const curbMinX = (hasPlaza && segMaxX > 0 && segMinX < PLAZA_OUTER_R) ? PLAZA_OUTER_R : segMinX;
+      const curbMaxX = (hasPlaza && segMinX < 0 && segMaxX > -PLAZA_OUTER_R) ? -PLAZA_OUTER_R : segMaxX;
+      if (curbMaxX > curbMinX) {
+        addCurbWithGaps(curbMinX, curbMaxX, -MAIN_ROAD_HALF_W, curbW, curbH);
+        addCurbWithGaps(curbMinX, curbMaxX, MAIN_ROAD_HALF_W, curbW, curbH);
+      }
     };
 
     if (!hasPlaza) {
@@ -931,8 +1474,28 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
       const ringChannels = getPlazaRingChannels();
       const ringTopMat = new THREE.MeshStandardMaterial({ map: getDirtRoadTexture(THREE, 1, 1), roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      const chWaterMat = new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: isDroughtNow() ? 0x8a795d : 0x38bdf8, roughness: 0.18, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const segAngle = (Math.PI * 2) / PLAZA_RING_SEGMENTS;
+      const subPerSeg = 4; // ۴ زیرقطعه برای هر قطاع (مجموع ۹۶ زیرقطعه دقیق برای حذف تقاطع‌ها)
+      const subAngle = segAngle / subPerSeg;
+
+      const isOuterRingIntersection = (midTheta) => {
+        const probeR = PLAZA_OUTER_R + 8;
+        const wx = probeR * Math.cos(midTheta);
+        const wz = -probeR * Math.sin(midTheta);
+        // تقاطع با راه اصلی (چپ و راست)
+        if (Math.abs(wz) < MAIN_ROAD_HALF_W - 2) return true;
+        // تقاطع با راه‌های ساخته شده توسط بازیکن
+        return walkableRoads.some(r => {
+          const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+          const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+          return Math.abs(wx - r.x) < rw + 6 && Math.abs(wz - r.z) < rd + 6;
+        });
+      };
+
+      const isInnerRingEntrance = (midTheta) => {
+        const cardinals = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+        return cardinals.some(c => Math.abs(Math.atan2(Math.sin(midTheta - c), Math.cos(midTheta - c))) < 0.088);
+      };
 
       for (let i = 0; i < PLAZA_RING_SEGMENTS; i++) {
         const thetaStart = i * segAngle;
@@ -946,31 +1509,117 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         uv.needsUpdate = true;
         rGeo.rotateX(-Math.PI * 0.5);
         const rMesh = new THREE.Mesh(rGeo, ringTopMat); rMesh.position.y = h + 0.15; rMesh.receiveShadow = true;
+        rMesh.userData = { isPlazaRingSegment: true, ringSegIndex: i };
         segGrp.add(rMesh);
 
-        const inCurbGeo = new THREE.RingGeometry(PLAZA_INNER_R, PLAZA_INNER_R + 4, 4, 1, thetaStart, segAngle); inCurbGeo.rotateX(-Math.PI * 0.5);
-        const outCurbGeo = new THREE.RingGeometry(PLAZA_OUTER_R - 4, PLAZA_OUTER_R, 4, 1, thetaStart, segAngle); outCurbGeo.rotateX(-Math.PI * 0.5);
-        const inCurb = new THREE.Mesh(inCurbGeo, curbMat); inCurb.position.y = h + 0.85;
-        const outCurb = new THREE.Mesh(outCurbGeo, curbMat); outCurb.position.y = h + 0.85;
-        segGrp.add(inCurb, outCurb);
+        const hasSegChannel = ringChannels.includes(i);
 
-        if (ringChannels.includes(i)) {
-          const wInGeo = new THREE.RingGeometry(PLAZA_INNER_R + 4.5, PLAZA_INNER_R + 9.5, 4, 1, thetaStart, segAngle); wInGeo.rotateX(-Math.PI * 0.5);
-          const wOutGeo = new THREE.RingGeometry(PLAZA_OUTER_R - 9.5, PLAZA_OUTER_R - 4.5, 4, 1, thetaStart, segAngle); wOutGeo.rotateX(-Math.PI * 0.5);
-          const wIn = new THREE.Mesh(wInGeo, chWaterMat); wIn.position.y = h + 1.0;
-          const wOut = new THREE.Mesh(wOutGeo, chWaterMat); wOut.position.y = h + 1.0;
-          segGrp.add(wIn, wOut);
+        // رسم نوار قهوه‌ای و جوی آب لبه داخلی و بیرونی فقط در زیرقطعاتی که تقاطع یا ورودی پله ندارند
+        for (let s = 0; s < subPerSeg; s++) {
+          const sStart = thetaStart + s * subAngle;
+          const sMid = sStart + subAngle * 0.5;
+
+          if (!isInnerRingEntrance(sMid)) {
+            const inCurbGeo = new THREE.RingGeometry(PLAZA_INNER_R, PLAZA_INNER_R + 4.2, 2, 1, sStart, subAngle);
+            inCurbGeo.rotateX(-Math.PI * 0.5);
+            const inCurb = new THREE.Mesh(inCurbGeo, curbMat);
+            inCurb.position.y = h + 0.85;
+            segGrp.add(inCurb);
+
+            if (hasSegChannel) {
+              const bedInGeo = new THREE.RingGeometry(PLAZA_INNER_R + 4.2, PLAZA_INNER_R + 9.8, 2, 1, sStart, subAngle);
+              bedInGeo.rotateX(-Math.PI * 0.5);
+              const bedIn = new THREE.Mesh(bedInGeo, chStoneMat);
+              bedIn.position.y = h + 0.65;
+
+              const wInGeo = new THREE.RingGeometry(PLAZA_INNER_R + 4.8, PLAZA_INNER_R + 9.2, 2, 1, sStart, subAngle);
+              wInGeo.rotateX(-Math.PI * 0.5);
+              const wIn = new THREE.Mesh(wInGeo, chWaterMat);
+              wIn.position.y = h + 1.05;
+              segGrp.add(bedIn, wIn);
+            }
+          }
+
+          if (!isOuterRingIntersection(sMid)) {
+            const outCurbGeo = new THREE.RingGeometry(PLAZA_OUTER_R - 4.2, PLAZA_OUTER_R, 2, 1, sStart, subAngle);
+            outCurbGeo.rotateX(-Math.PI * 0.5);
+            const outCurb = new THREE.Mesh(outCurbGeo, curbMat);
+            outCurb.position.y = h + 0.85;
+            segGrp.add(outCurb);
+
+            if (hasSegChannel) {
+              const bedOutGeo = new THREE.RingGeometry(PLAZA_OUTER_R - 9.8, PLAZA_OUTER_R - 4.2, 2, 1, sStart, subAngle);
+              bedOutGeo.rotateX(-Math.PI * 0.5);
+              const bedOut = new THREE.Mesh(bedOutGeo, chStoneMat);
+              bedOut.position.y = h + 0.65;
+
+              const wOutGeo = new THREE.RingGeometry(PLAZA_OUTER_R - 9.2, PLAZA_OUTER_R - 4.8, 2, 1, sStart, subAngle);
+              wOutGeo.rotateX(-Math.PI * 0.5);
+              const wOut = new THREE.Mesh(wOutGeo, chWaterMat);
+              wOut.position.y = h + 1.05;
+              segGrp.add(bedOut, wOut);
+            }
+          }
         }
+
         roadGroup.add(segGrp);
       }
     }
+
+    // رندر بلوک‌های ۶×۶ جوی آب روی راه اصلی (چپ به راست) — فقط در نقاط دارای نوار قهوه‌ای و بدون تقاطع
+    const mainRoadChannels = getMainRoadChannels();
+    if (mainRoadChannels.length > 0) {
+      const curbW = 4.2, chW = 4.0;
+      const innerChOffset = (roadW * 0.5) - curbW - chW * 0.5;
+
+      mainRoadChannels.forEach(blockIdx => {
+        const blockStartX = blockIdx * MAIN_ROAD_CHANNEL_BLOCK_SIZE;
+        [-1, 1].forEach(sign => {
+          const edgeZ = sign * MAIN_ROAD_HALF_W;
+          const chZ = sign * innerChOffset;
+          let runStart = -1;
+
+          const flushRun = (startT, endT) => {
+            const count = endT - startT;
+            if (count <= 0) return;
+            const runLen = count * GRID_SIZE;
+            const runCenterX = blockStartX + (startT + count * 0.5) * GRID_SIZE;
+            const bed = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.8, chW + 1.0), chStoneMat);
+            bed.position.set(runCenterX, h + 0.4, chZ);
+            const water = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.45, chW - 0.5), chWaterMat);
+            water.position.set(runCenterX, h + 0.95, chZ);
+            roadGroup.add(bed, water);
+          };
+
+          for (let t = 0; t < MAIN_ROAD_CHANNEL_BLOCK_TILES; t++) {
+            const tx = blockStartX + (t + 0.5) * GRID_SIZE;
+            const insidePlaza = hasPlaza && Math.hypot(tx, edgeZ) <= PLAZA_OUTER_R + 2;
+            const hasIntersection = insidePlaza || isPointAtMainRoadIntersection(tx, edgeZ, walkableRoads);
+            if (!hasIntersection) {
+              if (runStart === -1) runStart = t;
+            } else if (runStart !== -1) {
+              flushRun(runStart, t);
+              runStart = -1;
+            }
+          }
+          if (runStart !== -1) {
+            flushRun(runStart, MAIN_ROAD_CHANNEL_BLOCK_TILES);
+          }
+        });
+      });
+    }
+
     scene.add(roadGroup);
   }
 
   return {
-    GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
-    snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings, getPlazaRingChannels, savePlazaRingChannels,
-    getWellRadiusCells, getAbAnbarRadiusCells, isConnectedToMainRoad, hasWaterAccess, getDirtRoadTexture, updateWaterChannels,
+    GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
+    PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
+    snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings,
+    getPlazaRingChannels, savePlazaRingChannels, activateFullPlazaRingChannels,
+    getMainRoadChannels, saveMainRoadChannels, getMainRoadBlockIndex, addMainRoadChannelBlock,
+    getWellRadiusCells, getAbAnbarRadiusCells, isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
+    isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
