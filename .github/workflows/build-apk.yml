@@ -27,12 +27,16 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          rsync -av --exclude='.git' --exclude='.github' --exclude='www' --exclude='node_modules' --exclude='android' --exclude='package*.json' --exclude='capacitor.config.json' ./ www/
+          rsync -av --exclude='.git' --exclude='.github' --exclude='www' --exclude='node_modules' --exclude='android' --exclude='package*.json' --exclude='capacitor.config.json' --exclude='google-services.json' ./ www/
 
       - name: Install dependencies and add Android
         run: |
           npm install
           npx cap add android
+
+      - name: Copy google-services.json
+        run: |
+          cp google-services.json android/app/google-services.json
 
       - name: Lock Portrait Orientation
         run: |
