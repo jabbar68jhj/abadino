@@ -57,7 +57,8 @@ jobs:
 
       - name: Print SHA-1
         run: |
-          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+          cd android
+          ./gradlew signingReport | grep -E "Variant: debug|SHA1:" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
