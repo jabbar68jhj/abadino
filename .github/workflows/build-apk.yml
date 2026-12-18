@@ -38,6 +38,10 @@ jobs:
         run: |
           cp google-services.json android/app/google-services.json
 
+      - name: Add Web Client ID to strings.xml
+        run: |
+          sed -i 's|</resources>|    <string name="default_web_client_id">858421828579-see3htc8ksciv6krdlsklkioc7cv8t1k.apps.googleusercontent.com</string>\n</resources>|' android/app/src/main/res/values/strings.xml
+
       - name: Lock Portrait Orientation
         run: |
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
