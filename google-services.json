@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "858421828579",
+    "project_id": "abadino-61020",
+    "storage_bucket": "abadino-61020.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:858421828579:android:0283dfda6b9977eb77ded6",
+        "android_client_info": {
+          "package_name": "ir.abadino.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "858421828579-see3htc8ksciv6krdlsklkioc7cv8t1k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCcNsQfy4qoJ_AeyTgny-KP_maHKH3RUoI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "858421828579-see3htc8ksciv6krdlsklkioc7cv8t1k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
