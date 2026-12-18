@@ -881,3 +881,40 @@
       closeModalSmooth(logoutModal);
     });
     document.getElementById("btn-close-logout-modal").addEventListener("click", () => {
+      playUiChime(440, 0.09);
+      closeModalSmooth(logoutModal);
+    });
+    document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
+      playUiChime(392, 0.12);
+      closeModalSmooth(logoutModal, async () => {
+        try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
+        try {
+          if (isCapacitorNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication) {
+            await window.Capacitor.Plugins.FirebaseAuthentication.signOut();
+          }
+        } catch (e) {}
+        try { if (fbAuth && fbMods.signOut) await fbMods.signOut(fbAuth); } catch (e) {}
+        showScreen("auth");
+      });
+    });
+
+    document.getElementById("btn-reset-test").addEventListener("click", async () => {
+      try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
+      if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.resetAccountProgress) {
+        window.ABADINO_VILLAGE_HUD.resetAccountProgress();
+      }
+      if (!currentUser || !fbDb) {
+        alert("اکانت تست از حافظه گوشی پاک شد.");
+        return;
+      }
+      try {
+        await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid));
+        currentPlayerData = null;
+        alert("اکانت تست شما با موفقیت پاک شد!");
+      } catch (e) {
+        alert("خطا در پاک کردن اکانت تست.");
+      }
+    });
+  </script>
+</body>
+</html>
