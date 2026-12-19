@@ -14,7 +14,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=30" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -128,7 +128,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۹.۰</div>
+    <div class="version-badge">✨ نسخه ۳.۰.۰</div>
   </div>
 
   <!-- پنجره تأیید خروج از حساب -->
@@ -398,18 +398,18 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="data.js?v=29"></script>
-  <script src="story.js?v=29"></script>
-  <script src="map.js?v=29"></script>
-  <script src="village-audio.js?v=29"></script>
-  <script src="village-wildlife.js?v=29"></script>
-  <script src="village-terrain.js?v=29"></script>
-  <script src="village-economy.js?v=29"></script>
-  <script src="village-buildings.js?v=29"></script>
-  <script src="village-citizens.js?v=29"></script>
-  <script src="village-hud.js?v=29"></script>
-  <script src="village-engine.js?v=29"></script>
-  <script src="village.js?v=29"></script>
+  <script src="data.js?v=30"></script>
+  <script src="story.js?v=30"></script>
+  <script src="map.js?v=30"></script>
+  <script src="village-audio.js?v=30"></script>
+  <script src="village-wildlife.js?v=30"></script>
+  <script src="village-terrain.js?v=30"></script>
+  <script src="village-economy.js?v=30"></script>
+  <script src="village-buildings.js?v=30"></script>
+  <script src="village-citizens.js?v=30"></script>
+  <script src="village-hud.js?v=30"></script>
+  <script src="village-engine.js?v=30"></script>
+  <script src="village.js?v=30"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, graphicsQuality: "high", haptics: true };
@@ -678,7 +678,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.9.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "3.0.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -686,8 +686,345 @@
 
     let fbAuth = null, fbDb = null, fbProvider = null, fbMods = {};
     const PLAYERS_COL = "players_v8", REVIEWS_COL = "reviews_v8", SUPPORT_COL = "support_v8", CHATS_COL = "chats_v8", REPORTS_COL = "reports_v8";
+    const VILLAGE_SAVES_COL = "village_saves_v1";
     const localChatsCache = {};
     const getThreadId = (u1, u2) => [u1, u2].sort().join("__");
+
+    /* =========================================================
+       سیستم ذخیره ابری سازه‌ها، راه‌ها، قنات‌ها و منابع روی فایربیس (ABADINO_CLOUD)
+       ========================================================= */
+    window.ABADINO_CLOUD = (() => {
+      const META_KEY = "abadino_cloud_meta_v1";
+      let saveTimer = null;
+      let isSaving = false;
+      let hasPendingRetry = false;
+      let lastUploadedPayloadStr = "";
+      let syncedUid = null;
+      let lastCloudTimeStr = "";
+      let lastErrorMsg = "";
+
+      function readMeta() {
+        try {
+          const m = JSON.parse(localStorage.getItem(META_KEY) || "null");
+          if (m && typeof m === "object") return m;
+        } catch (e) {}
+        return { uid: null, updatedAtMs: 0, lastCloudTimeStr: "" };
+      }
+
+      function writeMeta(patch) {
+        const cur = readMeta();
+        const next = Object.assign(cur, patch || {});
+        if (next.lastCloudTimeStr) lastCloudTimeStr = next.lastCloudTimeStr;
+        try { localStorage.setItem(META_KEY, JSON.stringify(next)); } catch (e) {}
+        return next;
+      }
+
+      function getNowTimeStr() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      function safeReadJson(key, fallback) {
+        try {
+          const v = JSON.parse(localStorage.getItem(key) || "null");
+          return v !== null && v !== undefined ? v : fallback;
+        } catch (e) { return fallback; }
+      }
+
+      function sanitizeForFirestore(obj) {
+        return JSON.parse(JSON.stringify(obj, (k, v) => {
+          if (typeof v === "number" && !Number.isFinite(v)) return 0;
+          return v;
+        }));
+      }
+
+      function collectLocalSnapshot(uid) {
+        const buildings = safeReadJson("abadino_placed_buildings_v1", []);
+        const plazaRingChannels = safeReadJson("abadino_plaza_ring_channels_v1", []);
+        const mainRoadChannels = safeReadJson("abadino_main_road_channels_v1", []);
+        const caravanPerm = safeReadJson("abadino_caravan_perm_v1", { allowLodgingProfit: true });
+        const fullSave = safeReadJson("abadino_full_save_v1", null);
+        const zeroStartLocked = localStorage.getItem("abadino_zero_lock_v1") !== "0";
+
+        let economy = (fullSave && fullSave.economy && typeof fullSave.economy === "object")
+          ? Object.assign({}, fullSave.economy)
+          : null;
+        if (economy && "buildings" in economy) delete economy.buildings;
+
+        const ecoRawKeys = {};
+        try {
+          Object.keys(localStorage).forEach(k => {
+            if (k.startsWith("abadino_eco")) {
+              const raw = localStorage.getItem(k);
+              if (typeof raw === "string" && raw.length < 30000) ecoRawKeys[k] = raw;
+            }
+          });
+        } catch (e) {}
+
+        const meta = readMeta();
+        const nowMs = Date.now();
+        const updatedAtMs = Math.max(nowMs, Number(meta.updatedAtMs) || 0);
+
+        return sanitizeForFirestore({
+          uid,
+          version: 1,
+          updatedAtMs,
+          updatedTimeStr: getNowTimeStr(),
+          zeroStartLocked: Array.isArray(buildings) && buildings.length > 0 ? false : zeroStartLocked,
+          buildings: Array.isArray(buildings) ? buildings : [],
+          plazaRingChannels: Array.isArray(plazaRingChannels) ? plazaRingChannels : [],
+          mainRoadChannels: Array.isArray(mainRoadChannels) ? mainRoadChannels : [],
+          caravanPerm: caravanPerm || { allowLodgingProfit: true },
+          economy,
+          ecoRawKeys
+        });
+      }
+
+      function applyCloudSnapshotToLocal(uid, data) {
+        if (!data || typeof data !== "object") return false;
+        try {
+          const buildings = Array.isArray(data.buildings) ? data.buildings : [];
+          const plazaRingChannels = Array.isArray(data.plazaRingChannels) ? data.plazaRingChannels : [];
+          const mainRoadChannels = Array.isArray(data.mainRoadChannels) ? data.mainRoadChannels : [];
+          const caravanPerm = (data.caravanPerm && typeof data.caravanPerm === "object") ? data.caravanPerm : { allowLodgingProfit: true };
+          const zeroLocked = buildings.length > 0 ? false : (data.zeroStartLocked !== false);
+          const timeStr = data.updatedTimeStr || getNowTimeStr();
+          const eco = (data.economy && typeof data.economy === "object") ? Object.assign({}, data.economy, { buildings }) : null;
+
+          localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(buildings));
+          localStorage.setItem("abadino_plaza_ring_channels_v1", JSON.stringify(plazaRingChannels));
+          localStorage.setItem("abadino_main_road_channels_v1", JSON.stringify(mainRoadChannels));
+          localStorage.setItem("abadino_caravan_perm_v1", JSON.stringify(caravanPerm));
+          localStorage.setItem("abadino_zero_lock_v1", zeroLocked ? "1" : "0");
+
+          if (data.ecoRawKeys && typeof data.ecoRawKeys === "object") {
+            Object.keys(data.ecoRawKeys).forEach(k => {
+              if (k.startsWith("abadino_eco") && typeof data.ecoRawKeys[k] === "string") {
+                localStorage.setItem(k, data.ecoRawKeys[k]);
+              }
+            });
+          }
+
+          localStorage.setItem("abadino_full_save_v1", JSON.stringify({
+            savedAt: new Date(Number(data.updatedAtMs) || Date.now()).toISOString(),
+            savedTimeStr: timeStr,
+            accountKey: uid,
+            zeroStartLocked: zeroLocked,
+            economy: eco || { buildings }
+          }));
+
+          writeMeta({ uid, updatedAtMs: Number(data.updatedAtMs) || Date.now(), lastCloudTimeStr: timeStr });
+          lastUploadedPayloadStr = "";
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function clearLocalVillageKeysForNewAccount(uid) {
+        try {
+          [
+            "abadino_placed_buildings_v1", "abadino_plaza_ring_channels_v1", "abadino_main_road_channels_v1",
+            "abadino_full_save_v1", "abadino_caravan_perm_v1", "abadino_village_active_session_v1"
+          ].forEach(k => localStorage.removeItem(k));
+          Object.keys(localStorage).forEach(k => {
+            if (k.startsWith("abadino_eco")) localStorage.removeItem(k);
+          });
+          localStorage.setItem("abadino_zero_lock_v1", "1");
+          writeMeta({ uid, updatedAtMs: 0, lastCloudTimeStr: "" });
+        } catch (e) {}
+      }
+
+      async function saveNow(silent = false) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        if (!currentUser || !fbDb || !fbMods.setDoc) {
+          hasPendingRetry = true;
+          return { ok: false, reason: "offline_or_unauth" };
+        }
+        if (isSaving) {
+          hasPendingRetry = true;
+          return { ok: false, reason: "busy" };
+        }
+
+        const uid = currentUser.uid;
+        const payload = collectLocalSnapshot(uid);
+        const compareObj = Object.assign({}, payload, { updatedAtMs: 0, updatedTimeStr: "" });
+        const payloadStr = JSON.stringify(compareObj);
+
+        if (silent && payloadStr === lastUploadedPayloadStr) {
+          return { ok: true, skipped: true, timeStr: lastCloudTimeStr };
+        }
+
+        isSaving = true;
+        hasPendingRetry = false;
+        try {
+          await fbMods.setDoc(fbMods.doc(fbDb, VILLAGE_SAVES_COL, uid), payload);
+          lastUploadedPayloadStr = payloadStr;
+          lastErrorMsg = "";
+          const tStr = payload.updatedTimeStr || getNowTimeStr();
+          writeMeta({ uid, updatedAtMs: payload.updatedAtMs, lastCloudTimeStr: tStr });
+          return { ok: true, timeStr: tStr, count: payload.buildings.length };
+        } catch (e) {
+          lastErrorMsg = (e && e.code) ? String(e.code) : "network_error";
+          hasPendingRetry = true;
+          return { ok: false, reason: lastErrorMsg };
+        } finally {
+          isSaving = false;
+          if (hasPendingRetry && navigator.onLine) {
+            scheduleSave(5000);
+          }
+        }
+      }
+
+      function scheduleSave(delayMs = 4000) {
+        if (currentUser) {
+          writeMeta({ uid: currentUser.uid, updatedAtMs: Date.now() });
+        } else {
+          writeMeta({ updatedAtMs: Date.now() });
+        }
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { saveNow(true); }, delayMs);
+      }
+
+      async function syncForUser(user, forcePull = false) {
+        if (!user || !fbDb || !fbMods.getDoc) return { ok: false, reason: "not_ready" };
+        const uid = user.uid;
+        if (!forcePull && syncedUid === uid) return { ok: true, cached: true };
+
+        try {
+          const snap = await fbMods.getDoc(fbMods.doc(fbDb, VILLAGE_SAVES_COL, uid));
+          const meta = readMeta();
+          const fullSave = safeReadJson("abadino_full_save_v1", null);
+          const localBuildings = safeReadJson("abadino_placed_buildings_v1", []);
+          const localHasBuildings = Array.isArray(localBuildings) && localBuildings.length > 0;
+          const prevOwner = meta.uid || (fullSave && fullSave.accountKey) || null;
+          const isDifferentUser = Boolean(prevOwner && String(prevOwner) !== String(uid));
+
+          if (snap.exists()) {
+            const cloudData = snap.data() || {};
+            const cloudBuildings = Array.isArray(cloudData.buildings) ? cloudData.buildings : [];
+            const cloudHasBuildings = cloudBuildings.length > 0;
+            const cloudTs = Number(cloudData.updatedAtMs) || 0;
+            const localTs = Number(meta.updatedAtMs) || 0;
+
+            const shouldRestoreCloud =
+              isDifferentUser ||
+              (!localHasBuildings && cloudHasBuildings) ||
+              (cloudTs > localTs + 2000);
+
+            if (shouldRestoreCloud) {
+              applyCloudSnapshotToLocal(uid, cloudData);
+              syncedUid = uid;
+              return { ok: true, action: "restored", count: cloudBuildings.length };
+            }
+
+            if (localHasBuildings && (localTs > cloudTs + 2000 || !cloudHasBuildings)) {
+              syncedUid = uid;
+              await saveNow(false);
+              return { ok: true, action: "uploaded", count: localBuildings.length };
+            }
+
+            writeMeta({ uid, updatedAtMs: Math.max(localTs, cloudTs), lastCloudTimeStr: cloudData.updatedTimeStr || meta.lastCloudTimeStr || "" });
+            syncedUid = uid;
+            return { ok: true, action: "in_sync", count: localBuildings.length };
+          } else {
+            if (isDifferentUser) {
+              clearLocalVillageKeysForNewAccount(uid);
+              syncedUid = uid;
+              return { ok: true, action: "cleared_for_new_account" };
+            }
+            syncedUid = uid;
+            if (localHasBuildings) {
+              await saveNow(false);
+              return { ok: true, action: "initial_backup", count: localBuildings.length };
+            }
+            writeMeta({ uid });
+            return { ok: true, action: "empty" };
+          }
+        } catch (e) {
+          lastErrorMsg = (e && e.code) ? String(e.code) : "sync_failed";
+          return { ok: false, reason: lastErrorMsg };
+        }
+      }
+
+      async function syncBeforeEnterVillage() {
+        if (!currentUser || !fbDb) return { ok: false };
+        return Promise.race([
+          syncForUser(currentUser, false),
+          new Promise(resolve => setTimeout(() => resolve({ ok: false, timeout: true }), 2400))
+        ]);
+      }
+
+      async function clearCloudVillage(deleteCompletely = false) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        lastUploadedPayloadStr = "";
+        if (!currentUser || !fbDb) {
+          writeMeta({ updatedAtMs: Date.now(), lastCloudTimeStr: "" });
+          return { ok: false };
+        }
+        const uid = currentUser.uid;
+        try {
+          if (deleteCompletely && fbMods.deleteDoc) {
+            await fbMods.deleteDoc(fbMods.doc(fbDb, VILLAGE_SAVES_COL, uid));
+            writeMeta({ uid, updatedAtMs: 0, lastCloudTimeStr: "" });
+          } else if (fbMods.setDoc) {
+            const nowMs = Date.now();
+            const tStr = getNowTimeStr();
+            await fbMods.setDoc(fbMods.doc(fbDb, VILLAGE_SAVES_COL, uid), {
+              uid,
+              version: 1,
+              updatedAtMs: nowMs,
+              updatedTimeStr: tStr,
+              zeroStartLocked: true,
+              buildings: [],
+              plazaRingChannels: [],
+              mainRoadChannels: [],
+              caravanPerm: { allowLodgingProfit: true },
+              economy: null,
+              ecoRawKeys: {}
+            });
+            writeMeta({ uid, updatedAtMs: nowMs, lastCloudTimeStr: tStr });
+          }
+          return { ok: true };
+        } catch (e) {
+          return { ok: false };
+        }
+      }
+
+      function getStatus() {
+        const meta = readMeta();
+        return {
+          isLoggedIn: Boolean(currentUser && fbDb),
+          isSaving,
+          hasPending: Boolean(saveTimer || hasPendingRetry),
+          lastCloudTimeStr: lastCloudTimeStr || meta.lastCloudTimeStr || "",
+          lastError: lastErrorMsg
+        };
+      }
+
+      // همگام‌سازی خودکار هنگام رفتن به پس‌زمینه یا بازگشت اتصال اینترنت
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && (saveTimer || hasPendingRetry)) saveNow(true);
+      });
+      window.addEventListener("pagehide", () => {
+        if (saveTimer || hasPendingRetry) saveNow(true);
+      });
+      window.addEventListener("online", () => {
+        if (currentUser && (saveTimer || hasPendingRetry)) saveNow(true);
+      });
+      try {
+        const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (CapApp && typeof CapApp.addListener === "function") {
+          CapApp.addListener("appStateChange", ({ isActive }) => {
+            if (!isActive && (saveTimer || hasPendingRetry)) saveNow(true);
+          });
+        }
+      } catch (e) {}
+
+      return { syncForUser, syncBeforeEnterVillage, scheduleSave, saveNow, clearCloudVillage, getStatus };
+    })();
 
     async function loadAllWorldAbadis() {
       const list = [];
@@ -742,7 +1079,6 @@
           currentUser = user;
           authResolved = true;
           if (!user) {
-            // اگر بازیکن هم‌اکنون داخل آبادی است، قطع موقت شبکه یا پس‌زمینه نباید او را از آبادی بیرون بیندازد
             if (isVillageVisibleNow() || currentScreen === "village") return;
             try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
             currentPlayerData = null;
@@ -753,7 +1089,10 @@
             return;
           }
           try { localStorage.setItem("abadino_registered_v1", "1"); } catch (e) {}
-          // اگر کاربر هم‌اکنون داخل آبادی، نقشه جهان یا داستان است، صفحه را به منو برنگردان
+
+          // همگام‌سازی خودکار آبادی با ابر فایربیس به محض شناسایی کاربر
+          window.ABADINO_CLOUD.syncForUser(user, false);
+
           if (isVillageVisibleNow() || ["village", "world", "story"].includes(currentScreen)) {
             await refreshPlayerDataSilently(user);
             return;
@@ -805,13 +1144,15 @@
         window.ABADINO_VILLAGE.init({
           playChime: playUiChime,
           toFa,
-          onBackToWorld: () => showScreen("world")
+          onBackToWorld: () => {
+            window.ABADINO_CLOUD?.saveNow?.(true);
+            showScreen("world");
+          }
         });
         villageInited = true;
       }
     }
 
-    // بازیابی خودکار آبادی در صورت خروج موقت از اپ و رفرش شدن WebView توسط اندروید
     function tryAutoResumeVillage() {
       if (!window.ABADINO_VILLAGE || typeof window.ABADINO_VILLAGE.getSavedSessionState !== "function") return false;
       const savedSession = window.ABADINO_VILLAGE.getSavedSessionState();
@@ -906,7 +1247,8 @@
           if (!currentUser || !fbDb) return;
           try { await fbMods.setDoc(fbMods.doc(fbDb, REPORTS_COL, `${currentUser.uid}_${Date.now()}`), { reporterUid: currentUser.uid, targetUid, reason, createdAtMs: Date.now() }); } catch (e) {}
         },
-        onEnterVillage: () => {
+        onEnterVillage: async () => {
+          await window.ABADINO_CLOUD.syncBeforeEnterVillage();
           ensureVillageReady();
           if (window.ABADINO_VILLAGE) {
             window.ABADINO_VILLAGE.openWithClouds(currentPlayerData, allWorldAbadis, () => {
@@ -941,6 +1283,7 @@
     document.getElementById("btn-confirm-logout").addEventListener("click", async () => {
       playUiChime(392, 0.12);
       closeModalSmooth(logoutModal, async () => {
+        try { await window.ABADINO_CLOUD.saveNow(true); } catch (e) {}
         try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
         window.ABADINO_VILLAGE?.clearSessionState?.();
         try {
@@ -957,16 +1300,17 @@
       try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
       window.ABADINO_VILLAGE?.clearSessionState?.();
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.resetAccountProgress) {
-        window.ABADINO_VILLAGE_HUD.resetAccountProgress();
+        window.ABADINO_VILLAGE_HUD.resetAccountProgress(null, { skipCloudClear: true });
       }
       if (!currentUser || !fbDb) {
         alert("اکانت تست از حافظه گوشی پاک شد.");
         return;
       }
       try {
+        await window.ABADINO_CLOUD.clearCloudVillage(true);
         await fbMods.deleteDoc(fbMods.doc(fbDb, PLAYERS_COL, currentUser.uid));
         currentPlayerData = null;
-        alert("اکانت تست شما با موفقیت پاک شد!");
+        alert("اکانت تست و ذخیره ابری شما با موفقیت پاک شد!");
       } catch (e) {
         alert("خطا در پاک کردن اکانت تست.");
       }
