@@ -2,6 +2,7 @@
    آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، قنات و خشکسالی (village.js)
    - ارتقای کیفیت گرافیک (ACESFilmicToneMapping + PCFSoftShadowMap) و افزایش فریم‌ریت
    - نرمی کامل هنگام کشیدن انگشت و اینرسی روان دوربین در موبایل
+   - تصویر واقعی سه‌بعدی سازه‌ها در لیست ساخت‌وساز با WebGLRenderTarget (بدون کانتکست دوم و بدون سیاه شدن صفحه)
    - جوی آب روی راه اصلی (۶×۶ با یک کلیک) و کل دور میدان‌ها (با یک کلیک) بدون تقاطع
    - قوانین دقیق کوهپایه قهوه‌ای (مادرچاه، رشته قنات، مظهر قنات، راه ساده) + رفع فرورفتن در شیب
    - حفظ وضعیت آبادی فعال هنگام خروج موقت از اپلیکیشن
@@ -58,6 +59,7 @@ window.ABADINO_VILLAGE = (() => {
   let lastSessionSaveMs = 0;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
+  const previewImageCache = new Map();
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
@@ -374,8 +376,84 @@ window.ABADINO_VILLAGE = (() => {
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel) || null;
   }
 
-  // حذف کامل کانتکست WebGL دوم جهت جلوگیری از سیاه شدن صفحه و بافت‌ها در موبایل
-  function getBuildingPreviewImage() { return ""; }
+  // رندر تصویر واقعی سه‌بعدی هر سازه برای لیست ساخت‌وساز با استفاده از همان WebGL اصلی (بدون کانتکست دوم و بدون سیاه شدن صفحه)
+  function getBuildingPreviewImage(type, level = 1) {
+    if (!renderer || !THREE_LIB || !eng()) return "";
+    const cacheKey = `${type}_${level}`;
+    if (previewImageCache.has(cacheKey)) return previewImageCache.get(cacheKey);
+    try {
+      const tw = type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : (type === "noble_house" ? 5 : ((type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1))))));
+      const td = type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : ((type === "noble_house" || type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1))))));
+      const mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel");
+      if (!mesh) return "";
+
+      const size = 160;
+      const rt = new THREE_LIB.WebGLRenderTarget(size, size, {
+        minFilter: THREE_LIB.LinearFilter,
+        magFilter: THREE_LIB.LinearFilter,
+        format: THREE_LIB.RGBAFormat
+      });
+
+      const pScene = new THREE_LIB.Scene();
+      const pHemi = new THREE_LIB.HemisphereLight(0xfff6dc, 0x8b6a3e, 0.95);
+      const pSun = new THREE_LIB.DirectionalLight(0xfff1c9, 1.05);
+      pSun.position.set(220, 380, 260);
+      pScene.add(pHemi, pSun, mesh);
+
+      const box = new THREE_LIB.Box3().setFromObject(mesh);
+      const center = new THREE_LIB.Vector3();
+      const bSize = new THREE_LIB.Vector3();
+      box.getCenter(center);
+      box.getSize(bSize);
+      const maxDim = Math.max(bSize.x, bSize.y, bSize.z, 20);
+
+      const pCam = new THREE_LIB.PerspectiveCamera(36, 1, Math.max(0.5, maxDim * 0.02), maxDim * 20);
+      const dist = maxDim * 1.62;
+      pCam.position.set(center.x + dist * 0.72, center.y + dist * 0.68, center.z + dist * 0.76);
+      pCam.lookAt(center);
+
+      const prevTarget = renderer.getRenderTarget();
+      const prevShadow = renderer.shadowMap.enabled;
+      const prevTone = renderer.toneMapping;
+      const prevClearCol = new THREE_LIB.Color();
+      renderer.getClearColor(prevClearCol);
+      const prevClearAlpha = renderer.getClearAlpha();
+
+      renderer.shadowMap.enabled = false;
+      renderer.toneMapping = THREE_LIB.NoToneMapping;
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, true, true);
+      renderer.render(pScene, pCam);
+
+      const pixels = new Uint8Array(size * size * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, pixels);
+
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClearCol, prevClearAlpha);
+      renderer.shadowMap.enabled = prevShadow;
+      renderer.toneMapping = prevTone;
+      rt.dispose();
+
+      const c2d = document.createElement("canvas");
+      c2d.width = size; c2d.height = size;
+      const ctx2d = c2d.getContext("2d");
+      const imgData = ctx2d.createImageData(size, size);
+      const rowBytes = size * 4;
+      for (let y = 0; y < size; y++) {
+        const srcOff = (size - 1 - y) * rowBytes;
+        const dstOff = y * rowBytes;
+        imgData.data.set(pixels.subarray(srcOff, srcOff + rowBytes), dstOff);
+      }
+      ctx2d.putImageData(imgData, 0, 0);
+
+      const dataUrl = c2d.toDataURL("image/png");
+      previewImageCache.set(cacheKey, dataUrl);
+      return dataUrl;
+    } catch (e) {
+      return "";
+    }
+  }
 
   function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
   function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} }
