@@ -1,1306 +1,1959 @@
 /* =========================================================
-   آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، قنات و خشکسالی (village.js)
-   - رفع خطای پرانتز اضافه (SyntaxError) که مانع ورود به آبادی می‌شد
-   - ارتقای کیفیت گرافیک (ACESFilmicToneMapping + PCFSoftShadowMap) و افزایش فریم‌ریت
-   - نرمی کامل هنگام کشیدن انگشت و اینرسی روان دوربین در موبایل
-   - تصویر واقعی سه‌بعدی سازه‌ها در لیست ساخت‌وساز با WebGLRenderTarget (بدون کانتکست دوم و بدون سیاه شدن صفحه)
-   - جوی آب روی راه اصلی (۶×۶ با یک کلیک) و کل دور میدان‌ها (با یک کلیک) بدون تقاطع
-   - قوانین دقیق کوهپایه قهوه‌ای (مادرچاه، رشته قنات، مظهر قنات، راه ساده) + رفع فرورفتن در شیب
-   - حفظ وضعیت آبادی فعال هنگام خروج موقت از اپلیکیشن
+   آبادینو | موتور مکمل سازه‌ها، قنات، آب‌انبار، انبار و شبکه جوی آب (village-engine.js)
+   - مادرچاه ۳×۳ مربع + مظهر قنات ۱×۱ مربع قابل تردد مثل راه با آب جاری
+   - قانون تأمین آب جوی: جوی فقط با اتصال به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار مجاز است
+   - پاکسازی کامل حافظه GPU (disposeObject3D) برای جلوگیری از سنگینی و کرش روی موبایل
    ========================================================= */
 
-window.ABADINO_VILLAGE = (() => {
-  let api = null, playerData = null, canvas = null, animId = null;
-  let THREE_LIB = null, renderer = null, scene = null, camera = null, sunLight = null, hemiLight = null, lightningLight = null, isSceneBuilt = false;
-
+window.ABADINO_VILLAGE_ENGINE = (() => {
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-  let graphicsQuality = "balanced", currentPixelRatio = 1.4;
+  const GRID_SIZE = 36;
+  const MAIN_ROAD_TILES = 6;
+  const MAIN_ROAD_HALF_W = (MAIN_ROAD_TILES * GRID_SIZE) * 0.5; // 108
+  const MAIN_ROAD_CHANNEL_BLOCK_TILES = 6;
+  const MAIN_ROAD_CHANNEL_BLOCK_SIZE = MAIN_ROAD_CHANNEL_BLOCK_TILES * GRID_SIZE; // 216
+  const PLAZA_INNER_R = 16 * GRID_SIZE; // 576
+  const PLAZA_OUTER_R = 19 * GRID_SIZE; // 684
+  const PLAZA_RING_SEGMENTS = 24;
 
-  const SESSION_STORAGE_KEY = "abadino_village_active_session_v1";
+  let cachedIranFlagTex = null;
+  let cachedKhameneiTex = null;
+  let cachedKhomeiniTex = null;
+  let cachedMojtabaTex = null;
+  let cachedKahgelTex = null;
+  let cachedKahgelDarkTex = null;
+  let cachedFiredBrickTex = null;
+  let cachedDressedStoneTex = null;
+  let cachedWoodDoorTex = null;
+  let cachedWindowTex = null;
+  let cachedDirtRoadTex = null;
+  const cachedDirtRoadTexMap = new Map();
+  let cachedChannelWaterTex = null;
+  let cachedWarnWaterTex = null;
+  let cachedWarnRoadTex = null;
 
-  const GRID_SIZE = 36, MAIN_ROAD_HALF_W = 108;
-  const PLAZA_RADIUS = 16 * GRID_SIZE; // 576
-  const PLAZA_RING_OUTER_R = PLAZA_RADIUS + 3 * GRID_SIZE; // 684
-  const PLAZA_FIXED_X = 0, PLAZA_FIXED_Z = 0;
-  const DAROL_FIXED_X = 0, DAROL_FIXED_Z = -(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // -1044
-  const MOSQUE_FIXED_X = 0, MOSQUE_FIXED_Z = +(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // +1044
+  let sharedRoadCurbMat = null;
+  let sharedChannelStoneMat = null;
+  let sharedChannelWaterMat = null;
 
-  const DEFAULT_TILE_SIZES = {
-    central_plaza: [32, 32],
-    small_plaza: [8, 8],
-    darol_hokomeh: [20, 20],
-    mosque: [20, 20],
-    noble_house: [5, 3],
-    house: [3, 3],
-    ab_anbar: [3, 3],
-    warehouse: [3, 3],
-    qanat_mother_well: [2, 2],
-    qanat_outlet: [2, 2],
-    road_big: [6, 6]
-  };
+  const nightWindowMats = [];
+  let isNightNow = false;
 
-  function getDefaultTiles(type) {
-    return DEFAULT_TILE_SIZES[type] || [1, 1];
+  function applyTexQuality(tex) {
+    if (!tex) return tex;
+    tex.anisotropy = isMobileDevice ? 2 : 4;
+    return tex;
   }
 
-  let habitableHalfSize = 4500, villageBuiltRadius = 0;
-  let unlockedMinX = -50000, unlockedMaxX = 50000;
-  const PAN_MIN_Z = -48000, PAN_MAX_Z = 56000;
-
-  let targetX = 0, targetZ = 0, desiredTargetX = 0, desiredTargetZ = 0, panVelX = 0, panVelZ = 0;
-  let currentLookY = 0, camDist = 180000, targetCamDist = 180000;
-  const MIN_CAM_DIST = 26;
-  let userPitchOffset = 0, targetPitchOffset = 0, lastCamNear = 3;
-  let camYaw = 0, targetCamYaw = 0;
-
-  let isDragging = false, isRightRotating = false, isDraggingBuilding = false;
-  let dragStartX = 0, dragStartY = 0, pointerDownX = 0, pointerDownY = 0;
-  let lastPanMoveTime = 0, smoothVelX = 0, smoothVelZ = 0;
-  let twoFingerMode = null, pinchStartDist = 0, pinchStartCamDist = 180000;
-  let twoFingerStartY0 = 0, twoFingerStartY1 = 0, twoFingerPrevCenterY = 0;
-  let twoFingerStartAngle = 0, twoFingerStartYaw = 0;
-  let lastShadowCamX = 999999, lastShadowCamZ = 999999, lastShadowHalf = -1;
-
-  let villageBuildings = [], placedMeshes = [], animatedFlags = [], activeWorkSites = [], currentRainIntensity = 0;
-  let placementState = null, serviceRadiusMesh = null;
-  let lastRoadPos = null, lastRoadDirX = 0, lastRoadDirZ = -1;
-
-  let ambCtx = null, ambMasterGain = null, ambWindGain = null, ambWindFilter = null, riverSynthGain = null, ambRunning = false;
-  let riverAudio = null, riverAudioUnlocked = false;
-  let isPageHidden = false, bgmPausedByHide = false, isVillageOpen = false;
-  let cloudCanvas = null, cloudCtx = null, cloudActive = false, cloudPhase = "in", cloudProgress = 0, cloudPuffs = [];
-  let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
-  let _cachedBuildings = null;
-
-  // کش تنظیمات، المان DOM و اشیای Three.js برای جلوگیری از لگ و بالا بردن فریم‌ریت
-  let cachedSettingsObj = null, lastSettingsReadMs = 0;
-  let cachedCompassArrowEl = null;
-  let lastSessionSaveMs = 0;
-  let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
-  let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
-  const previewImageCache = new Map();
-
-  function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
-  function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
-  function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
-  function isLinearToolType(type) { return isRoadType(type) || type === "water_channel" || type === "qanat_channel"; }
-  function getTerrain() { return window.ABADINO_TERRAIN || null; }
-  function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
-  function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
-  function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
-
-  function getCachedSettings() {
-    const now = performance.now();
-    if (cachedSettingsObj !== null && (now - lastSettingsReadMs) < 1200) return cachedSettingsObj;
-    lastSettingsReadMs = now;
-    try {
-      cachedSettingsObj = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null") || {};
-    } catch (e) {
-      cachedSettingsObj = {};
-    }
-    return cachedSettingsObj;
-  }
-
-  // محاسبه دقیق ارتفاع واقعی مثلث زمین رندرشده (رفع کامل باگ فرورفتن سازه‌ها در شیب کوهپایه)
-  function getTerrainHeightSafe(x, z) {
-    const t = getTerrain();
-    if (!t) return 0;
-    const rawH = typeof t.getRenderedTerrainHeight === "function"
-      ? t.getRenderedTerrainHeight(x, z)
-      : t.getTerrainHeight(x, z, habitableHalfSize);
-    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-    if (Math.abs(z - rz) < rw + 120) return rawH;
-    const foothillStart = t.FOOTHILL_START_Z || -34000;
-    if (z > foothillStart + 200 && Math.abs(rawH) < 1.5) return 0;
-    return rawH;
-  }
-
-  function getPlacementTerrainInfo(x, z, tilesW = 1, tilesD = 1) {
-    const t = getTerrain();
-    const hw = ((tilesW || 1) * GRID_SIZE) * 0.5;
-    const hd = ((tilesD || 1) * GRID_SIZE) * 0.5;
-    if (t && typeof t.getTerrainPlacementData === "function") {
-      return t.getTerrainPlacementData(x, z, hw, hd);
-    }
-    const y = getTerrainHeightSafe(x, z);
-    return { centerY: y, minY: y, maxY: y, avgY: y, slopeX: 0, slopeZ: 0, drop: 0, skirtHeight: 0 };
-  }
-
-  // پی خاکی/سنگی زیر سازه‌های روی شیب کوهپایه تا هیچ گوشه‌ای نه در زمین فرو برود و نه معلق بماند
-  function applyTerrainElevationAndSkirt(mesh, x, z, tilesW, tilesD, isPreview = false) {
-    if (!mesh || !THREE_LIB) return;
-    const oldSkirt = mesh.getObjectByName("slopeFoundationSkirt");
-    if (oldSkirt) mesh.remove(oldSkirt);
-
-    const info = getPlacementTerrainInfo(x, z, tilesW, tilesD);
-    const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
-    const isOnSlope = info.drop > 0.45 || z <= foothillStart + 250;
-    const placeY = isOnSlope ? (info.maxY + 0.55) : info.centerY;
-    mesh.position.set(x, placeY, z);
-
-    if (isOnSlope && info.skirtHeight > 0.6) {
-      const w = (tilesW || 1) * GRID_SIZE + 2;
-      const d = (tilesD || 1) * GRID_SIZE + 2;
-      const h = info.skirtHeight + 1.5;
-      let mat;
-      if (isPreview) {
-        mat = new THREE_LIB.MeshStandardMaterial({ color: 0x7c5332, roughness: 0.94, transparent: true, opacity: 0.45 });
-      } else if (z <= foothillStart + 100) {
-        if (!sharedFoothillSkirtMat) {
-          sharedFoothillSkirtMat = new THREE_LIB.MeshStandardMaterial({ color: 0x754e2e, roughness: 0.95, metalness: 0.0 });
-        }
-        mat = sharedFoothillSkirtMat;
-      } else {
-        if (!sharedStoneSkirtMat) {
-          sharedStoneSkirtMat = new THREE_LIB.MeshStandardMaterial({ color: 0x8e7c64, roughness: 0.92, metalness: 0.02 });
-        }
-        mat = sharedStoneSkirtMat;
+  // آزادسازی ایمن حافظه GPU برای جلوگیری از نشت حافظه و بسته شدن ناگهانی اپ در اندروید
+  function disposeObject3D(root) {
+    if (!root) return;
+    const disposedMats = new Set();
+    root.traverse(obj => {
+      if (obj.geometry && typeof obj.geometry.dispose === "function") {
+        obj.geometry.dispose();
       }
-      const skirt = new THREE_LIB.Mesh(new THREE_LIB.BoxGeometry(w, h, d), mat);
-      skirt.name = "slopeFoundationSkirt";
-      skirt.position.set(0, -h * 0.5 + 0.35, 0);
-      if (!isPreview) skirt.receiveShadow = true;
-      mesh.add(skirt);
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach(m => {
+          if (!m || disposedMats.has(m)) return;
+          if (m.userData && m.userData.isShared) return;
+          disposedMats.add(m);
+          const idx = nightWindowMats.indexOf(m);
+          if (idx >= 0) nightWindowMats.splice(idx, 1);
+          if (typeof m.dispose === "function") m.dispose();
+        });
+      }
+    });
+  }
+
+  function snapToGrid(val) { return Math.round(val / GRID_SIZE) * GRID_SIZE; }
+  function snapForTiles(val, tiles) { return tiles % 2 === 1 ? Math.floor(val / GRID_SIZE) * GRID_SIZE + GRID_SIZE * 0.5 : Math.round(val / GRID_SIZE) * GRID_SIZE; }
+  function isRoadType(type) { return type === "road_small" || type === "road_big"; }
+  function isWalkablePathType(type) { return isRoadType(type) || type === "qanat_channel" || type === "qanat_outlet"; }
+  function isDroughtNow() { return Boolean(window.ABADINO_TERRAIN?.isDroughtActive?.()); }
+
+  function getSavedBuildings() {
+    try { const raw = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]"); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+  }
+
+  function getPlazaRingChannels() {
+    try { const raw = JSON.parse(localStorage.getItem("abadino_plaza_ring_channels_v1") || "[]"); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+  }
+
+  function savePlazaRingChannels(arr) {
+    try { localStorage.setItem("abadino_plaza_ring_channels_v1", JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function activateFullPlazaRingChannels() {
+    const allSegs = [];
+    for (let i = 0; i < PLAZA_RING_SEGMENTS; i++) {
+      allSegs.push(i);
     }
+    savePlazaRingChannels(allSegs);
+    return allSegs;
   }
 
-  function isFoothillZone(x, z) {
-    const t = getTerrain();
-    if (t && typeof t.isInFoothillZone === "function") {
-      return t.isInFoothillZone(x, z);
+  function getMainRoadChannels() {
+    try { const raw = JSON.parse(localStorage.getItem("abadino_main_road_channels_v1") || "[]"); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+  }
+
+  function saveMainRoadChannels(arr) {
+    try { localStorage.setItem("abadino_main_road_channels_v1", JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function getMainRoadBlockIndex(x) {
+    return Math.floor(x / MAIN_ROAD_CHANNEL_BLOCK_SIZE);
+  }
+
+  function addMainRoadChannelBlock(x) {
+    const idx = getMainRoadBlockIndex(x);
+    const list = getMainRoadChannels();
+    if (!list.includes(idx)) {
+      list.push(idx);
+      saveMainRoadChannels(list);
+      return { added: true, blockIndex: idx, list };
     }
-    return z <= -34180 && z >= -41500 && x >= unlockedMinX + 500 && x <= unlockedMaxX - 500;
+    return { added: false, blockIndex: idx, list };
   }
 
-  function isMotherWellZone(x, z) {
-    const t = getTerrain();
-    if (t && typeof t.isMotherWellZone === "function") {
-      return t.isMotherWellZone(x, z);
+  function boxesTouch(a, b, tol = 10) {
+    const aw = ((a.tilesW || 1) * GRID_SIZE) * 0.5, ad = ((a.tilesD || 1) * GRID_SIZE) * 0.5;
+    const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+    return Math.abs(a.x - b.x) <= (aw + bw + tol) && Math.abs(a.z - b.z) <= (ad + bd + tol);
+  }
+
+  function getWellRadiusCells(level = 1) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    if (lvl === 1) return 3.6;
+    if (lvl === 2) return 7.0;
+    return 11.5;
+  }
+
+  function getAbAnbarRadiusCells(level = 1) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    if (lvl === 1) return 8.0;
+    if (lvl === 2) return 13.0;
+    return 19.0;
+  }
+
+  // محاسبه لبه‌های شمالی و جنوبی رودخانه در مختصات x
+  function getRiverBanksAt(x) {
+    const t = window.ABADINO_TERRAIN;
+    if (!t) return { northZ: 46500, southZ: 51500 };
+    if (typeof t.getRiverNorthBankZ === "function" && typeof t.getRiverSouthBankZ === "function") {
+      return { northZ: t.getRiverNorthBankZ(x), southZ: t.getRiverSouthBankZ(x) };
     }
-    return z <= -35200 && z >= -39600 && x >= unlockedMinX + 500 && x <= unlockedMaxX - 500;
+    const rz = t.riverCenterZ(x);
+    const rw = typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1120;
+    return { northZ: rz - (rw * 1.6 + 60), southZ: rz + (rw + 60) };
   }
 
-  function boxesTouchCoords(ax, az, awTiles, adTiles, bx, bz, bwTiles, bdTiles, tol = 10) {
-    const aw = (awTiles * GRID_SIZE) * 0.5, ad = (adTiles * GRID_SIZE) * 0.5;
-    const bw = (bwTiles * GRID_SIZE) * 0.5, bd = (bdTiles * GRID_SIZE) * 0.5;
-    return Math.abs(ax - bx) <= (aw + bw + tol) && Math.abs(az - bz) <= (ad + bd + tol);
+  function isBoxNearRiver(x, z, halfD, margin = 220) {
+    const { northZ, southZ } = getRiverBanksAt(x);
+    const boxMinZ = z - halfD;
+    const boxMaxZ = z + halfD;
+    return boxMaxZ >= (northZ - margin) && boxMinZ <= (southZ + margin);
   }
 
-  function findRoadAt(x, z) {
-    const list = loadSavedPlacedBuildings();
-    return list.find(b => {
-      if (!isRoadType(b.type)) return false;
-      const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
-      return Math.abs(x - b.x) <= bw + 2 && Math.abs(z - b.z) <= bd + 2;
-    }) || null;
+  // یافتن مظهرهای قنات فعال (متصل از طریق رشته قنات به یک مادرچاه)
+  function getActiveQanatOutlets(listInput = null) {
+    const list = listInput || getSavedBuildings();
+    const mothers = list.filter(b => b.type === "qanat_mother_well");
+    const channels = list.filter(b => b.type === "qanat_channel");
+    const outlets = list.filter(b => b.type === "qanat_outlet");
+    if (!mothers.length || !outlets.length) return [];
+
+    const visited = new Set();
+    const queue = [];
+    mothers.forEach(m => { visited.add(m.id); queue.push(m); });
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const ch of channels) {
+        if (!visited.has(ch.id) && boxesTouch(cur, ch, 16)) {
+          visited.add(ch.id);
+          queue.push(ch);
+        }
+      }
+    }
+
+    return outlets.filter(out => {
+      if (mothers.some(m => boxesTouch(m, out, 16))) return true;
+      return channels.some(ch => visited.has(ch.id) && boxesTouch(ch, out, 18));
+    });
   }
 
-  function isOnMainRoadAt(x, z) {
-    if (x < unlockedMinX + 200 || x > unlockedMaxX - 200) return false;
-    if (Math.abs(z) > MAIN_ROAD_HALF_W + 8) return false;
-    const list = loadSavedPlacedBuildings();
+  // ساخت گراف اتصال شبکه جوی‌های آب و تشخیص اینکه کدام جوی‌ها واقعاً از رودخانه یا قنات آب می‌گیرند
+  function makeRoadNode(r) {
+    return {
+      key: "road:" + r.id,
+      kind: "road",
+      id: r.id,
+      x: r.x,
+      z: r.z,
+      hw: ((r.tilesW || 1) * GRID_SIZE) * 0.5,
+      hd: ((r.tilesD || 1) * GRID_SIZE) * 0.5,
+      ref: r
+    };
+  }
+
+  function makeMainBlockNode(blockIdx) {
+    const minX = blockIdx * MAIN_ROAD_CHANNEL_BLOCK_SIZE;
+    const maxX = minX + MAIN_ROAD_CHANNEL_BLOCK_SIZE;
+    return {
+      key: "main:" + blockIdx,
+      kind: "main_block",
+      blockIdx,
+      minX,
+      maxX,
+      x: (minX + maxX) * 0.5,
+      z: 0,
+      hw: MAIN_ROAD_CHANNEL_BLOCK_SIZE * 0.5,
+      hd: MAIN_ROAD_HALF_W
+    };
+  }
+
+  function makePlazaRingNode() {
+    return {
+      key: "plaza:ring",
+      kind: "plaza_ring",
+      x: 0,
+      z: 0,
+      innerR: PLAZA_INNER_R,
+      outerR: PLAZA_OUTER_R
+    };
+  }
+
+  function channelNodesTouch(a, b) {
+    if (!a || !b || a.key === b.key) return false;
+    if (a.kind === "road" && b.kind === "road") {
+      return Math.abs(a.x - b.x) <= (a.hw + b.hw + 16) && Math.abs(a.z - b.z) <= (a.hd + b.hd + 16);
+    }
+    if (a.kind === "main_block" && b.kind === "main_block") {
+      return Math.abs(a.blockIdx - b.blockIdx) === 1;
+    }
+    if ((a.kind === "road" && b.kind === "main_block") || (a.kind === "main_block" && b.kind === "road")) {
+      const rd = a.kind === "road" ? a : b;
+      const mb = a.kind === "main_block" ? a : b;
+      if (Math.abs(rd.z) - rd.hd > MAIN_ROAD_HALF_W + 20) return false;
+      return (rd.x + rd.hw) >= (mb.minX - 18) && (rd.x - rd.hw) <= (mb.maxX + 18);
+    }
+    if ((a.kind === "road" && b.kind === "plaza_ring") || (a.kind === "plaza_ring" && b.kind === "road")) {
+      const rd = a.kind === "road" ? a : b;
+      const dist = Math.hypot(rd.x, rd.z);
+      const rad = Math.max(rd.hw, rd.hd);
+      return (dist - rad <= PLAZA_OUTER_R + 28) && (dist + rad >= PLAZA_INNER_R - 28);
+    }
+    if ((a.kind === "main_block" && b.kind === "plaza_ring") || (a.kind === "plaza_ring" && b.kind === "main_block")) {
+      const mb = a.kind === "main_block" ? a : b;
+      const touchesWest = mb.maxX >= (-PLAZA_OUTER_R - 40) && mb.minX <= (-PLAZA_INNER_R + 40);
+      const touchesEast = mb.minX <= (PLAZA_OUTER_R + 40) && mb.maxX >= (PLAZA_INNER_R - 40);
+      return touchesWest || touchesEast;
+    }
+    return false;
+  }
+
+  function isChannelNodeDirectlyFed(node, activeOutlets) {
+    if (!node) return false;
+    if (node.kind === "road") {
+      if (isBoxNearRiver(node.x, node.z, node.hd, 220)) return true;
+      for (const out of activeOutlets) {
+        const ow = ((out.tilesW || 1) * GRID_SIZE) * 0.5;
+        const od = ((out.tilesD || 1) * GRID_SIZE) * 0.5;
+        if (Math.abs(node.x - out.x) <= (node.hw + ow + 22) && Math.abs(node.z - out.z) <= (node.hd + od + 22)) return true;
+      }
+      return false;
+    }
+    if (node.kind === "main_block") {
+      for (const out of activeOutlets) {
+        const ow = ((out.tilesW || 1) * GRID_SIZE) * 0.5;
+        const od = ((out.tilesD || 1) * GRID_SIZE) * 0.5;
+        if (Math.abs(out.z) - od <= MAIN_ROAD_HALF_W + 24 && (out.x + ow) >= (node.minX - 20) && (out.x - ow) <= (node.maxX + 20)) return true;
+      }
+      return false;
+    }
+    if (node.kind === "plaza_ring") {
+      for (const out of activeOutlets) {
+        const rad = Math.max(((out.tilesW || 1) * GRID_SIZE) * 0.5, ((out.tilesD || 1) * GRID_SIZE) * 0.5);
+        if (Math.hypot(out.x, out.z) - rad <= PLAZA_OUTER_R + 28) return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  function computeWateredChannelNetwork(listInput = null, mainBlocksInput = null, ringSegsInput = null, extraNodes = []) {
+    const list = listInput || getSavedBuildings();
+    const mainBlocks = mainBlocksInput || getMainRoadChannels();
+    const ringSegs = ringSegsInput || getPlazaRingChannels();
     const hasPlaza = list.some(b => b.type === "central_plaza");
-    if (hasPlaza && Math.hypot(x, z) <= PLAZA_RING_OUTER_R - 6) return false;
-    return true;
+    const activeOutlets = getActiveQanatOutlets(list);
+
+    const nodesMap = new Map();
+    list.forEach(b => {
+      if (isRoadType(b.type) && b.hasChannel) {
+        const n = makeRoadNode(b);
+        nodesMap.set(n.key, n);
+      }
+    });
+    mainBlocks.forEach(idx => {
+      const n = makeMainBlockNode(idx);
+      nodesMap.set(n.key, n);
+    });
+    if (hasPlaza && ringSegs.length > 0) {
+      const n = makePlazaRingNode();
+      nodesMap.set(n.key, n);
+    }
+    if (Array.isArray(extraNodes)) {
+      extraNodes.forEach(n => {
+        if (n && n.key) nodesMap.set(n.key, n);
+      });
+    }
+
+    const allNodes = Array.from(nodesMap.values());
+    const wateredKeys = new Set();
+    const queue = [];
+
+    for (const node of allNodes) {
+      if (isChannelNodeDirectlyFed(node, activeOutlets)) {
+        wateredKeys.add(node.key);
+        queue.push(node);
+      }
+    }
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const other of allNodes) {
+        if (!wateredKeys.has(other.key) && channelNodesTouch(cur, other)) {
+          wateredKeys.add(other.key);
+          queue.push(other);
+        }
+      }
+    }
+
+    return { wateredKeys, activeOutlets, nodesMap };
   }
 
-  function findPlazaRingSegmentAt(x, z) {
-    const list = loadSavedPlacedBuildings();
-    if (!list.some(b => b.type === "central_plaza")) return -1;
-    const dist = Math.hypot(x, z);
-    if (dist < PLAZA_RADIUS - 16 || dist > PLAZA_RING_OUTER_R + 16) return -1;
-    const segCount = eng()?.PLAZA_RING_SEGMENTS || 24;
-    let ang = Math.atan2(-z, x);
-    if (ang < 0) ang += Math.PI * 2;
-    return Math.floor((ang / (Math.PI * 2)) * segCount) % segCount;
-  }
+  // ساخت کاندیدای جوی آب در نقطه (x, z) برای بررسی مجاز بودن و اتصال به منبع آب (رود یا قنات)
+  function resolveWaterChannelCandidateAt(x, z, listInput = null) {
+    const list = listInput || getSavedBuildings();
+    const hasPlaza = list.some(b => b.type === "central_plaza");
 
-  // ذخیره و بازیابی نشست فعال آبادی برای جلوگیری از خارج شدن بازی هنگام خروج موقت از اپ
-  function saveSessionState(force = false) {
-    if (!isVillageOpen) return;
-    const now = performance.now();
-    if (!force && (now - lastSessionSaveMs) < 1500) return;
-    lastSessionSaveMs = now;
-    try {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
-        active: true,
-        villageName: playerData?.villageName || "",
-        playerData: playerData || null,
-        targetX,
-        targetZ,
-        camDist,
-        camYaw,
-        userPitchOffset,
-        savedAt: Date.now()
-      }));
-    } catch (e) {}
-  }
+    if (hasPlaza) {
+      const dist = Math.hypot(x, z);
+      if (dist >= PLAZA_INNER_R - 16 && dist <= PLAZA_OUTER_R + 16) {
+        return { kind: "plaza_ring", node: makePlazaRingNode() };
+      }
+    }
 
-  function getSavedSessionState() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "null");
-      if (raw && raw.active) return raw;
-    } catch (e) {}
+    if (Math.abs(z) <= MAIN_ROAD_HALF_W + 8 && !(hasPlaza && Math.hypot(x, z) <= PLAZA_OUTER_R - 6)) {
+      const bIdx = getMainRoadBlockIndex(x);
+      return { kind: "main_block", blockIdx: bIdx, node: makeMainBlockNode(bIdx) };
+    }
+
+    const rd = list.find(b => {
+      if (!isRoadType(b.type)) return false;
+      const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5;
+      const bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(x - b.x) <= bw + 2 && Math.abs(z - b.z) <= bd + 2;
+    });
+    if (rd) {
+      return { kind: "road", road: rd, node: makeRoadNode(rd) };
+    }
+
     return null;
   }
 
-  function clearSessionState() {
-    try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+  function canPlaceWaterChannelAt(x, z, extraNodes = [], listInput = null) {
+    const list = listInput || getSavedBuildings();
+    const cand = resolveWaterChannelCandidateAt(x, z, list);
+    if (!cand) {
+      return { ok: false, reason: "جوی آب را فقط می‌توان روی راه، راه اصلی یا دور میدان ساخت", candidate: null };
+    }
+    const simExtra = Array.isArray(extraNodes) ? extraNodes.concat([cand.node]) : [cand.node];
+    const net = computeWateredChannelNetwork(list, null, null, simExtra);
+    if (!net.wateredKeys.has(cand.node.key)) {
+      return {
+        ok: false,
+        reason: "آب جوی تأمین نشده! راه باید به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار وصل باشد",
+        candidate: cand
+      };
+    }
+    return { ok: true, candidate: cand };
   }
 
-  function isPointBuildableSafe(x, z, tilesW = 2, tilesD = 2, ignoreId = null, forType = null) {
-    const list = loadSavedPlacedBuildings();
-    const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
-    const foothillMaxZ = getTerrain()?.FOOTHILL_MAX_BUILD_Z || -41500;
+  function isConnectedToMainRoad(buildingId) {
+    const list = getSavedBuildings();
+    const target = list.find(b => b.id === buildingId);
+    if (!target) return false;
+    if (target.type === "central_plaza" || target.type === "darol_hokomeh" || target.type === "mosque" || target.type === "qanat_mother_well" || target.type === "qanat_channel" || target.type === "qanat_outlet") return true;
 
-    // جوی آب: روی راه‌های ساخته‌شده، روی راه اصلی (چپ به راست) و دور میدان مرکزی
-    if (forType === "water_channel") {
-      return Boolean(findRoadAt(x, z)) || findPlazaRingSegmentAt(x, z) >= 0 || isOnMainRoadAt(x, z);
-    }
+    const targetHalfD = ((target.tilesD || 1) * GRID_SIZE) * 0.5;
+    if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 6) return true;
 
-    // مادرچاه: فقط در نوار قهوه‌ای کوهپایه (دقیقاً بعد از مرز زمین اصلی و نه خیلی بالاتر)
-    if (forType === "qanat_mother_well") {
-      if (!isMotherWellZone(x, z)) return false;
-      const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
-      for (const b of list) {
-        if (ignoreId && b.id === ignoreId) continue;
-        const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-        if (Math.abs(x - b.x) < (hw + bw - 1.5) && Math.abs(z - b.z) < (hd + bd - 1.5)) return false;
-      }
-      return true;
-    }
-
-    // رشته قنات: فقط و فقط داخل کوهپایه قهوه‌ای (می‌تواند تا پایین‌ترین مرز کوهپایه پایین بیاید) و متصل به مادرچاه یا ادامه قنات
-    if (forType === "qanat_channel") {
-      if (z > foothillStart || z < foothillMaxZ || x < unlockedMinX + 400 || x > unlockedMaxX - 400) return false;
-      const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
-      let touchesQanat = false;
-      for (const b of list) {
-        if (ignoreId && b.id === ignoreId) continue;
-        const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
-        if (Math.abs(x - b.x) < (hw + bw - 1.5) && Math.abs(z - b.z) < (hd + bd - 1.5)) return false;
-        if ((b.type === "qanat_mother_well" || b.type === "qanat_channel") && boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 12)) {
-          touchesQanat = true;
-        }
-      }
-      return touchesQanat;
-    }
-
-    // مظهر قنات: می‌تواند در پایین کوهپایه یا پایین‌تر (روی زمین اصلی) بیاید و حتماً متصل به رشته قنات باشد
-    if (forType === "qanat_outlet") {
-      const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
-      if (z < foothillMaxZ || z > PAN_MAX_Z - 400 || x < unlockedMinX + 400 || x > unlockedMaxX - 400) return false;
-      if (Math.abs(z) < MAIN_ROAD_HALF_W + hd - 0.5) return false;
-      const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-      if (Math.abs(z - rz) < rw + hd + 30) return false;
-      let touchesChannel = false;
-      for (const b of list) {
-        if (ignoreId && b.id === ignoreId) continue;
-        const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
-        if (Math.abs(x - b.x) < (hw + bw - 1.5) && Math.abs(z - b.z) < (hd + bd - 1.5)) return false;
-        if (b.type === "qanat_channel" && boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 16)) {
-          touchesChannel = true;
-        }
-      }
-      return touchesChannel;
-    }
-
-    const isRoad = isRoadType(forType);
-    const halfW = (tilesW * GRID_SIZE) * 0.5, halfD = (tilesD * GRID_SIZE) * 0.5;
-    if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < foothillMaxZ || z > PAN_MAX_Z - 400) return false;
-    const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
-    if (Math.abs(z - rz) < rw + halfD + 30) return false;
-
-    // راه ساده (road_small) داخل کوهپایه قهوه‌ای هم قابل ساخت است؛ اما بقیه سازه‌های عادی فقط روی زمین اصلی
-    if (forType === "road_small") {
-      if (getTerrainHeightSafe(x, z) > 760) return false;
-    } else {
-      if (z - halfD <= foothillStart + 40) return false;
-      if (getTerrainHeightSafe(x, z) > 120) return false;
-    }
-
-    if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
-
-    const hasPlaza = list.some(b => b.type === "central_plaza" && (!ignoreId || b.id !== ignoreId));
+    const hasPlaza = list.some(b => b.type === "central_plaza");
     if (hasPlaza) {
-      const minR = isRoad ? (PLAZA_RING_OUTER_R - 14) : (PLAZA_RING_OUTER_R + Math.max(halfW, halfD) - 1.5);
-      if (Math.hypot(x, z) < minR) return false;
+      const dist = Math.hypot(target.x, target.z);
+      const rad = Math.max(((target.tilesW || 1) * GRID_SIZE) * 0.5, targetHalfD);
+      if (dist - rad <= PLAZA_OUTER_R + 18) return true;
     }
 
-    for (const b of list) {
-      if (ignoreId && b.id === ignoreId) continue;
-      if (b.type === "central_plaza") continue;
-      const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-      if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
+    const roads = list.filter(b => isWalkablePathType(b.type));
+    const visited = new Set(), queue = [];
+    roads.forEach(r => {
+      const rHalfD = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+      if (Math.abs(r.z) - rHalfD <= MAIN_ROAD_HALF_W + 8 || (hasPlaza && Math.hypot(r.x, r.z) - rHalfD <= PLAZA_OUTER_R + 18)) {
+        visited.add(r.id); queue.push(r);
+      }
+    });
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const other of roads) if (!visited.has(other.id) && boxesTouch(cur, other, 8)) { visited.add(other.id); queue.push(other); }
     }
-    return true;
+    if (isWalkablePathType(target.type)) return visited.has(target.id);
+    return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
   }
 
-  function isBuildingConnectedToRoad(buildingId) { return eng() ? eng().isConnectedToMainRoad(buildingId) : false; }
-  function hasBuildingWaterAccess(buildingId) { return eng() ? eng().hasWaterAccess(buildingId) : false; }
+  // بررسی دسترسی سازه به آب (در دوران خشکسالی فقط از طریق آب‌انبارها)
+  function hasWaterAccess(buildingId) {
+    const list = getSavedBuildings();
+    const target = list.find(b => b.id === buildingId);
+    if (!target) return false;
+    if (["water_well", "ab_anbar", "warehouse", "central_plaza", "small_plaza", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(target.type) || isRoadType(target.type)) return true;
 
-  function readSavedGraphicsQuality() {
-    try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && (s.graphicsQuality === "low" || s.graphicsQuality === "balanced" || s.graphicsQuality === "high")) return s.graphicsQuality; } catch (e) {}
-    return "balanced";
-  }
-
-  function applyGraphicsQuality(quality) {
-    graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
-    const dpr = window.devicePixelRatio || 1;
-    // استفاده بهینه از GPU گوشی برای کیفیت بالاتر و حفظ فریم‌ریت بالا
-    currentPixelRatio = graphicsQuality === "low"
-      ? Math.min(dpr, 0.95)
-      : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.85 : 2.0) : Math.min(dpr, isMobileDevice ? 1.45 : 1.75));
-    if (renderer) {
-      renderer.setPixelRatio(currentPixelRatio);
-      renderer.setSize(window.innerWidth, window.innerHeight, false);
-      renderer.shadowMap.enabled = graphicsQuality !== "low";
+    const now = Date.now();
+    // ۱. آب‌انبارها (هم در زمان عادی و هم در دوران خشکسالی فعال هستند)
+    const abAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now));
+    for (const ab of abAnbars) {
+      const rUnits = getAbAnbarRadiusCells(ab.level || 1) * GRID_SIZE;
+      if (Math.hypot(target.x - ab.x, target.z - ab.z) <= rUnits + ((target.tilesW || 2) * GRID_SIZE * 0.35)) return true;
     }
-    if (sunLight) {
-      sunLight.castShadow = graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 12000 : 8500);
+
+    // اگر خشکسالی فعال باشد، چاه‌ها و قنات‌ها خشک شده‌اند
+    if (isDroughtNow()) return false;
+
+    // ۲. چاه‌های آب ساخته‌شده
+    const wells = list.filter(b => b.type === "water_well" && !(b.buildEndAt && b.buildEndAt > now));
+    for (const w of wells) {
+      const rUnits = getWellRadiusCells(w.level || 1) * GRID_SIZE;
+      if (Math.hypot(target.x - w.x, target.z - w.z) <= rUnits + ((target.tilesW || 2) * GRID_SIZE * 0.35)) return true;
     }
+
+    // ۳. شبکه جوی‌های آب که واقعاً از رودخانه یا مظهر قنات فعال تغذیه می‌شوند
+    const net = computeWateredChannelNetwork(list);
+
+    // مظهر قنات فعال مجاور
+    if (net.activeOutlets.some(out => boxesTouch(target, out, 18))) return true;
+
+    // جوی آب جاری روی راه‌های مجاور
+    const wateredChannelRoads = list.filter(b => isRoadType(b.type) && b.hasChannel && net.wateredKeys.has("road:" + b.id));
+    if (wateredChannelRoads.some(r => boxesTouch(target, r, 14))) return true;
+
+    // جوی آب روی بلوک‌های ۶×۶ راه اصلی (چپ به راست)
+    const mainCh = getMainRoadChannels();
+    if (mainCh.length > 0) {
+      const targetHalfW = ((target.tilesW || 2) * GRID_SIZE) * 0.5;
+      const targetHalfD = ((target.tilesD || 2) * GRID_SIZE) * 0.5;
+      if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 24) {
+        const minIdx = getMainRoadBlockIndex(target.x - targetHalfW - 14);
+        const maxIdx = getMainRoadBlockIndex(target.x + targetHalfW + 14);
+        for (let bIdx = minIdx; bIdx <= maxIdx; bIdx++) {
+          if (mainCh.includes(bIdx) && net.wateredKeys.has("main:" + bIdx)) return true;
+        }
+      }
+    }
+
+    // جوی آب روی قطعات جاده دور میدان مرکزی
+    const ringCh = getPlazaRingChannels();
+    if (ringCh.length > 0 && net.wateredKeys.has("plaza:ring")) {
+      const dist = Math.hypot(target.x, target.z);
+      const rad = Math.max(((target.tilesW || 2) * GRID_SIZE) * 0.5, ((target.tilesD || 2) * GRID_SIZE) * 0.5);
+      if (dist - rad <= PLAZA_OUTER_R + 28) {
+        let ang = Math.atan2(-target.z, target.x);
+        if (ang < 0) ang += Math.PI * 2;
+        const segIdx = Math.floor((ang / (Math.PI * 2)) * PLAZA_RING_SEGMENTS) % PLAZA_RING_SEGMENTS;
+        if (ringCh.includes(segIdx) || ringCh.includes((segIdx + 1) % PLAZA_RING_SEGMENTS) || ringCh.includes((segIdx + PLAZA_RING_SEGMENTS - 1) % PLAZA_RING_SEGMENTS)) return true;
+      }
+    }
+    return false;
   }
 
-  function getDynamicMaxCamDist() {
-    const halfSpan = Math.max(50000, (unlockedMaxX - unlockedMinX) * 0.5) + 8000;
-    const aspect = camera ? camera.aspect : (window.innerWidth / Math.max(1, window.innerHeight));
-    const tanHalfV = Math.tan((46 * Math.PI) / 360);
-    return Math.min(340000, Math.max(155000, Math.max(halfSpan / tanHalfV, halfSpan / Math.max(0.22, tanHalfV * aspect)) * 1.04));
+  function hasWalkableRoadAtPoint(tx, tz, allList, hasPlaza, walkableRoads, includeMainAndPlaza = true, tol = 1) {
+    if (includeMainAndPlaza) {
+      if (Math.abs(tz) < MAIN_ROAD_HALF_W - 1) return true;
+      if (hasPlaza && Math.hypot(tx, tz) <= PLAZA_OUTER_R + 6) return true;
+    }
+    return walkableRoads.some(r => {
+      const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+      const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(tx - r.x) < rw - tol && Math.abs(tz - r.z) < rd - tol;
+    });
   }
 
-  function clampTargetToZoomBounds() {
-    const t = getTerrain(), cx = t ? t.VALLEY_CENTER_X : 0, cz = t ? t.VALLEY_CENTER_Z : 0, maxDist = getDynamicMaxCamDist();
-    const outRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(1, maxDist - 1200)));
-    if (outRatio >= 0.96) { desiredTargetX = cx; desiredTargetZ = cz; panVelX = 0; panVelZ = 0; return; }
-    const freeRatio = Math.min(1, Math.pow(1 - outRatio, 0.55) * 1.15);
-    desiredTargetX = Math.max(cx - Math.max(0, (cx - unlockedMinX) * 0.96 * freeRatio), Math.min(cx + Math.max(0, (unlockedMaxX - cx) * 0.96 * freeRatio), desiredTargetX));
-    desiredTargetZ = Math.max(cz - Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio), Math.min(cz + Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio), desiredTargetZ));
+  function isPointAtMainRoadIntersection(tx, edgeZ, walkableRoads) {
+    const sign = edgeZ < 0 ? -1 : 1;
+    const probeZ = edgeZ + sign * 8;
+    return walkableRoads.some(r => {
+      const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+      const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+      return Math.abs(tx - r.x) < rw - 1 && Math.abs(probeZ - r.z) < rd + 2;
+    });
   }
 
-  function showServiceRadiusOverlay(x, z, radiusCells) {
-    hideServiceRadiusOverlay();
-    if (!scene || !THREE_LIB || !radiusCells || radiusCells <= 0) return;
-    const radius = radiusCells * GRID_SIZE;
-    const grp = new THREE_LIB.Group();
-    const fill = new THREE_LIB.Mesh(new THREE_LIB.CircleGeometry(radius, 48), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false }));
-    fill.rotation.x = -Math.PI * 0.5;
-    const ring = new THREE_LIB.Mesh(new THREE_LIB.RingGeometry(Math.max(2, radius - 4.5), radius, 48), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE_LIB.DoubleSide, depthWrite: false }));
-    ring.rotation.x = -Math.PI * 0.5;
-    grp.add(fill, ring); grp.position.set(x, getTerrainHeightSafe(x, z) + 3.2, z);
-    scene.add(grp); serviceRadiusMesh = grp;
-  }
-  function hideServiceRadiusOverlay() { if (serviceRadiusMesh && scene) scene.remove(serviceRadiusMesh); serviceRadiusMesh = null; }
+  function getRoadNeighbors(x, z, tilesW, tilesD) {
+    const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
+    const allList = getSavedBuildings();
+    const hasPlaza = allList.some(b => b.type === "central_plaza");
+    const roads = allList.filter(b => isWalkablePathType(b.type));
 
-  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false) {
-    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel) || null;
+    const hasRoadAt = (tx, tz) => hasWalkableRoadAtPoint(tx, tz, allList, hasPlaza, roads, true, 1);
+
+    return {
+      n: hasRoadAt(x, z - hd - 4) || (hasPlaza && Math.hypot(x, z - hd) <= PLAZA_OUTER_R + 4),
+      s: hasRoadAt(x, z + hd + 4) || (hasPlaza && Math.hypot(x, z + hd) <= PLAZA_OUTER_R + 4),
+      e: hasRoadAt(x + hw + 4, z) || (hasPlaza && Math.hypot(x + hw, z) <= PLAZA_OUTER_R + 4),
+      w: hasRoadAt(x - hw - 4, z) || (hasPlaza && Math.hypot(x - hw, z) <= PLAZA_OUTER_R + 4)
+    };
   }
 
-  // رندر تصویر واقعی سه‌بعدی هر سازه برای لیست ساخت‌وساز با استفاده از همان WebGL اصلی (بدون کانتکست دوم و بدون سیاه شدن صفحه)
-  function getBuildingPreviewImage(type, level = 1) {
-    if (!renderer || !THREE_LIB || !eng()) return "";
-    const cacheKey = `${type}_${level}`;
-    if (previewImageCache.has(cacheKey)) return previewImageCache.get(cacheKey);
-    let rt = null;
-    const prevTarget = renderer.getRenderTarget();
-    const prevShadow = renderer.shadowMap.enabled;
-    const prevTone = renderer.toneMapping;
-    const prevClearCol = new THREE_LIB.Color();
-    renderer.getClearColor(prevClearCol);
-    const prevClearAlpha = renderer.getClearAlpha();
-    try {
-      const [tw, td] = getDefaultTiles(type);
-      const mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel");
-      if (!mesh) return "";
+  function createRoadTileCanvas() {
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#ddb277"; ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = "rgba(150, 106, 56, 0.28)"; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 126, 126);
+    [[28, 30, 11, 5, 0.15], [88, 26, 10, 5, -0.2], [62, 66, 12, 5, 0.08], [34, 96, 10, 5, -0.12], [96, 92, 11, 5, 0.18]].forEach(([bx, by, bw, bh, rot]) => {
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
+      ctx.fillStyle = "rgba(115, 76, 36, 0.35)"; ctx.fillRect(-bw / 2 + 1, -bh / 2 + 2, bw, bh);
+      ctx.fillStyle = "#f2d8a8"; ctx.fillRect(-bw / 2, -bh / 2, bw, bh); ctx.restore();
+    });
+    return c;
+  }
 
-      const size = 160;
-      rt = new THREE_LIB.WebGLRenderTarget(size, size, {
-        minFilter: THREE_LIB.LinearFilter,
-        magFilter: THREE_LIB.LinearFilter,
-        format: THREE_LIB.RGBAFormat
+  function getDirtRoadTexture(THREE, repeatX = 1, repeatY = 1) {
+    if (repeatX === 1 && repeatY === 1 && cachedDirtRoadTex) return cachedDirtRoadTex;
+    const key = `${repeatX}_${repeatY}`;
+    if (cachedDirtRoadTexMap.has(key)) return cachedDirtRoadTexMap.get(key);
+    const tex = applyTexQuality(new THREE.CanvasTexture(createRoadTileCanvas()));
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeatX, repeatY);
+    if (repeatX === 1 && repeatY === 1) cachedDirtRoadTex = tex;
+    cachedDirtRoadTexMap.set(key, tex);
+    return tex;
+  }
+
+  function getChannelWaterTexture(THREE) {
+    if (cachedChannelWaterTex) return cachedChannelWaterTex;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#1694b5"; ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 45; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "rgba(195, 245, 255, 0.55)" : "rgba(10, 96, 128, 0.38)";
+      ctx.fillRect(Math.random() * 110, Math.random() * 124, 14 + Math.random() * 26, 2.5);
+    }
+    const tex = applyTexQuality(new THREE.CanvasTexture(c));
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 1);
+    cachedChannelWaterTex = tex; return tex;
+  }
+
+  function getSharedRoadCurbMaterial(THREE) {
+    if (!sharedRoadCurbMat) {
+      sharedRoadCurbMat = new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0 });
+      sharedRoadCurbMat.userData = { isShared: true };
+    }
+    return sharedRoadCurbMat;
+  }
+
+  function getSharedChannelStoneMaterial(THREE) {
+    if (!sharedChannelStoneMat) {
+      sharedChannelStoneMat = new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92, metalness: 0.02 });
+      sharedChannelStoneMat.userData = { isShared: true };
+    }
+    return sharedChannelStoneMat;
+  }
+
+  function getSharedChannelWaterMaterial(THREE) {
+    if (!sharedChannelWaterMat) {
+      sharedChannelWaterMat = new THREE.MeshStandardMaterial({
+        map: getChannelWaterTexture(THREE),
+        color: isDroughtNow() ? 0x8a795d : 0x38bdf8,
+        roughness: 0.18,
+        metalness: 0.15,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
       });
+      sharedChannelWaterMat.userData = { isShared: true };
+    }
+    return sharedChannelWaterMat;
+  }
 
-      const pScene = new THREE_LIB.Scene();
-      const pHemi = new THREE_LIB.HemisphereLight(0xfff6dc, 0x8b6a3e, 0.95);
-      const pSun = new THREE_LIB.DirectionalLight(0xfff1c9, 1.05);
-      pSun.position.set(220, 380, 260);
-      pScene.add(pHemi, pSun, mesh);
-
-      const box = new THREE_LIB.Box3().setFromObject(mesh);
-      const center = new THREE_LIB.Vector3();
-      const bSize = new THREE_LIB.Vector3();
-      box.getCenter(center);
-      box.getSize(bSize);
-      const maxDim = Math.max(bSize.x, bSize.y, bSize.z, 20);
-
-      const pCam = new THREE_LIB.PerspectiveCamera(36, 1, Math.max(0.5, maxDim * 0.02), maxDim * 20);
-      const dist = maxDim * 1.62;
-      pCam.position.set(center.x + dist * 0.72, center.y + dist * 0.68, center.z + dist * 0.76);
-      pCam.lookAt(center);
-
-      renderer.shadowMap.enabled = false;
-      renderer.toneMapping = THREE_LIB.NoToneMapping;
-      renderer.setRenderTarget(rt);
-      renderer.setClearColor(0x000000, 0);
-      renderer.clear(true, true, true);
-      renderer.render(pScene, pCam);
-
-      const pixels = new Uint8Array(size * size * 4);
-      renderer.readRenderTargetPixels(rt, 0, 0, size, size, pixels);
-
-      const c2d = document.createElement("canvas");
-      c2d.width = size; c2d.height = size;
-      const ctx2d = c2d.getContext("2d");
-      const imgData = ctx2d.createImageData(size, size);
-      const rowBytes = size * 4;
-      for (let y = 0; y < size; y++) {
-        const srcOff = (size - 1 - y) * rowBytes;
-        const dstOff = y * rowBytes;
-        imgData.data.set(pixels.subarray(srcOff, srcOff + rowBytes), dstOff);
+  function updateWaterChannels(dt, nowSec) {
+    const drought = isDroughtNow();
+    if (sharedChannelWaterMat) {
+      const targetHex = drought ? 0x8a795d : 0x38bdf8;
+      if (sharedChannelWaterMat.color.getHex() !== targetHex) {
+        sharedChannelWaterMat.color.setHex(targetHex);
       }
-      ctx2d.putImageData(imgData, 0, 0);
-
-      const dataUrl = c2d.toDataURL("image/png");
-      previewImageCache.set(cacheKey, dataUrl);
-      return dataUrl;
-    } catch (e) {
-      return "";
-    } finally {
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(prevClearCol, prevClearAlpha);
-      renderer.shadowMap.enabled = prevShadow;
-      renderer.toneMapping = prevTone;
-      if (rt) rt.dispose();
+    }
+    if (cachedChannelWaterTex && !drought) {
+      cachedChannelWaterTex.offset.x -= dt * 0.85;
+      cachedChannelWaterTex.offset.y = Math.sin(nowSec * 2.4) * 0.08;
     }
   }
 
-  function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
-  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} }
-  function clearAllPlacedMeshes() { if (scene) placedMeshes.forEach(m => scene.remove(m)); placedMeshes = []; animatedFlags = []; activeWorkSites = []; }
-
-  function rebuildMainRoad() {
-    if (!scene || !THREE_LIB || !eng()) return;
-    const hasPlaza = loadSavedPlacedBuildings().some(b => b.type === "central_plaza");
-    eng().buildTiledMainRoad(THREE_LIB, scene, (rx, ry) => eng().getDirtRoadTexture(THREE_LIB, rx, ry), hasPlaza);
-  }
-
-  function spawnBuildingInScene(b) {
-    if (!scene || !THREE_LIB || !b) return;
-    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel));
-    if (!mesh) return;
-    applyTerrainElevationAndSkirt(mesh, b.x, b.z, b.tilesW || 1, b.tilesD || 1, false);
-    const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = b.rotY || 0;
-    mesh.userData = { buildingId: b.id, buildingType: b.type };
-
-    const isWorking = !isRoadType(b.type) && b.type !== "qanat_channel" && b.buildEndAt && b.buildEndAt > Date.now();
-    if (isWorking && eng()?.createConstructionOverlay) {
-      const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
-      mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["central_plaza", "small_plaza", "water_well", "ab_anbar", "warehouse", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
-      const needsRoad = !isBuildingConnectedToRoad(b.id);
-      const needsWater = (b.type === "house" || b.type === "noble_house" || b.type === "mosque" || b.type === "darol_hokomeh") && !hasBuildingWaterAccess(b.id);
-      if (needsRoad || needsWater) {
-        const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
-        const badgeY = isLarge ? 215 : 82;
-        const badgeScale = isLarge ? 68 : 30;
-        mesh.add(eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, badgeY, badgeScale));
-      }
+  function createKahgelCanvas(baseHex, patchRGB, strawLight, strawDark) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d"); ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 140; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 22, d = (Math.random() - 0.5) * 18;
+      ctx.fillStyle = `rgba(${patchRGB[0] + d}, ${patchRGB[1] + d}, ${patchRGB[2] + d}, 0.22)`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
-    scene.add(mesh); placedMeshes.push(mesh);
-  }
-
-  function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); rebuildMainRoad(); }
-
-  function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
-    const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
-    if (idx < 0) return null;
-    const now = Date.now(); list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); return list[idx];
-  }
-
-  function finishBuildingWorkNow(buildingId) {
-    const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
-    if (idx < 0) return null;
-    const b = list[idx]; if (!b.buildEndAt) return b;
-    b.level = Math.max(1, Math.min(b.type === "darol_hokomeh" ? 15 : 3, Number(b.targetLevel) || Number(b.level) || 1));
-    if (b.type === "water_well" && eng()?.getWellRadiusCells) b.serviceRadius = eng().getWellRadiusCells(b.level);
-    if (b.type === "ab_anbar" && eng()?.getAbAnbarRadiusCells) b.serviceRadius = eng().getAbAnbarRadiusCells(b.level);
-    delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
-    savePlacedBuildingsList(list); restorePlacedBuildings();
-    window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
-  }
-
-  function removeBuildingById(buildingId) {
-    hideServiceRadiusOverlay();
-    savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId));
-    restorePlacedBuildings(); return true;
-  }
-
-  function startMovingExistingBuilding(bld) {
-    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza" || bld.type === "mosque") return false;
-    return startBuildingPlacement({ type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2, level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true, originalId: bld.id, serviceRadius: bld.serviceRadius || 0 });
-  }
-
-  function getRadiusForBuilding(type, level = 1, fallback = 0) {
-    if (type === "water_well") return eng()?.getWellRadiusCells?.(level) || 3.6;
-    if (type === "ab_anbar") return eng()?.getAbAnbarRadiusCells?.(level) || 8.0;
-    return fallback || 0;
-  }
-
-  function updatePlacementPreviewPos(rawX, rawZ) {
-    if (!placementState || !placementState.mesh) return;
-    const type = placementState.def.type;
-    const snappedX = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
-    const snappedZ = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
-    const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null, type);
-    placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
-    applyTerrainElevationAndSkirt(placementState.mesh, snappedX, snappedZ, placementState.tilesW, placementState.tilesD, true);
-    const rad = getRadiusForBuilding(type, placementState.def.level || 1, placementState.def.serviceRadius || 0);
-    if (rad) showServiceRadiusOverlay(snappedX, snappedZ, rad);
-    const tintHex = valid ? 0x22c55e : 0xef4444;
-    (placementState.mesh.userData.previewMats || []).forEach(m => { m.emissive.setHex(tintHex); m.emissiveIntensity = valid ? 0.35 : 0.72; m.opacity = 0.76; });
-  }
-
-  function nudgePlacement(dxCells, dzCells) {
-    if (!placementState || placementState.isFixed) return;
-    if (placementState.isLinear && (dxCells !== 0 || dzCells !== 0)) { lastRoadDirX = Math.sign(dxCells); lastRoadDirZ = Math.sign(dzCells); }
-    updatePlacementPreviewPos(placementState.x + dxCells * GRID_SIZE, placementState.z + dzCells * GRID_SIZE);
-    desiredTargetX = placementState.x; desiredTargetZ = placementState.z;
-  }
-
-  function rotatePlacement() {
-    if (!placementState || placementState.isFixed || !placementState.mesh) return;
-    placementState.rotY = ((placementState.rotY || 0) + Math.PI * 0.5) % (Math.PI * 2);
-    const body = placementState.mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
-    const tmp = placementState.tilesW; placementState.tilesW = placementState.tilesD; placementState.tilesD = tmp;
-    updatePlacementPreviewPos(placementState.x, placementState.z);
-  }
-
-  function setRoadStartPoint() { if (!placementState || !placementState.isLinear) return null; placementState.roadStart = { x: placementState.x, z: placementState.z }; return placementState.roadStart; }
-
-  // فعال‌سازی یکپارچه جوی آب برای تمام قطعات جاده اطراف یک میدان کوچک هنگام انتخاب یکی از آن‌ها
-  function activateChannelsAroundSmallPlazaIfTouching(list, targetRoad) {
-    let activatedExtra = 0;
-    const smallPlazas = list.filter(b => b.type === "small_plaza");
-    for (const sp of smallPlazas) {
-      if (boxesTouchCoords(targetRoad.x, targetRoad.z, targetRoad.tilesW || 1, targetRoad.tilesD || 1, sp.x, sp.z, sp.tilesW || 8, sp.tilesD || 8, 18)) {
-        list.forEach(r => {
-          if (isRoadType(r.type) && !r.hasChannel && boxesTouchCoords(r.x, r.z, r.tilesW || 1, r.tilesD || 1, sp.x, sp.z, sp.tilesW || 8, sp.tilesD || 8, 18)) {
-            r.hasChannel = true;
-            activatedExtra++;
-          }
-        });
-      }
+    for (let i = 0; i < 680; i++) {
+      const len = 1.6 + Math.random() * 3.0;
+      ctx.save(); ctx.translate(Math.random() * 256, Math.random() * 256); ctx.rotate(Math.random() * Math.PI);
+      ctx.fillStyle = i % 3 === 0 ? strawLight : strawDark;
+      ctx.fillRect(-len * 0.5, -0.4, len, 0.8); ctx.restore();
     }
-    return activatedExtra;
+    for (let i = 0; i < 420; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "rgba(80, 56, 28, 0.14)" : "rgba(255, 240, 200, 0.12)";
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.2, 1.2);
+    }
+    return c;
   }
 
-  // پشتیبانی مبدا و مقصد برای راه، جوی آب جاری (شامل راه اصلی ۶×۶ و کل دور میدان‌ها) و رشته قنات
-  function confirmRoadLine() {
-    if (!placementState || !placementState.isLinear || !placementState.roadStart) return { ok: false, reason: "ابتدا نقطه مبدا را ثبت کنید" };
-    const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
-    const step = def.type === "road_big" ? GRID_SIZE * 6 : GRID_SIZE;
-    const list = loadSavedPlacedBuildings().slice();
-    let placedCount = 0;
+  function getKahgelTexture(THREE) {
+    if (cachedKahgelTex) return cachedKahgelTex;
+    const tex = applyTexQuality(new THREE.CanvasTexture(createKahgelCanvas("#d4b17f", [210, 174, 122], "rgba(248, 228, 172, 0.72)", "rgba(150, 112, 62, 0.48)")));
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); cachedKahgelTex = tex; return tex;
+  }
 
-    const applyAt = (px, pz) => {
-      const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD);
-      if (def.type === "water_channel") {
-        // ۱. اگر روی دور میدان مرکزی است -> کل دور میدان جوی‌کشی شود
-        const seg = findPlazaRingSegmentAt(sx, sz);
-        if (seg >= 0 && eng()?.activateFullPlazaRingChannels) {
-          eng().activateFullPlazaRingChannels();
-          placedCount++;
-          return;
-        }
-        // ۲. اگر روی راه اصلی (چپ به راست) است -> بلوک ۶×۶ جوی آب ایجاد شود
-        if (isOnMainRoadAt(sx, sz) && eng()?.addMainRoadChannelBlock) {
-          const res = eng().addMainRoadChannelBlock(sx);
-          if (res.added) placedCount++;
-          return;
-        }
-        // ۳. اگر روی راه‌های ساخته‌شده است -> جوی ایجاد شود (و اگر دور میدان کوچک باشد کل دور میدان کوچک)
-        const rd = list.find(b => isRoadType(b.type) && Math.abs(sx - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(sz - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
-        if (rd) {
-          if (!rd.hasChannel) { rd.hasChannel = true; placedCount++; }
-          placedCount += activateChannelsAroundSmallPlazaIfTouching(list, rd);
-        }
-        return;
+  function getKahgelDarkTexture(THREE) {
+    if (cachedKahgelDarkTex) return cachedKahgelDarkTex;
+    const tex = applyTexQuality(new THREE.CanvasTexture(createKahgelCanvas("#bc9460", [184, 144, 92], "rgba(238, 212, 152, 0.65)", "rgba(122, 88, 48, 0.52)")));
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); cachedKahgelDarkTex = tex; return tex;
+  }
+
+  function getFiredBrickTexture(THREE) {
+    if (cachedFiredBrickTex) return cachedFiredBrickTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#b87444"; ctx.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 16; r++) {
+      const y = r * 16, off = (r % 2) * 16;
+      for (let col = -1; col < 9; col++) { const s = (Math.random() - 0.5) * 18; ctx.fillStyle = `rgb(${192 + s}, ${126 + s}, ${76 + s})`; ctx.fillRect(col * 32 + off + 1.5, y + 1.5, 29, 13); }
+      ctx.fillStyle = "rgba(72, 46, 26, 0.45)"; ctx.fillRect(0, y, 256, 1.5);
+    }
+    const tex = applyTexQuality(new THREE.CanvasTexture(c)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedFiredBrickTex = tex; return tex;
+  }
+
+  function getDressedStoneTexture(THREE) {
+    if (cachedDressedStoneTex) return cachedDressedStoneTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#cfc7b8"; ctx.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 8; r++) {
+      const y = r * 32, off = (r % 2) * 32;
+      for (let col = -1; col < 5; col++) { const s = (Math.random() - 0.5) * 16; ctx.fillStyle = `rgb(${212 + s}, ${204 + s}, ${188 + s})`; ctx.fillRect(col * 64 + off + 2, y + 2, 60, 28); }
+      ctx.fillStyle = "rgba(110, 102, 90, 0.45)"; ctx.fillRect(0, y, 256, 2);
+    }
+    const tex = applyTexQuality(new THREE.CanvasTexture(c)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); cachedDressedStoneTex = tex; return tex;
+  }
+
+  function getWoodDoorTexture(THREE) {
+    if (cachedWoodDoorTex) return cachedWoodDoorTex;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 192;
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#4b2c16"; ctx.fillRect(0, 0, 128, 192);
+    for (let x = 0; x < 128; x += 21) { ctx.fillStyle = x % 42 === 0 ? "#56341c" : "#442712"; ctx.fillRect(x + 1, 0, 19, 192); }
+    ctx.fillStyle = "#221106"; ctx.fillRect(62, 0, 4, 192);
+    [34, 96, 158].forEach(y => { ctx.fillStyle = "#2f1b0d"; ctx.fillRect(4, y, 120, 12); ctx.fillStyle = "#cbd5e1"; for (let x = 14; x < 120; x += 24) { ctx.beginPath(); ctx.arc(x, y + 6, 3, 0, Math.PI * 2); ctx.fill(); } });
+    cachedWoodDoorTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedWoodDoorTex;
+  }
+
+  function getLatticeWindowTexture(THREE) {
+    if (cachedWindowTex) return cachedWindowTex;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#4a2810"; ctx.fillRect(0, 0, 128, 128);
+    const colors = ["#b48a3c", "#2d6f8e", "#a85a2a", "#326e48"];
+    for (let r = 0; r < 4; r++) for (let col = 0; col < 4; col++) { ctx.fillStyle = colors[(r + col) % colors.length]; ctx.fillRect(col * 32 + 5, r * 32 + 5, 22, 22); }
+    ctx.strokeStyle = "#3a1c08"; ctx.lineWidth = 7; ctx.strokeRect(3, 3, 122, 122);
+    cachedWindowTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedWindowTex;
+  }
+
+  function registerWindowMat(mat, isPreview) { if (!isPreview) nightWindowMats.push(mat); mat.emissiveIntensity = isNightNow ? 0.95 : 0.0; return mat; }
+
+  function setNightLighting(isNight) {
+    const next = Boolean(isNight); if (next === isNightNow) return;
+    isNightNow = next;
+    for (let i = nightWindowMats.length - 1; i >= 0; i--) { const m = nightWindowMats[i]; if (!m) { nightWindowMats.splice(i, 1); continue; } m.emissiveIntensity = isNightNow ? 0.95 : 0.0; }
+  }
+
+  function getIranFlagTexture(THREE) {
+    if (cachedIranFlagTex) return cachedIranFlagTex;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 84;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#239f40"; ctx.fillRect(0, 0, 128, 28); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 28, 128, 28); ctx.fillStyle = "#da0000"; ctx.fillRect(0, 56, 128, 28);
+    ctx.fillStyle = "#da0000"; ctx.beginPath(); ctx.arc(64, 42, 8.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(64, 41, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#da0000"; ctx.fillRect(62.5, 33, 3, 18);
+    cachedIranFlagTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedIranFlagTex;
+  }
+
+  function getPortraitTexture(THREE, fileName) {
+    if (fileName === "khamenei.jpg" && cachedKhameneiTex) return cachedKhameneiTex;
+    if (fileName === "khomeini.jpg" && cachedKhomeiniTex) return cachedKhomeiniTex;
+    if (fileName === "mojtaba.jpg" && cachedMojtabaTex) return cachedMojtabaTex;
+    const tex = applyTexQuality(new THREE.TextureLoader().load(fileName));
+    if (fileName === "khamenei.jpg") cachedKhameneiTex = tex; else if (fileName === "khomeini.jpg") cachedKhomeiniTex = tex; else if (fileName === "mojtaba.jpg") cachedMojtabaTex = tex;
+    return tex;
+  }
+
+  function getWarningIconTexture(THREE, kind) {
+    if (kind === "water" && cachedWarnWaterTex) return cachedWarnWaterTex;
+    if (kind === "road" && cachedWarnRoadTex) return cachedWarnRoadTex;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.beginPath(); ctx.arc(64, 64, 52, 0, Math.PI * 2);
+    ctx.fillStyle = kind === "water" ? "rgba(14, 116, 144, 0.94)" : "rgba(180, 83, 9, 0.94)";
+    ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = "#fef08a"; ctx.stroke();
+    ctx.font = "bold 58px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(kind === "water" ? "💧" : "🛣️", 64, 68);
+    const tex = new THREE.CanvasTexture(c);
+    if (kind === "water") cachedWarnWaterTex = tex; else cachedWarnRoadTex = tex;
+    return tex;
+  }
+
+  function createWarningSprites(THREE, needsRoad, needsWater, heightY = 75, badgeScale = 30) {
+    const grp = new THREE.Group(); grp.name = "warningBadges";
+    const items = []; if (needsRoad) items.push("road"); if (needsWater) items.push("water");
+    items.forEach((kind, idx) => {
+      const mat = new THREE.SpriteMaterial({ map: getWarningIconTexture(THREE, kind), transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      const gap = badgeScale * 0.65;
+      const xOff = items.length === 2 ? (idx === 0 ? -gap : gap) : 0;
+      sp.position.set(xOff, heightY, 0);
+      sp.scale.set(badgeScale, badgeScale, 1);
+      sp.renderOrder = 900;
+      grp.add(sp);
+    });
+    return grp;
+  }
+
+  function createSingleWorker(THREE) {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
+    const tunicMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.8 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.75 });
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.35 });
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const wGrp = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4, 12, 6), tunicMat); body.position.y = 8;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 6), skinMat); head.position.y = 16.5;
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 2, 6), hatMat); hat.position.y = 19.2;
+    const armPivot = new THREE.Group(); armPivot.position.set(4, 13, 1);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 14, 5), woodMat); handle.rotation.x = Math.PI * 0.5; handle.position.set(0, -4, 7);
+    const pick = new THREE.Mesh(new THREE.BoxGeometry(9, 1.8, 2), ironMat); pick.position.set(0, -4, 13.5);
+    armPivot.add(handle, pick);
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), sparkMat); spark.position.set(3.5, 9, 15);
+    wGrp.add(body, head, hat, armPivot, spark);
+    return { group: wGrp, armPivot, spark, phase: Math.random() * 5 };
+  }
+
+  function createConstructionOverlay(THREE, buildingObj, halfSpan) {
+    const group = new THREE.Group(), woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
+    const s = halfSpan + 8, poleH = Math.min(72, Math.max(32, halfSpan * 0.32));
+    [[-s, -s], [s, -s], [-s, s], [s, s]].forEach(([px, pz]) => { const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2, poleH, 5), woodMat); pole.position.set(px, poleH * 0.5, pz); group.add(pole); });
+    const bN = new THREE.Mesh(new THREE.BoxGeometry(s * 2, 2, 2), woodMat); bN.position.set(0, poleH * 0.7, -s);
+    const bS = new THREE.Mesh(new THREE.BoxGeometry(s * 2, 2, 2), woodMat); bS.position.set(0, poleH * 0.7, s);
+    group.add(bN, bS);
+    const workers = [], distOut = halfSpan + 16;
+    [{ x: -halfSpan * 0.35, z: distOut, rotY: Math.PI }, { x: halfSpan * 0.35, z: distOut, rotY: Math.PI }].forEach(wp => {
+      const w = createSingleWorker(THREE); w.group.position.set(wp.x, 0, wp.z); w.group.rotation.y = wp.rotY; group.add(w.group); workers.push(w);
+    });
+    return { group, workers, buildingObj };
+  }
+
+  function createStaticGateGuard(THREE) {
+    const g = new THREE.Group();
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x29180c, roughness: 0.85 }), robeMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.72 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.35 }), skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.72 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8 }), steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.28 });
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 7, 6), bootMat); legs.position.y = 3.5;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 9, 7), robeMat); torso.position.y = 11;
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 1.4, 7), goldMat); belt.position.y = 8;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(2.5, 7, 7), skinMat); head.position.y = 17.5;
+    const helmet = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.2, 7), goldMat); helmet.position.y = 20.5;
+    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 28, 5), woodMat); spear.position.set(4.2, 14, 1);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(1.3, 4.5, 5), steelMat); tip.position.set(4.2, 29.5, 1);
+    g.add(legs, torso, belt, head, helmet, spear, tip); return g;
+  }
+
+  // راه هوشمند + نوار قهوه‌ای و جوی آب دقیق خانه به خانه (بدون رسم نوار یا جوی در تقاطع‌ها)
+  function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null, hasChannel = false) {
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.4;
+    const hw = w * 0.5, hd = d * 0.5;
+
+    const topMat = new THREE.MeshStandardMaterial({
+      map: getDirtRoadTexture(THREE, tilesW, tilesD),
+      roughness: 0.9,
+      metalness: 0.0,
+      transparent: isPreview,
+      opacity: isPreview ? 0.78 : 1.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const curbMat = isPreview
+      ? new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0, transparent: true, opacity: 0.78 })
+      : getSharedRoadCurbMaterial(THREE);
+
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [curbMat, curbMat, topMat, curbMat, curbMat, curbMat]);
+    slab.position.set(0, h * 0.5, 0); slab.receiveShadow = !isPreview;
+    buildingGroup.add(slab);
+
+    const curbW = 2.6, curbH = 1.35, chW = 3.2;
+    const chStoneMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92, transparent: true, opacity: 0.78 }) : getSharedChannelStoneMaterial(THREE)) : null;
+    const chWaterMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: 0x38bdf8, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.78 }) : getSharedChannelWaterMaterial(THREE)) : null;
+
+    const canCheckNeighbors = (!isPreview && posX !== null && posZ !== null);
+    const allList = canCheckNeighbors ? getSavedBuildings() : [];
+    const hasPlaza = canCheckNeighbors ? allList.some(b => b.type === "central_plaza") : false;
+    const walkableRoads = canCheckNeighbors ? allList.filter(b => isWalkablePathType(b.type)) : [];
+
+    const addEdgeRun = (isHoriz, sign, startIdx, endIdx) => {
+      const count = endIdx - startIdx;
+      if (count <= 0) return;
+      const runLen = count * GRID_SIZE;
+      const totalLen = isHoriz ? w : d;
+      const runCenter = (-totalLen * 0.5) + (startIdx + count * 0.5) * GRID_SIZE;
+      const edgeOffset = ((isHoriz ? d : w) * 0.5) - curbW * 0.5;
+
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : curbW, curbH, isHoriz ? curbW : runLen), curbMat);
+      curb.position.set(isHoriz ? runCenter : sign * edgeOffset, h + curbH * 0.5, isHoriz ? sign * edgeOffset : runCenter);
+      buildingGroup.add(curb);
+
+      if (hasChannel && chStoneMat && chWaterMat) {
+        const innerOff = edgeOffset - curbW * 0.5 - chW * 0.5;
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : chW + 0.8, 0.7, isHoriz ? chW + 0.8 : runLen), chStoneMat);
+        bed.position.set(isHoriz ? runCenter : sign * innerOff, h + 0.35, isHoriz ? sign * innerOff : runCenter);
+        const water = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? runLen : chW - 0.5, 0.4, isHoriz ? chW - 0.5 : runLen), chWaterMat);
+        water.position.set(isHoriz ? runCenter : sign * innerOff, h + 0.85, isHoriz ? sign * innerOff : runCenter);
+        buildingGroup.add(bed, water);
       }
-      if (!isPointBuildableSafe(sx, sz, tilesW, tilesD, null, def.type)) return;
-      list.push({ id: "ln_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: sx, z: sz });
-      savePlacedBuildingsList(list); // ذخیره لحظه‌ای برای اتصال زنجیره‌ای رشته قنات
-      placedCount++;
     };
 
-    const dirX = endX >= roadStart.x ? 1 : -1;
-    for (let cx = roadStart.x; dirX > 0 ? cx <= endX : cx >= endX; cx += dirX * step) applyAt(cx, roadStart.z);
-    const dirZ = endZ >= roadStart.z ? 1 : -1;
-    for (let cz = roadStart.z; dirZ > 0 ? cz <= endZ : cz >= endZ; cz += dirZ * step) applyAt(endX, cz);
-
-    placementState.roadStart = null;
-    if (placedCount > 0) {
-      savePlacedBuildingsList(list);
-      restorePlacedBuildings();
-      return { ok: true, count: placedCount };
-    }
-    return { ok: false, reason: "هیچ قطعه جدیدی در این مسیر قابل ساخت نبود" };
-  }
-
-  function startBuildingPlacement(buildingDef, onConfirm, onCancel) {
-    if (!scene || !THREE_LIB) return false;
-    cancelBuildingPlacement();
-    const type = buildingDef.type;
-    const isFixed = Boolean(buildingDef.fixedPosition || type === "central_plaza" || type === "darol_hokomeh" || type === "mosque");
-    const isLinear = isLinearToolType(type);
-    const [defTw, defTd] = getDefaultTiles(type);
-    const tw = buildingDef.tilesW || defTw;
-    const td = buildingDef.tilesD || defTd;
-    const mesh = createMesh(type, buildingDef.level || 1, true, tw, td, false, null, null, type === "water_channel");
-    if (!mesh) return false;
-    scene.add(mesh);
-
-    lastRoadPos = null;
-    let startX = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 820, tw);
-    let startZ = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
-
-    // هدایت خودکار دوربین به کوهپایه قهوه‌ای برای ساخت مادرچاه و قنات
-    if (type === "qanat_mother_well") {
-      startX = snapForTiles(targetX, tw);
-      startZ = snapForTiles(-36500, td);
-    } else if (type === "qanat_channel") {
-      const qList = loadSavedPlacedBuildings().filter(b => b.type === "qanat_channel" || b.type === "qanat_mother_well");
-      const refQ = qList.sort((a, b) => b.z - a.z)[0];
-      if (refQ) { startX = snapForTiles(refQ.x, tw); startZ = snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td); }
-      else { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-36200, td); }
-    } else if (type === "qanat_outlet") {
-      const chList = loadSavedPlacedBuildings().filter(b => b.type === "qanat_channel");
-      const refQ = chList.sort((a, b) => b.z - a.z)[0];
-      if (refQ) { startX = snapForTiles(refQ.x, tw); startZ = snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td); }
-      else { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-34200, td); }
-    } else if (type === "water_channel") {
-      startX = snapForTiles(targetX, tw);
-      startZ = snapForTiles(Math.abs(targetZ) <= MAIN_ROAD_HALF_W ? 0 : targetZ, td);
-    }
-
-    desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : ((type === "darol_hokomeh" || type === "mosque") ? 1850 : 900));
-    placementState = { def: buildingDef, isFixed, isRoad: isRoadType(type), isLinear, roadStart: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
-    const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
-    updatePlacementPreviewPos(startX, startZ);
-    return true;
-  }
-
-  function confirmBuildingPlacement(durationSec = 15) {
-    if (!placementState) return { ok: false, reason: "حالت جانمایی فعال نیست" };
-    if (!placementState.valid) {
-      const t = placementState.def.type;
-      const msg = t === "water_channel" ? "جوی آب را می‌توان روی راه‌ها، راه اصلی و دور میدان ساخت"
-        : (t === "qanat_mother_well" ? "مادرچاه را فقط می‌توان در کوهپایه قهوه‌ای (دقیقاً بعد از مرز زمین) ساخت"
-        : (t === "qanat_channel" ? "رشته قنات فقط داخل کوهپایه قهوه‌ای و متصل به مادرچاه یا ادامه قنات ساخته می‌شود"
-        : (t === "qanat_outlet" ? "مظهر قنات باید حتماً متصل به رشته قنات باشد"
-        : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید")));
-      return { ok: false, reason: msg };
-    }
-
-    const { def, tilesW, tilesD, rotY, x, z, isLinear, onConfirm } = placementState;
-    if (def.type === "water_channel") {
-      // ۱. دور میدان مرکزی: با زدن روی فقط یک قطعه، کل دور میدان جوی‌کشی می‌شود (بدون تقاطع‌ها)
-      const ringSeg = findPlazaRingSegmentAt(x, z);
-      if (ringSeg >= 0 && eng()?.activateFullPlazaRingChannels) {
-        eng().activateFullPlazaRingChannels();
-        restorePlacedBuildings();
-        return { ok: true, continuousRoad: true };
+    const buildEdgeWithIntersectionCheck = (isHoriz, sign) => {
+      const tileCount = isHoriz ? tilesW : tilesD;
+      if (!canCheckNeighbors) {
+        addEdgeRun(isHoriz, sign, 0, tileCount);
+        return;
       }
+      let runStart = -1;
+      for (let i = 0; i < tileCount; i++) {
+        const localAlong = (-(tileCount * GRID_SIZE) * 0.5) + (i + 0.5) * GRID_SIZE;
+        const probeX = isHoriz ? (posX + localAlong) : (posX + sign * (hw + 6));
+        const probeZ = isHoriz ? (posZ + sign * (hd + 6)) : (posZ + localAlong);
+        const hasIntersection = hasWalkableRoadAtPoint(probeX, probeZ, allList, hasPlaza, walkableRoads, true, 1);
 
-      // ۲. راه اصلی (چپ به راست): با یک بار زدن جوی، بلوک ۶×۶ جوی آب در مسیر مستقیم ایجاد می‌شود (بدون تقاطع‌ها)
-      if (isOnMainRoadAt(x, z) && eng()?.addMainRoadChannelBlock) {
-        eng().addMainRoadChannelBlock(x);
-        restorePlacedBuildings();
-        const stepX = (lastRoadDirX || 1) * (eng().MAIN_ROAD_CHANNEL_BLOCK_TILES || 6);
-        nudgePlacement(stepX, 0);
-        return { ok: true, continuousRoad: true };
+        if (!hasIntersection) {
+          if (runStart === -1) runStart = i;
+        } else if (runStart !== -1) {
+          addEdgeRun(isHoriz, sign, runStart, i);
+          runStart = -1;
+        }
       }
-
-      // ۳. راه‌های ساخته‌شده توسط بازیکن (اگر دور میدان کوچک باشد کل دور میدان کوچک جوی‌کشی می‌شود)
-      const list = loadSavedPlacedBuildings().slice();
-      const targetRoad = list.find(b => isRoadType(b.type) && Math.abs(x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
-      if (!targetRoad) return { ok: false, reason: "روی یک قطعه راه، راه اصلی یا دور میدان بزنید" };
-      targetRoad.hasChannel = true;
-      activateChannelsAroundSmallPlazaIfTouching(list, targetRoad);
-      savePlacedBuildingsList(list); restorePlacedBuildings();
-      return { ok: true, building: targetRoad, continuousRoad: true };
-    }
-
-    const now = Date.now(), isReloc = Boolean(def.isRelocating);
-    const serviceRad = getRadiusForBuilding(def.type, def.level || 1, def.serviceRadius || 0);
-    const newBld = { id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)), type: def.type, name: def.name || "سازه", level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: serviceRad };
-    if (!isReloc && !isLinear) { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
-    let list = loadSavedPlacedBuildings().slice();
-    if (isReloc && def.originalId) list = list.filter(b => b.id !== def.originalId);
-    list.push(newBld);
-    savePlacedBuildingsList(list); restorePlacedBuildings();
-
-    if (isLinear) {
-      if (lastRoadPos) {
-        const dx = x - lastRoadPos.x, dz = z - lastRoadPos.z;
-        if (Math.abs(dx) > Math.abs(dz) && Math.abs(dx) >= GRID_SIZE * 0.5) { lastRoadDirX = Math.sign(dx); lastRoadDirZ = 0; }
-        else if (Math.abs(dz) >= GRID_SIZE * 0.5) { lastRoadDirX = 0; lastRoadDirZ = Math.sign(dz); }
+      if (runStart !== -1) {
+        addEdgeRun(isHoriz, sign, runStart, tileCount);
       }
-      lastRoadPos = { x, z };
-      const stepCells = def.type === "road_big" ? 6 : 1;
-      nudgePlacement((lastRoadDirX || 0) * stepCells, (lastRoadDirZ || (lastRoadDirX ? 0 : 1)) * stepCells);
-      return { ok: true, building: newBld, continuousRoad: true };
-    }
+    };
 
-    hideServiceRadiusOverlay(); scene.remove(placementState.mesh); placementState = null;
-    if (typeof onConfirm === "function") onConfirm(newBld);
-    return { ok: true, building: newBld, isRelocating: isReloc };
+    buildEdgeWithIntersectionCheck(true, -1); // شمال
+    buildEdgeWithIntersectionCheck(true, 1);  // جنوب
+    buildEdgeWithIntersectionCheck(false, 1); // شرق
+    buildEdgeWithIntersectionCheck(false, -1);// غرب
+
+    if (isPreview) root.userData.previewMats = [topMat, curbMat];
+    return root;
   }
 
-  function cancelBuildingPlacement() {
-    hideServiceRadiusOverlay();
-    if (!placementState) return;
-    if (scene && placementState.mesh) scene.remove(placementState.mesh);
-    const cb = placementState.onCancel; placementState = null;
-    if (typeof cb === "function") cb();
+  // کانال / رشته قنات (۱×۱) — قابل تردد مثل راه با دو نوار قهوه‌ای + میله‌چاه (حفره کوچک) در مرکز
+  function createQanatChannelMesh(THREE, isPreview = false, posX = null, posZ = null) {
+    const root = createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, false);
+    const body = root.getObjectByName("buildingBody");
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xa68252, map: getKahgelDarkTexture(THREE), roughness: 0.92, transparent: isPreview, opacity: isPreview ? 0.75 : 1.0 });
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0x1c140d, roughness: 0.98, transparent: isPreview, opacity: isPreview ? 0.75 : 1.0 });
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 7.2, 2.2, 10), rimMat); rim.position.set(0, 3.2, 0);
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 2.5, 10), holeMat); hole.position.set(0, 3.3, 0);
+    body.add(rim, hole);
+    if (isPreview && root.userData.previewMats) root.userData.previewMats.push(rimMat, holeMat);
+    return root;
   }
 
-  function ensureRayHelpers() {
-    if (!THREE_LIB) return false;
-    if (!sharedRaycaster) {
-      sharedRaycaster = new THREE_LIB.Raycaster();
-      sharedNdcVec = new THREE_LIB.Vector2();
-      sharedGroundPlane = new THREE_LIB.Plane(new THREE_LIB.Vector3(0, 1, 0), 0);
-      sharedHitVec = new THREE_LIB.Vector3();
-    }
-    return true;
-  }
+  // مادرچاه قنات (حتماً ۳×۳ مربع = ۱۰۸×۱۰۸ واحد) — با تپه خاکی، طوقه سنگی، چرخ‌چاه بزرگ مقنی‌ها و دلو چرمی
+  function createQanatMotherWellMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
 
-  function raycastGroundPoint(clientX, clientY) {
-    if (!camera || !canvas || !ensureRayHelpers()) return null;
-    const rect = canvas.getBoundingClientRect();
-    sharedNdcVec.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    sharedRaycaster.setFromCamera(sharedNdcVec, camera);
-    sharedGroundPlane.constant = -currentLookY;
-    return sharedRaycaster.ray.intersectPlane(sharedGroundPlane, sharedHitVec) ? sharedHitVec.clone() : null;
-  }
+    const matEarth = mkMat(0xb8925e, { map: getKahgelDarkTexture(THREE) });
+    const matKahgel = mkMat(0xd6b07a, { map: getKahgelTexture(THREE) });
+    const matStone = mkMat(0x9a9184, { map: getDressedStoneTexture(THREE) });
+    const matBrick = mkMat(0xc07a47, { map: getFiredBrickTexture(THREE) });
+    const matDark = mkMat(0x140e09, { roughness: 0.98 });
+    const matWood = mkMat(0x5c381c, { roughness: 0.82 });
+    const matRope = mkMat(0xd9be8a, { roughness: 0.92 });
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300 }), isPreview);
 
-  function pickPlacedBuildingAt(clientX, clientY) {
-    if (!camera || !canvas || !ensureRayHelpers()) return null;
-    const list = loadSavedPlacedBuildings();
-    if (!list.length) return null;
+    // سکوی پایه ۳×۳ مربع (۱۰۸×۱۰۸)
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(108, 4.5, 108), matEarth);
+    pad.position.y = 2.25;
+    if (!isPreview) pad.receiveShadow = true;
+    buildingGroup.add(pad);
 
-    if (placedMeshes.length) {
-      const rect = canvas.getBoundingClientRect();
-      sharedNdcVec.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-      sharedRaycaster.setFromCamera(sharedNdcVec, camera);
-      const hits = sharedRaycaster.intersectObjects(placedMeshes, true);
-      if (hits.length) {
-        let obj = hits[0].object;
-        while (obj && (!obj.userData || !obj.userData.buildingId)) obj = obj.parent;
-        if (obj && obj.userData && obj.userData.buildingId) { const found = list.find(b => b.id === obj.userData.buildingId); if (found) return found; }
-      }
-    }
+    // تپه خاکی بیرون‌کشیده از حفر مادرچاه (دهانه وسیع ۳×۳)
+    const mound = new THREE.Mesh(new THREE.CylinderGeometry(36, 48, 15, 16), matEarth);
+    mound.position.y = 11.5;
+    if (!isPreview) { mound.castShadow = true; mound.receiveShadow = true; }
+    buildingGroup.add(mound);
 
-    const pt = raycastGroundPoint(clientX, clientY);
-    if (!pt) return null;
-    const extraTol = Math.min(90, Math.max(12, camDist * 0.008));
-    let best = null, bestDist = Infinity;
-    for (const b of list) {
-      const hw = ((b.tilesW || 2) * GRID_SIZE) * 0.5 + extraTol, hd = ((b.tilesD || 2) * GRID_SIZE) * 0.5 + extraTol;
-      if (Math.abs(pt.x - b.x) <= hw && Math.abs(pt.z - b.z) <= hd) { const d = Math.hypot(pt.x - b.x, pt.z - b.z); if (d < bestDist) { bestDist = d; best = b; } }
-    }
-    return best;
-  }
+    // دیوارک و طوقه سنگی/آجری گرداگرد دهانه چاه
+    const stoneRim = new THREE.Mesh(new THREE.CylinderGeometry(23, 27, 10, 14), lvl >= 2 ? matBrick : matStone);
+    stoneRim.position.y = 21;
+    if (!isPreview) stoneRim.castShadow = true;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.5, 11, 14), matDark);
+    shaft.position.y = 21.4;
+    buildingGroup.add(stoneRim, shaft);
 
-  function isPointerOverPreviewBody(clientX, clientY) {
-    if (!placementState || placementState.isFixed || !placementState.mesh || !camera || !canvas || !ensureRayHelpers()) return false;
-    const body = placementState.mesh.getObjectByName("buildingBody"); if (!body) return false;
-    const rect = canvas.getBoundingClientRect();
-    sharedNdcVec.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    sharedRaycaster.setFromCamera(sharedNdcVec, camera);
-    return sharedRaycaster.intersectObject(body, true).length > 0;
-  }
-
-  function ensureBgmPlaying() { if (isPageHidden) return; try { const s = getCachedSettings(); if (s && s.muted) return; const bgm = document.getElementById("bgm-audio"); if (bgm && bgm.paused) bgm.play().catch(() => {}); } catch (e) {} }
-
-  function handleVisibilityChange() {
-    const hidden = document.hidden;
-    isPageHidden = hidden;
-    const bgm = document.getElementById("bgm-audio");
-    if (hidden) {
-      // ذخیره فوری وضعیت فعلی آبادی هنگام خروج موقت از اپ
-      saveSessionState(true);
-      if (bgm && !bgm.paused) { bgmPausedByHide = true; bgm.pause(); }
-      if (riverAudio && !riverAudio.paused) riverAudio.pause();
-      if (ambCtx && ambCtx.state === "running") ambCtx.suspend().catch(() => {});
-      window.ABADINO_AUDIO?.stopAll?.();
-    } else {
-      lastTime = performance.now();
-      const stage = document.getElementById("stage-village");
-      if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
-        if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
-        if (ambCtx && ambCtx.state === "suspended") ambCtx.resume().catch(() => {});
-        if (!animId) animId = requestAnimationFrame(animate);
-      }
-    }
-  }
-
-  function getAmbientVolumeScale() {
-    if (isPageHidden) return 0;
-    const s = getCachedSettings();
-    if (s && s.muted) return 0;
-    return Math.max(0, Math.min(1, ((s && s.masterVol != null ? Number(s.masterVol) : 85) / 100) * ((s && s.sfxVol != null ? Number(s.sfxVol) : 80) / 100)));
-  }
-
-  function ensureRiverAudio() { if (isPageHidden) return; if (!riverAudio) { riverAudio = new Audio("river.mp3"); riverAudio.loop = true; riverAudio.preload = "auto"; riverAudio.volume = 0; } if (!riverAudioUnlocked) riverAudio.play().then(() => { riverAudioUnlocked = true; }).catch(() => {}); }
-  function stopRiverAudio() { if (riverAudio) { try { riverAudio.pause(); riverAudio.currentTime = 0; riverAudio.volume = 0; } catch (e) {} } riverAudioUnlocked = false; }
-
-  function updateRiverAudio(dt) {
-    const volScale = getAmbientVolumeScale(), distToWaterEdge = Math.max(0, Math.abs(targetZ - riverCenterZSafe(targetX)) - riverHalfWidthSafe(targetX));
-    const isDry = Boolean(getTerrain()?.isDroughtActive?.());
-    let targetVol = 0;
-    if (!isPageHidden && !isDry && distToWaterEdge < 4200 && camDist < 12000 && volScale > 0.001) targetVol = Math.max(0, Math.min(0.68, (1 - Math.min(1, distToWaterEdge / 4200)) * (1 - Math.min(1, Math.max(0, (camDist - 500) / 11500))) * volScale * 0.8));
-    if (riverAudio) { if (targetVol > 0.005 && riverAudio.paused) riverAudio.play().catch(() => {}); riverAudio.volume = Math.max(0, Math.min(1, riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 5.0))); if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) riverAudio.pause(); }
-    if (riverSynthGain && ambCtx) riverSynthGain.gain.value += (targetVol * 0.22 - riverSynthGain.gain.value) * Math.min(1, dt * 4.5);
-  }
-
-  function ensureAmbientAudio() {
-    ensureBgmPlaying(); ensureRiverAudio(); if (ambRunning || isPageHidden) return;
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
-      if (!ambCtx) ambCtx = new AudioCtx(); if (ambCtx.state === "suspended") ambCtx.resume();
-      ambMasterGain = ambCtx.createGain(); ambMasterGain.gain.value = 0.0001; ambMasterGain.connect(ambCtx.destination);
-      const bufferSize = ambCtx.sampleRate * 2, noiseBuf = ambCtx.createBuffer(1, bufferSize, ambCtx.sampleRate), data = noiseBuf.getChannelData(0);
-      let lastOut = 0; for (let i = 0; i < bufferSize; i++) { data[i] = ((lastOut + 0.02 * (Math.random() * 2 - 1)) / 1.02) * 2.5; lastOut = data[i] / 2.5; }
-      const noiseSrc = ambCtx.createBufferSource(); noiseSrc.buffer = noiseBuf; noiseSrc.loop = true;
-      ambWindFilter = ambCtx.createBiquadFilter(); ambWindFilter.type = "lowpass"; ambWindFilter.frequency.value = 340;
-      ambWindGain = ambCtx.createGain(); ambWindGain.gain.value = 0.06;
-      noiseSrc.connect(ambWindFilter); ambWindFilter.connect(ambWindGain); ambWindGain.connect(ambMasterGain);
-      const riverSrc = ambCtx.createBufferSource(); riverSrc.buffer = noiseBuf; riverSrc.loop = true;
-      const riverFilter = ambCtx.createBiquadFilter(); riverFilter.type = "bandpass"; riverFilter.frequency.value = 620; riverFilter.Q.value = 0.65;
-      riverSynthGain = ambCtx.createGain(); riverSynthGain.gain.value = 0.0001;
-      riverSrc.connect(riverFilter); riverFilter.connect(riverSynthGain); riverSynthGain.connect(ambCtx.destination);
-      noiseSrc.start(); riverSrc.start(); ambRunning = true;
-    } catch (e) {}
-  }
-
-  function stopAmbientAudio() { ambRunning = false; stopRiverAudio(); if (ambCtx) { try { ambCtx.close(); } catch (e) {} ambCtx = null; ambMasterGain = null; ambWindGain = null; ambWindFilter = null; riverSynthGain = null; } }
-  function updateAmbientAudio(dt) { updateRiverAudio(dt); if (ambRunning && ambCtx && ambMasterGain) ambMasterGain.gain.value += (getAmbientVolumeScale() * 0.65 - ambMasterGain.gain.value) * Math.min(1, dt * 2.5); }
-
-  function loadThreeJS() {
-    return new Promise((resolve, reject) => {
-      if (window.THREE) return resolve(window.THREE);
-      const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
-      s.onload = () => resolve(window.THREE); s.onerror = () => reject(new Error("Three.js load failed")); document.head.appendChild(s);
+    // چهارچوب چوبی مستحکم و چرخ‌چاه بزرگ مقنی‌ها
+    [-22, 22].forEach(px => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 38, 6), matWood);
+      post.position.set(px, 34, 0);
+      if (!isPreview) post.castShadow = true;
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(3.2, 22, 3.2), matWood);
+      brace.position.set(px * 1.18, 25, 0);
+      brace.rotation.z = px < 0 ? -0.35 : 0.35;
+      buildingGroup.add(post, brace);
     });
-  }
 
-  function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 52, 8), matWood);
+    axle.rotation.z = Math.PI * 0.5;
+    axle.position.set(0, 49, 0);
 
-  function setupVillageHUD() {
-    const backBtn = document.getElementById("btn-village-back"); if (backBtn && backBtn.parentElement) backBtn.parentElement.style.display = "none";
-    const oldCompass = document.getElementById("village-north-compass"); if (oldCompass) oldCompass.remove();
-    const zoomInBtn = document.getElementById("btn-village-zoom-in"); if (!zoomInBtn || !zoomInBtn.parentElement) return;
-    const compassBtn = document.createElement("button"); compassBtn.id = "village-north-compass"; compassBtn.className = "map-ctrl-btn"; compassBtn.title = "بازگشت به شمال";
-    compassBtn.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;line-height:1;";
-    compassBtn.innerHTML = '<svg id="village-compass-arrow" width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/></svg><span style="font-family:Vazirmatn,sans-serif;font-size:9px;font-weight:800;color:#fff6c4;">شمال</span>';
-    compassBtn.addEventListener("click", () => { targetCamYaw = 0; });
-    zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
-    cachedCompassArrowEl = document.getElementById("village-compass-arrow");
-  }
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 22, 10), matRope);
+    drum.rotation.z = Math.PI * 0.5;
+    drum.position.set(0, 49, 0);
 
-  function updateShadowFrustum() {
-    if (!sunLight || isDragging) return;
-    if (graphicsQuality === "low") { if (sunLight.castShadow) sunLight.castShadow = false; return; }
-    const shouldCastShadow = camDist < (graphicsQuality === "high" ? 12000 : 8500);
-    if (sunLight.castShadow !== shouldCastShadow) sunLight.castShadow = shouldCastShadow;
-    if (shouldCastShadow) {
-      const shadowHalf = Math.min(3400, Math.max(300, Math.round((camDist * 1.1) / 150) * 150));
-      if (Math.abs(targetX - lastShadowCamX) > shadowHalf * 0.35 || Math.abs(targetZ - lastShadowCamZ) > shadowHalf * 0.35 || Math.abs(shadowHalf - lastShadowHalf) > 400) {
-        lastShadowCamX = targetX; lastShadowCamZ = targetZ; lastShadowHalf = shadowHalf;
-        sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf; sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
-        sunLight.shadow.camera.updateProjectionMatrix(); sunLight.target.position.set(targetX, currentLookY, targetZ);
-      }
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(9.5, 1.5, 6, 14), matWood);
+    wheel.rotation.y = Math.PI * 0.5;
+    wheel.position.set(25, 49, 0);
+
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 26, 5), matRope);
+    rope.position.set(0, 35, 0);
+
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.2, 6.5, 8), matWood);
+    bucket.position.set(0, 26, 0);
+    buildingGroup.add(axle, drum, wheel, rope, bucket);
+
+    // تل خاک و الوارهای مقنی‌گری در گوشه‌های ۳×۳
+    [[-35, 34, 10], [36, 32, 8.5], [-34, -34, 9]].forEach(([hx, hz, hr]) => {
+      const pile = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), matKahgel);
+      pile.scale.set(1.2, 0.65, 1.1);
+      pile.position.set(hx, 4.5, hz);
+      buildingGroup.add(pile);
+    });
+
+    const plankStack = new THREE.Mesh(new THREE.BoxGeometry(22, 4, 9), matWood);
+    plankStack.position.set(32, 6.5, -34);
+    plankStack.rotation.y = 0.25;
+    buildingGroup.add(plankStack);
+
+    // ارتقای سطح ۲ و ۳: سایه‌بان کاه‌گلی روی چرخ‌چاه و فانوس نگهبانی
+    if (lvl >= 2) {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(58, 3.5, 34), matKahgel);
+      roof.position.set(0, 56, 0);
+      if (!isPreview) roof.castShadow = true;
+      buildingGroup.add(roof);
     }
-  }
-
-  function buildScene(THREE) {
-    if (isSceneBuilt) return;
-    THREE_LIB = THREE; graphicsQuality = readSavedGraphicsQuality();
-    const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
-
-    // ارتقای کیفیت رندر با استفاده از GPU گوشی (Antialias + ToneMapping سینمایی + سایه نرم)
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", alpha: false });
-    renderer.shadowMap.enabled = graphicsQuality !== "low";
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-
-    scene = new THREE.Scene(); scene.background = new THREE.Color(0xc8a96e); scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
-    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
-
-    hemiLight = new THREE.HemisphereLight(0xf6e3bc, 0x8a6a3d, 0.58); scene.add(hemiLight);
-    sunLight = new THREE.DirectionalLight(0xf9dda0, 0.76);
-    sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
-    scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
-    const shadowRes = graphicsQuality === "low" ? 512 : 1024;
-    sunLight.shadow.mapSize.width = shadowRes; sunLight.shadow.mapSize.height = shadowRes; sunLight.shadow.camera.near = 100; sunLight.shadow.camera.far = 65000; sunLight.shadow.bias = -0.0004;
-    scene.add(sunLight);
-
-    lightningLight = new THREE.DirectionalLight(0xdbeafe, 0); lightningLight.position.set(centerX, 18000, centerZ); scene.add(lightningLight);
-    applyGraphicsQuality(graphicsQuality);
-    if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
-    if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
-    if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {} }
-    restorePlacedBuildings();
-    isSceneBuilt = true;
-  }
-
-  function ensureCloudLayer() { if (cloudCanvas) return; cloudCanvas = document.createElement("canvas"); cloudCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:9999;pointer-events:none;"; document.body.appendChild(cloudCanvas); cloudCtx = cloudCanvas.getContext("2d"); }
-  function startCloudTransition(onCovered, onCleared) {
-    ensureCloudLayer(); cloudCanvas.width = window.innerWidth; cloudCanvas.height = window.innerHeight;
-    onCloudsCoveredCallback = onCovered; onCloudsClearedCallback = onCleared || null; cloudPuffs = [];
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) cloudPuffs.push({ nx: (c + 0.5) / 7 + (Math.random() - 0.5) * 0.08, ny: (r + 0.5) / 5 + (Math.random() - 0.5) * 0.08, rad: 185 + Math.random() * 95, speed: 0.82 + Math.random() * 0.4, bright: Math.random() > 0.45 });
-    cloudActive = true; cloudPhase = "in"; cloudProgress = 0;
-  }
-
-  function renderClouds(dt) {
-    if (!cloudActive || !cloudCtx) return;
-    const w = cloudCanvas.width, h = cloudCanvas.height, diag = Math.hypot(w, h); cloudCtx.clearRect(0, 0, w, h);
-    if (cloudPhase === "in") { cloudProgress = Math.min(1, cloudProgress + dt * 1.65); if (cloudProgress >= 1) { if (onCloudsCoveredCallback) { const cb = onCloudsCoveredCallback; onCloudsCoveredCallback = null; cb(); } cloudPhase = "out"; cloudProgress = 0; } }
-    else { cloudProgress = Math.min(1, cloudProgress + dt * 1.15); if (cloudProgress >= 1) { cloudActive = false; cloudCtx.clearRect(0, 0, w, h); if (onCloudsClearedCallback) { const cb = onCloudsClearedCallback; onCloudsClearedCallback = null; cb(); } return; } }
-    for (const p of cloudPuffs) {
-      let cx = p.nx * w, cy = p.ny * h, alpha = 0.98;
-      if (cloudPhase === "in") { const ease = 1 - Math.pow(1 - cloudProgress, 3), off = (1 - ease) * diag * 0.65 * p.speed; cx += (cx < w * 0.5 ? -off : off); cy += (cy < h * 0.5 ? -off * 0.4 : off * 0.4); alpha = Math.min(0.99, ease * 1.2); }
-      else { const ease = Math.pow(cloudProgress, 2.1), off = ease * diag * 0.88 * p.speed; cx += (cx < w * 0.5 ? -off : off); cy += (cy < h * 0.5 ? -off * 0.35 : off * 0.35); alpha = Math.max(0, 1 - ease * 1.05); }
-      const r = p.rad * Math.max(w, h) / 560, grad = cloudCtx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
-      grad.addColorStop(0, p.bright ? `rgba(255,252,245,${alpha})` : `rgba(240,234,222,${alpha})`); grad.addColorStop(0.6, `rgba(218,209,194,${alpha * 0.82})`); grad.addColorStop(1, "rgba(180,168,150,0)");
-      cloudCtx.fillStyle = grad; cloudCtx.beginPath(); cloudCtx.arc(cx, cy, r, 0, Math.PI * 2); cloudCtx.fill();
-    }
-  }
-
-  function updateCamera(dt) {
-    if (!camera) return;
-    if (!isDragging && !isDraggingBuilding && (Math.abs(panVelX) > 0.35 || Math.abs(panVelZ) > 0.35)) {
-      desiredTargetX += panVelX * dt;
-      desiredTargetZ += panVelZ * dt;
-      const friction = Math.exp(-5.4 * dt);
-      panVelX *= friction;
-      panVelZ *= friction;
-      if (Math.abs(panVelX) <= 0.35) panVelX = 0;
-      if (Math.abs(panVelZ) <= 0.35) panVelZ = 0;
+    if (lvl >= 3) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(3.0, 8, 8), matGlow);
+      lamp.position.set(0, 52.5, 15);
+      buildingGroup.add(lamp);
     }
 
-    const zoomSmooth = 1 - Math.exp(-12.5 * dt);
-    const maxDist = getDynamicMaxCamDist();
-    targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
-    camDist += (targetCamDist - camDist) * zoomSmooth;
-    userPitchOffset += (targetPitchOffset - userPitchOffset) * zoomSmooth;
-    camYaw += (targetCamYaw - camYaw) * zoomSmooth;
-
-    if (cachedCompassArrowEl) {
-      cachedCompassArrowEl.style.transform = `rotate(${(camYaw * 180 / Math.PI).toFixed(1)}deg)`;
-    }
-
-    clampTargetToZoomBounds();
-    // حرکت فوق‌العاده نرم هنگام کشیدن انگشت و لغزش آرام پس از رها کردن
-    const panRate = isDragging ? 24 : 13.5;
-    const panSmooth = 1 - Math.exp(-panRate * dt);
-    targetX += (desiredTargetX - targetX) * panSmooth;
-    targetZ += (desiredTargetZ - targetZ) * panSmooth;
-
-    const desiredNear = Math.max(4, Math.min(4000, camDist * 0.025));
-    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(380000, camDist * 6.0); camera.updateProjectionMatrix(); }
-    currentLookY += (Math.max(0, getTerrainHeightSafe(targetX, targetZ)) - currentLookY) * zoomSmooth;
-    const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
-    const basePitch = 0.60 + zoomRatio * 0.68, pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
-
-    const horizDist = Math.cos(pitch) * camDist;
-    camera.position.set(targetX + Math.sin(camYaw) * horizDist, currentLookY + Math.sin(pitch) * camDist, targetZ + Math.cos(camYaw) * horizDist);
-    camera.lookAt(targetX, currentLookY, targetZ);
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
   }
 
-  let lastTime = performance.now();
-  function animate(now) {
-    if (isPageHidden) {
-      animId = null;
-      return;
+  // مظهر قنات (۱×۱ مربع = ۳۶×۳۶ واحد) — شبیه راه قابل رفت‌وآمد مردم، فقط با دهانه کوچک خروج آب و جریان آب روی سطح
+  function createQanatOutletMesh(THREE, level = 1, isPreview = false, posX = null, posZ = null) {
+    const root = createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, true);
+    const body = root.getObjectByName("buildingBody");
+    const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview;
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview && root.userData.previewMats) root.userData.previewMats.push(m);
+      return m;
+    };
+
+    const matStone = mkMat(0x9a9184, { map: getDressedStoneTexture(THREE) });
+    const matDark = mkMat(0x16100a, { roughness: 0.98 });
+    const matWood = mkMat(0x6b401e, { roughness: 0.84 });
+    const matWater = isPreview
+      ? mkMat(0x38bdf8, { map: getChannelWaterTexture(THREE), roughness: 0.16, metalness: 0.15 })
+      : getSharedChannelWaterMaterial(THREE);
+
+    // دهانه سنگی کوتاه و جمع‌وجور خروج آب قنات (شبیه دریچه آب روی راه، نه شبیه خانه)
+    const mouthWall = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 5.5), matStone);
+    mouthWall.position.set(0, 5.4, -12.5);
+    const mouthHole = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 6.2, 10, 1, false, 0, Math.PI), matDark);
+    mouthHole.rotation.z = Math.PI * 0.5;
+    mouthHole.rotation.y = Math.PI * 0.5;
+    mouthHole.position.set(0, 3.0, -12.2);
+
+    // مجرای آب زلال که از دهانه بیرون می‌آید و در کل قطعه ۱×۱ جریان دارد
+    const channelBed = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.9, 28), matStone);
+    channelBed.position.set(0, 2.75, 2.5);
+    const waterStream = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.55, 28.5), matWater);
+    waterStream.position.set(0, 3.35, 2.5);
+
+    // پل چوبی هم‌سطح روی جریان آب برای عبور راحت مردم (مثل یک قطعه راه واقعی)
+    [-2.5, 2.5, 7.5].forEach(pz => {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.8, 3.6), matWood);
+      plank.position.set(0, 3.9, pz);
+      body.add(plank);
+    });
+
+    body.add(mouthWall, mouthHole, channelBed, waterStream);
+    return root;
+  }
+
+  // آب‌انبار سنتی حرفه‌ای (۳×۳) — گنبد تخم‌مرغی آجری/کاه‌گلی، بادگیرهای دریچه‌دار با چوب‌بست، سردر طاق‌دار پاشیر با پله و سنگاب
+  function createAbAnbarMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
+
+    const matStone = mkMat(0xc4bbb0, { map: getDressedStoneTexture(THREE), roughness: 0.86 });
+    const matBrick = mkMat(0xc47e4a, { map: getFiredBrickTexture(THREE), roughness: 0.84 });
+    const matKahgel = mkMat(0xdeb982, { map: getKahgelTexture(THREE), roughness: 0.9 });
+    const matKahgelDark = mkMat(0xbc915a, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.22, emissive: 0x0369a1, emissiveIntensity: 0.22 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.72 });
+    const matWood = mkMat(0x5c381c, { roughness: 0.82 });
+    const matDarkVoid = mkMat(0x1e150e, { roughness: 0.98 });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.16, metalness: 0.18, emissive: 0x0284c7, emissiveIntensity: 0.28 });
+    const matClayJar = mkMat(0xb8663a, { roughness: 0.82 });
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
+
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
+      else if (!isPreview) m.receiveShadow = true;
+      buildingGroup.add(m);
+      return m;
+    };
+
+    addBox(108, 4.5, 108, 0, 2.25, 0, matStone, false);
+    addBox(100, 2.2, 100, 0, 5.5, 0, matKahgelDark, false);
+
+    addBox(100, 5, 3.5, 0, 8.5, -48, matBrick, false);
+    addBox(3.5, 5, 96, -48, 8.5, 0, matBrick, false);
+    addBox(3.5, 5, 96, 48, 8.5, 0, matBrick, false);
+    [[-48, -48], [48, -48], [-48, 48], [48, 48]].forEach(([cx, cz]) => {
+      addBox(7, 9, 7, cx, 10, cz, matStone, false);
+    });
+
+    const drumBase = new THREE.Mesh(new THREE.CylinderGeometry(35, 38, 12, 20), matBrick);
+    drumBase.position.set(0, 12, -4);
+    if (!isPreview) { drumBase.castShadow = true; drumBase.receiveShadow = true; }
+    buildingGroup.add(drumBase);
+
+    const drumCollar = new THREE.Mesh(new THREE.CylinderGeometry(35.8, 35.8, 3.2, 20), lvl >= 2 ? matTurquoise : matKahgelDark);
+    drumCollar.position.set(0, 18.8, -4);
+    buildingGroup.add(drumCollar);
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(34.5, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), lvl === 3 ? matBrick : matKahgel);
+    dome.scale.set(1, 1.18, 1);
+    dome.position.set(0, 17.5, -4);
+    if (!isPreview) { dome.castShadow = true; dome.receiveShadow = true; }
+    buildingGroup.add(dome);
+
+    const domeRing = new THREE.Mesh(new THREE.TorusGeometry(27.5, 1.3, 6, 20), lvl >= 3 ? matGold : matKahgelDark);
+    domeRing.rotation.x = Math.PI * 0.5;
+    domeRing.position.set(0, 39, -4);
+    buildingGroup.add(domeRing);
+
+    const finialBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, 5, 8), lvl >= 2 ? matTurquoise : matBrick);
+    finialBase.position.set(0, 58.5, -4);
+    const finialTip = new THREE.Mesh(new THREE.ConeGeometry(2.2, 9, 8), lvl >= 2 ? matGold : matBrick);
+    finialTip.position.set(0, 65, -4);
+    buildingGroup.add(finialBase, finialTip);
+
+    const portalZ = 37;
+    addBox(34, 28, 18, 0, 19.5, portalZ, matBrick, true);
+    addBox(37, 3.2, 20, 0, 34.5, portalZ, lvl >= 2 ? matTurquoise : matKahgelDark, false);
+
+    const archShape = new THREE.Shape();
+    archShape.moveTo(-15, 0);
+    archShape.lineTo(15, 0);
+    archShape.absarc(0, 0, 15, 0, Math.PI, false);
+    const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 18, bevelEnabled: false });
+    archGeo.translate(0, 0, -9);
+    const archWall = new THREE.Mesh(archGeo, matKahgel);
+    archWall.position.set(0, 35, portalZ);
+    buildingGroup.add(archWall);
+
+    const trimShape = new THREE.Shape();
+    trimShape.moveTo(-16.5, 0);
+    trimShape.absarc(0, 0, 16.5, Math.PI, 0, true);
+    trimShape.lineTo(13.2, 0);
+    trimShape.absarc(0, 0, 13.2, 0, Math.PI, false);
+    const trimGeo = new THREE.ExtrudeGeometry(trimShape, { depth: 19.5, bevelEnabled: false });
+    trimGeo.translate(0, 0, -9.75);
+    const archTrim = new THREE.Mesh(trimGeo, lvl >= 3 ? matGold : matTurquoise);
+    archTrim.position.set(0, 35, portalZ);
+    buildingGroup.add(archTrim);
+
+    addBox(16, 20, 4, 0, 16, portalZ + 7.5, matDarkVoid, false);
+    addBox(13, 17, 2, 0, 15, portalZ + 8.6, matDoor, false);
+    for (let st = 0; st < 3; st++) {
+      addBox(20, 1.8, 3.6, 0, 6.5 - st * 0.6, portalZ + 10.5 + st * 3.2, matStone, false);
     }
-    const dt = Math.min(0.035, Math.max(0.001, (now - lastTime) * 0.001));
-    lastTime = now; const nowSec = now * 0.001, nowMs = Date.now();
-    if (renderer && scene && camera) {
-      updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
-      eng()?.updateWaterChannels?.(dt, nowSec);
 
-      const s = getCachedSettings();
-      const hr = new Date().getHours();
-      const isNight = Boolean(s && s.realDayNight && (hr < 6 || hr >= 19));
-      eng()?.setNightLighting?.(isNight);
+    const lanternRod = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 5, 5), matWood);
+    lanternRod.position.set(0, 29, portalZ + 9.5);
+    const lanternBulb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 8), matGlow);
+    lanternBulb.position.set(0, 26, portalZ + 9.5);
+    buildingGroup.add(lanternRod, lanternBulb);
 
-      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
-      for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
-      let completedIds = [];
-      for (const site of activeWorkSites) {
-        const b = site.building, total = Math.max(1000, (b.buildEndAt || 0) - (b.buildStartAt || 0)), pct = Math.min(1, Math.max(0, (nowMs - (b.buildStartAt || 0)) / total));
-        if (b.workMode === "build" && site.bodyMesh) site.bodyMesh.scale.y = 0.22 + pct * 0.78;
-        for (const w of site.workers) { const swing = Math.sin(nowSec * 8.5 + w.phase); w.armPivot.rotation.x = -0.6 + swing * 0.85; w.spark.visible = swing > 0.65; }
-        if (nowMs >= b.buildEndAt) completedIds.push(site.buildingId);
-      }
-      if (completedIds.length) completedIds.forEach(id => finishBuildingWorkNow(id));
-      const t = getTerrain();
-      if (t) t.update(dt, nowSec, {
-        THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist,
-        onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
-        onWeatherRainChange: r => { currentRainIntensity = r; },
-        onDroughtChange: active => { restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
+    const troughOuter = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 4.6, 5.2, 10), matStone);
+    troughOuter.position.set(-25, 9.2, 38);
+    const troughWater = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 1.2, 10), matWater);
+    troughWater.position.set(-25, 11.6, 38);
+    buildingGroup.add(troughOuter, troughWater);
+
+    [[24, 37, 1.0], [29, 41, 0.78]].forEach(([jx, jz, sc]) => {
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(2.2 * sc, 3.1 * sc, 6.5 * sc, 8), matClayJar);
+      jar.position.set(jx, 6.5 + 3.2 * sc, jz);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.5 * sc, 1.1 * sc, 2.2 * sc, 8), matClayJar);
+      neck.position.set(jx, 6.5 + 7.2 * sc, jz);
+      buildingGroup.add(jar, neck);
+    });
+
+    const buildBadgir = (bx, bz) => {
+      const bH = lvl === 3 ? 66 : (lvl === 2 ? 58 : 50);
+      const bW = 15, bD = 12;
+      const g = new THREE.Group();
+      g.position.set(bx, 6.5, bz);
+
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), matKahgel);
+      shaft.position.y = bH * 0.5;
+      if (!isPreview) { shaft.castShadow = true; shaft.receiveShadow = true; }
+      g.add(shaft);
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(bW + 2.4, 8, bD + 2.4), matBrick);
+      plinth.position.y = 4;
+      g.add(plinth);
+
+      const band = new THREE.Mesh(new THREE.BoxGeometry(bW + 1.2, 3.2, bD + 1.2), lvl >= 2 ? matTurquoise : matBrick);
+      band.position.y = bH - 15;
+      g.add(band);
+
+      [bH * 0.42, bH * 0.62].forEach(py => {
+        const poleX = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, bW + 5.5, 5), matWood);
+        poleX.rotation.z = Math.PI * 0.5;
+        poleX.position.y = py;
+        const poleZ = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, bD + 5.5, 5), matWood);
+        poleZ.rotation.x = Math.PI * 0.5;
+        poleZ.position.y = py;
+        g.add(poleX, poleZ);
       });
-      if (window.ABADINO_AUDIO) { window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt()); window.ABADINO_AUDIO.updateSpatial(dt, { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings }); }
-      if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.update(dt, nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
-      if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {} }
-      renderer.render(scene, camera);
-      saveSessionState(false);
-    }
-    renderClouds(dt);
-    animId = requestAnimationFrame(animate);
+
+      const ventH = 11;
+      const ventY = bH - 7.5;
+      const ventCore = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.5, ventH, bD + 0.5), matDarkVoid);
+      ventCore.position.y = ventY;
+      g.add(ventCore);
+
+      [-5.2, -1.7, 1.7, 5.2].forEach(vx => {
+        const finF = new THREE.Mesh(new THREE.BoxGeometry(1.4, ventH + 1, 2.2), matKahgelDark);
+        finF.position.set(vx, ventY, bD * 0.5);
+        const finB = new THREE.Mesh(new THREE.BoxGeometry(1.4, ventH + 1, 2.2), matKahgelDark);
+        finB.position.set(vx, ventY, -bD * 0.5);
+        g.add(finF, finB);
+      });
+      [-3.6, 0, 3.6].forEach(vz => {
+        const finL = new THREE.Mesh(new THREE.BoxGeometry(2.2, ventH + 1, 1.4), matKahgelDark);
+        finL.position.set(-bW * 0.5, ventY, vz);
+        const finR = new THREE.Mesh(new THREE.BoxGeometry(2.2, ventH + 1, 1.4), matKahgelDark);
+        finR.position.set(bW * 0.5, ventY, vz);
+        g.add(finL, finR);
+      });
+
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(bW + 3.2, 3.2, bD + 3.2), matBrick);
+      cap1.position.y = bH + 1.2;
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(bW + 1.2, 2.5, bD + 1.2), lvl === 3 ? matGold : (lvl === 2 ? matTurquoise : matKahgelDark));
+      cap2.position.y = bH + 4;
+      g.add(cap1, cap2);
+
+      buildingGroup.add(g);
+    };
+
+    const badgirCoords = lvl >= 2
+      ? [[-35, -34], [35, -34], [-35, 18], [35, 18]]
+      : [[-35, -28], [35, -28]];
+    badgirCoords.forEach(([bx, bz]) => buildBadgir(bx, bz));
+
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
   }
 
-  function handleCanvasTap(clientX, clientY) {
-    if (placementState) { if (placementState.isFixed) return; const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
-    hideServiceRadiusOverlay();
-    const bld = pickPlacedBuildingAt(clientX, clientY);
-    if (bld) {
-      const rad = getRadiusForBuilding(bld.type, bld.level || 1, bld.serviceRadius || 0);
-      if (rad) showServiceRadiusOverlay(bld.x, bld.z, rad);
-      if (window.ABADINO_VILLAGE_HUD?.showBuildingActionBar) window.ABADINO_VILLAGE_HUD.showBuildingActionBar(bld);
-      else if (window.ABADINO_VILLAGE_HUD?.showBuildingInspectCard) window.ABADINO_VILLAGE_HUD.showBuildingInspectCard(bld);
+  // انبار آذوقه و مصالح حرفه‌ای (۳×۳)
+  function createWarehouseMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
+
+    const matStone = mkMat(0xc5bdb0, { map: getDressedStoneTexture(THREE), roughness: 0.86 });
+    const matBrick = mkMat(0xc27b47, { map: getFiredBrickTexture(THREE), roughness: 0.84 });
+    const matKahgel = mkMat(0xdeb984, { map: getKahgelTexture(THREE), roughness: 0.9 });
+    const matKahgelDark = mkMat(0xbb8f57, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const matWood = mkMat(0x6e421f, { roughness: 0.82 });
+    const matWoodLight = mkMat(0x9a6434, { roughness: 0.8 });
+    const matSack = mkMat(0xd6c29b, { roughness: 0.95 });
+    const matClay = mkMat(0xb05f36, { roughness: 0.82 });
+    const matIron = mkMat(0x475569, { metalness: 0.65, roughness: 0.4 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.2 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.7 });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 });
+    const matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
+
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
+      else if (!isPreview) m.receiveShadow = true;
+      buildingGroup.add(m);
+      return m;
+    };
+
+    addBox(108, 5, 108, 0, 2.5, 0, matStone, false);
+    addBox(98, 2, 34, 0, 5.8, 34, matKahgelDark, false);
+
+    const hallH = lvl >= 3 ? 38 : (lvl === 2 ? 34 : 29);
+    const hallW = 88, hallD = 62, hallZ = -12;
+    addBox(hallW, hallH, hallD, 0, 5 + hallH * 0.5, hallZ, matKahgel, true);
+    addBox(hallW + 2.4, 8, hallD + 2.4, 0, 9, hallZ, matStone, false);
+
+    [-34, -12, 12, 34].forEach(bx => {
+      addBox(7, hallH - 2, 4.5, bx, 5 + (hallH - 2) * 0.5, hallZ - hallD * 0.5 - 1.5, matBrick, false);
+    });
+    [-32, -12, 8].forEach(bz => {
+      addBox(4.5, hallH - 2, 7, -hallW * 0.5 - 1.5, 5 + (hallH - 2) * 0.5, bz, matBrick, false);
+      addBox(4.5, hallH - 2, 7, hallW * 0.5 + 1.5, 5 + (hallH - 2) * 0.5, bz, matBrick, false);
+    });
+
+    addBox(hallW + 3, 3.6, hallD + 3, 0, 5 + hallH + 1.4, hallZ, lvl >= 3 ? matTurquoise : matBrick, false);
+
+    const roofBaseY = 5 + hallH + 3;
+    [-27, 0, 27].forEach(vx => {
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 13.5, hallD + 2, 12, 1, false, 0, Math.PI), matKahgelDark);
+      vault.rotation.y = Math.PI * 0.5;
+      vault.rotation.z = Math.PI * 0.5;
+      vault.position.set(vx, roofBaseY, hallZ);
+      if (!isPreview) { vault.castShadow = true; vault.receiveShadow = true; }
+      buildingGroup.add(vault);
+
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, hallD + 2.5), matBrick);
+      ridge.position.set(vx, roofBaseY + 13.4, hallZ);
+      buildingGroup.add(ridge);
+
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.4, 4.2, 8), matBrick);
+      cupola.position.set(vx, roofBaseY + 15.2, hallZ);
+      const cupolaCap = new THREE.Mesh(new THREE.ConeGeometry(4.5, 3.2, 8), lvl >= 2 ? matTurquoise : matKahgelDark);
+      cupolaCap.position.set(vx, roofBaseY + 18.8, hallZ);
+      buildingGroup.add(cupola, cupolaCap);
+    });
+
+    const frontZ = hallZ + hallD * 0.5;
+    addBox(34, 26, 6, 0, 18, frontZ + 1.5, matBrick, true);
+    addBox(24, 21, 3, 0, 15.5, frontZ + 4, matDoor, false);
+    addBox(26, 4.5, 3.5, 0, 29, frontZ + 3.5, lvl >= 3 ? matGold : (lvl >= 2 ? matTurquoise : matWood), false);
+
+    addBox(38, 2.4, 14, 0, 27.5, frontZ + 9.5, matWood, true);
+    [-16, 16].forEach(px => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 22, 6), matWood);
+      post.position.set(px, 16.5, frontZ + 14.5);
+      buildingGroup.add(post);
+
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 8), matGlow);
+      lamp.position.set(px, 24.5, frontZ + 16.5);
+      buildingGroup.add(lamp);
+    });
+
+    [-29, 29].forEach(wx => {
+      addBox(11, 10, 2.2, wx, 21, frontZ + 0.8, matWin, false);
+      addBox(13, 2, 3, wx, 15.5, frontZ + 1.2, matBrick, false);
+    });
+
+    const addCrate = (cx, cy, cz, s) => {
+      addBox(s, s, s, cx, cy, cz, matWoodLight, true);
+      addBox(s + 0.6, 1.4, s + 0.6, cx, cy + s * 0.28, cz, matWood, false);
+      addBox(s + 0.6, 1.4, s + 0.6, cx, cy - s * 0.28, cz, matWood, false);
+    };
+    addCrate(-34, 12, 33, 11);
+    addCrate(-21, 11, 35, 9.5);
+    addCrate(-29, 21.5, 34, 8.5);
+
+    [[26, 9.5, 32], [34, 9.5, 32], [30, 9.5, 39], [30, 14.5, 34]].forEach(([sx, sy, sz]) => {
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(4.4, 8, 7), matSack);
+      sack.scale.set(1.15, 0.72, 1.0);
+      sack.position.set(sx, sy, sz);
+      if (!isPreview) sack.castShadow = true;
+      buildingGroup.add(sack);
+    });
+
+    [[41, 38], [41, 29]].forEach(([jx, jz]) => {
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, 7.5, 8), matClay);
+      jar.position.set(jx, 10.2, jz);
+      buildingGroup.add(jar);
+    });
+
+    addBox(13, 3.5, 8, -36, 11.5, 44, matWood, false);
+    [-40, -32].forEach(wx => {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.75, 6, 10), matIron);
+      wheel.rotation.y = Math.PI * 0.5;
+      wheel.position.set(wx, 9.5, 44);
+      buildingGroup.add(wheel);
+    });
+
+    if (lvl >= 2) {
+      addBox(30, 14, 22, 0, roofBaseY + 12, hallZ + 12, matKahgel, true);
+      addBox(32, 2.6, 24, 0, roofBaseY + 20, hallZ + 12, lvl === 3 ? matGold : matBrick, false);
+      addBox(10, 7, 2, 0, roofBaseY + 12, hallZ + 23.4, matWin, false);
+    }
+    if (lvl >= 3) {
+      [-44, 44].forEach(px => {
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(2.4, 8, 6), matGold);
+        finial.position.set(px, 5 + hallH + 7, frontZ);
+        buildingGroup.add(finial);
+      });
+    }
+
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // میدان مرکزی دایره‌ای (۳۲×۳۲)
+  function createCentralPlazaMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+
+    const R = PLAZA_INNER_R;
+    const matStone = mkMat(lvl === 3 ? 0xd9d2c5 : 0xb5aba0, { roughness: 0.84 }), matStoneDark = mkMat(0x8d8478, { roughness: 0.88 });
+    const matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE), roughness: 0.9 }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.22, metalness: 0.2, emissive: 0x0369a1, emissiveIntensity: 0.25 });
+    const matTurquoise = mkMat(0x14b8a6, { roughness: 0.3, metalness: 0.2 }), matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.72 });
+    const matGarden = mkMat(0x3f7d32, { roughness: 0.9 }), matCypress = mkMat(0x1f5c2e, { roughness: 0.85 });
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
+
+    const baseCylinder = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 10, 12, 36), matStoneDark); baseCylinder.position.y = 6; baseCylinder.receiveShadow = !isPreview;
+    const innerFloor = new THREE.Mesh(new THREE.CylinderGeometry(R - 18, R - 18, 2.5, 36), matKahgel); innerFloor.position.y = 13.5; innerFloor.receiveShadow = !isPreview;
+    const walk1 = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, 1.8, 74), matStone); walk1.position.y = 15.8;
+    const walk2 = new THREE.Mesh(new THREE.BoxGeometry(74, 1.8, R * 1.9), matStone); walk2.position.y = 16.0;
+    buildingGroup.add(baseCylinder, innerFloor, walk1, walk2);
+
+    const wallH = 14, wallSegCount = 32;
+    for (let i = 0; i < wallSegCount; i++) {
+      const ang = (i / wallSegCount) * Math.PI * 2;
+      if ([0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].some(c => Math.abs(Math.atan2(Math.sin(ang - c), Math.cos(ang - c))) < 0.14)) continue;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(14, wallH, (2 * Math.PI * R) / wallSegCount + 4), i % 2 === 0 ? matKahgelDark : matStone);
+      seg.position.set(Math.cos(ang) * (R - 10), 12 + wallH * 0.5, Math.sin(ang) * (R - 10)); seg.rotation.y = -ang;
+      if (!isPreview) { seg.castShadow = true; seg.receiveShadow = true; }
+      buildingGroup.add(seg);
+    }
+
+    [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach(ang => {
+      const stairGrp = new THREE.Group(); stairGrp.rotation.y = ang;
+      for (let st = 0; st < 3; st++) { const step = new THREE.Mesh(new THREE.BoxGeometry(84, 4, 14), matStone); step.position.set(0, 2 + st * 4, R + 20 - st * 12); stairGrp.add(step); }
+      [-48, 48].forEach(sx => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(16, 22, 16), matStoneDark); post.position.set(sx, 22, R - 8); stairGrp.add(post);
+        if (lvl >= 2) { const lamp = new THREE.Mesh(new THREE.CylinderGeometry(4, 3, 10, 6), matGlow); lamp.position.set(sx, 38, R - 8); stairGrp.add(lamp); }
+      });
+      buildingGroup.add(stairGrp);
+    });
+
+    const poolR = lvl === 3 ? 136 : (lvl === 2 ? 122 : 108);
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(poolR + 12, poolR + 16, 12, 16), lvl >= 2 ? matTurquoise : matStone); poolRim.position.y = 22;
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(poolR, poolR, 10, 16), matWater); poolWater.position.y = 24;
+    const fBase = new THREE.Mesh(new THREE.CylinderGeometry(20, 28, 22, 10), matStone); fBase.position.y = 30;
+    buildingGroup.add(poolRim, poolWater, fBase);
+    if (lvl >= 2) { const fTier = new THREE.Mesh(new THREE.CylinderGeometry(36, 16, 10, 12), matTurquoise); fTier.position.y = 44; const fJet = new THREE.Mesh(new THREE.ConeGeometry(12, 34, 8), matWater); fJet.position.y = 64; buildingGroup.add(fTier, fJet); }
+    if (lvl >= 3) { const fGold = new THREE.Mesh(new THREE.SphereGeometry(10, 10, 8), matGold); fGold.position.y = 84; buildingGroup.add(fGold); }
+
+    [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].forEach(ang => {
+      const qx = Math.cos(ang) * (R * 0.56), qz = Math.sin(ang) * (R * 0.56);
+      const garden = new THREE.Mesh(new THREE.CylinderGeometry(92, 96, 5, 12), matGarden); garden.position.set(qx, 17.5, qz); buildingGroup.add(garden);
+      (lvl >= 2 ? [[-30, -20, 48], [32, 18, 42], [0, 34, 38]] : [[-24, -14, 44], [26, 16, 38]]).forEach(([ox, oz, th]) => {
+        const tree = new THREE.Mesh(new THREE.ConeGeometry(16, th, 7), matCypress); tree.position.set(qx + ox, 20 + th * 0.5, qz + oz); if (!isPreview) tree.castShadow = true; buildingGroup.add(tree);
+      });
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(58, 9, 18), matStone); bench.position.set(Math.cos(ang) * (poolR + 58), 20.5, Math.sin(ang) * (poolR + 58)); bench.rotation.y = -ang + Math.PI * 0.5; buildingGroup.add(bench);
+    });
+
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // میدان کوچک دایره‌ای (۸×۸)
+  function createSmallPlazaMesh(THREE, level = 1, isPreview = false) {
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+
+    const R = 4 * GRID_SIZE;
+    const matStone = mkMat(0xb8afa2), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.2, emissive: 0x0369a1, emissiveIntensity: 0.25 }), matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 4, 8, 20), matStone); base.position.y = 4; base.receiveShadow = !isPreview;
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(R - 8, R - 8, 2, 20), matKahgel); floor.position.y = 9.2;
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(42, 46, 8, 12), matKahgelDark); poolRim.position.y = 14;
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 7, 12), matWater); poolWater.position.y = 15.2;
+    buildingGroup.add(base, floor, poolRim, poolWater);
+
+    [0.78, 2.35, 3.92, 5.50].forEach(ang => {
+      const gx = Math.cos(ang) * 86, gz = Math.sin(ang) * 86;
+      const g = new THREE.Mesh(new THREE.CylinderGeometry(24, 26, 4, 8), matGarden); g.position.set(gx, 12, gz);
+      const t = new THREE.Mesh(new THREE.ConeGeometry(10, 32, 6), matCypress); t.position.set(gx, 28, gz); if (!isPreview) t.castShadow = true;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(26, 5, 10), matStone); b.position.set(Math.cos(ang) * 58, 13, Math.sin(ang) * 58); b.rotation.y = -ang + Math.PI * 0.5;
+      buildingGroup.add(g, t, b);
+    });
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // چاه آب سنتی ۱×۱ مربع با ارتقای ظاهری ۳ سطحی
+  function createWaterWellMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+
+    const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matStone = mkMat(lvl >= 2 ? 0xb4aba0 : 0x9a9286);
+    const matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matWood = mkMat(0x5c381c);
+    const matWater = mkMat(isDroughtNow() ? 0x5c4b36 : 0x0ea5e9, { roughness: 0.15, emissive: isDroughtNow() ? 0x000000 : 0x0369a1, emissiveIntensity: 0.35 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.25 }), matGold = mkMat(0xfacc15, { metalness: 0.72, roughness: 0.26 });
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300 }), isPreview);
+
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(36, 3, 36), matBase); pad.position.y = 1.5; pad.receiveShadow = !isPreview;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 11, 12), lvl >= 3 ? matTurquoise : matStone); rim.position.y = 8; if (!isPreview) rim.castShadow = true;
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.5, 12), matWater); water.position.y = 13.5;
+    buildingGroup.add(pad, rim, water);
+
+    [-10, 10].forEach(px => { const post = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, lvl >= 2 ? 26 : 22, 6), lvl >= 2 ? matKahgel : matWood); post.position.set(px, lvl >= 2 ? 16 : 14, 0); buildingGroup.add(post); });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(25, 2.5, 3), matWood); beam.position.set(0, lvl >= 2 ? 29 : 25, 0);
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 11, 5), matKahgel); rope.position.set(0, 21, 0);
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 2.2, 4.5, 7), matWood); bucket.position.set(0, 15, 0);
+    buildingGroup.add(beam, rope, bucket);
+
+    if (lvl >= 2) { const roof = new THREE.Mesh(new THREE.ConeGeometry(18, 9, 4), matKahgel); roof.position.set(0, 34, 0); roof.rotation.y = Math.PI * 0.25; const jar = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.0, 6, 8), matKahgel); jar.position.set(-12, 6, 11); buildingGroup.add(roof, jar); }
+    if (lvl >= 3) { const finial = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7, 6), matGold); finial.position.set(0, 41.5, 0); const lamp = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 8), matGlow); lamp.position.set(0, 26.5, 9); buildingGroup.add(finial, lamp); }
+
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // مسجد جامع (۲۰×۲۰)
+  function createGrandMosqueMesh(THREE, level = 1, isPreview = false, tilesW = 20, tilesD = 20) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+
+    const matBase = mkMat(0xc4a274, { map: getKahgelDarkTexture(THREE) }), matCourtyard = mkMat(lvl >= 3 ? 0xedd7ae : 0xe2c79a, { map: getKahgelTexture(THREE) });
+    const matKahgel = mkMat(lvl >= 3 ? 0xe8c996 : 0xe0be88, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc29760, { map: getKahgelDarkTexture(THREE) });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 }), matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.28, metalness: 0.25, emissive: 0x0369a1, emissiveIntensity: 0.25 }), matGold = mkMat(0xfacc15, { roughness: 0.26, metalness: 0.74 });
+    const matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e), matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
+
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; } else if (!isPreview) m.receiveShadow = true; buildingGroup.add(m); return m; };
+    const addArchedTop = (x, y, z, archR, depth, mainMat, trimMat) => {
+      const s = new THREE.Shape(); s.moveTo(-archR, 0); s.lineTo(archR, 0); s.absarc(0, 0, archR, 0, Math.PI, false);
+      const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }); geo.translate(0, 0, -depth * 0.5);
+      const wall = new THREE.Mesh(geo, mainMat); wall.position.set(x, y, z); buildingGroup.add(wall);
+      const ts = new THREE.Shape(); ts.moveTo(-(archR + 3), 0); ts.absarc(0, 0, archR + 3, Math.PI, 0, true); ts.lineTo(archR - 4, 0); ts.absarc(0, 0, archR - 4, 0, Math.PI, false);
+      const tGeo = new THREE.ExtrudeGeometry(ts, { depth: depth + 2, bevelEnabled: false }); tGeo.translate(0, 0, -(depth + 2) * 0.5);
+      const trim = new THREE.Mesh(tGeo, trimMat); trim.position.set(x, y, z); buildingGroup.add(trim);
+    };
+
+    const fullSize = tilesW * GRID_SIZE;
+    addBox(fullSize, 16, fullSize, 0, 8, 0, matBase, false); addBox(fullSize - 36, 2.5, fullSize - 36, 0, 17.5, 0, matCourtyard, false);
+    const half = 320, wallH = lvl >= 3 ? 50 : 44;
+    addBox(fullSize - 56, wallH, 18, 0, 19 + wallH * 0.5, half, matKahgel, true); addBox(18, wallH, fullSize - 56, -half, 19 + wallH * 0.5, 0, matKahgel, true); addBox(18, wallH, fullSize - 56, half, 19 + wallH * 0.5, 0, matKahgel, true);
+    addBox(230, wallH, 18, -205, 19 + wallH * 0.5, -half, matKahgel, true); addBox(230, wallH, 18, 205, 19 + wallH * 0.5, -half, matKahgel, true);
+
+    addBox(146, 82, 34, 0, 60, -half, matKahgelDark, true); addArchedTop(0, 101, -half, 68, 34, matKahgel, lvl >= 3 ? matGold : (lvl >= 2 ? matTurquoise : matKahgelDark)); addBox(64, 58, 8, 0, 48, -half - 16, matDoor, false);
+    addBox(340, 72, 180, 0, 55, 190, matKahgel, true); addBox(156, 98, 42, 0, 68, 94, matKahgelDark, true); addArchedTop(0, 117, 94, 72, 42, matKahgel, lvl >= 3 ? matGold : (lvl >= 2 ? matTurquoise : matKahgelDark));
+    addBox(72, 64, 8, 0, 51, 72, matDoor, false); [-110, -68, 68, 110].forEach(wx => addBox(22, 28, 4, wx, 56, 98, matWin, false));
+
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(64, 68, 22, 16), matKahgelDark); drum.position.set(0, 102, 190);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(66, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), lvl >= 2 ? matTurquoise : matKahgel); dome.position.set(0, 112, 190); if (!isPreview) dome.castShadow = true;
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(6, 32, 8), matGold); finial.position.set(0, 190, 190);
+    buildingGroup.add(drum, dome, finial);
+    if (lvl >= 3) { const crownRing = new THREE.Mesh(new THREE.TorusGeometry(66, 4.5, 8, 24), matGold); crownRing.rotation.x = Math.PI * 0.5; crownRing.position.set(0, 114, 190); buildingGroup.add(crownRing); }
+
+    const minaretH = lvl >= 3 ? 195 : 175;
+    [-108, 108].forEach(mx => {
+      const mBody = new THREE.Mesh(new THREE.CylinderGeometry(16, 20, minaretH, 10), matKahgel); mBody.position.set(mx, 19 + minaretH * 0.5, 96); if (!isPreview) mBody.castShadow = true;
+      const mBalc = new THREE.Mesh(new THREE.CylinderGeometry(23, 21, 14, 10), lvl >= 3 ? matGold : matKahgelDark); mBalc.position.set(mx, 12 + minaretH, 96);
+      const mTop = new THREE.Mesh(new THREE.CylinderGeometry(13, 15, 28, 10), lvl >= 2 ? matTurquoise : matKahgelDark); mTop.position.set(mx, 32 + minaretH, 96);
+      const mCap = new THREE.Mesh(new THREE.ConeGeometry(13, 24, 8), matGold); mCap.position.set(mx, 58 + minaretH, 96);
+      buildingGroup.add(mBody, mBalc, mTop, mCap);
+    });
+
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(68, 72, 10, 12), lvl >= 2 ? matTurquoise : matKahgelDark); poolRim.position.set(0, 24, -80);
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(60, 60, 8, 12), matTurquoise); poolWater.position.set(0, 26, -80);
+    buildingGroup.add(poolRim, poolWater);
+
+    if (lvl >= 2) [[-180, -80], [180, -80]].forEach(([gx, gz]) => { addBox(96, 5, 130, gx, 21.5, gz, matGarden, false); const t1 = new THREE.Mesh(new THREE.ConeGeometry(14, 46, 7), matCypress); t1.position.set(gx, 46, gz - 28); const t2 = new THREE.Mesh(new THREE.ConeGeometry(12, 38, 7), matCypress); t2.position.set(gx, 42, gz + 28); buildingGroup.add(t1, t2); });
+    if (lvl >= 3) {
+      const fBase = new THREE.Mesh(new THREE.CylinderGeometry(10, 14, 18, 8), matGold); fBase.position.set(0, 35, -80);
+      const fJet = new THREE.Mesh(new THREE.ConeGeometry(8, 22, 8), matTurquoise); fJet.position.set(0, 53, -80);
+      buildingGroup.add(fBase, fJet);
+      [[-82, -162], [82, -162], [-82, 2], [82, 2]].forEach(([lx, lz]) => { const post = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 24, 6), matGold); post.position.set(lx, 31, lz); const lamp = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 8), matGlow); lamp.position.set(lx, 46, lz); buildingGroup.add(post, lamp); });
+    }
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // دارالحکومه ۲۰×۲۰ کاه‌گلی
+  function createDarolHokomehMesh(THREE, level = 1, isPreview = false, tilesW = 20, tilesD = 20, skipFlagAnim = false, animatedFlagsOut = null) {
+    const lvl = Math.max(1, Math.min(15, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const scaleFactor = (tilesW || 20) / 16;
+    const inner = new THREE.Group(); inner.scale.set(scaleFactor, 1 + (scaleFactor - 1) * 0.5, scaleFactor); buildingGroup.add(inner);
+
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const kahgelTex = getKahgelTexture(THREE), kahgelDarkTex = getKahgelDarkTexture(THREE), doorTex = getWoodDoorTexture(THREE), winTex = getLatticeWindowTexture(THREE);
+    const matBase = mkMat(lvl >= 15 ? 0xe3cca6 : 0xc4a274, { map: kahgelDarkTex }), matCourtyard = mkMat(lvl >= 12 ? 0xeed9b4 : 0xe0c496, { map: kahgelTex }), matPath = mkMat(0xd0b284, { map: kahgelDarkTex });
+    const matKahgel = mkMat(lvl >= 13 ? 0xf2dbb0 : 0xdcb984, { map: kahgelTex }), matKahgelDark = mkMat(0xc59a64, { map: kahgelDarkTex }), matDoorWood = mkMat(0xffffff, { map: doorTex, roughness: 0.72 });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.3, metalness: 0.25, emissive: 0x0369a1, emissiveIntensity: 0.25 }), matDome = mkMat(lvl >= 13 ? 0xf59e0b : 0x0ea5e9, { roughness: 0.25, metalness: lvl >= 13 ? 0.72 : 0.28 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.26, metalness: 0.74 }), matWindowGlow = registerWindowMat(mkMat(0xffffff, { map: winTex, emissive: 0xf59e0b }), isPreview);
+    const matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e), matFlame = mkMat(0xffa928, { emissive: 0xff6b00, emissiveIntensity: 1.5 });
+    const iranFlagMat = new THREE.MeshStandardMaterial({ map: getIranFlagTexture(THREE), roughness: 0.55, side: THREE.DoubleSide, transparent, opacity });
+    const khameneiMat = new THREE.MeshBasicMaterial({ map: getPortraitTexture(THREE, "khamenei.jpg"), side: THREE.DoubleSide, transparent, opacity });
+    const khomeiniMat = new THREE.MeshBasicMaterial({ map: getPortraitTexture(THREE, "khomeini.jpg"), side: THREE.DoubleSide, transparent, opacity });
+    const mojtabaMat = new THREE.MeshBasicMaterial({ map: getPortraitTexture(THREE, "mojtaba.jpg"), side: THREE.DoubleSide, transparent, opacity });
+
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; } else if (!isPreview) m.receiveShadow = true; inner.add(m); return m; };
+    const fullSize = 16 * GRID_SIZE;
+    addBox(fullSize, 16, fullSize, 0, 8, 0, matBase, false); addBox(fullSize - 32, 2.5, fullSize - 32, 0, 17.5, 0, matCourtyard, false);
+    addBox(64, 1.5, fullSize - 44, 0, 19.6, 0, matPath, false); addBox(fullSize - 44, 1.5, 64, 0, 19.9, 0, matPath, false);
+
+    const wallH = lvl >= 10 ? 52 : (lvl >= 6 ? 44 : 38), wallY = 19 + wallH * 0.5, wallT = 16, segLen = 186, halfW = 258;
+    [-halfW, halfW].forEach(zPos => { addBox(segLen, wallH, wallT, -156, wallY, zPos, matKahgel, true); addBox(segLen, wallH, wallT, 156, wallY, zPos, matKahgel, true); });
+    [-halfW, halfW].forEach(xPos => { addBox(wallT, wallH, segLen, xPos, wallY, -156, matKahgel, true); addBox(wallT, wallH, segLen, xPos, wallY, 156, matKahgel, true); });
+
+    const addIranFlag = (fx, fy, fz, scale = 1) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.3 * scale, 1.3 * scale, 36 * scale, 6), matGold); pole.position.set(fx, fy + 18 * scale, fz);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(28 * scale, 17 * scale, 2, 1), iranFlagMat); cloth.position.set(fx + 14 * scale, fy + 27 * scale, fz);
+      inner.add(pole, cloth);
+      if (!isPreview && !skipFlagAnim && Array.isArray(animatedFlagsOut)) animatedFlagsOut.push({ mesh: cloth, phase: Math.random() * 6.28 });
+    };
+
+    const towerH = lvl >= 10 ? 116 : (lvl >= 7 ? 102 : 90);
+    [[-258, -258], [258, -258], [-258, 258], [258, 258]].forEach(([tx, tz]) => {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(23, 28, towerH, 10), matKahgel); body.position.set(tx, 24 + towerH * 0.5, tz);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(28, 24, 16, 10), lvl >= 10 ? matGold : matKahgelDark); crown.position.set(tx, 24 + towerH + 7, tz);
+      inner.add(body, crown); addIranFlag(tx, 24 + towerH + 14, tz, 0.95);
+      if (lvl >= 7) { const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 17, 6), matFlame); flame.position.set(tx, 24 + towerH + 22, tz); inner.add(flame); }
+    });
+
+    const buildGate = (gx, gz, rotY, hasPortraits) => {
+      const g = new THREE.Group(); g.position.set(gx, 19, gz); g.rotation.y = rotY;
+      const gH = hasPortraits ? (lvl >= 8 ? 86 : 74) : 64, gW = hasPortraits ? 114 : 86;
+      const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matKahgelDark); leftPillar.position.set(-gW * 0.5 + 12, gH * 0.5, 0);
+      const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(24, gH, 26), matKahgelDark); rightPillar.position.set(gW * 0.5 - 12, gH * 0.5, 0);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(gW + 4, 18, 26), matKahgelDark); topBar.position.set(0, gH - 6, 0);
+      const doorWood = new THREE.Mesh(new THREE.BoxGeometry(gW - 48, gH * 0.58, 6), matDoorWood); doorWood.position.set(0, gH * 0.29, 0);
+
+      const archShape = new THREE.Shape(), archR = gW * 0.44;
+      archShape.moveTo(-archR, 0); archShape.lineTo(archR, 0); archShape.absarc(0, 0, archR, 0, Math.PI, false);
+      const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 26, bevelEnabled: false }); archGeo.translate(0, 0, -13);
+      const archWall = new THREE.Mesh(archGeo, matKahgel); archWall.position.set(0, gH + 1, 0);
+      const trimShape = new THREE.Shape();
+      trimShape.moveTo(-(archR + 2.5), 0); trimShape.absarc(0, 0, archR + 2.5, Math.PI, 0, true); trimShape.lineTo(archR - 4, 0); trimShape.absarc(0, 0, archR - 4, 0, Math.PI, false);
+      const trimGeo = new THREE.ExtrudeGeometry(trimShape, { depth: 28, bevelEnabled: false }); trimGeo.translate(0, 0, -14);
+      const archTrim = new THREE.Mesh(trimGeo, lvl >= 12 ? matGold : (lvl >= 4 ? matTurquoise : matKahgelDark)); archTrim.position.set(0, gH + 1, 0);
+      g.add(leftPillar, rightPillar, topBar, doorWood, archWall, archTrim);
+
+      if (!isPreview) { const gL = createStaticGateGuard(THREE); gL.position.set(-gW * 0.5 - 11, 0, 18); const gR = createStaticGateGuard(THREE); gR.position.set(gW * 0.5 + 11, 0, 18); g.add(gL, gR); }
+      if (hasPortraits) {
+        const frameMat = lvl >= 10 ? matGold : matKahgelDark;
+        const frameL = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameL.position.set(-gW * 0.5 + 12, gH * 0.52, 13.8);
+        const picL = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khomeiniMat); picL.position.set(-gW * 0.5 + 12, gH * 0.52, 15.0);
+        const frameR = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameR.position.set(gW * 0.5 - 12, gH * 0.52, 13.8);
+        const picR = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khameneiMat); picR.position.set(gW * 0.5 - 12, gH * 0.52, 15.0);
+        const frameC = new THREE.Mesh(new THREE.BoxGeometry(24, 30, 2), matGold); frameC.position.set(0, gH + 19, 13.8);
+        const picC = new THREE.Mesh(new THREE.PlaneGeometry(21, 27), mojtabaMat); picC.position.set(0, gH + 19, 15.1);
+        g.add(frameL, picL, frameR, picR, frameC, picC);
+      }
+      inner.add(g);
+    };
+    buildGate(0, halfW, 0, true); buildGate(0, -halfW, Math.PI, true); buildGate(halfW, 0, Math.PI * 0.5, false); buildGate(-halfW, 0, -Math.PI * 0.5, false);
+
+    addBox(248, 14, 192, 0, 26, -34, matBase, false); addBox(194, 48, 126, 0, 57, -44, matKahgel, true);
+    addBox(52, 42, 102, -120, 54, -36, matKahgelDark, true); addBox(52, 42, 102, 120, 54, -36, matKahgelDark, true);
+    [-68, -40, -14, 14, 40, 68].forEach(px => { const col = new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 46, 8), lvl >= 12 ? matGold : matKahgelDark); col.position.set(px, 55, 48); inner.add(col); });
+    [-52, -18, 18, 52].forEach(wx => addBox(18, 22, 4, wx, 55, 20, matWindowGlow, false));
+    if (lvl >= 4) addBox(154, 44, 102, 0, 103, -44, matKahgel, true);
+    if (lvl >= 8) { const dome = new THREE.Mesh(new THREE.SphereGeometry(38, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), matDome); dome.position.set(0, 137, -44); inner.add(dome); }
+
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(48, 52, 9, 8), matKahgelDark); poolRim.position.set(0, 24, 148);
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(42, 42, 7, 8), matTurquoise); poolWater.position.set(0, 26, 148);
+    inner.add(poolRim, poolWater);
+    [[-148, 148], [148, 148], [-176, -166], [176, -166]].forEach(([bx, bz]) => { addBox(94, 5, 70, bx, 22, bz, matGarden, false); if (lvl >= 2) { const t1 = new THREE.Mesh(new THREE.ConeGeometry(12, 44, 6), matCypress); t1.position.set(bx - 22, 44, bz); inner.add(t1); } });
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // خانه خشتی ۳×۳
+  function createMudHouseMesh(THREE, level = 1, isPreview = false, tilesW = 3, tilesD = 3) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const inner = new THREE.Group(); inner.scale.set(((tilesW || 3) * GRID_SIZE) / 72, 1.15, ((tilesD || 3) * GRID_SIZE) / 72); buildingGroup.add(inner);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matKahgel = mkMat(0xdcb87e, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 }), matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.3 }), matGarden = mkMat(0x4b7f36);
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; } inner.add(m); return m; };
+
+    addBox(72, 4, 72, 0, 2, 0, matBase, false); addBox(68, 11, 3.5, 0, 9.5, -33, matKahgel, false); addBox(3.5, 11, 66, -33, 9.5, 0, matKahgel, false); addBox(3.5, 11, 66, 33, 9.5, 0, matKahgel, false);
+    addBox(22, 12, 3.5, -22, 10, 33, matKahgel, false); addBox(22, 12, 3.5, 22, 10, 33, matKahgel, false); addBox(16, 14, 2.5, 0, 11, 33.5, matDoor, false);
+    addBox(58, 22, 34, 0, 15, -13, matKahgel, true); addBox(61, 3, 37, 0, 27.5, -13, matKahgelDark, false);
+    addBox(11, 16, 2, 0, 12, 4.8, matDoor, false); addBox(9, 9, 2, -17, 16, 4.8, matWin, false); addBox(9, 9, 2, 17, 16, 4.8, matWin, false);
+    const mudDome = new THREE.Mesh(new THREE.SphereGeometry(12, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matKahgel); mudDome.position.set(0, 29, -13); inner.add(mudDome);
+    if (lvl >= 2) { addBox(38, 2.5, 11, 0, 23, 9, matKahgelDark, false); const pool = new THREE.Mesh(new THREE.CylinderGeometry(8, 9, 2.5, 8), matWater); pool.position.set(0, 5.8, 20); inner.add(pool); addBox(14, 2, 11, -21, 5.5, 20, matGarden, false); addBox(14, 2, 11, 21, 5.5, 20, matGarden, false); }
+    if (lvl >= 3) { addBox(32, 15, 22, -9, 36.5, -15, matKahgel, true); addBox(9, 18, 8, 18, 37.5, -18, matKahgelDark, false); }
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  // خانه اعیانی ۵×۳ غیرگلی (سنگ و آجر)
+  function createNobleHouseMesh(THREE, level = 1, isPreview = false, tilesW = 5, tilesD = 3) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), buildingGroup = new THREE.Group();
+    buildingGroup.name = "buildingBody"; root.add(buildingGroup);
+    const inner = new THREE.Group(); inner.scale.set((tilesW * GRID_SIZE) / 144, 1.18, (tilesD * GRID_SIZE) / 72); buildingGroup.add(inner);
+    const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
+    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.08, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const matStone = mkMat(0xd6cfc2, { map: getDressedStoneTexture(THREE) }), matBrick = mkMat(0xc47b46, { map: getFiredBrickTexture(THREE) });
+    const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 }), matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.25 }), matGold = mkMat(0xfacc15, { metalness: 0.72, roughness: 0.26 }), matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e);
+    const addBox = (w, h, d, x, y, z, mat, cast = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; } inner.add(m); return m; };
+
+    addBox(144, 5, 72, 0, 2.5, 0, matStone, false); addBox(138, 15, 4, 0, 12, -33, matBrick, false); addBox(4, 15, 66, -69, 12, 0, matBrick, false); addBox(4, 15, 66, 69, 12, 0, matBrick, false);
+    addBox(52, 16, 4, -44, 13, 33, matBrick, false); addBox(52, 16, 4, 44, 13, 33, matBrick, false);
+    addBox(38, 7, 5.5, 0, 24, 33, matTurquoise, false); addBox(42, 2.2, 6, 0, 28.8, 33, matGold, false); addBox(24, 18, 3, 0, 14, 33.8, matDoor, false);
+    addBox(128, 28, 34, 0, 19, -13, matStone, true); addBox(132, 3.5, 38, 0, 34.8, -13, matTurquoise, false);
+    [-26, -13, 0, 13, 26].forEach(px => { const c = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.0, 27, 8), lvl >= 2 ? matGold : matBrick); c.position.set(px, 18, 16); inner.add(c); });
+    [-46, -24, 0, 24, 46].forEach(wx => addBox(11, 12, 2, wx, 20, 4.8, matWin, false));
+    addBox(40, 3.5, 16, 0, 7.2, 20, matTurquoise, false); addBox(34, 2.5, 14, -44, 6.5, 20, matGarden, false); addBox(34, 2.5, 14, 44, 6.5, 20, matGarden, false);
+    if (lvl >= 2) [-44, 44].forEach(tx => { const t = new THREE.Mesh(new THREE.ConeGeometry(5, 22, 7), matCypress); t.position.set(tx, 18, 20); inner.add(t); });
+    if (lvl >= 3) { addBox(74, 20, 28, -6, 45, -14, matStone, true); const dome = new THREE.Mesh(new THREE.SphereGeometry(15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), matTurquoise); dome.position.set(-6, 56, -14); inner.add(dome); }
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  function createBuildingMeshByType(THREE, type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, animatedFlagsOut = null, posX = null, posZ = null, hasChannel = false) {
+    if (type === "central_plaza") return createCentralPlazaMesh(THREE, level, isPreview);
+    if (type === "small_plaza") return createSmallPlazaMesh(THREE, level, isPreview);
+    if (type === "water_well") return createWaterWellMesh(THREE, level, isPreview);
+    if (type === "qanat_mother_well") return createQanatMotherWellMesh(THREE, level, isPreview);
+    if (type === "qanat_channel") return createQanatChannelMesh(THREE, isPreview, posX, posZ);
+    if (type === "qanat_outlet") return createQanatOutletMesh(THREE, level, isPreview, posX, posZ);
+    if (type === "ab_anbar") return createAbAnbarMesh(THREE, level, isPreview);
+    if (type === "warehouse") return createWarehouseMesh(THREE, level, isPreview);
+    if (type === "mosque") return createGrandMosqueMesh(THREE, level, isPreview, tilesW || 20, tilesD || 20);
+    if (type === "darol_hokomeh") return createDarolHokomehMesh(THREE, level, isPreview, tilesW || 20, tilesD || 20, skipFlagAnim, animatedFlagsOut);
+    if (type === "house") return createMudHouseMesh(THREE, level, isPreview, tilesW || 3, tilesD || 3);
+    if (type === "noble_house") return createNobleHouseMesh(THREE, level, isPreview, tilesW || 5, tilesD || 3);
+    if (type === "road_small") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, hasChannel);
+    if (type === "road_big") return createRoadMesh(THREE, "road_big", isPreview, 6, 6, posX, posZ, hasChannel);
+    if (type === "water_channel") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, null, null, true);
+    return null;
+  }
+
+  // ساخت جاده اصلی و دور میدان مرکزی (با آزادسازی کامل مش قبلی برای جلوگیری از نشت رم)
+  function buildTiledMainRoad(THREE, scene, getDirtRoadTexFn, hasPlaza = false) {
+    if (!scene) return;
+    const old = scene.getObjectByName("abadinoMainTiledRoad");
+    if (old) {
+      scene.remove(old);
+      disposeObject3D(old);
+    }
+    const roadLen = 100000, roadW = MAIN_ROAD_TILES * GRID_SIZE, h = 2.6;
+    const curbMat = getSharedRoadCurbMaterial(THREE);
+    const chStoneMat = getSharedChannelStoneMaterial(THREE);
+    const chWaterMat = getSharedChannelWaterMaterial(THREE);
+    const roadGroup = new THREE.Group(); roadGroup.name = "abadinoMainTiledRoad";
+
+    const allBuildings = getSavedBuildings();
+    const walkableRoads = allBuildings.filter(b => isWalkablePathType(b.type));
+
+    const getEdgeIntersectionIntervals = (segMinX, segMaxX, edgeZ) => {
+      const sign = edgeZ < 0 ? -1 : 1;
+      const intervals = [];
+      walkableRoads.forEach(r => {
+        const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+        const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+        const touchesEdge = sign < 0
+          ? (r.z + rd >= edgeZ - 4 && r.z - rd < edgeZ + 4)
+          : (r.z - rd <= edgeZ + 4 && r.z + rd > edgeZ - 4);
+        if (touchesEdge) {
+          const a = Math.max(segMinX, r.x - rw);
+          const b = Math.min(segMaxX, r.x + rw);
+          if (b > a + 1) intervals.push([a, b]);
+        }
+      });
+      intervals.sort((p, q) => p[0] - q[0]);
+      const merged = [];
+      for (const iv of intervals) {
+        if (merged.length === 0 || iv[0] > merged[merged.length - 1][1] + 0.5) {
+          merged.push([iv[0], iv[1]]);
+        } else {
+          merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], iv[1]);
+        }
+      }
+      return merged;
+    };
+
+    const addCurbWithGaps = (segMinX, segMaxX, edgeZ, curbW, curbH) => {
+      const sign = edgeZ < 0 ? -1 : 1;
+      const curbZ = sign * (roadW * 0.5 - curbW * 0.5);
+      const gaps = getEdgeIntersectionIntervals(segMinX, segMaxX, edgeZ);
+      let cursor = segMinX;
+      for (const [gStart, gEnd] of gaps) {
+        if (gStart - cursor > 1) {
+          const len = gStart - cursor;
+          const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
+          m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
+          roadGroup.add(m);
+        }
+        cursor = Math.max(cursor, gEnd);
+      }
+      if (segMaxX - cursor > 1) {
+        const len = segMaxX - cursor;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
+        m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
+        roadGroup.add(m);
+      }
+    };
+
+    const addStraightSeg = (cx, len) => {
+      const tilesAlongX = Math.max(1, Math.round(len / GRID_SIZE));
+      const tex = (typeof getDirtRoadTexFn === "function") ? getDirtRoadTexFn(tilesAlongX, MAIN_ROAD_TILES) : getDirtRoadTexture(THREE, tilesAlongX, MAIN_ROAD_TILES);
+      const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.0 });
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(len, h, roadW), [curbMat, curbMat, topMat, curbMat, curbMat, curbMat]);
+      slab.position.set(cx, h * 0.5, 0);
+      slab.receiveShadow = true;
+      slab.userData = { isMainRoadSlab: true };
+      roadGroup.add(slab);
+
+      const curbW = 4.2, curbH = 1.8;
+      const segMinX = cx - len * 0.5;
+      const segMaxX = cx + len * 0.5;
+      const curbMinX = (hasPlaza && segMaxX > 0 && segMinX < PLAZA_OUTER_R) ? PLAZA_OUTER_R : segMinX;
+      const curbMaxX = (hasPlaza && segMinX < 0 && segMaxX > -PLAZA_OUTER_R) ? -PLAZA_OUTER_R : segMaxX;
+      if (curbMaxX > curbMinX) {
+        addCurbWithGaps(curbMinX, curbMaxX, -MAIN_ROAD_HALF_W, curbW, curbH);
+        addCurbWithGaps(curbMinX, curbMaxX, MAIN_ROAD_HALF_W, curbW, curbH);
+      }
+    };
+
+    if (!hasPlaza) {
+      addStraightSeg(0, roadLen);
     } else {
-      window.ABADINO_VILLAGE_HUD?.hideBuildingActionBar?.();
+      const sideLen = (roadLen * 0.5) - PLAZA_OUTER_R + 36;
+      addStraightSeg(-(PLAZA_OUTER_R - 36 + sideLen * 0.5), sideLen);
+      addStraightSeg(PLAZA_OUTER_R - 36 + sideLen * 0.5, sideLen);
+
+      const ringChannels = getPlazaRingChannels();
+      const ringTopMat = new THREE.MeshStandardMaterial({ map: getDirtRoadTexture(THREE, 1, 1), roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const totalSubs = 72;
+      const subAngle = (Math.PI * 2) / totalSubs;
+
+      // کل رینگ جاده دور میدان با یک مش واحد (کاهش شدید Draw Call)
+      const fullRingGeo = new THREE.RingGeometry(PLAZA_INNER_R, PLAZA_OUTER_R, totalSubs, 1, 0, Math.PI * 2);
+      const pos = fullRingGeo.attributes.position, uv = fullRingGeo.attributes.uv;
+      for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / GRID_SIZE, pos.getY(k) / GRID_SIZE);
+      uv.needsUpdate = true;
+      fullRingGeo.rotateX(-Math.PI * 0.5);
+      const fullRingMesh = new THREE.Mesh(fullRingGeo, ringTopMat);
+      fullRingMesh.position.y = h + 0.15;
+      fullRingMesh.receiveShadow = true;
+      fullRingMesh.userData = { isPlazaRingSegment: true };
+      roadGroup.add(fullRingMesh);
+
+      const isOuterRingIntersection = (midTheta) => {
+        const probeR = PLAZA_OUTER_R + 8;
+        const wx = probeR * Math.cos(midTheta);
+        const wz = -probeR * Math.sin(midTheta);
+        if (Math.abs(wz) < MAIN_ROAD_HALF_W - 2) return true;
+        return walkableRoads.some(r => {
+          const rw = ((r.tilesW || 1) * GRID_SIZE) * 0.5;
+          const rd = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+          return Math.abs(wx - r.x) < rw + 6 && Math.abs(wz - r.z) < rd + 6;
+        });
+      };
+
+      const isInnerRingEntrance = (midTheta) => {
+        const cardinals = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+        return cardinals.some(c => Math.abs(Math.atan2(Math.sin(midTheta - c), Math.cos(midTheta - c))) < 0.088);
+      };
+
+      const hasRingChannel = ringChannels.length > 0;
+
+      // ادغام قوس‌های پیوسته بدون تقاطع برای کاهش شدید تعداد مش‌ها (افزایش FPS روی گوشی)
+      const buildMergedRingArcs = (isOuter) => {
+        let runStart = -1;
+        const flushArc = (sIdx, eIdx) => {
+          const count = eIdx - sIdx;
+          if (count <= 0) return;
+          const thetaStart = sIdx * subAngle;
+          const thetaLen = count * subAngle;
+          const segs = Math.max(2, count);
+          const rIn = isOuter ? (PLAZA_OUTER_R - 4.2) : PLAZA_INNER_R;
+          const rOut = isOuter ? PLAZA_OUTER_R : (PLAZA_INNER_R + 4.2);
+
+          const cGeo = new THREE.RingGeometry(rIn, rOut, segs, 1, thetaStart, thetaLen);
+          cGeo.rotateX(-Math.PI * 0.5);
+          const cMesh = new THREE.Mesh(cGeo, curbMat);
+          cMesh.position.y = h + 0.85;
+          roadGroup.add(cMesh);
+
+          if (hasRingChannel) {
+            const bIn = isOuter ? (PLAZA_OUTER_R - 9.8) : (PLAZA_INNER_R + 4.2);
+            const bOut = isOuter ? (PLAZA_OUTER_R - 4.2) : (PLAZA_INNER_R + 9.8);
+            const bGeo = new THREE.RingGeometry(bIn, bOut, segs, 1, thetaStart, thetaLen);
+            bGeo.rotateX(-Math.PI * 0.5);
+            const bMesh = new THREE.Mesh(bGeo, chStoneMat);
+            bMesh.position.y = h + 0.65;
+
+            const wIn = isOuter ? (PLAZA_OUTER_R - 9.2) : (PLAZA_INNER_R + 4.8);
+            const wOut = isOuter ? (PLAZA_OUTER_R - 4.8) : (PLAZA_INNER_R + 9.2);
+            const wGeo = new THREE.RingGeometry(wIn, wOut, segs, 1, thetaStart, thetaLen);
+            wGeo.rotateX(-Math.PI * 0.5);
+            const wMesh = new THREE.Mesh(wGeo, chWaterMat);
+            wMesh.position.y = h + 1.05;
+            roadGroup.add(bMesh, wMesh);
+          }
+        };
+
+        for (let s = 0; s < totalSubs; s++) {
+          const sMid = (s + 0.5) * subAngle;
+          const blocked = isOuter ? isOuterRingIntersection(sMid) : isInnerRingEntrance(sMid);
+          if (!blocked) {
+            if (runStart === -1) runStart = s;
+          } else if (runStart !== -1) {
+            flushArc(runStart, s);
+            runStart = -1;
+          }
+        }
+        if (runStart !== -1) flushArc(runStart, totalSubs);
+      };
+
+      buildMergedRingArcs(false);
+      buildMergedRingArcs(true);
     }
-  }
 
-  function applyRotatedPan(screenDx, screenDy, panSpeed) {
-    const now = performance.now();
-    const dtMove = Math.max(0.006, Math.min(0.08, (now - lastPanMoveTime) * 0.001));
-    lastPanMoveTime = now;
+    // رندر بلوک‌های ۶×۶ جوی آب روی راه اصلی (چپ به راست)
+    const mainRoadChannels = getMainRoadChannels();
+    if (mainRoadChannels.length > 0) {
+      const curbW = 4.2, chW = 4.0;
+      const innerChOffset = (roadW * 0.5) - curbW - chW * 0.5;
 
-    const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
-    const localX = -screenDx * panSpeed, localZ = -screenDy * panSpeed * 1.25;
-    const worldDx = localX * cosY + localZ * sinY, worldDz = -localX * sinY + localZ * cosY;
-    desiredTargetX += worldDx; desiredTargetZ += worldDz; clampTargetToZoomBounds();
+      mainRoadChannels.forEach(blockIdx => {
+        const blockStartX = blockIdx * MAIN_ROAD_CHANNEL_BLOCK_SIZE;
+        [-1, 1].forEach(sign => {
+          const edgeZ = sign * MAIN_ROAD_HALF_W;
+          const chZ = sign * innerChOffset;
+          let runStart = -1;
 
-    // میانگین‌گیری نرم سرعت لمس برای اینرسی روان بدون پرش هنگام رها کردن انگشت
-    const instVx = worldDx / dtMove;
-    const instVz = worldDz / dtMove;
-    smoothVelX = smoothVelX * 0.58 + instVx * 0.42;
-    smoothVelZ = smoothVelZ * 0.58 + instVz * 0.42;
-  }
+          const flushRun = (startT, endT) => {
+            const count = endT - startT;
+            if (count <= 0) return;
+            const runLen = count * GRID_SIZE;
+            const runCenterX = blockStartX + (startT + count * 0.5) * GRID_SIZE;
+            const bed = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.8, chW + 1.0), chStoneMat);
+            bed.position.set(runCenterX, h + 0.4, chZ);
+            const water = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.45, chW - 0.5), chWaterMat);
+            water.position.set(runCenterX, h + 0.95, chZ);
+            roadGroup.add(bed, water);
+          };
 
-  function bindCapacitorLifecycle() {
-    try {
-      const CapApp = window.Capacitor?.Plugins?.App;
-      if (CapApp && typeof CapApp.addListener === "function") {
-        CapApp.addListener("appStateChange", ({ isActive }) => {
-          if (!isActive) {
-            saveSessionState(true);
-            handleVisibilityChange();
-          } else {
-            isPageHidden = false;
-            lastTime = performance.now();
-            const stage = document.getElementById("stage-village");
-            if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
-              if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
-              if (ambCtx && ambCtx.state === "suspended") ambCtx.resume().catch(() => {});
-              if (!animId) animId = requestAnimationFrame(animate);
+          for (let t = 0; t < MAIN_ROAD_CHANNEL_BLOCK_TILES; t++) {
+            const tx = blockStartX + (t + 0.5) * GRID_SIZE;
+            const insidePlaza = hasPlaza && Math.hypot(tx, edgeZ) <= PLAZA_OUTER_R + 2;
+            const hasIntersection = insidePlaza || isPointAtMainRoadIntersection(tx, edgeZ, walkableRoads);
+            if (!hasIntersection) {
+              if (runStart === -1) runStart = t;
+            } else if (runStart !== -1) {
+              flushRun(runStart, t);
+              runStart = -1;
             }
           }
+          if (runStart !== -1) {
+            flushRun(runStart, MAIN_ROAD_CHANNEL_BLOCK_TILES);
+          }
         });
-      }
-    } catch (e) {}
-  }
+      });
+    }
 
-  function bindControls() {
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("pagehide", () => { saveSessionState(true); handleVisibilityChange(); });
-    window.addEventListener("blur", () => { saveSessionState(true); });
-    bindCapacitorLifecycle();
-
-    // جلوگیری از اسکرول یا ژست مرورگر روی بوم سه‌بعدی برای نرمی کامل در لمس
-    canvas.style.touchAction = "none";
-
-    window.addEventListener("resize", () => { if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); } if (cloudCanvas) { cloudCanvas.width = window.innerWidth; cloudCanvas.height = window.innerHeight; } });
-
-    canvas.addEventListener("contextmenu", e => e.preventDefault());
-    canvas.addEventListener("mousedown", e => {
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
-      pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY;
-      panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
-      if (e.button === 2) { isRightRotating = true; return; }
-      if (placementState && !placementState.isFixed && isPointerOverPreviewBody(e.clientX, e.clientY)) { isDraggingBuilding = true; isDragging = false; return; }
-      isDragging = true; isDraggingBuilding = false;
-    });
-    window.addEventListener("mousemove", e => {
-      if (isRightRotating) { targetCamYaw -= (e.clientX - dragStartX) * 0.006; dragStartX = e.clientX; dragStartY = e.clientY; return; }
-      if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
-      if (!isDragging || camDist >= getDynamicMaxCamDist() * 0.96) return;
-      applyRotatedPan(e.clientX - dragStartX, e.clientY - dragStartY, camDist * 0.0016);
-      dragStartX = e.clientX; dragStartY = e.clientY;
-    });
-    window.addEventListener("mouseup", e => {
-      if (isDragging) {
-        if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 10) {
-          handleCanvasTap(e.clientX, e.clientY);
-        } else if ((performance.now() - lastPanMoveTime) < 90) {
-          panVelX = smoothVelX * 0.72;
-          panVelZ = smoothVelZ * 0.72;
-        }
-      }
-      isDragging = false; isRightRotating = false; isDraggingBuilding = false;
-    });
-    canvas.addEventListener("wheel", e => { e.preventDefault(); if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), targetCamDist * (e.deltaY > 0 ? 1.24 : 0.78))); }, { passive: false });
-
-    canvas.addEventListener("touchstart", e => {
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
-      if (e.touches.length === 1) {
-        twoFingerMode = null; panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
-        pointerDownX = dragStartX = e.touches[0].clientX; pointerDownY = dragStartY = e.touches[0].clientY;
-        if (placementState && !placementState.isFixed && isPointerOverPreviewBody(dragStartX, dragStartY)) { isDraggingBuilding = true; isDragging = false; return; }
-        isDragging = true; isDraggingBuilding = false;
-      } else if (e.touches.length === 2) {
-        isDragging = false; isDraggingBuilding = false; twoFingerMode = null; panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0;
-        const dx = e.touches[1].clientX - e.touches[0].clientX, dy = e.touches[1].clientY - e.touches[0].clientY;
-        pinchStartDist = Math.hypot(dx, dy); pinchStartCamDist = targetCamDist;
-        twoFingerStartAngle = Math.atan2(dy, dx); twoFingerStartYaw = targetCamYaw;
-        twoFingerStartY0 = e.touches[0].clientY; twoFingerStartY1 = e.touches[1].clientY; twoFingerPrevCenterY = (twoFingerStartY0 + twoFingerStartY1) * 0.5;
-      }
-    }, { passive: true });
-
-    canvas.addEventListener("touchmove", e => {
-      if (e.cancelable) e.preventDefault();
-      if (e.touches.length === 1 && isDraggingBuilding && placementState && !placementState.isFixed) {
-        const hit = raycastGroundPoint(e.touches[0].clientX, e.touches[0].clientY);
-        if (hit) updatePlacementPreviewPos(hit.x, hit.z);
-      } else if (e.touches.length === 1 && isDragging) {
-        if (camDist >= getDynamicMaxCamDist() * 0.96) return;
-        applyRotatedPan(e.touches[0].clientX - dragStartX, e.touches[0].clientY - dragStartY, camDist * 0.00175);
-        dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
-      } else if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dx = e.touches[1].clientX - e.touches[0].clientX, dy = e.touches[1].clientY - e.touches[0].clientY;
-        const dist = Math.hypot(dx, dy), ang = Math.atan2(dy, dx), y0 = e.touches[0].clientY, y1 = e.touches[1].clientY, centerY = (y0 + y1) * 0.5;
-        let angDelta = ang - twoFingerStartAngle; while (angDelta > Math.PI) angDelta -= Math.PI * 2; while (angDelta < -Math.PI) angDelta += Math.PI * 2;
-        if (!twoFingerMode) {
-          const distDelta = Math.abs(dist - pinchStartDist), dy0 = y0 - twoFingerStartY0, dy1 = y1 - twoFingerStartY1, avgVert = Math.abs((dy0 + dy1) * 0.5);
-          if (Math.abs(angDelta) > 0.14 && distDelta < 28) twoFingerMode = "rotate";
-          else if ((dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10 && avgVert > distDelta * 1.45 && avgVert > 16) { twoFingerMode = "tilt"; twoFingerPrevCenterY = centerY; }
-          else if (distDelta > 12) twoFingerMode = "zoom";
-        }
-        if (twoFingerMode === "rotate") targetCamYaw = twoFingerStartYaw - angDelta;
-        else if (twoFingerMode === "zoom") targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
-        else if (twoFingerMode === "tilt") { targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + (centerY - twoFingerPrevCenterY) * 0.0024)); twoFingerPrevCenterY = centerY; }
-      }
-    }, { passive: false });
-
-    canvas.addEventListener("touchend", e => {
-      if (isDragging && e.changedTouches && e.changedTouches.length === 1) {
-        const t = e.changedTouches[0];
-        if (Math.hypot(t.clientX - pointerDownX, t.clientY - pointerDownY) < 14) {
-          handleCanvasTap(t.clientX, t.clientY);
-        } else if ((performance.now() - lastPanMoveTime) < 110) {
-          panVelX = smoothVelX * 0.78;
-          panVelZ = smoothVelZ * 0.78;
-        }
-      }
-      isDragging = false; isDraggingBuilding = false; pinchStartDist = 0; twoFingerMode = null;
-    });
-    document.getElementById("btn-village-zoom-in").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, targetCamDist * 0.64); });
-    document.getElementById("btn-village-zoom-out").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.min(getDynamicMaxCamDist(), targetCamDist * 1.55); });
-    document.getElementById("btn-village-center").addEventListener("click", () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); const t = getTerrain(); desiredTargetX = t ? t.VALLEY_CENTER_X : 0; desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0; panVelX = 0; panVelZ = 0; targetCamDist = getDynamicMaxCamDist(); targetPitchOffset = 0; targetCamYaw = 0; });
-  }
-
-  function close() {
-    isVillageOpen = false;
-    clearSessionState();
-    cancelBuildingPlacement(); if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false; stopAmbientAudio();
-    if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
-    if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
-    if (cloudCtx && cloudCanvas) cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
-    const stage = document.getElementById("stage-village"); if (stage) stage.classList.add("hidden");
-  }
-
-  async function restoreWithoutClouds(data, worldAbadisList, onSwitchScreen, savedState = null) {
-    playerData = data || savedState?.playerData || {};
-    isVillageOpen = true;
-    ensureBgmPlaying(); ensureAmbientAudio(); _cachedBuildings = null;
-    if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
-    if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
-    if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
-
-    const t = getTerrain();
-    const startMaxDist = getDynamicMaxCamDist();
-    targetX = desiredTargetX = (savedState && Number.isFinite(savedState.targetX)) ? savedState.targetX : (t ? t.VALLEY_CENTER_X : 0);
-    targetZ = desiredTargetZ = (savedState && Number.isFinite(savedState.targetZ)) ? savedState.targetZ : (t ? t.VALLEY_CENTER_Z : 0);
-    panVelX = 0; panVelZ = 0;
-    camDist = targetCamDist = (savedState && Number.isFinite(savedState.camDist)) ? savedState.camDist : startMaxDist;
-    camYaw = targetCamYaw = (savedState && Number.isFinite(savedState.camYaw)) ? savedState.camYaw : 0;
-    userPitchOffset = targetPitchOffset = (savedState && Number.isFinite(savedState.userPitchOffset)) ? savedState.userPitchOffset : 0;
-    currentLookY = Math.max(0, getTerrainHeightSafe(targetX, targetZ));
-
-    if (onSwitchScreen) onSwitchScreen();
-    setupVillageHUD();
-    const stage = document.getElementById("stage-village"); if (stage) stage.classList.remove("hidden");
-    try {
-      const THREE = await loadThreeJS();
-      buildScene(THREE);
-      if (renderer && camera) {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        applyGraphicsQuality(readSavedGraphicsQuality());
-      }
-    } catch (e) {}
-    saveSessionState(true);
-    lastTime = performance.now();
-    if (animId) cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(animate);
+    scene.add(roadGroup);
   }
 
   return {
-    init(callbacks) { api = callbacks; canvas = document.getElementById("village-canvas"); if (!canvas) return; setupVillageHUD(); bindControls(); },
-    applyGraphicsQuality, startBuildingPlacement, confirmBuildingPlacement, cancelBuildingPlacement,
-    nudgePlacement, rotatePlacement, startMovingExistingBuilding, setRoadStartPoint, confirmRoadLine,
-    isBuildingConnectedToRoad, hasBuildingWaterAccess,
-    showServiceRadiusOverlay, hideServiceRadiusOverlay, startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById, getBuildingPreviewImage,
-    saveSessionState, getSavedSessionState, clearSessionState, restoreWithoutClouds,
-    setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
-    getHabitableHalfSize() { return habitableHalfSize; },
-    setHabitableHalfSize(r) { habitableHalfSize = Math.max(2000, Math.min(47000, Number(r) || 4500)); },
-    getHabitableRadius() { return habitableHalfSize; },
-    setHabitableRadius(r) { this.setHabitableHalfSize(r); },
-    expandTerritory(side, amount = 25000) { if (side === "left") unlockedMinX = Math.max(-90000, unlockedMinX - amount); else if (side === "right") unlockedMaxX = Math.min(90000, unlockedMaxX + amount); },
-    isPointBuildable: isPointBuildableSafe,
-    registerBuilding(id, type, x, z) { const idx = villageBuildings.findIndex(b => b.id === id); const item = { id, type, x, z }; if (idx >= 0) villageBuildings[idx] = item; else villageBuildings.push(item); },
-    setBuildings(list) { villageBuildings = Array.isArray(list) ? list.slice() : []; if (villageBuildings.length === 0) { savePlacedBuildingsList([]); clearAllPlacedMeshes(); rebuildMainRoad(); } },
-    playCaravanSound() { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playCaravan(); },
-    setLocation(lat, lon) { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.setLocation(lat, lon); },
-    openWithClouds(data, worldAbadisList, onSwitchScreen) {
-      playerData = data || {}; isVillageOpen = true; ensureBgmPlaying(); ensureAmbientAudio(); _cachedBuildings = null;
-      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.loadForPlayer(playerData);
-      if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.init) window.ABADINO_VILLAGE_HUD.init({ playerData, onBackToWorld: () => { if (api && api.onBackToWorld) api.onBackToWorld(); } });
-      if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.resolvePlayerLocation(playerData);
-      const t = getTerrain(); targetX = desiredTargetX = t ? t.VALLEY_CENTER_X : 0; targetZ = desiredTargetZ = t ? t.VALLEY_CENTER_Z : 0;
-      panVelX = 0; panVelZ = 0; currentLookY = 0; const startMaxDist = getDynamicMaxCamDist();
-      camDist = startMaxDist; targetCamDist = startMaxDist; userPitchOffset = 0; targetPitchOffset = 0; camYaw = 0; targetCamYaw = 0;
-      saveSessionState(true);
-      const threePromise = loadThreeJS();
-      startCloudTransition(async () => {
-        if (onSwitchScreen) onSwitchScreen(); setupVillageHUD();
-        const stage = document.getElementById("stage-village"); if (stage) stage.classList.remove("hidden");
-        try {
-          const THREE = await threePromise; buildScene(THREE);
-          if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); applyGraphicsQuality(readSavedGraphicsQuality()); const fittedMaxDist = getDynamicMaxCamDist(); camDist = fittedMaxDist; targetCamDist = fittedMaxDist; }
-        } catch (e) {}
-      }, () => { if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData); });
-      lastTime = performance.now(); if (animId) cancelAnimationFrame(animId); animId = requestAnimationFrame(animate);
-    },
-    close
+    GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
+    PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
+    disposeObject3D, snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings,
+    getPlazaRingChannels, savePlazaRingChannels, activateFullPlazaRingChannels,
+    getMainRoadChannels, saveMainRoadChannels, getMainRoadBlockIndex, addMainRoadChannelBlock,
+    getRiverBanksAt, isBoxNearRiver, getActiveQanatOutlets, computeWateredChannelNetwork,
+    resolveWaterChannelCandidateAt, canPlaceWaterChannelAt,
+    getWellRadiusCells, getAbAnbarRadiusCells, isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
+    isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
+    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
