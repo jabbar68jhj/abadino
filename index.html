@@ -14,7 +14,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -128,7 +128,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۲.۸.۰</div>
+    <div class="version-badge">✨ نسخه ۲.۹.۰</div>
   </div>
 
   <!-- پنجره تأیید خروج از حساب -->
@@ -398,24 +398,27 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="data.js?v=28"></script>
-  <script src="story.js?v=28"></script>
-  <script src="map.js?v=28"></script>
-  <script src="village-audio.js?v=28"></script>
-  <script src="village-wildlife.js?v=28"></script>
-  <script src="village-terrain.js?v=28"></script>
-  <script src="village-economy.js?v=28"></script>
-  <script src="village-buildings.js?v=28"></script>
-  <script src="village-citizens.js?v=28"></script>
-  <script src="village-hud.js?v=28"></script>
-  <script src="village-engine.js?v=28"></script>
-  <script src="village.js?v=28"></script>
+  <script src="data.js?v=29"></script>
+  <script src="story.js?v=29"></script>
+  <script src="map.js?v=29"></script>
+  <script src="village-audio.js?v=29"></script>
+  <script src="village-wildlife.js?v=29"></script>
+  <script src="village-terrain.js?v=29"></script>
+  <script src="village-economy.js?v=29"></script>
+  <script src="village-buildings.js?v=29"></script>
+  <script src="village-citizens.js?v=29"></script>
+  <script src="village-hud.js?v=29"></script>
+  <script src="village-engine.js?v=29"></script>
+  <script src="village.js?v=29"></script>
 
   <script>
-    const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, haptics: true };
+    const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, graphicsQuality: "high", haptics: true };
     let settings = { ...DEFAULT_SETTINGS };
     try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s) settings = { ...DEFAULT_SETTINGS, ...s }; } catch (e) {}
-    const saveSettings = () => { try { localStorage.setItem("abadino_settings_v2", JSON.stringify(settings)); } catch (e) {} };
+    const saveSettings = () => {
+      settings.graphicsQuality = settings.highGraphics ? "high" : "low";
+      try { localStorage.setItem("abadino_settings_v2", JSON.stringify(settings)); } catch (e) {}
+    };
     const vibrateTap = (ms = 12) => { if (settings.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
     const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
     const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -504,6 +507,11 @@
     const storyEngine = window.ABADINO_VISUALS ? window.ABADINO_VISUALS.createStoryEngine(storyAudio) : null;
     let currentScreen = "intro", currentUser = null, currentPlayerData = null, passedIntro = false, allWorldAbadis = [], villageInited = false, authResolved = false;
 
+    function isVillageVisibleNow() {
+      const st = document.getElementById("stage-village");
+      return Boolean(st && !st.classList.contains("hidden"));
+    }
+
     function showScreen(name) {
       currentScreen = name;
       Object.values(screens).forEach(el => { el.classList.add("hidden"); el.classList.remove("closing"); });
@@ -589,7 +597,11 @@
       toggleMute.classList.toggle("on", settings.muted); toggleDayNight.classList.toggle("on", settings.realDayNight);
       toggleSubtitles.classList.toggle("on", settings.subtitles); toggleGfx.classList.toggle("on", settings.highGraphics); toggleHaptics.classList.toggle("on", settings.haptics);
       hajiDialogueBox.style.opacity = storyDialogueBox.style.opacity = settings.subtitles ? "1" : "0";
-      document.body.classList.toggle("low-gfx", !settings.highGraphics); syncAllVolumes();
+      document.body.classList.toggle("low-gfx", !settings.highGraphics);
+      if (window.ABADINO_VILLAGE && window.ABADINO_VILLAGE.applyGraphicsQuality) {
+        window.ABADINO_VILLAGE.applyGraphicsQuality(settings.highGraphics ? "high" : "low");
+      }
+      syncAllVolumes();
     }
     syncSettingsUI();
 
@@ -666,7 +678,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.8.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "2.9.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -695,6 +707,21 @@
       return list;
     }
 
+    async function refreshPlayerDataSilently(user) {
+      if (!user) return;
+      try {
+        const snap = await fbMods.getDoc(fbMods.doc(fbDb, PLAYERS_COL, user.uid));
+        if (snap.exists()) {
+          currentPlayerData = snap.data();
+          menuUsername.textContent = currentPlayerData.username || user.displayName || "کدخدا";
+        } else if (!currentPlayerData) {
+          menuUsername.textContent = user.displayName || "کدخدا";
+        }
+      } catch (e) {
+        if (!currentPlayerData) menuUsername.textContent = user.displayName || "کدخدا";
+      }
+    }
+
     async function initFirebase() {
       try {
         const [appMod, authMod, dbMod] = await Promise.all([
@@ -715,6 +742,8 @@
           currentUser = user;
           authResolved = true;
           if (!user) {
+            // اگر بازیکن هم‌اکنون داخل آبادی است، قطع موقت شبکه یا پس‌زمینه نباید او را از آبادی بیرون بیندازد
+            if (isVillageVisibleNow() || currentScreen === "village") return;
             try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
             currentPlayerData = null;
             if (!passedIntro) return;
@@ -724,6 +753,11 @@
             return;
           }
           try { localStorage.setItem("abadino_registered_v1", "1"); } catch (e) {}
+          // اگر کاربر هم‌اکنون داخل آبادی، نقشه جهان یا داستان است، صفحه را به منو برنگردان
+          if (isVillageVisibleNow() || ["village", "world", "story"].includes(currentScreen)) {
+            await refreshPlayerDataSilently(user);
+            return;
+          }
           if (!passedIntro) return;
           narratorAudio.pause();
           duckMusic(false);
@@ -734,8 +768,8 @@
     initFirebase();
 
     async function loadUserAndOpenMenu(user) {
-      try { const snap = await fbMods.getDoc(fbMods.doc(fbDb, PLAYERS_COL, user.uid)); currentPlayerData = snap.exists() ? snap.data() : null; menuUsername.textContent = (currentPlayerData && currentPlayerData.username) || user.displayName || "کدخدا"; }
-      catch (e) { menuUsername.textContent = user.displayName || "کدخدا"; }
+      await refreshPlayerDataSilently(user);
+      if (isVillageVisibleNow() || currentScreen === "village") return;
       showScreen("menu");
     }
 
@@ -775,6 +809,26 @@
         });
         villageInited = true;
       }
+    }
+
+    // بازیابی خودکار آبادی در صورت خروج موقت از اپ و رفرش شدن WebView توسط اندروید
+    function tryAutoResumeVillage() {
+      if (!window.ABADINO_VILLAGE || typeof window.ABADINO_VILLAGE.getSavedSessionState !== "function") return false;
+      const savedSession = window.ABADINO_VILLAGE.getSavedSessionState();
+      if (!savedSession || !savedSession.active) return false;
+      passedIntro = true;
+      if (savedSession.playerData) {
+        currentPlayerData = savedSession.playerData;
+        if (currentPlayerData.username) menuUsername.textContent = currentPlayerData.username;
+      }
+      ensureVillageReady();
+      window.ABADINO_VILLAGE.restoreWithoutClouds(
+        currentPlayerData,
+        allWorldAbadis,
+        () => { showScreen("village"); },
+        savedSession
+      );
+      return true;
     }
 
     if (window.ABADINO_MAP) {
@@ -888,6 +942,7 @@
       playUiChime(392, 0.12);
       closeModalSmooth(logoutModal, async () => {
         try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
+        window.ABADINO_VILLAGE?.clearSessionState?.();
         try {
           if (isCapacitorNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication) {
             await window.Capacitor.Plugins.FirebaseAuthentication.signOut();
@@ -900,6 +955,7 @@
 
     document.getElementById("btn-reset-test").addEventListener("click", async () => {
       try { localStorage.removeItem("abadino_registered_v1"); } catch (e) {}
+      window.ABADINO_VILLAGE?.clearSessionState?.();
       if (window.ABADINO_VILLAGE_HUD && window.ABADINO_VILLAGE_HUD.resetAccountProgress) {
         window.ABADINO_VILLAGE_HUD.resetAccountProgress();
       }
@@ -915,6 +971,9 @@
         alert("خطا در پاک کردن اکانت تست.");
       }
     });
+
+    // در صورت بازگشت از پس‌زمینه بعد از رفرش WebView، مستقیم به آبادی برگرد
+    tryAutoResumeVillage();
   </script>
 </body>
 </html>
