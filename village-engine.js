@@ -1,7 +1,8 @@
 /* =========================================================
    آبادینو | موتور مکمل سازه‌ها، قنات، آب‌انبار، انبار و شبکه جوی آب (village-engine.js)
-   - مادرچاه ۳×۳ مربع + مظهر قنات ۱×۱ مربع قابل تردد مثل راه با آب جاری
-   - قانون تأمین آب جوی: جوی فقط با اتصال به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار مجاز است
+   - فاز ۲: اتصال به ماژول سازه‌های اقلیمی و کشاورزی (village-structures-ext.js)
+   - پشتیبانی از راه مزرعه، اتصال زنجیره‌ای مزارع و بررسی آب جوی آبیاری مزارع
+   - قانون ۳ سطح ارتقای ساختاری برای تمام سازه‌ها + حفظ ۱۵ سطح دارالحکومه
    - پاکسازی کامل حافظه GPU (disposeObject3D) برای جلوگیری از سنگینی و کرش روی موبایل
    ========================================================= */
 
@@ -70,7 +71,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function snapToGrid(val) { return Math.round(val / GRID_SIZE) * GRID_SIZE; }
   function snapForTiles(val, tiles) { return tiles % 2 === 1 ? Math.floor(val / GRID_SIZE) * GRID_SIZE + GRID_SIZE * 0.5 : Math.round(val / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return type === "road_small" || type === "road_big"; }
-  function isWalkablePathType(type) { return isRoadType(type) || type === "qanat_channel" || type === "qanat_outlet"; }
+  function isWalkablePathType(type) { return isRoadType(type) || type === "farm_road" || type === "qanat_channel" || type === "qanat_outlet"; }
   function isDroughtNow() { return Boolean(window.ABADINO_TERRAIN?.isDroughtActive?.()); }
 
   function getSavedBuildings() {
@@ -135,6 +136,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (lvl === 1) return 8.0;
     if (lvl === 2) return 13.0;
     return 19.0;
+  }
+
+  function getWindcatcherRadiusCells(level = 1) {
+    if (window.ABADINO_STRUCTURES_EXT?.getWindcatcherRadiusCells) {
+      return window.ABADINO_STRUCTURES_EXT.getWindcatcherRadiusCells(level);
+    }
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    return lvl === 3 ? 12.5 : (lvl === 2 ? 8.5 : 5.5);
   }
 
   // محاسبه لبه‌های شمالی و جنوبی رودخانه در مختصات x
@@ -389,6 +398,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (!target) return false;
     if (target.type === "central_plaza" || target.type === "darol_hokomeh" || target.type === "mosque" || target.type === "qanat_mother_well" || target.type === "qanat_channel" || target.type === "qanat_outlet") return true;
 
+    // اتصال زنجیره‌ای مزارع به شبکه راه
+    if (target.type === "farm" && window.ABADINO_STRUCTURES_EXT?.isFarmConnectedToRoad) {
+      return window.ABADINO_STRUCTURES_EXT.isFarmConnectedToRoad(buildingId, list);
+    }
+
     const targetHalfD = ((target.tilesD || 1) * GRID_SIZE) * 0.5;
     if (Math.abs(target.z) - targetHalfD <= MAIN_ROAD_HALF_W + 6) return true;
 
@@ -409,10 +423,17 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     });
     while (queue.length > 0) {
       const cur = queue.shift();
-      for (const other of roads) if (!visited.has(other.id) && boxesTouch(cur, other, 8)) { visited.add(other.id); queue.push(other); }
+      for (const other of roads) if (!visited.has(other.id) && boxesTouch(cur, other, 10)) { visited.add(other.id); queue.push(other); }
     }
     if (isWalkablePathType(target.type)) return visited.has(target.id);
-    return roads.some(r => visited.has(r.id) && boxesTouch(target, r, 10));
+    if (roads.some(r => visited.has(r.id) && boxesTouch(target, r, 12))) return true;
+
+    // خرمنگاه اگر کنار یک مزرعه متصل به راه باشد نیز دسترسی دارد
+    if (target.type === "threshing_floor" && window.ABADINO_STRUCTURES_EXT?.isFarmConnectedToRoad) {
+      return list.some(f => f.type === "farm" && boxesTouch(target, f, 14) && window.ABADINO_STRUCTURES_EXT.isFarmConnectedToRoad(f.id, list));
+    }
+
+    return false;
   }
 
   // بررسی دسترسی سازه به آب (در دوران خشکسالی فقط از طریق آب‌انبارها)
@@ -420,7 +441,20 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const list = getSavedBuildings();
     const target = list.find(b => b.id === buildingId);
     if (!target) return false;
-    if (["water_well", "ab_anbar", "warehouse", "central_plaza", "small_plaza", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(target.type) || isRoadType(target.type)) return true;
+
+    // مزرعه: نیازمند فعال بودن جوی آبیاری و اتصال به شبکه جوی آب‌دار آبادی (و نبود خشکسالی)
+    if (target.type === "farm") {
+      if (!target.hasIrrigation || isDroughtNow()) return false;
+      if (window.ABADINO_STRUCTURES_EXT?.canIrrigateFarm) {
+        return Boolean(window.ABADINO_STRUCTURES_EXT.canIrrigateFarm(target, list).ok);
+      }
+      return true;
+    }
+
+    if ([
+      "water_well", "ab_anbar", "warehouse", "windcatcher", "threshing_floor", "farm_road",
+      "central_plaza", "small_plaza", "qanat_mother_well", "qanat_channel", "qanat_outlet"
+    ].includes(target.type) || isRoadType(target.type)) return true;
 
     const now = Date.now();
     // ۱. آب‌انبارها (هم در زمان عادی و هم در دوران خشکسالی فعال هستند)
@@ -450,7 +484,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const wateredChannelRoads = list.filter(b => isRoadType(b.type) && b.hasChannel && net.wateredKeys.has("road:" + b.id));
     if (wateredChannelRoads.some(r => boxesTouch(target, r, 14))) return true;
 
-    // جوی آب روی بلوک‌های ۶×۶ راه اصلی (چپ به راست)
+    // جوی آب روی بلوک‌های راه اصلی (چپ به راست)
     const mainCh = getMainRoadChannels();
     if (mainCh.length > 0) {
       const targetHalfW = ((target.tilesW || 2) * GRID_SIZE) * 0.5;
@@ -877,7 +911,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // کانال / رشته قنات (۱×۱) — قابل تردد مثل راه با دو نوار قهوه‌ای + میله‌چاه (حفره کوچک) در مرکز
+  // کانال / رشته قنات
   function createQanatChannelMesh(THREE, isPreview = false, posX = null, posZ = null) {
     const root = createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, false);
     const body = root.getObjectByName("buildingBody");
@@ -890,7 +924,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // مادرچاه قنات (حتماً ۳×۳ مربع = ۱۰۸×۱۰۸ واحد) — با تپه خاکی، طوقه سنگی، چرخ‌چاه بزرگ مقنی‌ها و دلو چرمی
+  // مادرچاه قنات (۳ سطح ارتقا)
   function createQanatMotherWellMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -911,19 +945,16 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const matRope = mkMat(0xd9be8a, { roughness: 0.92 });
     const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300 }), isPreview);
 
-    // سکوی پایه ۳×۳ مربع (۱۰۸×۱۰۸)
     const pad = new THREE.Mesh(new THREE.BoxGeometry(108, 4.5, 108), matEarth);
     pad.position.y = 2.25;
     if (!isPreview) pad.receiveShadow = true;
     buildingGroup.add(pad);
 
-    // تپه خاکی بیرون‌کشیده از حفر مادرچاه (دهانه وسیع ۳×۳)
     const mound = new THREE.Mesh(new THREE.CylinderGeometry(36, 48, 15, 16), matEarth);
     mound.position.y = 11.5;
     if (!isPreview) { mound.castShadow = true; mound.receiveShadow = true; }
     buildingGroup.add(mound);
 
-    // دیوارک و طوقه سنگی/آجری گرداگرد دهانه چاه
     const stoneRim = new THREE.Mesh(new THREE.CylinderGeometry(23, 27, 10, 14), lvl >= 2 ? matBrick : matStone);
     stoneRim.position.y = 21;
     if (!isPreview) stoneRim.castShadow = true;
@@ -931,7 +962,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     shaft.position.y = 21.4;
     buildingGroup.add(stoneRim, shaft);
 
-    // چهارچوب چوبی مستحکم و چرخ‌چاه بزرگ مقنی‌ها
     [-22, 22].forEach(px => {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 38, 6), matWood);
       post.position.set(px, 34, 0);
@@ -961,7 +991,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     bucket.position.set(0, 26, 0);
     buildingGroup.add(axle, drum, wheel, rope, bucket);
 
-    // تل خاک و الوارهای مقنی‌گری در گوشه‌های ۳×۳
     [[-35, 34, 10], [36, 32, 8.5], [-34, -34, 9]].forEach(([hx, hz, hr]) => {
       const pile = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), matKahgel);
       pile.scale.set(1.2, 0.65, 1.1);
@@ -974,7 +1003,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     plankStack.rotation.y = 0.25;
     buildingGroup.add(plankStack);
 
-    // ارتقای سطح ۲ و ۳: سایه‌بان کاه‌گلی روی چرخ‌چاه و فانوس نگهبانی
     if (lvl >= 2) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(58, 3.5, 34), matKahgel);
       roof.position.set(0, 56, 0);
@@ -991,8 +1019,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // مظهر قنات (۱×۱ مربع = ۳۶×۳۶ واحد) — شبیه راه قابل رفت‌وآمد مردم، فقط با دهانه کوچک خروج آب و جریان آب روی سطح
+  // مظهر قنات (۳ سطح ارتقای ساختاری)
   function createQanatOutletMesh(THREE, level = 1, isPreview = false, posX = null, posZ = null) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, true);
     const body = root.getObjectByName("buildingBody");
     const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview;
@@ -1003,27 +1032,43 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     };
 
     const matStone = mkMat(0x9a9184, { map: getDressedStoneTexture(THREE) });
+    const matBrick = mkMat(0xc07a47, { map: getFiredBrickTexture(THREE) });
+    const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.2 });
+    const matGold = mkMat(0xfacc15, { roughness: 0.28, metalness: 0.72 });
     const matDark = mkMat(0x16100a, { roughness: 0.98 });
     const matWood = mkMat(0x6b401e, { roughness: 0.84 });
     const matWater = isPreview
       ? mkMat(0x38bdf8, { map: getChannelWaterTexture(THREE), roughness: 0.16, metalness: 0.15 })
       : getSharedChannelWaterMaterial(THREE);
 
-    // دهانه سنگی کوتاه و جمع‌وجور خروج آب قنات (شبیه دریچه آب روی راه، نه شبیه خانه)
-    const mouthWall = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 5.5), matStone);
-    mouthWall.position.set(0, 5.4, -12.5);
+    const wallH = lvl === 3 ? 9.0 : (lvl === 2 ? 7.6 : 6.2);
+    const mouthWall = new THREE.Mesh(new THREE.BoxGeometry(16, wallH, 5.5), lvl >= 2 ? matBrick : matStone);
+    mouthWall.position.set(0, 2.3 + wallH * 0.5, -12.5);
+    if (lvl >= 2) {
+      [-9.2, 9.2].forEach(px => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.6, wallH + 1.4, 6.4), matStone);
+        pillar.position.set(px, 2.3 + (wallH + 1.4) * 0.5, -12.5);
+        body.add(pillar);
+      });
+    }
+    if (lvl >= 3) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(21, 2.0, 6.8), matTurquoise);
+      cap.position.set(0, 2.3 + wallH + 1.2, -12.5);
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 6), matGold);
+      crest.position.set(0, 2.3 + wallH + 4.0, -12.5);
+      body.add(cap, crest);
+    }
+
     const mouthHole = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 6.2, 10, 1, false, 0, Math.PI), matDark);
     mouthHole.rotation.z = Math.PI * 0.5;
     mouthHole.rotation.y = Math.PI * 0.5;
     mouthHole.position.set(0, 3.0, -12.2);
 
-    // مجرای آب زلال که از دهانه بیرون می‌آید و در کل قطعه ۱×۱ جریان دارد
     const channelBed = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.9, 28), matStone);
     channelBed.position.set(0, 2.75, 2.5);
     const waterStream = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.55, 28.5), matWater);
     waterStream.position.set(0, 3.35, 2.5);
 
-    // پل چوبی هم‌سطح روی جریان آب برای عبور راحت مردم (مثل یک قطعه راه واقعی)
     [-2.5, 2.5, 7.5].forEach(pz => {
       const plank = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.8, 3.6), matWood);
       plank.position.set(0, 3.9, pz);
@@ -1034,7 +1079,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // آب‌انبار سنتی حرفه‌ای (۳×۳) — گنبد تخم‌مرغی آجری/کاه‌گلی، بادگیرهای دریچه‌دار با چوب‌بست، سردر طاق‌دار پاشیر با پله و سنگاب
+  // آب‌انبار سنتی (۳ سطح ارتقا)
   function createAbAnbarMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1223,7 +1268,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // انبار آذوقه و مصالح حرفه‌ای (۳×۳)
+  // انبار آذوقه و مصالح (۳ سطح ارتقا)
   function createWarehouseMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1366,7 +1411,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // میدان مرکزی دایره‌ای (۳۲×۳۲)
+  // میدان مرکزی دایره‌ای (۳ سطح ارتقا)
   function createCentralPlazaMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1429,35 +1474,52 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // میدان کوچک دایره‌ای (۸×۸)
+  // میدان کوچک دایره‌ای (۳ سطح ارتقای ساختاری)
   function createSmallPlazaMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
     const R = 4 * GRID_SIZE;
-    const matStone = mkMat(0xb8afa2), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
-    const matWater = mkMat(0x0ea5e9, { roughness: 0.2, emissive: 0x0369a1, emissiveIntensity: 0.25 }), matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e);
+    const matStone = mkMat(lvl === 3 ? 0xd9d2c5 : 0xb8afa2), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
+    const matWater = mkMat(0x0ea5e9, { roughness: 0.2, emissive: 0x0369a1, emissiveIntensity: 0.25 }), matTurquoise = mkMat(0x14b8a6, { roughness: 0.3 }), matGold = mkMat(0xfacc15, { metalness: 0.72, roughness: 0.28 }), matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e);
+    const matGlow = registerWindowMat(mkMat(0xffe082, { emissive: 0xffb300, roughness: 0.2 }), isPreview);
 
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 4, 8, 20), matStone); base.position.y = 4; base.receiveShadow = !isPreview;
     const floor = new THREE.Mesh(new THREE.CylinderGeometry(R - 8, R - 8, 2, 20), matKahgel); floor.position.y = 9.2;
-    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(42, 46, 8, 12), matKahgelDark); poolRim.position.y = 14;
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(42, 46, 8, 12), lvl >= 2 ? matTurquoise : matKahgelDark); poolRim.position.y = 14;
     const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 7, 12), matWater); poolWater.position.y = 15.2;
     buildingGroup.add(base, floor, poolRim, poolWater);
+
+    if (lvl >= 2) {
+      const fBase = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 12, 8), matStone); fBase.position.y = 20;
+      const fJet = new THREE.Mesh(new THREE.ConeGeometry(6, 16, 8), matWater); fJet.position.y = 32;
+      buildingGroup.add(fBase, fJet);
+    }
+    if (lvl >= 3) {
+      const fCrown = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), matGold); fCrown.position.y = 42;
+      buildingGroup.add(fCrown);
+    }
 
     [0.78, 2.35, 3.92, 5.50].forEach(ang => {
       const gx = Math.cos(ang) * 86, gz = Math.sin(ang) * 86;
       const g = new THREE.Mesh(new THREE.CylinderGeometry(24, 26, 4, 8), matGarden); g.position.set(gx, 12, gz);
-      const t = new THREE.Mesh(new THREE.ConeGeometry(10, 32, 6), matCypress); t.position.set(gx, 28, gz); if (!isPreview) t.castShadow = true;
+      const t = new THREE.Mesh(new THREE.ConeGeometry(10, lvl >= 2 ? 38 : 32, 6), matCypress); t.position.set(gx, lvl >= 2 ? 31 : 28, gz); if (!isPreview) t.castShadow = true;
       const b = new THREE.Mesh(new THREE.BoxGeometry(26, 5, 10), matStone); b.position.set(Math.cos(ang) * 58, 13, Math.sin(ang) * 58); b.rotation.y = -ang + Math.PI * 0.5;
       buildingGroup.add(g, t, b);
+      if (lvl >= 3) {
+        const lPost = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 15, 6), matStone); lPost.position.set(Math.cos(ang) * 116, 16, Math.sin(ang) * 116);
+        const lBulb = new THREE.Mesh(new THREE.SphereGeometry(2.6, 7, 7), matGlow); lBulb.position.set(Math.cos(ang) * 116, 25, Math.sin(ang) * 116);
+        buildingGroup.add(lPost, lBulb);
+      }
     });
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
-  // چاه آب سنتی ۱×۱ مربع با ارتقای ظاهری ۳ سطحی
+  // چاه آب سنتی (۳ سطح ارتقا)
   function createWaterWellMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1489,7 +1551,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // مسجد جامع (۲۰×۲۰)
+  // مسجد جامع (۳ سطح ارتقا)
   function createGrandMosqueMesh(THREE, level = 1, isPreview = false, tilesW = 20, tilesD = 20) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1553,7 +1615,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // دارالحکومه ۲۰×۲۰ کاه‌گلی
+  // دارالحکومه (۱۵ سطح ارتقا)
   function createDarolHokomehMesh(THREE, level = 1, isPreview = false, tilesW = 20, tilesD = 20, skipFlagAnim = false, animatedFlagsOut = null) {
     const lvl = Math.max(1, Math.min(15, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1646,7 +1708,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // خانه خشتی ۳×۳
+  // خانه خشتی (۳ سطح ارتقا)
   function createMudHouseMesh(THREE, level = 1, isPreview = false, tilesW = 3, tilesD = 3) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1670,7 +1732,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  // خانه اعیانی ۵×۳ غیرگلی (سنگ و آجر)
+  // خانه اعیانی (۳ سطح ارتقا)
   function createNobleHouseMesh(THREE, level = 1, isPreview = false, tilesW = 5, tilesD = 3) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
@@ -1696,7 +1758,10 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return root;
   }
 
-  function createBuildingMeshByType(THREE, type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, animatedFlagsOut = null, posX = null, posZ = null, hasChannel = false) {
+  function createBuildingMeshByType(THREE, type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, animatedFlagsOut = null, posX = null, posZ = null, hasChannel = false, buildingData = null) {
+    if (["windcatcher", "threshing_floor", "farm", "farm_road", "farm_irrigation"].includes(type)) {
+      return window.ABADINO_STRUCTURES_EXT?.createBuildingMesh?.(THREE, type, level, isPreview, tilesW, tilesD, buildingData) || null;
+    }
     if (type === "central_plaza") return createCentralPlazaMesh(THREE, level, isPreview);
     if (type === "small_plaza") return createSmallPlazaMesh(THREE, level, isPreview);
     if (type === "water_well") return createWaterWellMesh(THREE, level, isPreview);
@@ -1814,7 +1879,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       const totalSubs = 72;
       const subAngle = (Math.PI * 2) / totalSubs;
 
-      // کل رینگ جاده دور میدان با یک مش واحد (کاهش شدید Draw Call)
       const fullRingGeo = new THREE.RingGeometry(PLAZA_INNER_R, PLAZA_OUTER_R, totalSubs, 1, 0, Math.PI * 2);
       const pos = fullRingGeo.attributes.position, uv = fullRingGeo.attributes.uv;
       for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / GRID_SIZE, pos.getY(k) / GRID_SIZE);
@@ -1845,7 +1909,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
       const hasRingChannel = ringChannels.length > 0;
 
-      // ادغام قوس‌های پیوسته بدون تقاطع برای کاهش شدید تعداد مش‌ها (افزایش FPS روی گوشی)
       const buildMergedRingArcs = (isOuter) => {
         let runStart = -1;
         const flushArc = (sIdx, eIdx) => {
@@ -1898,7 +1961,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       buildMergedRingArcs(true);
     }
 
-    // رندر بلوک‌های ۶×۶ جوی آب روی راه اصلی (چپ به راست)
     const mainRoadChannels = getMainRoadChannels();
     if (mainRoadChannels.length > 0) {
       const curbW = 4.2, chW = 4.0;
@@ -1952,8 +2014,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     getMainRoadChannels, saveMainRoadChannels, getMainRoadBlockIndex, addMainRoadChannelBlock,
     getRiverBanksAt, isBoxNearRiver, getActiveQanatOutlets, computeWateredChannelNetwork,
     resolveWaterChannelCandidateAt, canPlaceWaterChannelAt,
-    getWellRadiusCells, getAbAnbarRadiusCells, isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
+    getWellRadiusCells, getAbAnbarRadiusCells, getWindcatcherRadiusCells,
+    isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
+    getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
+    getLatticeWindowTexture, getSharedChannelWaterMaterial,
     setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
