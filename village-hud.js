@@ -1,5 +1,6 @@
 /* =========================================================
-   آبادینو | رابط کاربری بهینه‌شده با نوار انتخاب کلش‌آف‌کلنزی، قنات، آب‌انبار، حذف مسیر راه و ضدلگ موبایل (village-hud.js)
+   آبادینو | رابط کاربری بهینه‌شده با ذخیره ابری فایربیس، قنات، آب‌انبار، حذف مسیر راه و ضدلگ موبایل (village-hud.js)
+   - اتصال کامل به ABADINO_CLOUD برای همگام‌سازی خودکار و دستی سازه‌ها، راه‌ها، جوی‌ها، قنات و منابع با فایربیس
    - حذف افکت‌های سنگین backdrop-filter و توقف موقت رندر سه‌بعدی هنگام باز بودن پنجره‌ها برای رفع کامل تأخیر دکمه‌ها
    - بارگذاری غیرفریز تصاویر واقعی سه‌بعدی خود سازه‌ها در فهرست ساخت‌وساز
    - انتقال آب‌انبار و انبار به بخش «راه‌ها و عمومی»
@@ -241,7 +242,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     } catch (e) {}
   }
 
-  function resetAccountProgress(playerData = null) {
+  function resetAccountProgress(playerData = null, opts = {}) {
     purgeAllStoredProgress(); saveZeroLockFlag(true); lastSavedTimeStr = "";
     const eco = window.ABADINO_ECONOMY;
     if (eco) { if (typeof eco.reset === "function") eco.reset(playerData || {}); const st = eco.getState ? eco.getState() : null; if (st) { forceEconomyToZero(st); eco.save?.(); } }
@@ -251,17 +252,27 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot?.querySelector("#ab-place-bar")?.classList.add("ab-hidden");
     hudRoot?.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
     updateActiveWorkBanner(); renderHUD(getZeroStartState());
+    if (!opts || !opts.skipCloudClear) {
+      window.ABADINO_CLOUD?.clearCloudVillage?.(false);
+    }
   }
 
   function getCaravanPermissions() { try { const s = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null"); if (s && typeof s === "object") return s; } catch (e) {} return { allowLodgingProfit: true }; }
   function saveCaravanPermissions(p) { try { localStorage.setItem("abadino_caravan_perm_v1", JSON.stringify(p)); } catch (e) {} }
 
-  function performFullSave() {
+  function performFullSave(opts = {}) {
     try {
       const stateToSave = getSafeEconomyState();
       if (window.ABADINO_ECONOMY?.getState()) { if (!hasVillageStarted(stateToSave)) forceEconomyToZero(window.ABADINO_ECONOMY.getState()); else Object.assign(window.ABADINO_ECONOMY.getState(), stateToSave); window.ABADINO_ECONOMY.save?.(); }
       const now = new Date(); lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       localStorage.setItem("abadino_full_save_v1", JSON.stringify({ savedAt: now.toISOString(), savedTimeStr: lastSavedTimeStr, accountKey: activeAccountKey, zeroStartLocked, economy: stateToSave }));
+      if (!opts || !opts.skipCloud) {
+        if (opts && opts.immediateCloud) {
+          window.ABADINO_CLOUD?.saveNow?.(false);
+        } else {
+          window.ABADINO_CLOUD?.scheduleSave?.(4000);
+        }
+      }
       return true;
     } catch (e) { return false; }
   }
@@ -306,7 +317,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
-  // حذف کامل backdrop-filterهای سنگین برای اجرای فوق‌العاده روان و لمس آنی روی موبایل
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style"); styleEl.id = "abadino-hud-styles";
@@ -511,7 +521,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     bar.querySelector("#ab-act-up")?.addEventListener("click", () => {
       if (!specNext) return;
       const updated = window.ABADINO_VILLAGE?.startBuildingUpgrade(fresh.id, lvl + 1, specNext.buildSec);
-      updateActiveWorkBanner(); renderHUD(getSafeEconomyState());
+      performFullSave(); updateActiveWorkBanner(); renderHUD(getSafeEconomyState());
       toast(`🔨 کارگران مشغول ارتقای ${fresh.name} به سطح ${toFa(lvl + 1)} شدند!`);
       if (updated) showBuildingActionBar(updated);
     });
@@ -706,7 +716,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelector("#ab-insp-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
     box.querySelector("#ab-insp-upgrade")?.addEventListener("click", () => {
       const updated = window.ABADINO_VILLAGE?.startBuildingUpgrade(fresh.id, nextLvl, specNext.buildSec);
-      updateActiveWorkBanner(); renderHUD(getSafeEconomyState()); toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
+      performFullSave(); updateActiveWorkBanner(); renderHUD(getSafeEconomyState()); toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
       if (updated) showBuildingInspectCard(updated);
     });
     box.querySelector("#ab-insp-move")?.addEventListener("click", () => { closeModal(); hideBuildingActionBar(); if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false); });
@@ -1025,7 +1035,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel">
           <div class="ab-drawer-header"><span>🏛️ دیوان و فرماندهی</span><span class="ab-drawer-badge">آبادینو</span></div>
-          <button class="ab-drawer-item" data-act="settings" style="--neon-col:#38bdf8;"><span class="ab-di-ico">⚙️</span><span class="ab-di-txt"><span class="ab-di-title">تنظیمات و منو</span><span class="ab-di-sub">ذخیره، آموزش، گزارش و خروج</span></span></button>
+          <button class="ab-drawer-item" data-act="settings" style="--neon-col:#38bdf8;"><span class="ab-di-ico">⚙️</span><span class="ab-di-txt"><span class="ab-di-title">تنظیمات و منو</span><span class="ab-di-sub">ذخیره ابری، آموزش، گزارش و خروج</span></span></button>
           <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">📜</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه، محله‌ها و فرمان‌ها</span></span></button>
           <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">🐫</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">کاروان‌ها و بازارچه</span></span></button>
           <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">🏘️</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها</span></span></button>
@@ -1070,9 +1080,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function confirmTestReset() {
-    const box = openModal("🔄 ریست کامل آبادی", `<div style="font-size:12px;color:#fecaca;margin-bottom:12px;">کل سازه‌ها، راه‌ها و منابع صفر شوند؟</div><div style="display:flex;justify-content:flex-end;gap:8px;"><button class="ab-btn-dark" id="ab-tr-cancel">انصراف</button><button class="ab-btn-danger" id="ab-tr-ok">بله، صفر شود</button></div>`);
+    const box = openModal("🔄 ریست کامل آبادی", `<div style="font-size:12px;color:#fecaca;margin-bottom:12px;">کل سازه‌ها، راه‌ها، منابع و ذخیره ابری آبادی صفر شوند؟</div><div style="display:flex;justify-content:flex-end;gap:8px;"><button class="ab-btn-dark" id="ab-tr-cancel">انصراف</button><button class="ab-btn-danger" id="ab-tr-ok">بله، صفر شود</button></div>`);
     box.querySelector("#ab-tr-cancel").addEventListener("click", closeModal);
-    box.querySelector("#ab-tr-ok").addEventListener("click", () => { resetAccountProgress(callbacks.playerData || null); closeModal(); toast("کل آبادی صفر شد!"); });
+    box.querySelector("#ab-tr-ok").addEventListener("click", () => { resetAccountProgress(callbacks.playerData || null); closeModal(); toast("کل آبادی و ذخیره ابری صفر شد!"); });
   }
 
   function openModal(title, html, locked = false) {
@@ -1128,7 +1138,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }));
     } else {
       body.innerHTML = `<div class="ab-row-item"><strong>🏕️ اسکان کاروان‌های عبوری</strong><button class="${perms.allowLodgingProfit ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-l">${perms.allowLodgingProfit ? "فعال" : "غیرفعال"}</button></div>`;
-      body.querySelector("#ab-perm-l").onclick = () => { perms.allowLodgingProfit = !perms.allowLodgingProfit; saveCaravanPermissions(perms); openCaravanModal("permissions"); };
+      body.querySelector("#ab-perm-l").onclick = () => { perms.allowLodgingProfit = !perms.allowLodgingProfit; saveCaravanPermissions(perms); performFullSave(); openCaravanModal("permissions"); };
     }
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
   }
@@ -1136,17 +1146,39 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function openVillagesModal() { openModal("🏘️ آبادی‌ها و همسایگان", renderNotStartedBox("🏘️", "هنوز هیچ آبادی دیگری ثبت نشده است", "پس از ورود سایر بازیکنان اینجا نمایش داده می‌شود.")); }
 
   function openQuickMenu() {
+    const cloudSt = window.ABADINO_CLOUD?.getStatus?.() || {};
+    const saveSub = cloudSt.isSaving
+      ? "☁️ در حال همگام‌سازی ابری..."
+      : (cloudSt.isLoggedIn
+        ? (cloudSt.lastCloudTimeStr ? `☁️ آخرین ابری: ${toFa(cloudSt.lastCloudTimeStr)}` : "☁️ ذخیره روی گوشی و ابر")
+        : (lastSavedTimeStr ? `ذخیره محلی: ${toFa(lastSavedTimeStr)}` : "ذخیره دستی"));
+
     const box = openModal("⚙️ تنظیمات و منو", `
       <div class="ab-menu-grid">
-        <button class="ab-menu-card" id="ab-q-save"><span class="mc-title">💾 ذخیره بازی</span><span class="mc-sub">${lastSavedTimeStr ? "آخرین: " + toFa(lastSavedTimeStr) : "ذخیره دستی"}</span></button>
+        <button class="ab-menu-card" id="ab-q-save"><span class="mc-title">💾 ذخیره بازی</span><span class="mc-sub" id="ab-q-save-sub">${saveSub}</span></button>
         <button class="ab-menu-card" id="ab-q-help"><span class="mc-title">📖 آموزش بازی</span><span class="mc-sub">راهنمای شروع آبادی</span></button>
         <button class="ab-menu-card" id="ab-q-bug"><span class="mc-title">🐞 گزارش باگ</span><span class="mc-sub">ارسال و ثبت مشکل</span></button>
         <button class="ab-menu-card danger" id="ab-q-mainmenu"><span class="mc-title">🏠 صفحه اصلی</span><span class="mc-sub">خروج از آبادی</span></button>
       </div>
     `);
-    box.querySelector("#ab-q-save").onclick = () => { performFullSave(); toast("ذخیره شد."); openQuickMenu(); };
+    box.querySelector("#ab-q-save").onclick = async () => {
+      performFullSave({ skipCloud: true });
+      const subEl = box.querySelector("#ab-q-save-sub");
+      if (window.ABADINO_CLOUD?.saveNow) {
+        if (subEl) subEl.textContent = "☁️ در حال ارسال به ابر...";
+        const res = await window.ABADINO_CLOUD.saveNow(false);
+        if (res && res.ok) {
+          toast("☁️ بازی روی گوشی و ابر فایربیس ذخیره شد!");
+        } else {
+          toast("روی گوشی ذخیره شد (همگام‌سازی ابری هنگام اتصال انجام می‌شود).");
+        }
+      } else {
+        toast("ذخیره شد.");
+      }
+      if (hudRoot?.querySelector("#ab-q-save")) openQuickMenu();
+    };
     box.querySelector("#ab-q-help").onclick = () => {
-      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> را بنا کنید.<br>۲. سپس دارالحکومه و مسجد جامع را در دو سمت میدان بسازید.<br>۳. برای کشیدن جوی آب، ابتدا راهی به سمت <strong>رودخانه</strong> یا <strong>مظهر قنات</strong> بکشید و جوی را از همان‌جا امتداد دهید.<br>۴. مادرچاه (۳×۳) و رشته قنات در کوهپایه قهوه‌ای حفر می‌شوند و مظهر قنات (۱×۱) آب را به سطح می‌آورد.<br>۵. به ازای هر ۳ خانه خشتی، مجوز ساخت ۱ خانه اعیانی باز می‌شود.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
+      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> را بنا کنید.<br>۲. سپس دارالحکومه و مسجد جامع را در دو سمت میدان بسازید.<br>۳. برای کشیدن جوی آب، ابتدا راهی به سمت <strong>رودخانه</strong> یا <strong>مظهر قنات</strong> بکشید و جوی را از همان‌جا امتداد دهید.<br>۴. مادرچاه (۳×۳) و رشته قنات در کوهپایه قهوه‌ای حفر می‌شوند و مظهر قنات (۱×۱) آب را به سطح می‌آورد.<br>۵. به ازای هر ۳ خانه خشتی، مجوز ساخت ۱ خانه اعیانی باز می‌شود.<br>۶. پیشرفت آبادی شما به‌صورت خودکار روی حساب گوگل (ابر فایربیس) ذخیره می‌شود.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
       hBox.querySelector("#ab-help-back").onclick = () => openQuickMenu();
     };
     box.querySelector("#ab-q-bug").onclick = () => {
@@ -1159,7 +1191,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         toast("گزارش شما با موفقیت ثبت شد."); openQuickMenu();
       };
     };
-    box.querySelector("#ab-q-mainmenu").onclick = () => { performFullSave(); closeModal(); if (callbacks.onBackToMainMenu) callbacks.onBackToMainMenu(); else { window.ABADINO_VILLAGE?.close(); document.getElementById("stage-menu")?.classList.remove("hidden"); } };
+    box.querySelector("#ab-q-mainmenu").onclick = () => {
+      performFullSave({ skipCloud: true });
+      window.ABADINO_CLOUD?.saveNow?.(true);
+      closeModal();
+      if (callbacks.onBackToMainMenu) callbacks.onBackToMainMenu();
+      else { window.ABADINO_VILLAGE?.close(); document.getElementById("stage-menu")?.classList.remove("hidden"); }
+    };
   }
 
   function showRockClearCard(rock) {
@@ -1188,12 +1226,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) : null;
     let savedAccKey = null;
     try { const snap = JSON.parse(localStorage.getItem("abadino_full_save_v1") || "null"); if (snap && snap.accountKey) savedAccKey = String(snap.accountKey); } catch (e) {}
-    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) { activeAccountKey = incomingKey || ("acc_" + Date.now()); buildHUD(); resetAccountProgress(opts.playerData || null); return; }
+    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) {
+      activeAccountKey = incomingKey || ("acc_" + Date.now());
+      buildHUD();
+      resetAccountProgress(opts.playerData || null, { skipCloudClear: true });
+      return;
+    }
     if (incomingKey) activeAccountKey = incomingKey;
     buildHUD();
   }
 
-  function showFirstTimeWelcome(playerData = null) { buildHUD(); if (playerData && (playerData.isNewAccount || playerData.resetAccount)) resetAccountProgress(playerData); }
+  function showFirstTimeWelcome(playerData = null) { buildHUD(); if (playerData && (playerData.isNewAccount || playerData.resetAccount)) resetAccountProgress(playerData, { skipCloudClear: true }); }
 
   function close() {
     window.ABADINO_VILLAGE?.setModalPaused?.(false);
@@ -1206,6 +1249,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard,
     onBuildingWorkFinished, onDroughtChange, showRockClearCard, onRockCleared,
-    resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, toast, close
+    resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
