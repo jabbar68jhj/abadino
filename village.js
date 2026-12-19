@@ -1,6 +1,6 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، قنات، مسیر فرضی و بهینه‌سازی موبایل (village.js)
-   - رفع سنگینی، تأخیر دکمه‌ها و کرش روی گوشی (بهینه‌سازی WebGL + آزادسازی حافظه GPU + رندر غیرفریز تصاویر سازه‌ها)
+   - فاز ۱: قفل چرخش ۳۶۰ درجه در دورترین زوم + رفتار خروج/بازگشایی مشابه کلش (sessionStorage)
    - مادرچاه ۳×۳ مربع + مظهر قنات ۱×۱ مربع قابل تردد
    - قانون تأمین آب جوی: جوی فقط با اتصال به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار ساخته می‌شود
    - نمایش زنده مسیر فرضی سبز/قرمز هنگام انتخاب مبدا و مقصد (برای راه‌ها، جوی آب، رشته قنات و حذف راه)
@@ -97,6 +97,11 @@ window.ABADINO_VILLAGE = (() => {
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
+
+  // قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم
+  function isRotationLockedByZoom() {
+    return camDist >= getDynamicMaxCamDist() * 0.88;
+  }
 
   function getRiverBanksSafe(x) {
     const t = getTerrain();
@@ -228,6 +233,8 @@ window.ABADINO_VILLAGE = (() => {
     return Math.floor((ang / (Math.PI * 2)) * segCount) % segCount;
   }
 
+  // استفاده از sessionStorage برای وضعیت موقت حضور در آبادی:
+  // با سوییچ موقت برنامه، آبادی باز می‌ماند؛ اما با بستن کامل اپ از لیست برنامه‌های باز، بازی از صفحه اول می‌آید (بدون پاک شدن اطلاعات آبادی)
   function saveSessionState(force = false) {
     if (!isVillageOpen) return;
     const now = performance.now();
@@ -237,7 +244,7 @@ window.ABADINO_VILLAGE = (() => {
     lastSessionSaveMs = now;
     lastSavedCamSig = camSig;
     try {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
         active: true,
         villageName: playerData?.villageName || "",
         playerData: playerData || null,
@@ -252,14 +259,16 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function getSavedSessionState() {
+    try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
     try {
-      const raw = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "null");
+      const raw = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || "null");
       if (raw && raw.active) return raw;
     } catch (e) {}
     return null;
   }
 
   function clearSessionState() {
+    try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
     try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
   }
 
@@ -1243,7 +1252,7 @@ window.ABADINO_VILLAGE = (() => {
       if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
         if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
         if (ambCtx && ambCtx.state === "suspended") ambCtx.resume().catch(() => {});
-        if (!animId) animId = requestAnimationFrame(animate);
+        if (!animId && !isModalPaused) animId = requestAnimationFrame(animate);
       }
     }
   }
@@ -1407,6 +1416,11 @@ window.ABADINO_VILLAGE = (() => {
     targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
     camDist += (targetCamDist - camDist) * zoomSmooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * zoomSmooth;
+
+    // قفل چرخش ۳۶۰ درجه در دورترین زوم و ثابت نگه داشتن زاویه دید
+    if (isRotationLockedByZoom()) {
+      targetCamYaw = 0;
+    }
     camYaw += (targetCamYaw - camYaw) * zoomSmooth;
 
     if (cachedCompassArrowEl) {
@@ -1558,12 +1572,15 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY;
       panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
-      if (e.button === 2) { isRightRotating = true; return; }
+      if (e.button === 2) { if (!isRotationLockedByZoom()) isRightRotating = true; return; }
       if (placementState && !placementState.isFixed && isPointerOverPreviewBody(e.clientX, e.clientY)) { isDraggingBuilding = true; isDragging = false; return; }
       isDragging = true; isDraggingBuilding = false;
     });
     window.addEventListener("mousemove", e => {
-      if (isRightRotating) { targetCamYaw -= (e.clientX - dragStartX) * 0.006; dragStartX = e.clientX; dragStartY = e.clientY; return; }
+      if (isRightRotating) {
+        if (!isRotationLockedByZoom()) targetCamYaw -= (e.clientX - dragStartX) * 0.006;
+        dragStartX = e.clientX; dragStartY = e.clientY; return;
+      }
       if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
       if (!isDragging || camDist >= getDynamicMaxCamDist() * 0.96) return;
       applyRotatedPan(e.clientX - dragStartX, e.clientY - dragStartY, camDist * 0.0016);
@@ -1613,11 +1630,11 @@ window.ABADINO_VILLAGE = (() => {
         let angDelta = ang - twoFingerStartAngle; while (angDelta > Math.PI) angDelta -= Math.PI * 2; while (angDelta < -Math.PI) angDelta += Math.PI * 2;
         if (!twoFingerMode) {
           const distDelta = Math.abs(dist - pinchStartDist), dy0 = y0 - twoFingerStartY0, dy1 = y1 - twoFingerStartY1, avgVert = Math.abs((dy0 + dy1) * 0.5);
-          if (Math.abs(angDelta) > 0.14 && distDelta < 28) twoFingerMode = "rotate";
+          if (!isRotationLockedByZoom() && Math.abs(angDelta) > 0.14 && distDelta < 28) twoFingerMode = "rotate";
           else if ((dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10 && avgVert > distDelta * 1.45 && avgVert > 16) { twoFingerMode = "tilt"; twoFingerPrevCenterY = centerY; }
           else if (distDelta > 12) twoFingerMode = "zoom";
         }
-        if (twoFingerMode === "rotate") targetCamYaw = twoFingerStartYaw - angDelta;
+        if (twoFingerMode === "rotate" && !isRotationLockedByZoom()) targetCamYaw = twoFingerStartYaw - angDelta;
         else if (twoFingerMode === "zoom") targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
         else if (twoFingerMode === "tilt") { targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + (centerY - twoFingerPrevCenterY) * 0.0024)); twoFingerPrevCenterY = centerY; }
       }
