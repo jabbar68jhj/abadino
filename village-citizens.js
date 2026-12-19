@@ -1,10 +1,15 @@
 /* =========================================================
-   آبادینو | ماژول کاروان‌ها، آدم‌ها، اسب‌ها و شترها با مسیریابی هوشمند دور میدان (village-citizens.js)
-   - دور زدن هوشمند میدان مرکزی (۳۲×۳۲) روی مسیر ۳ مربعی دور میدان
-   - افزایش تردد کاروان‌ها و عابران پیاده و سواره
+   آبادینو | کاروان‌ها، اسب‌ها، شترها + رفت‌وآمد هوشمند و زندگی روزمره مردم در کوچه‌ها (village-citizens.js)
+   - حفظ کامل کاروان‌ها، ارابه‌ها، اسب‌سوارها و عابران جاده اصلی با دور زدن میدان مرکزی
+   - افزودن سیستم هوشمند تردد اهالی داخل کوچه‌ها، میدان مرکزی، مزارع و سازه‌ها (بدون عبور از ساختمان‌ها)
+   - تنوع رفتار (قدم زدن، کار در مزرعه، گفت‌وگو در میدان، حرکت دونفره) + زمان‌بندی شبانه‌روز
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
+  const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  const MAX_RESIDENTS = isMobileDevice ? 22 : 40;
+  const GRID_SIZE = 36;
+  const MAIN_ROAD_HALF_W = 108;
   const ROAD_SURFACE_Y = 2.65;
   const PLAZA_INNER_R = 16 * 36; // 576
   const PLAZA_OUTER_R = 19 * 36; // 684
@@ -12,8 +17,11 @@ window.ABADINO_CITIZENS = (() => {
   const DETOUR_START_X = PLAZA_OUTER_R + 110; // 794
 
   let rootGroup = null;
+  let residentsGroup = null;
   let caravans = [];
   let roadWalkers = [];
+  let residents = [];
+  let activeResidentsCount = 0;
   let spawnTimer = 20;
   let walkerSpawnTimer = 1.8;
   let threeRef = null;
@@ -22,42 +30,72 @@ window.ABADINO_CITIZENS = (() => {
   let cachedHasPlaza = false;
   let plazaCheckTimer = 0;
 
-  function checkHasCentralPlaza() {
+  // گراف ناوبری کوچه‌ها و نقاط هدف
+  let navNodes = [];
+  let navAdjacency = [];
+  let poiBuckets = { home: [], farm: [], work: [], plaza: [], market: [], mosque: [], civic: [], alley: [] };
+  let lastBuildingsSig = "";
+  let lastGraphCheckMs = 0;
+  let simDayHour = 8.5;
+  let cachedRealDayNight = false;
+  let lastSettingsCheckMs = 0;
+
+  function getSavedBuildingsSafe() {
+    if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings();
     try {
       const list = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
-      return Array.isArray(list) && list.some(b => b.type === "central_plaza");
-    } catch (e) {
-      return false;
-    }
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
   }
 
-  // محاسبه مختصات Z و زاویه حرکت هوشمند برای دور زدن میدان مرکزی
+  function checkHasCentralPlaza() {
+    return getSavedBuildingsSafe().some(b => b.type === "central_plaza");
+  }
+
+  function isRealDayNightOn() {
+    const now = performance.now();
+    if (now - lastSettingsCheckMs < 2500) return cachedRealDayNight;
+    lastSettingsCheckMs = now;
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      cachedRealDayNight = Boolean(s && s.realDayNight);
+    } catch (e) { cachedRealDayNight = false; }
+    return cachedRealDayNight;
+  }
+
+  function getCurrentHour(dt) {
+    if (isRealDayNightOn()) {
+      const d = new Date();
+      return d.getHours() + d.getMinutes() / 60;
+    }
+    simDayHour = (simDayHour + dt / 24) % 24;
+    return simDayHour;
+  }
+
+  function getDayPhase(hour) {
+    if (hour >= 6 && hour < 11) return "morning";
+    if (hour >= 11 && hour < 17) return "midday";
+    if (hour >= 17 && hour < 21) return "evening";
+    return "night";
+  }
+
   function getSmartRoadTransform(x, baseZ, dir) {
     const baseYaw = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    if (!cachedHasPlaza || Math.abs(x) >= DETOUR_START_X) {
-      return { z: baseZ, yaw: baseYaw };
-    }
-
+    if (!cachedHasPlaza || Math.abs(x) >= DETOUR_START_X) return { z: baseZ, yaw: baseYaw };
     const sideSign = baseZ < 0 ? -1 : 1;
     const laneOffset = Math.max(-34, Math.min(34, (Math.abs(baseZ) - 54) * 0.65));
     const targetR = PLAZA_MID_R + laneOffset;
-
     const getZAt = (px) => {
       const ax = Math.abs(px);
       if (ax >= DETOUR_START_X) return baseZ;
-      if (ax <= targetR * 0.98) {
-        return sideSign * Math.sqrt(Math.max(1, targetR * targetR - ax * ax));
-      }
+      if (ax <= targetR * 0.98) return sideSign * Math.sqrt(Math.max(1, targetR * targetR - ax * ax));
       const t = (DETOUR_START_X - ax) / Math.max(1, DETOUR_START_X - targetR * 0.98);
       const smooth = t * t * (3 - 2 * t);
       const arcEdgeZ = sideSign * Math.sqrt(Math.max(1, targetR * targetR - (targetR * 0.98) * (targetR * 0.98)));
       return baseZ + (arcEdgeZ - baseZ) * smooth;
     };
-
-    const zNow = getZAt(x);
-    const zNext = getZAt(x + dir * 10);
-    const yaw = Math.atan2(dir * 10, zNext - zNow);
-    return { z: zNow, yaw };
+    const zNow = getZAt(x), zNext = getZAt(x + dir * 10);
+    return { z: zNow, yaw: Math.atan2(dir * 10, zNext - zNow) };
   }
 
   function lpMat(THREE, colorHex, opts = {}) {
@@ -75,10 +113,7 @@ window.ABADINO_CITIZENS = (() => {
     shape.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
     shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth, bevelEnabled: true, bevelThickness: bevelThick, bevelSize, bevelSegments: 1
-    });
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevelThick, bevelSize, bevelSegments: 1 });
     geo.translate(0, 0, -depth * 0.5);
     geo.rotateY(-Math.PI * 0.5);
     geo.computeVertexNormals();
@@ -87,7 +122,6 @@ window.ABADINO_CITIZENS = (() => {
 
   function initSharedAssets(THREE) {
     if (shared) return shared;
-
     const tunicMats = ["#d8c39c", "#2a5c63", "#94362e", "#c48f35", "#384b73", "#456944", "#784434"].map(c => lpMat(THREE, c, { roughness: 0.88 }));
     const turbanMats = ["#e7dcc5", "#f2ead7", "#d9c298", "#1f5c63", "#9e3428"].map(c => lpMat(THREE, c, { roughness: 0.88 }));
     const skinPairs = [
@@ -95,7 +129,6 @@ window.ABADINO_CITIZENS = (() => {
       { main: lpMat(THREE, "#c98d69", { roughness: 0.82 }), light: lpMat(THREE, "#e2a782", { roughness: 0.82 }) },
       { main: lpMat(THREE, "#a96e4d", { roughness: 0.82 }), light: lpMat(THREE, "#c48764", { roughness: 0.82 }) }
     ];
-
     const vestMat = lpMat(THREE, "#765039", { roughness: 0.88 });
     const guardVestMat = lpMat(THREE, "#374151", { roughness: 0.55, metalness: 0.5 });
     const trimMat = lpMat(THREE, "#b58a54", { roughness: 0.85 });
@@ -107,7 +140,6 @@ window.ABADINO_CITIZENS = (() => {
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x211b18 });
     const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf4eadb });
     const shadowMat = new THREE.MeshBasicMaterial({ color: 0x30251d, transparent: true, opacity: 0.18, depthWrite: false });
-
     const leatherMat = lpMat(THREE, 0x5c371c, { roughness: 0.85 });
     const woodMat = lpMat(THREE, 0x784e2a, { roughness: 0.92 });
     const darkWoodMat = lpMat(THREE, 0x4f3219, { roughness: 0.94 });
@@ -181,7 +213,6 @@ window.ABADINO_CITIZENS = (() => {
         swordGuard: new THREE.BoxGeometry(0.10, 0.10, 0.50),
         shield: new THREE.CylinderGeometry(0.68, 0.68, 0.10, 8),
         staff: new THREE.CylinderGeometry(0.05, 0.06, 3.8, 5),
-
         horseRumpGeo, horseMidBackGeo, horseChestGeo, horseNeckLowerGeo, horseNeckUpperGeo,
         horseManeUpperGeo, horseManeLowerGeo, horseSkullGeo, horseMuzzleGeo, horseTailTopGeo, horseTailTipGeo,
         horseThigh: new THREE.CylinderGeometry(0.13, 0.072, 0.34, 5),
@@ -190,7 +221,6 @@ window.ABADINO_CITIZENS = (() => {
         horseSock: new THREE.CylinderGeometry(0.052, 0.068, 0.15, 5),
         horseHoof: new THREE.CylinderGeometry(0.066, 0.088, 0.10, 5),
         horseEar: new THREE.ConeGeometry(0.045, 0.22, 4),
-
         camelRumpGeo, camelMidGeo, camelChestGeo, camelHumpGeo, camelNeckLowerGeo, camelNeckUpperGeo,
         camelSkullGeo, camelMuzzleGeo, camelTailTopGeo, camelTailTipGeo,
         camelThigh: new THREE.CylinderGeometry(0.125, 0.075, 0.42, 5),
@@ -198,7 +228,6 @@ window.ABADINO_CITIZENS = (() => {
         camelCannon: new THREE.CylinderGeometry(0.052, 0.044, 0.36, 5),
         camelHoof: new THREE.CylinderGeometry(0.075, 0.125, 0.10, 5),
         camelEar: new THREE.ConeGeometry(0.04, 0.16, 4),
-
         cartBed: new THREE.BoxGeometry(8.8, 0.65, 14.2),
         cartSideRail: new THREE.BoxGeometry(0.42, 2.2, 14.2),
         cartFrontRail: new THREE.BoxGeometry(8.8, 2.2, 0.42),
@@ -485,13 +514,11 @@ window.ABADINO_CITIZENS = (() => {
     const laneZ = dir < 0 ? -52 : 52;
     const units = [];
     let offsetAlongPath = 0;
-
     const addUnit = (unitObj, sideOffset = 0, gap = 30) => {
       rootGroup.add(unitObj.mesh);
       units.push({ obj: unitObj, sideOffset, offsetAlongPath, phase: Math.random() * 10 });
       offsetAlongPath -= gap;
     };
-
     addUnit(createDetailedHorseWithRider(THREE, true, true), 0, 30);
     const camelCount = size === "large" ? 4 : 2;
     for (let i = 0; i < camelCount; i++) addUnit(createDetailedCamel(THREE, i % 2 === 0, true), i % 2 === 0 ? -8 : 8, 34);
@@ -500,7 +527,6 @@ window.ABADINO_CITIZENS = (() => {
     addUnit(createDetailedHuman(THREE, "merchant"), 12, 20);
     addUnit(createDetailedHuman(THREE, "guard"), -12, 22);
     if (size === "large") addUnit(createDetailedHorseWithRider(THREE, true, false), 10, 30);
-
     caravans.push({ units, x: startX, laneZ, dir, speed: size === "large" ? 16 : 20 });
   }
 
@@ -511,7 +537,6 @@ window.ABADINO_CITIZENS = (() => {
     const baseSpeed = isMounted ? (20 + Math.random() * 6) : (12 + Math.random() * 4);
     const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
     const baseZ = (dir < 0 ? -84 : 84) + (Math.random() - 0.5) * 12;
-
     for (let i = 0; i < count; i++) {
       let entity, kind = "human";
       if (isMounted) {
@@ -528,6 +553,435 @@ window.ABADINO_CITIZENS = (() => {
     }
   }
 
+  /* =========================================================
+     بخش ۲: سیستم هوشمند رفت‌وآمد و زندگی روزمره اهالی در کوچه‌ها و مزارع
+     ========================================================= */
+  function boxesTouchCoords(ax, az, ahw, ahd, bx, bz, bhw, bhd, tol = 16) {
+    return Math.abs(ax - bx) <= (ahw + bhw + tol) && Math.abs(az - bz) <= (ahd + bhd + tol);
+  }
+
+  function rebuildNavGraph() {
+    const list = getSavedBuildingsSafe();
+    const now = Date.now();
+    const readyList = list.filter(b => !(b.workMode === "build" && b.buildEndAt && b.buildEndAt > now));
+
+    navNodes = [];
+    navAdjacency = [];
+    poiBuckets = { home: [], farm: [], work: [], plaza: [], market: [], mosque: [], civic: [], alley: [] };
+    if (!readyList.length) return;
+
+    const addNode = (x, z, hw, hd, kind = "road") => {
+      const idx = navNodes.length;
+      navNodes.push({ id: idx, x, z, hw, hd, kind });
+      navAdjacency.push([]);
+      return idx;
+    };
+    const connectNodes = (a, b) => {
+      if (a === b || a < 0 || b < 0) return;
+      if (!navAdjacency[a].includes(b)) navAdjacency[a].push(b);
+      if (!navAdjacency[b].includes(a)) navAdjacency[b].push(a);
+    };
+
+    const hasPlaza = readyList.some(b => b.type === "central_plaza");
+    const roadTypes = new Set(["road_small", "road_big", "farm_road", "qanat_outlet", "qanat_channel"]);
+    const roadNodes = [];
+    let minBuiltX = -900, maxBuiltX = 900;
+
+    for (const b of readyList) {
+      if (b.x < minBuiltX) minBuiltX = b.x;
+      if (b.x > maxBuiltX) maxBuiltX = b.x;
+      if (!roadTypes.has(b.type)) continue;
+      const hw = ((b.tilesW || 1) * GRID_SIZE) * 0.5;
+      const hd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+      const idx = addNode(b.x, b.z, hw, hd, b.type === "farm_road" ? "farm_road" : "road");
+      roadNodes.push(idx);
+      if (b.type !== "qanat_channel") poiBuckets.alley.push(idx);
+    }
+
+    const spanMin = Math.max(-42000, Math.floor((minBuiltX - 650) / 216) * 216);
+    const spanMax = Math.min(42000, Math.ceil((maxBuiltX + 650) / 216) * 216);
+    const mainWest = [], mainEast = [];
+    for (let mx = spanMin; mx <= spanMax; mx += 216) {
+      if (hasPlaza && Math.abs(mx) < PLAZA_OUTER_R - 40) continue;
+      const idx = addNode(mx, 0, 108, MAIN_ROAD_HALF_W, "main_road");
+      if (mx < 0) mainWest.push(idx); else mainEast.push(idx);
+      poiBuckets.alley.push(idx);
+    }
+    for (let i = 1; i < mainWest.length; i++) connectNodes(mainWest[i - 1], mainWest[i]);
+    for (let i = 1; i < mainEast.length; i++) connectNodes(mainEast[i - 1], mainEast[i]);
+    if (!hasPlaza && mainWest.length && mainEast.length) connectNodes(mainWest[mainWest.length - 1], mainEast[0]);
+
+    const ringNodes = [];
+    if (hasPlaza) {
+      const RING_COUNT = 16;
+      for (let i = 0; i < RING_COUNT; i++) {
+        const ang = (i / RING_COUNT) * Math.PI * 2;
+        ringNodes.push(addNode(Math.cos(ang) * PLAZA_MID_R, Math.sin(ang) * PLAZA_MID_R, 82, 82, "plaza_ring"));
+      }
+      for (let i = 0; i < RING_COUNT; i++) connectNodes(ringNodes[i], ringNodes[(i + 1) % RING_COUNT]);
+      if (mainEast.length) connectNodes(mainEast[0], ringNodes[0]);
+      if (mainWest.length) connectNodes(mainWest[mainWest.length - 1], ringNodes[RING_COUNT / 2]);
+
+      const innerNodes = [];
+      [0, 4, 8, 12].forEach(ringIdx => {
+        const ang = (ringIdx / RING_COUNT) * Math.PI * 2;
+        const gateNode = addNode(Math.cos(ang) * 440, Math.sin(ang) * 440, 42, 42, "plaza_inner");
+        const hubNode = addNode(Math.cos(ang) * 235, Math.sin(ang) * 235, 55, 55, "plaza_hub");
+        connectNodes(ringNodes[ringIdx], gateNode);
+        connectNodes(gateNode, hubNode);
+        innerNodes.push(hubNode);
+        poiBuckets.plaza.push(hubNode);
+      });
+      for (let i = 0; i < innerNodes.length; i++) connectNodes(innerNodes[i], innerNodes[(i + 1) % innerNodes.length]);
+    }
+
+    for (let i = 0; i < roadNodes.length; i++) {
+      const nA = navNodes[roadNodes[i]];
+      for (let j = i + 1; j < roadNodes.length; j++) {
+        const nB = navNodes[roadNodes[j]];
+        if (boxesTouchCoords(nA.x, nA.z, nA.hw, nA.hd, nB.x, nB.z, nB.hw, nB.hd, 14)) connectNodes(nA.id, nB.id);
+      }
+      if (Math.abs(nA.z) - nA.hd <= MAIN_ROAD_HALF_W + 24) {
+        let bestMain = -1, bestD = 280;
+        for (const mIdx of mainWest.concat(mainEast)) {
+          const d = Math.hypot(nA.x - navNodes[mIdx].x, nA.z - navNodes[mIdx].z);
+          if (d < bestD) { bestD = d; bestMain = mIdx; }
+        }
+        if (bestMain >= 0) connectNodes(nA.id, bestMain);
+      }
+      if (hasPlaza && ringNodes.length && Math.hypot(nA.x, nA.z) - Math.max(nA.hw, nA.hd) <= PLAZA_OUTER_R + 36) {
+        let bestRing = -1, bestD = 260;
+        for (const rIdx of ringNodes) {
+          const d = Math.hypot(nA.x - navNodes[rIdx].x, nA.z - navNodes[rIdx].z);
+          if (d < bestD) { bestD = d; bestRing = rIdx; }
+        }
+        if (bestRing >= 0) connectNodes(nA.id, bestRing);
+      }
+    }
+
+    const findNearestNavNode = (px, pz, maxDist = 360) => {
+      let best = -1, bestD = maxDist;
+      for (let i = 0; i < navNodes.length; i++) {
+        const n = navNodes[i];
+        if (n.kind === "plaza_inner" || n.kind === "plaza_hub") continue;
+        const d = Math.hypot(px - n.x, pz - n.z) - Math.max(n.hw, n.hd) * 0.55;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      return best;
+    };
+
+    for (const b of readyList) {
+      if (roadTypes.has(b.type) || b.type === "central_plaza") continue;
+      const hw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, hd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
+      const probes = [[b.x, b.z + hd + 18], [b.x, b.z - hd - 18], [b.x + hw + 18, b.z], [b.x - hw - 18, b.z]];
+      let bestNode = -1, bestDist = 140;
+      for (const [px, pz] of probes) {
+        const cand = findNearestNavNode(px, pz, bestDist);
+        if (cand >= 0) {
+          const d = Math.hypot(px - navNodes[cand].x, pz - navNodes[cand].z);
+          if (d < bestDist) { bestDist = d; bestNode = cand; }
+        }
+      }
+      if (bestNode < 0 && b.type === "farm") bestNode = findNearestNavNode(b.x, b.z, Math.max(hw, hd) + 220);
+      if (bestNode < 0) continue;
+
+      if (b.type === "house" || b.type === "noble_house") poiBuckets.home.push(bestNode);
+      else if (b.type === "farm") poiBuckets.farm.push(bestNode);
+      else if (b.type === "threshing_floor" || b.type === "qanat_mother_well") poiBuckets.work.push(bestNode);
+      else if (b.type === "warehouse" || b.type === "ab_anbar" || b.type === "water_well" || b.type === "windcatcher") poiBuckets.market.push(bestNode);
+      else if (b.type === "small_plaza") poiBuckets.plaza.push(bestNode);
+      else if (b.type === "mosque") poiBuckets.mosque.push(bestNode);
+      else if (b.type === "darol_hokomeh") poiBuckets.civic.push(bestNode);
+    }
+  }
+
+  function findGraphPath(startIdx, endIdx) {
+    if (startIdx < 0 || endIdx < 0 || startIdx >= navNodes.length || endIdx >= navNodes.length) return null;
+    if (startIdx === endIdx) return [startIdx];
+    const visited = new Uint8Array(navNodes.length);
+    const parent = new Int32Array(navNodes.length).fill(-1);
+    const queue = [startIdx];
+    visited[startIdx] = 1;
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      const neighbors = navAdjacency[cur];
+      for (let i = 0; i < neighbors.length; i++) {
+        const nxt = neighbors[i];
+        if (visited[nxt]) continue;
+        visited[nxt] = 1;
+        parent[nxt] = cur;
+        if (nxt === endIdx) {
+          const path = [];
+          let p = endIdx;
+          while (p !== -1) { path.push(p); p = parent[p]; }
+          path.reverse();
+          return path;
+        }
+        queue.push(nxt);
+      }
+    }
+    return null;
+  }
+
+  function pickRandomFrom(arr) {
+    return (arr && arr.length) ? arr[Math.floor(Math.random() * arr.length)] : -1;
+  }
+
+  function chooseDestinationForResident(cit, phase) {
+    const r = Math.random();
+    let bucketKey = "alley";
+    if (phase === "night") {
+      if (poiBuckets.home.length && r < 0.72) bucketKey = "home";
+      else if (poiBuckets.plaza.length && r < 0.88) bucketKey = "plaza";
+    } else if (phase === "morning") {
+      if (cit.role === "worker" && poiBuckets.farm.length && r < 0.62) bucketKey = "farm";
+      else if (poiBuckets.work.length && r < 0.34) bucketKey = "work";
+      else if (poiBuckets.farm.length && r < 0.56) bucketKey = "farm";
+      else if (poiBuckets.market.length && r < 0.76) bucketKey = "market";
+      else if (poiBuckets.plaza.length && r < 0.90) bucketKey = "plaza";
+    } else if (phase === "midday") {
+      if (poiBuckets.plaza.length && r < 0.38) bucketKey = "plaza";
+      else if (poiBuckets.market.length && r < 0.60) bucketKey = "market";
+      else if (poiBuckets.civic.length && r < 0.72) bucketKey = "civic";
+      else if (poiBuckets.mosque.length && r < 0.82) bucketKey = "mosque";
+      else if (poiBuckets.farm.length && r < 0.92) bucketKey = "farm";
+    } else {
+      if (poiBuckets.plaza.length && r < 0.36) bucketKey = "plaza";
+      else if (poiBuckets.mosque.length && r < 0.54) bucketKey = "mosque";
+      else if (poiBuckets.home.length && r < 0.84) bucketKey = "home";
+    }
+    let targetIdx = pickRandomFrom(poiBuckets[bucketKey]);
+    if (targetIdx < 0) targetIdx = pickRandomFrom(poiBuckets.plaza);
+    if (targetIdx < 0) targetIdx = pickRandomFrom(poiBuckets.alley);
+    if (targetIdx < 0 && navNodes.length) targetIdx = Math.floor(Math.random() * navNodes.length);
+    return { nodeIdx: targetIdx, intent: bucketKey };
+  }
+
+  function calculateDesiredResidentCount() {
+    const list = getSavedBuildingsSafe();
+    if (!list.length) return 0;
+    let housesPop = 0, hubs = 0, farms = 0;
+    const now = Date.now();
+    for (const b of list) {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
+      if (b.type === "house") housesPop += 3 + (b.level || 1);
+      else if (b.type === "noble_house") housesPop += 5 + (b.level || 1) * 2;
+      else if (b.type === "central_plaza" || b.type === "darol_hokomeh" || b.type === "mosque") hubs += 2;
+      else if (b.type === "farm" || b.type === "threshing_floor") farms += 2;
+    }
+    const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
+    return Math.min(MAX_RESIDENTS, Math.max(hubs > 0 ? 3 : 0, Math.round(housesPop * 0.4 + hubs + farms * 0.5 + hired * 0.7)));
+  }
+
+  function syncResidentPool(phase) {
+    if (!threeRef || !residentsGroup) return;
+    if (!navNodes.length) {
+      for (const c of residents) c.entity.mesh.visible = false;
+      activeResidentsCount = 0;
+      return;
+    }
+    const totalTarget = calculateDesiredResidentCount();
+    const desiredVisible = phase === "night" ? Math.max(2, Math.round(totalTarget * 0.28)) : totalTarget;
+
+    while (residents.length < totalTarget) {
+      const idx = residents.length;
+      const role = idx % 3 === 0 ? "worker" : (idx % 5 === 0 ? "guard" : "merchant");
+      const entity = createDetailedHuman(threeRef, role);
+      residentsGroup.add(entity.mesh);
+
+      const hPick = pickRandomFrom(poiBuckets.home);
+      const pPick = pickRandomFrom(poiBuckets.plaza);
+      const startNodeIdx = hPick >= 0 ? hPick : (pPick >= 0 ? pPick : (idx % navNodes.length));
+      const startNode = navNodes[startNodeIdx] || { x: 0, z: 0 };
+
+      const cit = {
+        id: idx, role, entity,
+        x: startNode.x + (Math.random() - 0.5) * 16,
+        z: startNode.z + (Math.random() - 0.5) * 16,
+        rotY: Math.random() * Math.PI * 2,
+        currentNodeIdx: startNodeIdx,
+        path: [], pathStep: 0, intent: "alley", state: "idle",
+        stateTimer: 0.6 + Math.random() * 2.5,
+        speed: 14 + Math.random() * 7,
+        laneOffset: (Math.random() - 0.5) * 18,
+        walkPhase: Math.random() * Math.PI * 2,
+        companionIdx: (idx > 0 && idx % 5 === 0) ? (idx - 1) : -1,
+        chatPartnerIdx: -1
+      };
+      entity.mesh.position.set(cit.x, terrainHeightFn(cit.x, cit.z) + ROAD_SURFACE_Y, cit.z);
+      residents.push(cit);
+    }
+
+    activeResidentsCount = desiredVisible;
+    for (let i = 0; i < residents.length; i++) {
+      const c = residents[i];
+      if (i >= activeResidentsCount) {
+        c.entity.mesh.visible = false;
+        c.state = "inside_home";
+      } else if (c.state === "inside_home") {
+        c.state = "idle";
+        c.stateTimer = 0.5 + Math.random() * 1.5;
+        c.entity.mesh.visible = true;
+      }
+    }
+  }
+
+  function assignNewResidentTask(cit, phase) {
+    if (!navNodes.length) return;
+    if (cit.currentNodeIdx < 0 || cit.currentNodeIdx >= navNodes.length) {
+      cit.currentNodeIdx = Math.floor(Math.random() * navNodes.length);
+      cit.x = navNodes[cit.currentNodeIdx].x;
+      cit.z = navNodes[cit.currentNodeIdx].z;
+    }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const pick = chooseDestinationForResident(cit, phase);
+      if (pick.nodeIdx < 0 || pick.nodeIdx === cit.currentNodeIdx) continue;
+      const path = findGraphPath(cit.currentNodeIdx, pick.nodeIdx);
+      if (path && path.length >= 2) {
+        cit.path = path; cit.pathStep = 1; cit.intent = pick.intent; cit.state = "walking"; cit.chatPartnerIdx = -1;
+        return;
+      }
+    }
+    const neighbors = navAdjacency[cit.currentNodeIdx];
+    if (neighbors && neighbors.length) {
+      cit.path = [cit.currentNodeIdx, neighbors[Math.floor(Math.random() * neighbors.length)]];
+      cit.pathStep = 1; cit.intent = "alley"; cit.state = "walking";
+      return;
+    }
+    cit.state = "idle"; cit.stateTimer = 2.5 + Math.random() * 3.0;
+  }
+
+  function checkAndRefreshGraphIfNeeded() {
+    const now = performance.now();
+    if (now - lastGraphCheckMs < 1800) return;
+    lastGraphCheckMs = now;
+    const list = getSavedBuildingsSafe();
+    const sig = list.length + ":" + list.map(b => `${b.id}_${b.type}_${b.x}_${b.z}_${b.buildEndAt ? 1 : 0}`).join("|");
+    if (sig !== lastBuildingsSig) {
+      lastBuildingsSig = sig;
+      try { rebuildNavGraph(); } catch (e) {}
+      for (const c of residents) {
+        if (c.currentNodeIdx >= navNodes.length) {
+          c.currentNodeIdx = navNodes.length ? (c.id % navNodes.length) : -1;
+          c.path = []; c.state = "idle"; c.stateTimer = 0.5;
+        }
+      }
+    }
+  }
+
+  function refreshNetwork() {
+    lastBuildingsSig = "";
+    lastGraphCheckMs = 0;
+    checkAndRefreshGraphIfNeeded();
+  }
+
+  function updateVillageResidents(dt, nowSec, camDist) {
+    if (!residentsGroup || !threeRef) return;
+    if (camDist > 11000) {
+      if (residentsGroup.visible) residentsGroup.visible = false;
+      return;
+    }
+    if (!residentsGroup.visible) residentsGroup.visible = true;
+
+    checkAndRefreshGraphIfNeeded();
+    const phase = getDayPhase(getCurrentHour(dt));
+    syncResidentPool(phase);
+    if (!navNodes.length || activeResidentsCount <= 0) return;
+
+    for (let i = 0; i < activeResidentsCount; i++) {
+      const c = residents[i];
+      if (!c) continue;
+      c.entity.mesh.visible = true;
+
+      if (c.companionIdx >= 0 && c.companionIdx < activeResidentsCount) {
+        const leader = residents[c.companionIdx];
+        if (leader && leader.state === "walking" && Math.hypot(leader.x - c.x, leader.z - c.z) < 200) {
+          const sideAng = leader.rotY + Math.PI * 0.5;
+          const tx = leader.x + Math.cos(sideAng) * 11 - Math.sin(leader.rotY) * 6;
+          const tz = leader.z + Math.sin(sideAng) * 11 - Math.cos(leader.rotY) * 6;
+          const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+          if (d > 4) {
+            const step = Math.min(d, (leader.speed * 1.08) * dt);
+            c.x += (dx / d) * step; c.z += (dz / d) * step;
+            c.rotY = Math.atan2(dx, dz);
+            c.walkPhase += dt * 7.5;
+            animateHumanWalk(c.entity, c.walkPhase);
+            c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
+            c.entity.mesh.rotation.y = c.rotY;
+            c.currentNodeIdx = leader.currentNodeIdx;
+            continue;
+          }
+        }
+      }
+
+      if (c.state === "walking") {
+        const targetNodeIdx = c.path[c.pathStep];
+        const targetNode = navNodes[targetNodeIdx];
+        if (!targetNode) { c.state = "idle"; c.stateTimer = 1.0; continue; }
+        const prevNode = navNodes[c.path[c.pathStep - 1]] || targetNode;
+        const dirX = targetNode.x - prevNode.x, dirZ = targetNode.z - prevNode.z;
+        const dirLen = Math.hypot(dirX, dirZ) || 1;
+        const effOffset = (targetNode.kind === "road" || targetNode.kind === "farm_road") ? c.laneOffset * 0.45 : c.laneOffset;
+        const destX = targetNode.x + (-dirZ / dirLen) * effOffset;
+        const destZ = targetNode.z + (dirX / dirLen) * effOffset;
+        const dx = destX - c.x, dz = destZ - c.z, dist = Math.hypot(dx, dz);
+
+        if (dist <= 6.5) {
+          c.currentNodeIdx = targetNodeIdx;
+          c.pathStep++;
+          if (c.pathStep >= c.path.length) {
+            c.path = [];
+            c.entity.leftLeg.rotation.x = 0; c.entity.rightLeg.rotation.x = 0;
+            c.entity.leftArm.rotation.x = 0; c.entity.rightArm.rotation.x = 0;
+            if (c.intent === "plaza") {
+              let partner = -1;
+              for (let j = 0; j < activeResidentsCount; j++) {
+                if (j === i) continue;
+                const other = residents[j];
+                if (other && (other.state === "idle" || other.state === "chatting") && Math.hypot(other.x - c.x, other.z - c.z) < 42) { partner = j; break; }
+              }
+              c.state = partner >= 0 ? "chatting" : "idle";
+              c.chatPartnerIdx = partner;
+              c.stateTimer = 3.5 + Math.random() * 4.5;
+            } else if (c.intent === "farm" || c.intent === "work") {
+              c.state = "working"; c.stateTimer = 4.5 + Math.random() * 5.0;
+            } else {
+              c.state = "idle"; c.stateTimer = 1.8 + Math.random() * 3.5;
+            }
+          }
+        } else {
+          const step = Math.min(dist, c.speed * dt);
+          c.x += (dx / dist) * step; c.z += (dz / dist) * step;
+          const desiredYaw = Math.atan2(dx, dz);
+          let diff = desiredYaw - c.rotY;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          c.rotY += diff * Math.min(1, dt * 10);
+          c.walkPhase += dt * (c.speed * 0.48);
+          animateHumanWalk(c.entity, c.walkPhase);
+        }
+      } else if (c.state === "chatting") {
+        c.stateTimer -= dt;
+        const partner = c.chatPartnerIdx >= 0 ? residents[c.chatPartnerIdx] : null;
+        if (partner) c.rotY = Math.atan2(partner.x - c.x, partner.z - c.z);
+        c.entity.rightArm.rotation.x = -0.3 + Math.sin(nowSec * 4.2 + c.id) * 0.25;
+        if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
+      } else if (c.state === "working") {
+        c.stateTimer -= dt;
+        c.entity.rightArm.rotation.x = -0.45 + Math.sin(nowSec * 5.5 + c.id) * 0.45;
+        c.entity.leftArm.rotation.x = -0.45 - Math.sin(nowSec * 5.5 + c.id) * 0.35;
+        if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
+      } else {
+        c.stateTimer -= dt;
+        if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
+      }
+
+      c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
+      c.entity.mesh.rotation.y = c.rotY;
+    }
+  }
+
   function buildAll(THREE, opts = {}) {
     threeRef = THREE;
     const { scene, getTerrainHeight } = opts;
@@ -535,10 +989,14 @@ window.ABADINO_CITIZENS = (() => {
     cachedHasPlaza = checkHasCentralPlaza();
 
     if (rootGroup && scene) scene.remove(rootGroup);
+    if (residentsGroup && scene) scene.remove(residentsGroup);
     rootGroup = new THREE.Group();
-    scene.add(rootGroup);
+    residentsGroup = new THREE.Group();
+    scene.add(rootGroup, residentsGroup);
     caravans = [];
     roadWalkers = [];
+    residents = [];
+    activeResidentsCount = 0;
 
     spawnCaravan(THREE, -2400, 1, "large");
     spawnCaravan(THREE, 2400, -1, "large");
@@ -548,84 +1006,80 @@ window.ABADINO_CITIZENS = (() => {
 
     for (let k = 0; k < 24; k++) spawnRoadWalkers(THREE, (Math.random() - 0.5) * 76000);
     walkerSpawnTimer = 1.8;
+
+    refreshNetwork();
   }
 
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup || !threeRef) return;
     const { camDist = 5000 } = opts;
     rootGroup.visible = camDist < 85000;
-    if (!rootGroup.visible) return;
-
-    plazaCheckTimer -= dt;
-    if (plazaCheckTimer <= 0) {
-      cachedHasPlaza = checkHasCentralPlaza();
-      plazaCheckTimer = 1.5;
-    }
-
-    spawnTimer -= dt;
-    if (spawnTimer <= 0 && caravans.length < 6) {
-      const dir = Math.random() > 0.5 ? 1 : -1;
-      spawnCaravan(threeRef, dir > 0 ? -48000 : 48000, dir, Math.random() > 0.45 ? "large" : "small");
-      spawnTimer = 24 + Math.random() * 16;
-    }
-
-    walkerSpawnTimer -= dt;
-    if (walkerSpawnTimer <= 0 && roadWalkers.length < 44) {
-      spawnRoadWalkers(threeRef, null);
-      walkerSpawnTimer = 1.6 + Math.random() * 1.8;
-    }
-
-    for (let i = caravans.length - 1; i >= 0; i--) {
-      const cv = caravans[i];
-      cv.x += cv.dir * cv.speed * dt;
-
-      if (Math.abs(cv.x) > 52000) {
-        cv.units.forEach(u => rootGroup.remove(u.obj.mesh));
-        caravans.splice(i, 1);
-        continue;
+    if (rootGroup.visible) {
+      plazaCheckTimer -= dt;
+      if (plazaCheckTimer <= 0) {
+        cachedHasPlaza = checkHasCentralPlaza();
+        plazaCheckTimer = 1.5;
       }
 
-      const stepFreq = cv.speed * 0.36;
-      for (let u = 0; u < cv.units.length; u++) {
-        const item = cv.units[u];
-        const obj = item.obj;
-        const t = nowSec * stepFreq + item.phase;
-        const unitX = cv.x + cv.dir * item.offsetAlongPath;
-        const tr = getSmartRoadTransform(unitX, cv.laneZ + item.sideOffset, cv.dir);
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && caravans.length < 6) {
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        spawnCaravan(threeRef, dir > 0 ? -48000 : 48000, dir, Math.random() > 0.45 ? "large" : "small");
+        spawnTimer = 24 + Math.random() * 16;
+      }
 
-        obj.mesh.position.set(unitX, terrainHeightFn(unitX, tr.z) + ROAD_SURFACE_Y, tr.z);
-        obj.mesh.rotation.y = tr.yaw;
+      walkerSpawnTimer -= dt;
+      if (walkerSpawnTimer <= 0 && roadWalkers.length < 44) {
+        spawnRoadWalkers(threeRef, null);
+        walkerSpawnTimer = 1.6 + Math.random() * 1.8;
+      }
 
-        if (obj.type === "horse" || obj.type === "camel") animateJointedAnimal(obj, t);
-        else if (obj.type === "cart") {
-          if (obj.wheels) for (let w = 0; w < obj.wheels.length; w++) obj.wheels[w].rotation.x += (cv.speed * dt) / 3.2;
-          if (obj.worker) animateHumanWalk(obj.worker, t * 1.15);
-        } else if (obj.leftLeg && obj.rightLeg) {
-          animateHumanWalk(obj, t * 1.15);
+      for (let i = caravans.length - 1; i >= 0; i--) {
+        const cv = caravans[i];
+        cv.x += cv.dir * cv.speed * dt;
+        if (Math.abs(cv.x) > 52000) {
+          cv.units.forEach(u => rootGroup.remove(u.obj.mesh));
+          caravans.splice(i, 1);
+          continue;
+        }
+        const stepFreq = cv.speed * 0.36;
+        for (let u = 0; u < cv.units.length; u++) {
+          const item = cv.units[u], obj = item.obj;
+          const t = nowSec * stepFreq + item.phase;
+          const unitX = cv.x + cv.dir * item.offsetAlongPath;
+          const tr = getSmartRoadTransform(unitX, cv.laneZ + item.sideOffset, cv.dir);
+          obj.mesh.position.set(unitX, terrainHeightFn(unitX, tr.z) + ROAD_SURFACE_Y, tr.z);
+          obj.mesh.rotation.y = tr.yaw;
+          if (obj.type === "horse" || obj.type === "camel") animateJointedAnimal(obj, t);
+          else if (obj.type === "cart") {
+            if (obj.wheels) for (let w = 0; w < obj.wheels.length; w++) obj.wheels[w].rotation.x += (cv.speed * dt) / 3.2;
+            if (obj.worker) animateHumanWalk(obj.worker, t * 1.15);
+          } else if (obj.leftLeg && obj.rightLeg) {
+            animateHumanWalk(obj, t * 1.15);
+          }
+        }
+      }
+
+      for (let w = roadWalkers.length - 1; w >= 0; w--) {
+        const rw = roadWalkers[w];
+        rw.x += rw.dir * rw.speed * dt;
+        const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
+        rw.entity.mesh.position.set(rw.x, terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y, tr.z);
+        rw.entity.mesh.rotation.y = tr.yaw;
+        if (rw.kind === "horse" || rw.kind === "camel") animateJointedAnimal(rw.entity, nowSec * (rw.speed * 0.34) + rw.phase);
+        else animateHumanWalk(rw.entity, nowSec * (rw.speed * 0.48) + rw.phase);
+        if (Math.abs(rw.x) > 51500) {
+          rootGroup.remove(rw.entity.mesh);
+          roadWalkers.splice(w, 1);
         }
       }
     }
 
-    for (let w = roadWalkers.length - 1; w >= 0; w--) {
-      const rw = roadWalkers[w];
-      rw.x += rw.dir * rw.speed * dt;
-      const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
-      const gy = terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y;
-      rw.entity.mesh.position.set(rw.x, gy, tr.z);
-      rw.entity.mesh.rotation.y = tr.yaw;
-
-      if (rw.kind === "horse" || rw.kind === "camel") animateJointedAnimal(rw.entity, nowSec * (rw.speed * 0.34) + rw.phase);
-      else animateHumanWalk(rw.entity, nowSec * (rw.speed * 0.48) + rw.phase);
-
-      if (Math.abs(rw.x) > 51500) {
-        rootGroup.remove(rw.entity.mesh);
-        roadWalkers.splice(w, 1);
-      }
-    }
+    try { updateVillageResidents(dt, nowSec, camDist); } catch (e) {}
   }
 
   return {
-    buildAll, update,
+    buildAll, update, refreshNetwork,
     builders: { createDetailedHuman, createDetailedHorseWithRider, createDetailedCamel, createWorkerWithCart }
   };
 })();
