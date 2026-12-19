@@ -1,6 +1,8 @@
 /* =========================================================
-   آبادینو | ماژول مستقل صداها، افق اذان و زوم اختصاصی بناها (village-audio.js)
-   - مدیریت ۱۸ فایل صوتی محیط و بناها بدون تداخل
+   آبادینو | ماژول مستقل صداها، افق اذان و زوم اختصاصی بناها و کاروان‌ها (village-audio.js)
+   - مدیریت فایل‌های صوتی محیط، بناها و کاروان‌های در حال حرکت بدون تداخل
+   - فعال‌سازی صوت اختصاصی کاروانسرا (caravan.mp3)، داروغه‌خانه (darugheh.mp3)، چاپارخانه (horse_chapar.mp3) و مسجد
+   - پخش صوت نزدیک شدن به کاروان‌های در حال حرکت با کول‌داون برای جلوگیری از تکرار مداوم
    - محاسبه نجومی اذان صبح، ظهر و مغرب به افق شهر/استان بازیکن
    - فعال شدن اذان فقط پس از ساخته شدن مسجد در آبادی
    ========================================================= */
@@ -10,6 +12,7 @@ window.ABADINO_AUDIO = (() => {
     zurkhaneh: "zurkhaneh.mp3",
     mosque: "quran.mp3",
     chapar: "horse_chapar.mp3",
+    caravanserai: "caravan.mp3",
     sheep_fold: "sheep_fold.mp3",
     cow_barn: "cow_barn.mp3",
     pigeon_tower: "pigeon_tower.mp3",
@@ -55,6 +58,29 @@ window.ABADINO_AUDIO = (() => {
   let initialized = false;
   let lastRoosterDateKey = "";
   const playedAzanKeys = {};
+  let cachedVolScale = 0.8;
+  let lastVolReadMs = 0;
+
+  // وضعیت پخش فضایی کاروان‌های در حال حرکت
+  let lastCaravanProximityPlayMs = 0;
+  let wasNearMovingCaravan = false;
+  const CARAVAN_PROXIMITY_COOLDOWN_MS = 14000;
+
+  function getSfxScale() {
+    const now = performance.now();
+    if (now - lastVolReadMs < 1200) return cachedVolScale;
+    lastVolReadMs = now;
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      if (s && s.muted) { cachedVolScale = 0; return 0; }
+      const m = s && s.masterVol != null ? Number(s.masterVol) : 85;
+      const fx = s && s.sfxVol != null ? Number(s.sfxVol) : 80;
+      cachedVolScale = Math.max(0, Math.min(1, (m / 100) * (fx / 100)));
+    } catch (e) {
+      cachedVolScale = 0.8;
+    }
+    return cachedVolScale;
+  }
 
   function resolvePlayerLocation(data) {
     if (!data) return;
@@ -151,34 +177,97 @@ window.ABADINO_AUDIO = (() => {
 
   function playThunder() {
     init();
-    if (thunderSoundEl) {
+    const sc = getSfxScale();
+    if (thunderSoundEl && sc > 0.01) {
+      thunderSoundEl.volume = Math.min(1, 0.85 * sc);
       thunderSoundEl.currentTime = 0;
       thunderSoundEl.play().catch(() => {});
     }
   }
 
-  function playCaravan() {
+  function playCaravan(volMultiplier = 1) {
     init();
-    if (caravanSoundEl) {
+    const sc = getSfxScale();
+    if (caravanSoundEl && sc > 0.01) {
+      const mult = Math.max(0.1, Math.min(1.2, Number(volMultiplier) || 1));
+      caravanSoundEl.volume = Math.min(1, 0.78 * sc * mult);
       caravanSoundEl.currentTime = 0;
       caravanSoundEl.play().catch(() => {});
     }
   }
 
+  /**
+   * بررسی نزدیکی دوربین به کاروان‌های در حال حرکت (برای فراخوانی از حلقهٔ صحنه/حیات‌وحش)
+   * @param {Object} opts - { targetX, targetZ, camDist, caravans: [{ x, z }], maxRange, maxZoom }
+   */
+  function updateCaravanProximity(opts = {}) {
+    if (!initialized) return false;
+    const sc = getSfxScale();
+    if (sc <= 0.01 || !caravanSoundEl) {
+      wasNearMovingCaravan = false;
+      return false;
+    }
+
+    const {
+      targetX = 0,
+      targetZ = 0,
+      camDist = 999999,
+      caravans = [],
+      maxRange = 520,
+      maxZoom = 1850
+    } = opts;
+
+    if (!Array.isArray(caravans) || caravans.length === 0 || camDist > maxZoom) {
+      wasNearMovingCaravan = false;
+      return false;
+    }
+
+    let bestDist = Infinity;
+    for (let i = 0; i < caravans.length; i++) {
+      const c = caravans[i];
+      if (!c || typeof c.x !== "number" || typeof c.z !== "number") continue;
+      const d = Math.hypot(targetX - c.x, targetZ - c.z);
+      if (d < bestDist) bestDist = d;
+    }
+
+    const isNear = bestDist <= maxRange;
+    if (!isNear) {
+      wasNearMovingCaravan = false;
+      return false;
+    }
+
+    const nowMs = Date.now();
+    const stillPlaying = !caravanSoundEl.paused && !caravanSoundEl.ended;
+    const cooldownPassed = (nowMs - lastCaravanProximityPlayMs) >= CARAVAN_PROXIMITY_COOLDOWN_MS;
+
+    if (!stillPlaying && (!wasNearMovingCaravan || cooldownPassed)) {
+      const df = Math.max(0.25, 1 - bestDist / Math.max(1, maxRange));
+      const zf = Math.max(0.35, 1 - camDist / Math.max(1, maxZoom));
+      caravanSoundEl.volume = Math.min(1, 0.8 * sc * df * zf);
+      caravanSoundEl.currentTime = 0;
+      caravanSoundEl.play().catch(() => {});
+      lastCaravanProximityPlayMs = nowMs;
+    }
+
+    wasNearMovingCaravan = true;
+    return true;
+  }
+
   function updateScheduledEvents(now, hasMosque) {
     if (!initialized) return;
+    const sc = getSfxScale();
+    if (sc <= 0.01) return;
     const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 
-    // صدای نرم قوقولی در ساعت ۶ صبح
     if (now.getHours() === 6 && now.getMinutes() <= 5 && lastRoosterDateKey !== dateKey) {
       lastRoosterDateKey = dateKey;
       if (roosterSoundEl) {
+        roosterSoundEl.volume = Math.min(1, 0.45 * sc);
         roosterSoundEl.currentTime = 0;
         roosterSoundEl.play().catch(() => {});
       }
     }
 
-    // پخش اذان به افق شهر فقط پس از ساخته شدن مسجد
     if (hasMosque && azanSoundEl) {
       const curMin = now.getHours() * 60 + now.getMinutes();
       const prayers = computePrayerMinutesForDate(now, villageLat, villageLon);
@@ -186,6 +275,7 @@ window.ABADINO_AUDIO = (() => {
         const pKey = `${dateKey}-${pName}`;
         if (!playedAzanKeys[pKey] && curMin >= prayers[pName] && curMin <= prayers[pName] + 3) {
           playedAzanKeys[pKey] = true;
+          azanSoundEl.volume = Math.min(1, 0.75 * sc);
           azanSoundEl.currentTime = 0;
           azanSoundEl.play().catch(() => {});
         }
@@ -195,6 +285,7 @@ window.ABADINO_AUDIO = (() => {
 
   function updateSpatial(dt, opts) {
     if (!initialized) return;
+    const sc = getSfxScale();
     const {
       targetX,
       targetZ,
@@ -202,17 +293,17 @@ window.ABADINO_AUDIO = (() => {
       minCamDist = 26,
       riverZAtX,
       rainIntensity = 0,
-      buildings = []
+      buildings = [],
+      caravans = []
     } = opts;
 
-    // صدای روان رودخانه هنگام زوم بسیار نزدیک روی رود
     if (riverSoundEl && typeof riverZAtX === "number") {
       const distToRiverZ = Math.abs(targetZ - riverZAtX);
       let targetVol = 0;
-      if (camDist < 540 && distToRiverZ < 260) {
+      if (sc > 0.01 && camDist < 540 && distToRiverZ < 260) {
         const zf = Math.max(0, 1 - (camDist - minCamDist) / Math.max(1, 540 - minCamDist));
         const hf = Math.max(0, 1 - distToRiverZ / 260);
-        targetVol = Math.min(0.85, Math.pow(zf, 1.6) * hf * 0.85);
+        targetVol = Math.min(0.85, Math.pow(zf, 1.6) * hf * 0.85 * sc);
       }
       riverSoundEl.volume += (targetVol - riverSoundEl.volume) * Math.min(1, dt * 6);
       if (riverSoundEl.volume > 0.01 && riverSoundEl.paused) {
@@ -222,9 +313,8 @@ window.ABADINO_AUDIO = (() => {
       }
     }
 
-    // صدای بارش باران
     if (rainSoundEl) {
-      const targetRainVol = Math.min(0.75, rainIntensity * 0.65);
+      const targetRainVol = Math.min(0.75, rainIntensity * 0.65 * sc);
       rainSoundEl.volume += (targetRainVol - rainSoundEl.volume) * Math.min(1, dt * 3);
       if (rainSoundEl.volume > 0.01 && rainSoundEl.paused) {
         rainSoundEl.play().catch(() => {});
@@ -233,44 +323,57 @@ window.ABADINO_AUDIO = (() => {
       }
     }
 
-    // قانون زوم بسیار نزدیک و اختصاصی روی تک‌بنا تا صداها با هم قاطی نشوند
+    // پخش صوت اختصاصی هنگام نزدیک شدن به بناها (کاروانسرا، داروغه‌خانه، چاپارخانه، مسجد و ...)
     let activeType = null;
     let activeTargetVol = 0;
+    const MAX_SOUND_ZOOM = 1350;
 
-    if (camDist < 340 && buildings.length > 0) {
+    if (sc > 0.01 && camDist < MAX_SOUND_ZOOM && buildings.length > 0) {
       let closest = null;
       let bestDist = Infinity;
+      let bestMaxRange = 460;
+
       for (let i = 0; i < buildings.length; i++) {
         const b = buildings[i];
         if (!BUILDING_SOUND_FILES[b.type]) continue;
+        const radiusBonus = Math.max(b.tilesW || 3, b.tilesD || 3) * 18;
+        const range = Math.max(360, 260 + radiusBonus);
         const d = Math.hypot(targetX - b.x, targetZ - b.z);
-        if (d < bestDist) {
+        if (d < range && d < bestDist) {
           bestDist = d;
+          bestMaxRange = range;
           closest = b;
         }
       }
-      if (closest && bestDist < 170) {
+
+      if (closest) {
         if (!(closest.type === "mosque" && isAzanPlaying())) {
-          const zf = Math.max(0, 1 - (camDist - minCamDist) / Math.max(1, 340 - minCamDist));
-          const hf = Math.max(0, 1 - bestDist / 170);
+          const zf = Math.max(0, 1 - (camDist - minCamDist) / Math.max(1, MAX_SOUND_ZOOM - minCamDist));
+          const hf = Math.max(0, 1 - bestDist / bestMaxRange);
           activeType = closest.type;
-          activeTargetVol = Math.min(0.8, Math.pow(zf, 1.5) * hf * 0.8);
+          activeTargetVol = Math.min(0.85, Math.pow(zf, 1.15) * Math.pow(hf, 0.85) * 0.85 * sc);
         }
       }
     }
 
     for (const [bType, el] of Object.entries(buildingSoundEls)) {
       const targetVol = (bType === activeType) ? activeTargetVol : 0;
-      el.volume += (targetVol - el.volume) * Math.min(1, dt * 7);
+      el.volume += (targetVol - el.volume) * Math.min(1, dt * 6);
       if (el.volume > 0.01 && el.paused) {
         el.play().catch(() => {});
       } else if (el.volume <= 0.005 && !el.paused) {
         el.pause();
       }
     }
+
+    // بررسی نزدیکی به کاروان‌های در حال حرکت (اگر در opts ارسال شده باشند)
+    if (Array.isArray(caravans) && caravans.length > 0) {
+      updateCaravanProximity({ targetX, targetZ, camDist, caravans });
+    }
   }
 
   function stopAll() {
+    wasNearMovingCaravan = false;
     if (riverSoundEl) { riverSoundEl.volume = 0; riverSoundEl.pause(); }
     if (rainSoundEl) { rainSoundEl.volume = 0; rainSoundEl.pause(); }
     if (azanSoundEl) { azanSoundEl.pause(); }
@@ -294,6 +397,7 @@ window.ABADINO_AUDIO = (() => {
     resolvePlayerLocation,
     playThunder,
     playCaravan,
+    updateCaravanProximity,
     updateScheduledEvents,
     updateSpatial,
     stopAll
