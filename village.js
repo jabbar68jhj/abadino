@@ -1,5 +1,6 @@
 /* =========================================================
    آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، قنات و خشکسالی (village.js)
+   - رفع خطای پرانتز اضافه (SyntaxError) که مانع ورود به آبادی می‌شد
    - ارتقای کیفیت گرافیک (ACESFilmicToneMapping + PCFSoftShadowMap) و افزایش فریم‌ریت
    - نرمی کامل هنگام کشیدن انگشت و اینرسی روان دوربین در موبایل
    - تصویر واقعی سه‌بعدی سازه‌ها در لیست ساخت‌وساز با WebGLRenderTarget (بدون کانتکست دوم و بدون سیاه شدن صفحه)
@@ -23,6 +24,24 @@ window.ABADINO_VILLAGE = (() => {
   const PLAZA_FIXED_X = 0, PLAZA_FIXED_Z = 0;
   const DAROL_FIXED_X = 0, DAROL_FIXED_Z = -(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // -1044
   const MOSQUE_FIXED_X = 0, MOSQUE_FIXED_Z = +(PLAZA_RING_OUTER_R + 10 * GRID_SIZE); // +1044
+
+  const DEFAULT_TILE_SIZES = {
+    central_plaza: [32, 32],
+    small_plaza: [8, 8],
+    darol_hokomeh: [20, 20],
+    mosque: [20, 20],
+    noble_house: [5, 3],
+    house: [3, 3],
+    ab_anbar: [3, 3],
+    warehouse: [3, 3],
+    qanat_mother_well: [2, 2],
+    qanat_outlet: [2, 2],
+    road_big: [6, 6]
+  };
+
+  function getDefaultTiles(type) {
+    return DEFAULT_TILE_SIZES[type] || [1, 1];
+  }
 
   let habitableHalfSize = 4500, villageBuiltRadius = 0;
   let unlockedMinX = -50000, unlockedMaxX = 50000;
@@ -381,14 +400,20 @@ window.ABADINO_VILLAGE = (() => {
     if (!renderer || !THREE_LIB || !eng()) return "";
     const cacheKey = `${type}_${level}`;
     if (previewImageCache.has(cacheKey)) return previewImageCache.get(cacheKey);
+    let rt = null;
+    const prevTarget = renderer.getRenderTarget();
+    const prevShadow = renderer.shadowMap.enabled;
+    const prevTone = renderer.toneMapping;
+    const prevClearCol = new THREE_LIB.Color();
+    renderer.getClearColor(prevClearCol);
+    const prevClearAlpha = renderer.getClearAlpha();
     try {
-      const tw = type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : (type === "noble_house" ? 5 : ((type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1))))));
-      const td = type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : ((type === "noble_house" || type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1))))));
+      const [tw, td] = getDefaultTiles(type);
       const mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel");
       if (!mesh) return "";
 
       const size = 160;
-      const rt = new THREE_LIB.WebGLRenderTarget(size, size, {
+      rt = new THREE_LIB.WebGLRenderTarget(size, size, {
         minFilter: THREE_LIB.LinearFilter,
         magFilter: THREE_LIB.LinearFilter,
         format: THREE_LIB.RGBAFormat
@@ -412,13 +437,6 @@ window.ABADINO_VILLAGE = (() => {
       pCam.position.set(center.x + dist * 0.72, center.y + dist * 0.68, center.z + dist * 0.76);
       pCam.lookAt(center);
 
-      const prevTarget = renderer.getRenderTarget();
-      const prevShadow = renderer.shadowMap.enabled;
-      const prevTone = renderer.toneMapping;
-      const prevClearCol = new THREE_LIB.Color();
-      renderer.getClearColor(prevClearCol);
-      const prevClearAlpha = renderer.getClearAlpha();
-
       renderer.shadowMap.enabled = false;
       renderer.toneMapping = THREE_LIB.NoToneMapping;
       renderer.setRenderTarget(rt);
@@ -428,12 +446,6 @@ window.ABADINO_VILLAGE = (() => {
 
       const pixels = new Uint8Array(size * size * 4);
       renderer.readRenderTargetPixels(rt, 0, 0, size, size, pixels);
-
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(prevClearCol, prevClearAlpha);
-      renderer.shadowMap.enabled = prevShadow;
-      renderer.toneMapping = prevTone;
-      rt.dispose();
 
       const c2d = document.createElement("canvas");
       c2d.width = size; c2d.height = size;
@@ -452,6 +464,12 @@ window.ABADINO_VILLAGE = (() => {
       return dataUrl;
     } catch (e) {
       return "";
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClearCol, prevClearAlpha);
+      renderer.shadowMap.enabled = prevShadow;
+      renderer.toneMapping = prevTone;
+      if (rt) rt.dispose();
     }
   }
 
@@ -634,8 +652,9 @@ window.ABADINO_VILLAGE = (() => {
     const type = buildingDef.type;
     const isFixed = Boolean(buildingDef.fixedPosition || type === "central_plaza" || type === "darol_hokomeh" || type === "mosque");
     const isLinear = isLinearToolType(type);
-    const tw = buildingDef.tilesW || (type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : (type === "noble_house" ? 5 : ((type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1)))))));
-    const td = buildingDef.tilesD || (type === "central_plaza" ? 32 : (type === "small_plaza" ? 8 : ((type === "darol_hokomeh" || type === "mosque") ? 20 : ((type === "noble_house" || type === "house" || type === "ab_anbar" || type === "warehouse") ? 3 : ((type === "qanat_mother_well" || type === "qanat_outlet") ? 2 : (type === "road_big" ? 6 : 1))))));
+    const [defTw, defTd] = getDefaultTiles(type);
+    const tw = buildingDef.tilesW || defTw;
+    const td = buildingDef.tilesD || defTd;
     const mesh = createMesh(type, buildingDef.level || 1, true, tw, td, false, null, null, type === "water_channel");
     if (!mesh) return false;
     scene.add(mesh);
