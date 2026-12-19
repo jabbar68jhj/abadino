@@ -3,7 +3,7 @@
    - بادگیر سنتی ایرانی (۳ سطح متمایز برگرفته از معماری اصیل یزد، کاشان و باغ دولت‌آباد)
    - خرمنگاه سنتی (۳ سطح با کف کوبیده و صاف، بافه‌ها و انیمیشن چرخش چوم خرمن‌کوب)
    - مزرعه با ابعاد دلخواه (۳ سطح + ۷ مرحله انیمیشن رشد و درو با InstancedMesh فوق‌سبک)
-   - راه مخصوص مزارع + جوی آبیاری دور مزرعه + اتصال زنجیره‌ای مزارع به راه و آب
+   - جوی آبیاری دور مزرعه + اتصال زنجیره‌ای مزارع به راه و آب
    ========================================================= */
 
 window.ABADINO_STRUCTURES_EXT = (() => {
@@ -598,7 +598,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۳. راه مخصوص مزارع
+     ۳. راه مخصوص مزارع (حفظ سازگاری برای ذخیره‌های قبلی)
      ========================================================= */
   function createFarmRoadMesh(THREE, isPreview = false) {
     const root = new THREE.Group();
@@ -902,7 +902,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     if (type === "threshing_floor") return createThreshingFloorMesh(THREE, level, isPreview, buildingData);
     if (type === "farm") return createFarmMesh(THREE, level, isPreview, tilesW, tilesD, buildingData);
     if (type === "farm_road") return createFarmRoadMesh(THREE, isPreview);
-    if (type === "farm_irrigation") return createFarmMesh(THREE, 1, true, 2, 2, { hasIrrigation: true });
+    if (type === "farm_irrigation") return createFarmMesh(THREE, 1, false, 2, 2, { hasIrrigation: true, cropType: null });
     return null;
   }
 
