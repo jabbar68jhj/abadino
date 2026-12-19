@@ -1,10 +1,10 @@
 /* =========================================================
-   آبادینو | رابط کاربری جامع با دسته‌بندی ۶گانه، کشاورزی اقلیمی، استخدام نیروی کار و ذخیره ابری (village-hud.js)
+   آبادینو | رابط کاربری جامع با پنجره‌های اختصاصی اطلاعات و ارتقا، کشاورزی اقلیمی و نیروی کار (village-hud.js)
+   - منوی انتخاب سازه پایین صفحه + پنجره اختصاصی «اطلاعات» و «ارتقا» با پیش‌نمایش سه‌بعدی سطح بعدی
+   - هویت بصری اختصاصی آبادینو (سنگ تیره، طلایی و فیروزه‌ای)
    - دسته‌بندی منظم ۶گانه بدون نوشتن عدد ابعاد در نام یا زیرنویس سازه‌ها
-   - حذف راه مخصوص مزرعه (استفاده از همان راه‌های عادی آبادی)
    - قانون دقیق ۳ مرحله ارتقا برای همه سازه‌ها به جز دارالحکومه (۱۵ مرحله ارتقا)
-   - پنجره انتخاب محصول پس از ساخت مزرعه با نمایش مزیت اقلیمی ۳۱ استان ایران
-   - پنل کامل استخدام نیروی کار در منوی کشویی بالا + تجارت منطقه‌ای محصولات در کاروان‌سرا
+   - پنجره انتخاب محصول پس از ساخت مزرعه + پنل استخدام نیروی کار + تجارت منطقه‌ای
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -483,7 +483,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-up-confirm { flex:1; padding:9px 12px; border-radius:13px; border:1.5px solid #fef08a; background:linear-gradient(180deg, #16a34a, #15803d); color:#fff; font-family:inherit; font-size:12px; font-weight:900; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
       .ab-up-confirm.lack { background:linear-gradient(180deg, #7f1d1d, #450a0a); border-color:#f87171; color:#fecaca; }
       .ab-res-chip { padding:3px 7px; border-radius:8px; font-size:10px; font-weight:900; background:rgba(0,0,0,0.45); border:1px solid rgba(74,222,128,0.45); color:#86efac; }
-      .ab-res-chip.lack { border-color:rgba(248,113,113,0.75); color:#fca5a5; background:rgba(127,29,29,0.35); }     
+      .ab-res-chip.lack { border-color:rgba(248,113,113,0.75); color:#fca5a5; background:rgba(127,29,29,0.35); }
       .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.96); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; max-width:92vw; text-align:center; }
       .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
     `;
@@ -627,9 +627,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!bar) {
       bar = document.createElement("div");
       bar.id = "ab-action-bar";
-      bar.className = "ab-action-bar ab-ptr";
       hudRoot.appendChild(bar);
     }
+    bar.className = "ab-sel-dock";
 
     const isRoadLike = fresh.type === "road_small" || fresh.type === "road_big" || fresh.type === "farm_road" || fresh.type === "qanat_channel";
     const isFarm = fresh.type === "farm";
@@ -639,45 +639,52 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const isWorking = Boolean(fresh.buildEndAt && fresh.buildEndAt > Date.now());
     const specs = !isRoadLike ? getSpecsForType(fresh.type) : null;
     const specNext = specs && lvl < maxLvl ? specs[lvl] : null;
+    const st = getSafeEconomyState();
+    const hasEnoughCoins = !specNext || (st.coins >= (specNext.reqCoins || 0));
 
     const fm = window.ABADINO_FARMING;
     const farmInfo = isFarm && fm ? fm.getFarmStageInfo(fresh) : null;
     const cropDef = isFarm && fresh.cropType && fm ? fm.CROPS[fresh.cropType] : null;
+    const titleLabel = isRoadLike
+      ? `${fresh.name || "راه"}`
+      : `${fresh.name || "سازه"} (سطح ${toFa(lvl)})${isFarm && cropDef ? ` • ${cropDef.icon} ${toFa(farmInfo ? farmInfo.pct : 0)}٪` : ""}`;
 
-    let farmExtraBtns = "";
-    if (isFarm && !isWorking) {
-      if (!fresh.hasIrrigation) farmExtraBtns += `<button class="ab-btn-dark" id="ab-act-irrig">💧 جوی آبیاری</button>`;
-      if (!fresh.cropType) farmExtraBtns += `<button class="ab-btn-gold" id="ab-act-plant">🌱 انتخاب محصول</button>`;
-      else if (farmInfo && farmInfo.stage === "ripe") farmExtraBtns += `<button class="ab-btn-gold" id="ab-act-harvest">🌾 درو و برداشت</button>`;
-      else if (farmInfo && farmInfo.stage === "sheaves") farmExtraBtns += `<button class="ab-btn-gold" id="ab-act-thresh">⚙️ انتقال به خرمنگاه</button>`;
-      else farmExtraBtns += `<button class="ab-btn-dark" id="ab-act-plant">🌱 تغییر کشت</button>`;
+    let btnsHtml = `<button class="ab-sq-btn info-btn" id="ab-act-info"><span class="ab-sq-ico">ℹ️</span><span class="ab-sq-lbl">اطلاعات</span></button>`;
+
+    if (!isRoadLike) {
+      if (isWorking) {
+        btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-skip"><span class="ab-sq-ico">⚡</span><span class="ab-sq-lbl">اتمام فوری</span></button>`;
+      } else if (specNext) {
+        btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-up"><span class="ab-sq-cost ${hasEnoughCoins ? "" : "lack"}">🪙 ${fmtNum(specNext.reqCoins)}</span><span class="ab-sq-ico">🔨</span><span class="ab-sq-lbl">ارتقا</span></button>`;
+      } else {
+        btnsHtml += `<button class="ab-sq-btn up-btn disabled" id="ab-act-up"><span class="ab-sq-ico">👑</span><span class="ab-sq-lbl">بالاترین</span></button>`;
+      }
     }
 
-    const titleExtra = isFarm && cropDef
-      ? ` • ${cropDef.icon} ${cropDef.name} (${toFa(farmInfo ? farmInfo.pct : 0)}٪)`
-      : (!isRoadLike ? ` • سطح ${toFa(lvl)}` : "");
+    if (isFarm && !isWorking) {
+      if (!fresh.hasIrrigation) btnsHtml += `<button class="ab-sq-btn" id="ab-act-irrig"><span class="ab-sq-ico">💧</span><span class="ab-sq-lbl">آبیاری</span></button>`;
+      if (!fresh.cropType) btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-plant"><span class="ab-sq-ico">🌱</span><span class="ab-sq-lbl">کاشت</span></button>`;
+      else if (farmInfo?.stage === "ripe") btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-harvest"><span class="ab-sq-ico">🌾</span><span class="ab-sq-lbl">برداشت</span></button>`;
+      else if (farmInfo?.stage === "sheaves") btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-thresh"><span class="ab-sq-ico">⚙️</span><span class="ab-sq-lbl">خرمنگاه</span></button>`;
+    }
 
-    bar.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;width:100%;font-size:11.5px;font-weight:900;color:#fde68a;">
-        <span>${fresh.name || "سازه"}${titleExtra}</span>
-        <button class="ab-pop-close" id="ab-act-close" style="width:22px;height:22px;font-size:11px;">✕</button>
-      </div>
-      <div class="ab-action-btns">
-        <button class="ab-btn-dark" id="ab-act-info">ℹ️ اطلاعات</button>
-        ${farmExtraBtns}
-        ${!isRoadLike && isWorking ? `<button class="ab-btn-gold" id="ab-act-skip">⚡ اتمام فوری</button>` : ""}
-        ${!isRoadLike && !isWorking && specNext ? `<button class="ab-btn-gold" id="ab-act-up">⬆️ ارتقا</button>` : ""}
-        ${!isFixed && !isRoadLike && !isFarm ? `<button class="ab-btn-dark" id="ab-act-move">📍 جابه‌جایی</button>` : ""}
-        ${isRoadLike ? `<button class="ab-btn-danger" id="ab-act-del-line">🗑️ حذف مسیر</button>` : ""}
-        ${!isFixed ? `<button class="ab-btn-danger" id="ab-act-del">🗑️ حذف</button>` : ""}
-      </div>
-    `;
+    if (!isFixed && !isRoadLike && !isFarm) {
+      btnsHtml += `<button class="ab-sq-btn" id="ab-act-move"><span class="ab-sq-ico">📍</span><span class="ab-sq-lbl">جابه‌جایی</span></button>`;
+    }
+    if (isRoadLike) {
+      btnsHtml += `<button class="ab-sq-btn danger-btn" id="ab-act-del-line"><span class="ab-sq-ico">🛣️</span><span class="ab-sq-lbl">حذف مسیر</span></button>`;
+    }
+    if (!isFixed) {
+      btnsHtml += `<button class="ab-sq-btn danger-btn" id="ab-act-del"><span class="ab-sq-ico">🗑️</span><span class="ab-sq-lbl">حذف</span></button>`;
+    }
 
+    bar.innerHTML = `<div class="ab-sel-title">${titleLabel}</div><div class="ab-sel-row">${btnsHtml}</div>`;
     bar.classList.remove("ab-hidden");
     hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden");
 
-    bar.querySelector("#ab-act-close").onclick = hideBuildingActionBar;
     bar.querySelector("#ab-act-info").onclick = () => showBuildingInspectCard(fresh);
+    bar.querySelector("#ab-act-up")?.addEventListener("click", () => showBuildingUpgradeModal(fresh));
+    bar.querySelector("#ab-act-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
     bar.querySelector("#ab-act-plant")?.addEventListener("click", () => openCropSelectModal(fresh.id));
     bar.querySelector("#ab-act-irrig")?.addEventListener("click", () => {
       const res = window.ABADINO_VILLAGE?.activateFarmIrrigation?.(fresh.id);
@@ -694,21 +701,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (res && res.ok) { toast(`⚙️ بافه‌های ${res.cropName} به خرمنگاه منتقل شدند!`); showBuildingActionBar(fresh); }
       else toast(res?.reason || "خرمنگاه خالی در دسترس نیست", true);
     });
-    bar.querySelector("#ab-act-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
-    bar.querySelector("#ab-act-up")?.addEventListener("click", () => {
-      if (!specNext) return;
-      const updated = window.ABADINO_VILLAGE?.startBuildingUpgrade(fresh.id, lvl + 1, specNext.buildSec);
-      performFullSave(); updateActiveWorkBanner(); renderHUD(getSafeEconomyState());
-      toast(`🔨 کارگران مشغول ارتقای ${fresh.name} به سطح ${toFa(lvl + 1)} شدند!`);
-      if (updated) showBuildingActionBar(updated);
-    });
     bar.querySelector("#ab-act-move")?.addEventListener("click", () => {
       hideBuildingActionBar();
       if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false, false, false);
     });
-    bar.querySelector("#ab-act-del-line")?.addEventListener("click", () => {
-      startRoadDeleteTool(fresh.x, fresh.z);
-    });
+    bar.querySelector("#ab-act-del-line")?.addEventListener("click", () => startRoadDeleteTool(fresh.x, fresh.z));
     bar.querySelector("#ab-act-del")?.addEventListener("click", () => {
       window.ABADINO_VILLAGE?.removeBuildingById(fresh.id);
       performFullSave(); renderHUD(getSafeEconomyState()); hideBuildingActionBar();
@@ -872,186 +869,201 @@ window.ABADINO_VILLAGE_HUD = (() => {
     bar.classList.remove("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden"); renderBar();
   }
 
+  function buildUnifiedStats(fresh, specNow, specNext) {
+    const t = fresh.type, stats = [];
+    stats.push({ lbl: "🛡️ استحکام بنا", cur: fmtNum(specNow.hp), delta: specNext && specNext.hp > specNow.hp ? `+${fmtNum(specNext.hp - specNow.hp)}` : "" });
+    if (t === "darol_hokomeh") {
+      stats.push({ lbl: "🪙 سقف خزانه", cur: fmtNum(specNow.coinsCap), delta: specNext && specNext.coinsCap > specNow.coinsCap ? `+${fmtNum(specNext.coinsCap - specNow.coinsCap)}` : "" });
+      stats.push({ lbl: "📦 سقف انبار", cur: fmtNum(specNow.storageCap), delta: specNext && specNext.storageCap > specNow.storageCap ? `+${fmtNum(specNext.storageCap - specNow.storageCap)}` : "" });
+      stats.push({ lbl: "🔨 بناهای فعال", cur: `${toFa(specNow.builders)} نفر`, delta: specNext && specNext.builders > specNow.builders ? `+${toFa(specNext.builders - specNow.builders)}` : "" });
+    } else if (t === "warehouse") {
+      stats.push({ lbl: "📦 ظرفیت انبار", cur: `+${fmtNum(specNow.storageAdd)}`, delta: specNext ? `+${fmtNum(specNext.storageAdd - specNow.storageAdd)}` : "" });
+    } else if (t === "ab_anbar") {
+      stats.push({ lbl: "💧 ذخیره آب", cur: `+${fmtNum(specNow.waterCapAdd)}`, delta: specNext ? `+${fmtNum(specNext.waterCapAdd - specNow.waterCapAdd)}` : "" });
+      stats.push({ lbl: "⭕ پوشش", cur: specNow.radiusLabel || "محله", delta: specNext ? "گسترده‌تر" : "" });
+    } else if (t === "water_well" || t === "windcatcher") {
+      stats.push({ lbl: "⭕ شعاع پوشش", cur: specNow.radiusLabel || "محله", delta: specNext ? specNext.radiusLabel : "" });
+    } else if (t === "house" || t === "noble_house") {
+      stats.push({ lbl: "👥 ظرفیت سکونت", cur: `${toFa(specNow.popCap)} نفر`, delta: specNext ? `+${toFa(specNext.popCap - specNow.popCap)} نفر` : "" });
+    } else if (t === "threshing_floor") {
+      stats.push({ lbl: "⚙️ سرعت خرمن‌کوبی", cur: specNow.speedLabel || "پایه", delta: specNext ? specNext.speedLabel : "" });
+    } else if (t === "farm") {
+      stats.push({ lbl: "🌾 بهره‌وری زمین", cur: specNow.yieldLabel || "پایه", delta: specNext ? specNext.yieldLabel : "" });
+    }
+    return stats;
+  }
+
+  function hydrateSinglePreview(el, type, level) {
+    if (!el || !window.ABADINO_VILLAGE?.requestBuildingPreviewImage) return;
+    window.ABADINO_VILLAGE.requestBuildingPreviewImage(type, level, (url) => {
+      if (!url || !el.isConnected) return;
+      el.innerHTML = `<img src="${url}" class="${el.dataset.cls || "ab-preview-img"}" alt="${type}">`;
+    });
+  }
+
   function showBuildingInspectCard(bld) {
     if (!bld) return;
     const fresh = getPlacedBuildings().find(x => x.id === bld.id) || bld;
     const isRoad = fresh.type === "road_small" || fresh.type === "road_big" || fresh.type === "farm_road";
     const isQanatChannel = fresh.type === "qanat_channel";
-    const isPlaza = fresh.type === "central_plaza";
-    const isDarol = fresh.type === "darol_hokomeh";
-    const isMosque = fresh.type === "mosque";
-    const isWell = fresh.type === "water_well";
-    const isAbAnbar = fresh.type === "ab_anbar";
-    const isWarehouse = fresh.type === "warehouse";
-    const isWindcatcher = fresh.type === "windcatcher";
-    const isFarm = fresh.type === "farm";
-    const isThresh = fresh.type === "threshing_floor";
-    const isMotherWell = fresh.type === "qanat_mother_well";
-    const isOutlet = fresh.type === "qanat_outlet";
-    const isHouse = fresh.type === "house";
-    const isNoble = fresh.type === "noble_house";
-    const isFixedNonMovable = isDarol || isPlaza || isMosque;
+    const desc = BUILDING_DESCRIPTIONS[fresh.type] || "سازه اختصاصی آبادی.";
     const connected = window.ABADINO_VILLAGE?.isBuildingConnectedToRoad?.(fresh.id);
     const hasWater = window.ABADINO_VILLAGE?.hasBuildingWaterAccess?.(fresh.id);
-    const desc = BUILDING_DESCRIPTIONS[fresh.type] || "سازه اختصاصی آبادی.";
 
     if (isRoad || isQanatChannel) {
-      const box = openModal(`${isQanatChannel ? "⛏️" : "🛣️"} ${fresh.name || (isQanatChannel ? "رشته قنات" : "راه")}`, `
+      const box = openModal(`${isQanatChannel ? "⛏️" : "🛣️"} ${fresh.name || "راه"}`, `
         <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">${desc}</div>
-        ${!isQanatChannel ? `<div class="ab-row-item"><span>وضعیت اتصال به شبکه راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ قطع از راه اصلی"}</strong></div>` : ""}
-        ${fresh.type !== "farm_road" && !isQanatChannel ? `<div class="ab-row-item"><span>💧 جوی آب جاری</span><strong>${fresh.hasChannel ? "✅ فعال در دو لبه داخلی" : "ندارد"}</strong></div>` : ""}
-        <div style="display:flex;gap:8px;margin-top:6px;">
+        ${!isQanatChannel ? `<div class="ab-row-item"><span>اتصال به شبکه راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ قطع"}</strong></div>` : ""}
+        ${fresh.type !== "farm_road" && !isQanatChannel ? `<div class="ab-row-item"><span>💧 جوی آب جاری</span><strong>${fresh.hasChannel ? "✅ فعال" : "ندارد"}</strong></div>` : ""}
+        <div style="display:flex;gap:8px;margin-top:8px;">
           <button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ حذف همین قطعه</button>
-          <button class="ab-btn-dark" id="ab-insp-remove-line" style="flex:1;border-color:#fca5a5;color:#fecaca;">🗑️ حذف مسیر (مبدا تا مقصد)</button>
+          <button class="ab-btn-dark" id="ab-insp-remove-line" style="flex:1;border-color:#fca5a5;color:#fecaca;">🗑️ حذف مسیر</button>
         </div>
       `);
       if (!box) return;
-      box.querySelector("#ab-insp-remove").addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); closeModal(); hideBuildingActionBar(); toast("قطعه برداشته شد."); });
-      box.querySelector("#ab-insp-remove-line").addEventListener("click", () => { startRoadDeleteTool(fresh.x, fresh.z); });
+      box.querySelector("#ab-insp-remove").onclick = () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); closeModal(); hideBuildingActionBar(); toast("قطعه برداشته شد."); };
+      box.querySelector("#ab-insp-remove-line").onclick = () => startRoadDeleteTool(fresh.x, fresh.z);
       return;
     }
 
     const specs = getSpecsForType(fresh.type);
-    const maxLvl = isDarol ? 15 : 3;
-    const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1)), nextLvl = lvl + 1;
-    const now = Date.now(), isWorking = Boolean(fresh.buildEndAt && fresh.buildEndAt > now);
-    const specNow = specs[lvl - 1] || specs[0], specNext = lvl < maxLvl ? specs[lvl] : null, specMax = specs[specs.length - 1];
-
-    const makeStatBar = (label, cur, next, max, unit) => {
-      const pct = Math.min(100, Math.max(4, Math.round((cur / Math.max(1, max)) * 100)));
-      const delta = specNext && next > cur ? ` <span style="color:#4ade80;">(+${fmtNum(next - cur)})</span>` : "";
-      return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span style="color:#e7dcc8;">${label}</span><strong>${fmtNum(cur)} ${unit}${delta}</strong></div><div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.16);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#4ade80);border-radius:6px;"></div></div></div>`;
-    };
-
-    let farmSectionHtml = "";
-    if (isFarm && window.ABADINO_FARMING) {
-      const fm = window.ABADINO_FARMING;
-      const prov = getPlayerProvince();
-      const stageInfo = fm.getFarmStageInfo(fresh);
-      const crop = fresh.cropType ? fm.CROPS[fresh.cropType] : null;
-      const suit = crop ? fm.getCropSuitability(crop.id, prov) : null;
-      const estYield = crop ? fm.calculateFarmYield(fresh, prov) : 0;
-
-      farmSectionHtml = `
-        <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;border-color:rgba(74,222,128,0.45);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="color:#fde68a;">${crop ? `${crop.icon} کشت فعلی: ${crop.name}` : "🌱 هنوز محصولی کاشته نشده"}</strong>
-            <span style="font-size:10px;color:#86efac;">${stageInfo.label}</span>
-          </div>
-          ${crop ? `
-            <div style="font-size:10.5px;color:#e2e8f0;line-height:1.7;">
-              • <strong>فصل مناسب:</strong> ${crop.season}<br>
-              • <strong>مدت رشد:</strong> ${crop.growDurationLabel}<br>
-              • <strong>نیاز آبی:</strong> ${crop.waterNeed} • <strong>برداشت تخمینی:</strong> ${fmtNum(estYield)} واحد<br>
-              • <strong>سازگاری اقلیمی:</strong> <span style="color:${suit.color};">${suit.badge}</span>
-            </div>
-          ` : ""}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-            <button class="ab-btn-dark" id="ab-insp-farm-crop" style="flex:1;">🌱 ${crop ? "تغییر محصول" : "انتخاب محصول"}</button>
-            ${!fresh.hasIrrigation ? `<button class="ab-btn-dark" id="ab-insp-farm-irrig" style="flex:1;">💧 فعال‌سازی جوی آبیاری</button>` : ""}
-            ${stageInfo.stage === "ripe" ? `<button class="ab-btn-gold" id="ab-insp-farm-harvest" style="flex:1;">🌾 درو و برداشت</button>` : ""}
-            ${stageInfo.stage === "sheaves" ? `<button class="ab-btn-gold" id="ab-insp-farm-thresh" style="flex:1;">⚙️ انتقال به خرمنگاه</button>` : ""}
-          </div>
-        </div>
-      `;
-    }
-
-    let threshSectionHtml = "";
-    if (isThresh) {
-      const isThreshing = Boolean(fresh.threshingEndAt && fresh.threshingEndAt > now);
-      const tCrop = fresh.threshingCropId ? window.ABADINO_FARMING?.CROPS?.[fresh.threshingCropId] : null;
-      threshSectionHtml = `
-        <div class="ab-row-item" style="margin-bottom:8px;">
-          <span>⚙️ وضعیت خرمن‌کوبی</span>
-          <strong style="color:${isThreshing ? "#facc15" : "#4ade80"};">${isThreshing ? `در حال کوبیدن ${tCrop?.name || "محصول"} (${formatDuration((fresh.threshingEndAt - now) / 1000)})` : "آماده دریافت بافه از مزارع"}</strong>
-        </div>
-      `;
-    }
-
-    let workforceRowHtml = "";
-    if (window.ABADINO_WORKFORCE?.WORKPLACE_DEFS?.[fresh.type]) {
-      const wf = window.ABADINO_WORKFORCE;
-      const hired = wf.getHiredForBuilding(fresh.id);
-      const maxSlots = wf.getMaxSlotsForBuilding(fresh);
-      workforceRowHtml = `
-        <div class="ab-row-item" style="margin-bottom:8px;">
-          <span>👷 نیروی کار (${wf.WORKPLACE_DEFS[fresh.type].roleTitle})</span>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <strong>${toFa(hired.length)} / ${toFa(maxSlots)}</strong>
-            <button class="ab-btn-dark" id="ab-insp-open-wf" style="padding:4px 8px;font-size:10px;">مدیریت استخدام</button>
-          </div>
-        </div>
-      `;
-    }
-
+    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : 3;
+    const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
+    const specNow = specs[lvl - 1] || specs[0];
+    const pct = Math.round((lvl / maxLvl) * 100);
+    const stats = buildUnifiedStats(fresh, specNow, null);
     const icon = ICON_BY_TYPE[fresh.type] || "🏠";
-    const title = `${icon} ${fresh.name} (سطح ${toFa(lvl)} از ${toFa(maxLvl)})`;
-    let actionHtml = "";
-    if (isWorking) {
-      actionHtml = `<div class="ab-pop-note" style="margin-bottom:10px;">🔨 در حال کار... باقی‌مانده: <strong>${formatDuration((fresh.buildEndAt - now) / 1000)}</strong></div><button class="ab-btn-gold" id="ab-insp-skip" style="width:100%;margin-bottom:8px;">⚡ اتمام فوری (تست)</button>`;
-    } else if (lvl < maxLvl && specNext) {
-      actionHtml = `
-        <div class="ab-pop-note" style="margin-bottom:10px;">
-          <div style="color:#fde047;font-weight:900;margin-bottom:3px;">⬆️ تغییرات سطح ${toFa(nextLvl)}:</div>
-          <div>• <strong>ظاهر:</strong> ${specNext.visual}</div>
-          <div>• <strong>امکانات:</strong> ${specNext.feature}</div>
-          <div class="ab-cost-pills"><span class="ab-cost-pill">🪙 ${fmtNum(specNext.reqCoins)} سکه</span><span class="ab-cost-pill">🪵 ${fmtNum(specNext.reqWood)} چوب</span><span class="ab-cost-pill">🧱 ${fmtNum(specNext.reqBrick)} خشت</span><span class="ab-cost-pill">⏱️ ${formatDuration(specNext.buildSec)}</span></div>
-        </div>
-        <button class="ab-btn-gold" id="ab-insp-upgrade" style="width:100%;margin-bottom:8px;">⬆️ ارتقا به سطح ${toFa(nextLvl)}</button>
-      `;
-    } else {
-      actionHtml = `<div class="ab-pop-note" style="margin-bottom:10px;color:#fde047;text-align:center;">✨ حداکثر سطح (سطح ${toFa(maxLvl)})</div>`;
+    const curImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(fresh.type, lvl) || "";
+
+    let extraRows = "";
+    if (fresh.type === "farm" && window.ABADINO_FARMING) {
+      const fm = window.ABADINO_FARMING, stInfo = fm.getFarmStageInfo(fresh), crop = fresh.cropType ? fm.CROPS[fresh.cropType] : null;
+      extraRows += `<div class="ab-row-item"><span>🌱 محصول کشت‌شده</span><strong>${crop ? `${crop.icon} ${crop.name} (${toFa(stInfo.pct)}٪)` : "انتخاب نشده"}</strong></div>`;
+    }
+    if (window.ABADINO_WORKFORCE?.WORKPLACE_DEFS?.[fresh.type]) {
+      const wf = window.ABADINO_WORKFORCE, hired = wf.getHiredForBuilding(fresh.id), maxS = wf.getMaxSlotsForBuilding(fresh);
+      extraRows += `<div class="ab-row-item"><span>👷 نیروی کار</span><strong>${toFa(hired.length)} / ${toFa(maxS)} نفر</strong></div>`;
     }
 
-    const needsWaterRow = (isHouse || isNoble || isMosque || isDarol || isFarm)
-      ? `<div class="ab-row-item" style="margin-bottom:8px;"><span>💧 دسترسی به آب</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? (isFarm ? "✅ جوی آبیاری فعال و متصل" : "✅ تأمین‌شده (آب‌انبار، چاه یا جوی)") : (isFarm ? "⚠️ جوی آبیاری فعال نیست" : "⚠️ نیاز به چاه، آب‌انبار یا جوی آب")}</strong></div>`
-      : "";
-
-    const box = openModal(title, `
-      <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;color:#fef3c7;">${desc}</div>
-      ${farmSectionHtml}
-      ${threshSectionHtml}
-      ${workforceRowHtml}
-      ${(!isMotherWell && !isOutlet) ? `<div class="ab-row-item" style="margin-bottom:6px;"><span>🛣️ اتصال به شبکه راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل به شبکه راه" : "⚠️ نیاز به اتصال راه"}</strong></div>` : ""}
-      ${needsWaterRow}
-      ${(isWell || isAbAnbar || isWindcatcher) ? `<div class="ab-row-item" style="margin-bottom:8px;"><span>⭕ شعاع پوشش فعلی</span><strong style="color:#38bdf8;">${specNow.radiusLabel || "محله"}</strong></div>` : ""}
-      <div class="ab-pop-note" style="margin-top:0;margin-bottom:10px;"><strong>امکانات فعلی:</strong> ${specNow.feature}<br><span style="color:#fde68a;">✨ ${specNow.visual}</span></div>
-      ${makeStatBar("🛡️ استحکام بنا", specNow.hp, specNext ? specNext.hp : specNow.hp, specMax.hp, "")}
-      ${isDarol ? makeStatBar("🪙 سقف خزانه", specNow.coinsCap, specNext ? specNext.coinsCap : specNow.coinsCap, specMax.coinsCap, "سکه") : ""}
-      ${isDarol ? makeStatBar("📦 سقف انبار", specNow.storageCap, specNext ? specNext.storageCap : specNow.storageCap, specMax.storageCap, "واحد") : ""}
-      ${isWarehouse ? makeStatBar("📦 افزایش ظرفیت انبار", specNow.storageAdd, specNext ? specNext.storageAdd : specNow.storageAdd, specMax.storageAdd, "واحد") : ""}
-      ${isAbAnbar ? makeStatBar("💧 ظرفیت ذخیره آب", specNow.waterCapAdd, specNext ? specNext.waterCapAdd : specNow.waterCapAdd, specMax.waterCapAdd, "واحد") : ""}
-      ${(isHouse || isNoble) ? makeStatBar("👥 ظرفیت سکونت", specNow.popCap, specNext ? specNext.popCap : specNow.popCap, specMax.popCap, "نفر") : ""}
-      ${actionHtml}
-      ${!isFixedNonMovable ? `<div style="display:flex;gap:8px;">${!isFarm ? `<button class="ab-btn-dark" id="ab-insp-move" style="flex:1;">📍 جابه‌جایی و چرخش</button>` : ""}<button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ برداشتن</button></div>` : ""}
+    const box = openModal(`${icon} ${fresh.name} — سطح ${toFa(lvl)} از ${toFa(maxLvl)}`, `
+      <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
+      <div class="ab-split-grid">
+        <div class="ab-preview-stage">
+          <div id="ab-info-thumb" data-cls="ab-preview-img">${curImg ? `<img src="${curImg}" class="ab-preview-img">` : `<span style="font-size:46px;">${icon}</span>`}</div>
+          <span class="ab-preview-tag">سطح فعلی: ${toFa(lvl)}</span>
+        </div>
+        <div>
+          <div class="ab-stat-cards">${stats.map(s => `<div class="ab-stat-card"><div class="sc-lbl">${s.lbl}</div><div class="sc-val">${s.cur}</div></div>`).join("")}</div>
+          <div class="ab-pop-note" style="margin-top:0;">${desc}<br><span style="color:#fde68a;">✨ ${specNow.feature}</span></div>
+        </div>
+      </div>
+      <div style="margin-top:9px;">
+        ${extraRows}
+        ${!["qanat_mother_well", "qanat_outlet"].includes(fresh.type) ? `<div class="ab-row-item"><span>🛣️ اتصال به راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ نیاز به راه"}</strong></div>` : ""}
+        ${["house", "noble_house", "mosque", "darol_hokomeh", "farm"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ تأمین‌شده" : "⚠️ نیاز به آب"}</strong></div>` : ""}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        ${lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`}
+      </div>
     `);
 
     if (!box) return;
-    box.querySelector("#ab-insp-open-wf")?.addEventListener("click", () => openWorkforceModal("requests"));
-    box.querySelector("#ab-insp-farm-crop")?.addEventListener("click", () => openCropSelectModal(fresh.id));
-    box.querySelector("#ab-insp-farm-irrig")?.addEventListener("click", () => {
-      const res = window.ABADINO_VILLAGE?.activateFarmIrrigation?.(fresh.id);
-      if (res && res.ok) { toast("💧 جوی آبیاری مزرعه فعال شد!"); showBuildingInspectCard(res.farm); }
-      else toast(res?.reason || "اتصال به شبکه آب برقرار نیست", true);
-    });
-    box.querySelector("#ab-insp-farm-harvest")?.addEventListener("click", () => {
-      const res = window.ABADINO_VILLAGE?.harvestFarmNow?.(fresh.id);
-      if (res && res.ok) { closeModal(); toast("🌾 عملیات درو محصول آغاز شد!"); }
-      else toast(res?.reason || "آماده برداشت نیست", true);
-    });
-    box.querySelector("#ab-insp-farm-thresh")?.addEventListener("click", () => {
-      const res = window.ABADINO_VILLAGE?.transferSheavesToThreshing?.(fresh.id);
-      if (res && res.ok) { closeModal(); toast(`⚙️ بافه‌های ${res.cropName} به خرمنگاه منتقل شدند!`); }
-      else toast(res?.reason || "خرمنگاه خالی در دسترس نیست", true);
-    });
-    box.querySelector("#ab-insp-skip")?.addEventListener("click", () => window.ABADINO_VILLAGE?.finishBuildingWorkNow(fresh.id));
-    box.querySelector("#ab-insp-upgrade")?.addEventListener("click", () => {
+    if (!curImg) hydrateSinglePreview(box.querySelector("#ab-info-thumb"), fresh.type, lvl);
+    box.querySelector("#ab-info-go-up")?.addEventListener("click", () => showBuildingUpgradeModal(fresh));
+  }
+
+  function showBuildingUpgradeModal(bld) {
+    if (!bld) return;
+    const fresh = getPlacedBuildings().find(x => x.id === bld.id) || bld;
+    const specs = getSpecsForType(fresh.type);
+    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : 3;
+    const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
+    const nextLvl = lvl + 1;
+    const specNow = specs[lvl - 1] || specs[0];
+    const specNext = lvl < maxLvl ? specs[lvl] : null;
+    const pct = Math.round((lvl / maxLvl) * 100);
+    const icon = ICON_BY_TYPE[fresh.type] || "🏠";
+
+    if (!specNext) {
+      const curImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(fresh.type, lvl) || "";
+      const box = openModal(`👑 ${fresh.name} — بالاترین سطح`, `
+        <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:100%;"></div></div>
+        <div class="ab-preview-stage" style="margin-bottom:10px;">
+          <div id="ab-up-max-thumb" data-cls="ab-preview-img">${curImg ? `<img src="${curImg}" class="ab-preview-img">` : `<span style="font-size:48px;">${icon}</span>`}</div>
+          <span class="ab-preview-tag next">سطح ${toFa(lvl)} از ${toFa(maxLvl)} (نهایی)</span>
+        </div>
+        <div class="ab-pop-note" style="text-align:center;color:#fde047;">✨ این سازه به <strong>بالاترین سطح</strong> خود رسیده است و تمامی امکانات آن فعال است.</div>
+      `);
+      if (box && !curImg) hydrateSinglePreview(box.querySelector("#ab-up-max-thumb"), fresh.type, lvl);
+      return;
+    }
+
+    const st = getSafeEconomyState();
+    const curCoins = Number(st.coins || 0), curWood = Number(st.storage?.wood || 0), curBrick = Number(st.storage?.brick || 0);
+    const needCoins = Number(specNext.reqCoins || 0), needWood = Number(specNext.reqWood || 0), needBrick = Number(specNext.reqBrick || 0);
+    const lackCoins = curCoins < needCoins, lackWood = curWood < needWood, lackBrick = curBrick < needBrick;
+    const hasAllRes = !lackCoins && !lackWood && !lackBrick;
+
+    const stats = buildUnifiedStats(fresh, specNow, specNext);
+    const curImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(fresh.type, lvl) || "";
+    const nxtImg = window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(fresh.type, nextLvl) || "";
+
+    const box = openModal(`🔨 ارتقای ${fresh.name} (سطح ${toFa(lvl)} ← ${toFa(nextLvl)})`, `
+      <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
+      <div class="ab-split-grid">
+        <div class="ab-preview-stage">
+          <span class="ab-preview-tag">سطح فعلی (${toFa(lvl)})</span>
+          <div id="ab-up-cur-thumb" data-cls="ab-preview-img sm">${curImg ? `<img src="${curImg}" class="ab-preview-img sm">` : `<span style="font-size:34px;">${icon}</span>`}</div>
+          <div style="font-size:15px;color:#facc15;font-weight:900;">⬇</div>
+          <span class="ab-preview-tag next">نمای سطح ${toFa(nextLvl)}</span>
+          <div id="ab-up-nxt-thumb" data-cls="ab-preview-img sm">${nxtImg ? `<img src="${nxtImg}" class="ab-preview-img sm">` : `<span style="font-size:34px;">✨</span>`}</div>
+        </div>
+        <div>
+          <div class="ab-stat-cards">
+            ${stats.map(s => `<div class="ab-stat-card"><div class="sc-lbl">${s.lbl}</div><div class="sc-val">${s.cur} ${s.delta ? `<span class="sc-delta">(${s.delta})</span>` : ""}</div></div>`).join("")}
+          </div>
+          <div class="ab-pop-note" style="margin-top:0;margin-bottom:7px;">
+            <strong style="color:#fde047;">✨ تغییرات ظاهری سطح ${toFa(nextLvl)}:</strong><br>${specNext.visual}<br>
+            <strong style="color:#7dd3fc;">⚡ امکانات جدید:</strong> ${specNext.feature}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+            <span class="ab-res-chip ${lackCoins ? "lack" : ""}">🪙 ${fmtNum(needCoins)}${lackCoins ? ` (کمبود ${fmtNum(needCoins - curCoins)})` : ""}</span>
+            <span class="ab-res-chip ${lackWood ? "lack" : ""}">🪵 ${fmtNum(needWood)}${lackWood ? ` (کمبود ${fmtNum(needWood - curWood)})` : ""}</span>
+            <span class="ab-res-chip ${lackBrick ? "lack" : ""}">🧱 ${fmtNum(needBrick)}${lackBrick ? ` (کمبود ${fmtNum(needBrick - curBrick)})` : ""}</span>
+          </div>
+        </div>
+      </div>
+      <div class="ab-up-footer">
+        <div class="ab-time-box"><span style="font-size:9.5px;color:#cbd5e1;">⏱️ زمان ارتقا</span><strong style="font-size:11px;color:#fde68a;">${formatDuration(specNext.buildSec)}</strong></div>
+        <button class="ab-up-confirm ${hasAllRes ? "" : "lack"}" id="ab-up-do-btn">
+          <span>${hasAllRes ? `🔨 ارتقا به سطح ${toFa(nextLvl)}` : "⚠️ منابع کافی نیست"}</span>
+          <span style="font-size:10px;opacity:0.9;">🪙 ${fmtNum(needCoins)} • 🪵 ${fmtNum(needWood)} • 🧱 ${fmtNum(needBrick)}</span>
+        </button>
+      </div>
+    `);
+
+    if (!box) return;
+    if (!curImg) hydrateSinglePreview(box.querySelector("#ab-up-cur-thumb"), fresh.type, lvl);
+    if (!nxtImg) hydrateSinglePreview(box.querySelector("#ab-up-nxt-thumb"), fresh.type, nextLvl);
+
+    box.querySelector("#ab-up-do-btn")?.addEventListener("click", () => {
+      if (!hasAllRes) {
+        toast("منابع موردنیاز برای ارتقا کافی نیست! موارد قرمز را تأمین کنید.", true);
+        return;
+      }
+      const eco = window.ABADINO_ECONOMY?.getState?.();
+      if (eco) {
+        eco.coins = Math.max(0, Number(eco.coins || 0) - needCoins);
+        eco.storage = eco.storage || { wood: 0, brick: 0, food: 0 };
+        eco.storage.wood = Math.max(0, Number(eco.storage.wood || 0) - needWood);
+        eco.storage.brick = Math.max(0, Number(eco.storage.brick || 0) - needBrick);
+      }
       const updated = window.ABADINO_VILLAGE?.startBuildingUpgrade(fresh.id, nextLvl, specNext.buildSec);
-      performFullSave(); updateActiveWorkBanner(); renderHUD(getSafeEconomyState()); toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
-      if (updated) showBuildingInspectCard(updated);
+      performFullSave(); updateActiveWorkBanner(); renderHUD(getSafeEconomyState());
+      closeModal();
+      toast(`🔨 ارتقای ${fresh.name} به سطح ${toFa(nextLvl)} آغاز شد!`);
+      if (updated) showBuildingActionBar(updated);
     });
-    box.querySelector("#ab-insp-move")?.addEventListener("click", () => { closeModal(); hideBuildingActionBar(); if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false, false, false); });
-    box.querySelector("#ab-insp-remove")?.addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); renderHUD(getSafeEconomyState()); closeModal(); hideBuildingActionBar(); toast("سازه برداشته شد."); });
   }
 
   function hydratePreviewThumbs(container) {
@@ -1801,7 +1813,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   return {
-    init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard,
+    init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal,
     onBuildingWorkFinished, onDroughtChange, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
