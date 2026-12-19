@@ -1,9 +1,10 @@
 /* =========================================================
-   آبادینو | رابط کاربری کامل با نوار انتخاب کلش‌آف‌کلنزی، قنات، آب‌انبار و تعادل خانه‌ها (village-hud.js)
-   - نمایش تصویر واقعی سه‌بعدی خود سازه‌ها در فهرست ساخت‌وساز
-   - نوار دکمه‌های پایین صفحه هنگام انتخاب سازه (بدون تداخل با دایره شعاع پوشش)
-   - سیستم تعادل خانه خشتی (فقرا) و خانه اعیانی (پولدارها): هر ۳ خانه خشتی = مجوز ۱ خانه اعیانی
-   - پشتیبانی کامل از مادرچاه، رشته قنات، مظهر قنات، آب‌انبار، انبار و هشدار خشکسالی
+   آبادینو | رابط کاربری بهینه‌شده با نوار انتخاب کلش‌آف‌کلنزی، قنات، آب‌انبار، حذف مسیر راه و ضدلگ موبایل (village-hud.js)
+   - حذف افکت‌های سنگین backdrop-filter و توقف موقت رندر سه‌بعدی هنگام باز بودن پنجره‌ها برای رفع کامل تأخیر دکمه‌ها
+   - بارگذاری غیرفریز تصاویر واقعی سه‌بعدی خود سازه‌ها در فهرست ساخت‌وساز
+   - انتقال آب‌انبار و انبار به بخش «راه‌ها و عمومی»
+   - مادرچاه ۳×۳ مربع و مظهر قنات ۱×۱ مربع قابل تردد مثل راه
+   - ابزار حذف راه‌ها و جوی‌ها (تکی و از مبدا تا مقصد) با پیش‌نمایش رنگی مسیر
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
@@ -34,14 +35,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
     water_well: "منبع تأمین آب آشامیدنی محله‌هاست. هر سازه‌ای که در دایره پوشش چاه قرار گیرد به آب دسترسی خواهد داشت و با ارتقای چاه، شعاع پوشش آن گسترده‌تر می‌شود.",
     ab_anbar: "آب‌انبار سنتی با گنبد خشتی و بادگیرهای خنک‌کننده که آب را برای روزهای سخت ذخیره می‌کند. در دوران خشکسالی که چاه‌ها و رودخانه خشک می‌شوند، تنها منبع پایدار آب آبادی است.",
     warehouse: "انبار مستحکم آذوقه و مصالح با سقف طاق‌آهنگ برای نگهداری چوب، خشت و گندم. ساخت و ارتقای آن ظرفیت ذخیره‌سازی کل آبادی را به‌طور چشمگیری بالا می‌برد.",
-    qanat_mother_well: "نقطه آغاز شبکه قنات است و تنها در نوار قهوه‌ای کوهپایه (دقیقاً بعد از مرز زمین اصلی) حفر می‌شود تا آب سفره‌های زیرزمینی کوهستان را به سمت آبادی هدایت کند.",
+    qanat_mother_well: "نقطه آغاز شبکه قنات با ابعاد ۳×۳ است و تنها در نوار قهوه‌ای کوهپایه (دقیقاً بعد از مرز زمین اصلی) حفر می‌شود تا آب سفره‌های زیرزمینی کوهستان را به سمت آبادی هدایت کند.",
     qanat_channel: "میله‌چاه و رشته زیرزمینی قنات است که فقط در محدوده کوهپایه قهوه‌ای و متصل به مادرچاه یا ادامه قنات حفر می‌شود تا آب را به سمت پایین‌دست هدایت کند.",
-    qanat_outlet: "مظهر قنات نقطه خروج آب گوارای کوهستان به سطح زمین است. متصل به انتهای رشته قنات ساخته می‌شود و می‌تواند به زمین اصلی آبادی وارد شود.",
-    water_channel: "جوی آب جاری در دو لبه داخلی راه‌ها که آب را به خانه‌های مجاور می‌رساند. روی راه اصلی با یک کلیک بخش ۶×۶ و روی دور میدان کل میدان را جوی‌کشی می‌کند (بدون تقاطع‌ها).",
+    qanat_outlet: "مظهر قنات (۱×۱) دهانه خروج آب قنات روی سطح زمین است که شبیه یک قطعه راه قابل رفت‌وآمد طراحی شده تا با اتصال راه و جوی آب به آن، آب گوارای قنات در کل آبادی جاری شود.",
+    water_channel: "جوی آب جاری در دو لبه داخلی راه‌ها که فقط در صورت اتصال به رودخانه، مظهر قنات فعال یا ادامه یک جوی آب‌دار قابل ساخت است. روی راه اصلی ۶×۶ و روی دور میدان کل میدان را جوی‌کشی می‌کند.",
     house: "مسکن ساده و کاه‌گلی اقشار زحمتکش و عادی آبادی است. ساخت خانه‌های خشتی پایه جمعیت شما را می‌سازد و پیش‌نیاز باز شدن خانه‌های اعیانی است.",
     noble_house: "عمارت سنگی و آجری مجلل ویژه بازرگانان و ثروتمندان آبادی است. جمعیت بیشتر و مالیات بالاتری دارد، اما برای ساخت هر خانه اعیانی باید حداقل ۳ خانه خشتی در آبادی داشته باشید.",
     road_small: "کوچه خاکی برای متصل کردن خانه‌ها و سازه‌ها به شبکه راه اصلی. هم در زمین اصلی و هم در کوهپایه قابل ساخت است و قابلیت نصب جوی آب جاری دارد.",
-    road_big: "جاده عریض و استاندارد برای مسیرهای اصلی و پرتردد کاروان‌ها که قابلیت نصب جوی آب جاری در دو لبه داخلی خود را دارد."
+    road_big: "جاده عریض و استاندارد برای مسیرهای اصلی، اتصال به رودخانه یا مظهر قنات و تردد کاروان‌ها که قابلیت نصب جوی آب جاری در دو لبه داخلی خود را دارد."
   };
 
   const DAROL_LEVEL_SPECS = [
@@ -87,27 +88,27 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const AB_ANBAR_SPECS = [
-    { lvl: 1, buildSec: 25, hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
-    { lvl: 2, buildSec: 60, hp: 2100, waterCapAdd: 350, radiusLabel: "چند محله (فعال در خشکسالی)",  reqCoins: 1400, reqWood: 160, reqBrick: 280, visual: "افزودن ۴ بادگیر بلند با کتیبه فیروزه‌ای و طوقه کاشی‌کاری", feature: "گسترش چشمگیر شعاع آب‌رسانی و ظرفیت ذخیره آب" },
+    { lvl: 1, buildSec: 25,  hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
+    { lvl: 2, buildSec: 60,  hp: 2100, waterCapAdd: 350, radiusLabel: "چند محله (فعال در خشکسالی)",  reqCoins: 1400, reqWood: 160, reqBrick: 280, visual: "افزودن ۴ بادگیر بلند با کتیبه فیروزه‌ای و طوقه کاشی‌کاری", feature: "گسترش چشمگیر شعاع آب‌رسانی و ظرفیت ذخیره آب" },
     { lvl: 3, buildSec: 120, hp: 3200, waterCapAdd: 700, radiusLabel: "بخش وسیعی از آبادی",         reqCoins: 3400, reqWood: 320, reqBrick: 560, visual: "گنبد آجری فاخر، تاج زرین بادگیرها و سردر طلایی پاشیر", feature: "حداکثر ظرفیت ذخیره آب و مصونیت محله‌ها در برابر خشکسالی" }
   ];
 
   const WAREHOUSE_SPECS = [
-    { lvl: 1, buildSec: 22, hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
-    { lvl: 2, buildSec: 55, hp: 1900, storageAdd: 1000, reqCoins: 1200, reqWood: 210, reqBrick: 240, visual: "افزایش ارتفاع تالار، نورگیرهای فیروزه‌ای و اتاقک سرانباردار روی بام", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۱٬۰۰۰ واحد" },
+    { lvl: 1, buildSec: 22,  hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
+    { lvl: 2, buildSec: 55,  hp: 1900, storageAdd: 1000, reqCoins: 1200, reqWood: 210, reqBrick: 240, visual: "افزایش ارتفاع تالار، نورگیرهای فیروزه‌ای و اتاقک سرانباردار روی بام", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۱٬۰۰۰ واحد" },
     { lvl: 3, buildSec: 110, hp: 2900, storageAdd: 2200, reqCoins: 3000, reqWood: 420, reqBrick: 480, visual: "سردر طلایی، تاج‌های زرین و بیشترین ظرفیت بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۲٬۲۰۰ واحد" }
   ];
 
   const QANAT_MOTHER_WELL_SPECS = [
-    { lvl: 1, buildSec: 20, hp: 800,  reqCoins: 300,  reqWood: 50,  reqBrick: 60,  visual: "مادرچاه سنگی-کاه‌گلی در کوهپایه با چرخ‌چاه چوبی مقنی‌ها", feature: "آغاز حفر رشته قنات از سفره‌های زیرزمینی کوهپایه" },
-    { lvl: 2, buildSec: 45, hp: 1300, reqCoins: 900,  reqWood: 120, reqBrick: 150, visual: "تقویت طوقه سنگی و افزایش آبدهی قنات", feature: "افزایش دبی و پایداری آب قنات" },
-    { lvl: 3, buildSec: 90, hp: 2000, reqCoins: 2200, reqWood: 240, reqBrick: 300, visual: "مادرچاه عمیق و مستحکم کوهپایه‌ای", feature: "حداکثر آبدهی سفره زیرزمینی" }
+    { lvl: 1, buildSec: 20, hp: 800,  reqCoins: 300,  reqWood: 50,  reqBrick: 60,  visual: "مادرچاه ۳×۳ سنگی-کاه‌گلی در کوهپایه با چرخ‌چاه بزرگ مقنی‌ها و دلو", feature: "آغاز حفر رشته قنات از سفره‌های زیرزمینی کوهپایه" },
+    { lvl: 2, buildSec: 45, hp: 1300, reqCoins: 900,  reqWood: 120, reqBrick: 150, visual: "طوقه آجری تقویت‌شده و سایه‌بان کاه‌گلی روی چرخ‌چاه", feature: "افزایش دبی و پایداری آب قنات" },
+    { lvl: 3, buildSec: 90, hp: 2000, reqCoins: 2200, reqWood: 240, reqBrick: 300, visual: "مادرچاه عمیق و مستحکم با فانوس نگهبانی شبانه", feature: "حداکثر آبدهی سفره زیرزمینی" }
   ];
 
   const QANAT_OUTLET_SPECS = [
-    { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 280,  reqWood: 40,  reqBrick: 80,  visual: "دهانه سنگی-کاه‌گلی مظهر قنات با حوضچه و آب روان", feature: "آوردن آب قنات به سطح زمین و تغذیه شبکه جوی‌های آبادی" },
-    { lvl: 2, buildSec: 45, hp: 1500, reqCoins: 850,  reqWood: 100, reqBrick: 180, visual: "سنگ‌چینی تقویت‌شده دهانه و جریان پرآب‌تر", feature: "افزایش فشار آب در جوی‌های متصل" },
-    { lvl: 3, buildSec: 90, hp: 2200, reqCoins: 2100, reqWood: 210, reqBrick: 340, visual: "مظهر قنات باشکوه و زلال", feature: "حداکثر بهره‌وری شبکه آبرسانی قنات" }
+    { lvl: 1, buildSec: 0, hp: 500, reqCoins: 180, reqWood: 25, reqBrick: 45, visual: "دهانه سنگی جمع‌وجور ۱×۱ روی مسیر راه با آب جاری و پل چوبی قابل تردد", feature: "خروج آب قنات روی سطح برای تغذیه شبکه جوی‌های آبادی" },
+    { lvl: 2, buildSec: 25, hp: 900, reqCoins: 600, reqWood: 70, reqBrick: 110, visual: "سنگ‌چینی تقویت‌شده دهانه و جریان پرآب‌تر", feature: "افزایش فشار آب در جوی‌های متصل" },
+    { lvl: 3, buildSec: 50, hp: 1400, reqCoins: 1500, reqWood: 140, reqBrick: 220, visual: "مظهر قنات پرآب و زلال", feature: "حداکثر بهره‌وری شبکه آبرسانی قنات" }
   ];
 
   const HOUSE_LEVEL_SPECS = [
@@ -139,7 +140,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   const PETITION_TEMPLATES = [
     { author: "🥖 استاد باقر (نانوای محله)", text: "«کدخدا به سلامت باد! اگر ذخیره نان به دست‌کم ۳۰ واحد برسد، خیالتان از بابت نان روزانه اهالی راحت می‌شود.»" },
-    { author: "💧 کربلایی یونس (قنات‌دار آبادی)", text: "«کدخدا جان، با حفر مادرچاه در کوهپایه و ساخت آب‌انبار، آبادی حتی در روزهای خشکسالی هم تشنه نمی‌ماند.»" }
+    { author: "💧 کربلایی یونس (قنات‌دار آبادی)", text: "«کدخدا جان، برای جاری کردن جوی آب در کوچه‌ها، اول راهی به سمت رودخانه یا مظهر قنات بکشید و سپس جوی را از همان‌جا امتداد دهید.»" }
   ];
 
   function formatDuration(sec) {
@@ -275,7 +276,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!active) { if (banner) banner.classList.add("ab-hidden"); return; }
     if (!banner) {
       banner = document.createElement("div"); banner.id = "ab-work-banner"; banner.className = "ab-ptr";
-      banner.style.cssText = "position:fixed;bottom:76px;right:14px;z-index:260;display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:14px;background:rgba(10,10,12,0.84);backdrop-filter:blur(12px);border:1.5px solid rgba(250,204,21,0.75);box-shadow:0 8px 22px rgba(0,0,0,0.65);color:#fff8e7;font-size:11px;";
+      banner.style.cssText = "position:fixed;bottom:76px;right:14px;z-index:260;display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:14px;background:rgba(12,12,16,0.94);border:1.5px solid rgba(250,204,21,0.75);box-shadow:0 8px 20px rgba(0,0,0,0.6);color:#fff8e7;font-size:11px;";
       hudRoot.appendChild(banner);
     }
     const remSec = Math.max(0, (active.buildEndAt - now) / 1000);
@@ -305,26 +306,28 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
+  // حذف کامل backdrop-filterهای سنگین برای اجرای فوق‌العاده روان و لمس آنی روی موبایل
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style"); styleEl.id = "abadino-hud-styles";
     styleEl.textContent = `
-      #ab-hud-root { position:fixed; inset:0; z-index:250; pointer-events:none; font-family:Vazirmatn,sans-serif; direction:rtl; user-select:none; }
+      #ab-hud-root { position:fixed; inset:0; z-index:250; pointer-events:none; font-family:Vazirmatn,sans-serif; direction:rtl; user-select:none; -webkit-tap-highlight-color:transparent; }
       #ab-hud-root * { box-sizing:border-box; }
+      #ab-hud-root button { touch-action:manipulation; }
       .ab-ptr { pointer-events:auto; }
       .ab-hidden { display:none !important; }
-      @keyframes abFadeInSlow { from { opacity:0; } to { opacity:1; } }
-      @keyframes abPopInSlow { 0% { opacity:0; transform:scale(0.88) translateY(18px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
-      @keyframes abPopoverInSlow { 0% { opacity:0; transform:translateX(-50%) scale(0.9) translateY(-10px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(12, 12, 14, 0.8) !important; backdrop-filter:blur(8px) !important; border:1.5px solid rgba(250, 204, 21, 0.7) !important; box-shadow:0 6px 14px rgba(0,0,0,0.6) !important; }
-      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:4px 11px; border-radius:14px; background:rgba(8, 8, 10, 0.86); backdrop-filter:blur(12px); border:1.5px solid rgba(255, 255, 255, 0.18); box-shadow:0 8px 22px rgba(0,0,0,0.65); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
+      @keyframes abFadeInFast { from { opacity:0; } to { opacity:1; } }
+      @keyframes abPopInFast { 0% { opacity:0; transform:scale(0.95) translateY(8px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
+      @keyframes abPopoverInFast { 0% { opacity:0; transform:translateX(-50%) scale(0.95) translateY(-6px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
+      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(14, 14, 18, 0.9) !important; border:1.5px solid rgba(250, 204, 21, 0.72) !important; box-shadow:0 4px 12px rgba(0,0,0,0.55) !important; touch-action:manipulation !important; }
+      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:4px 11px; border-radius:14px; background:rgba(10, 10, 14, 0.92); border:1.5px solid rgba(255, 255, 255, 0.18); box-shadow:0 6px 16px rgba(0,0,0,0.55); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 4px; border-radius:8px; }
       .ab-stat-chip.clickable { cursor:pointer; }
       .ab-stat-chip svg { width:16px; height:16px; }
       .ab-sep { width:1px; height:14px; background:rgba(255,255,255,0.2); }
       .ab-right-stack { position:fixed; top:45px; right:12px; display:flex; flex-direction:column; gap:6px; align-items:flex-start; z-index:250; }
-      .ab-clash-bar { position:relative; width:122px; height:21px; background:rgba(10, 10, 12, 0.78); backdrop-filter:blur(6px); border:1.5px solid rgba(255, 255, 255, 0.22); border-radius:9px; padding:2px; display:flex; align-items:center; cursor:pointer; }
-      .ab-clash-fill { position:relative; height:100%; border-radius:6px; transition:width 0.3s ease; }
+      .ab-clash-bar { position:relative; width:122px; height:21px; background:rgba(12, 12, 16, 0.88); border:1.5px solid rgba(255, 255, 255, 0.22); border-radius:9px; padding:2px; display:flex; align-items:center; cursor:pointer; }
+      .ab-clash-fill { position:relative; height:100%; border-radius:6px; transition:width 0.25s ease; }
       .ab-fill-lvl { background:linear-gradient(180deg, #38bdf8, #0284c7); }
       .ab-fill-coin { background:linear-gradient(180deg, #fde047, #ca8a04); }
       .ab-fill-water { background:linear-gradient(180deg, #67e8f9, #0284c7); }
@@ -332,9 +335,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-fill-storage { background:linear-gradient(180deg, #f59e0b, #92400e); }
       .ab-clash-val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding-right:12px; font-size:10px; font-weight:900; color:#fff; text-shadow:0 1.5px 2px #000; z-index:2; }
       .ab-clash-ico { position:absolute; right:-10px; top:50%; transform:translateY(-50%); width:25px; height:25px; z-index:3; }
-      .ab-drawer-corner { position:fixed; top:0; left:0; z-index:265; direction:ltr; display:flex; flex-direction:column; align-items:flex-start; transform:translate3d(0, calc(-100% + 24px), 0); transition:transform 0.65s cubic-bezier(0.16, 1, 0.3, 1); }
+      .ab-drawer-corner { position:fixed; top:0; left:0; z-index:265; direction:ltr; display:flex; flex-direction:column; align-items:flex-start; transform:translate3d(0, calc(-100% + 24px), 0); transition:transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); will-change:transform; }
       .ab-drawer-corner.open { transform:translate3d(0, 0, 0); }
-      .ab-drawer-panel { direction:rtl; position:relative; width:228px; display:flex; flex-direction:column; gap:7px; padding:11px 10px 12px; background:rgba(12, 12, 15, 0.8); backdrop-filter:blur(14px); border:1.8px solid rgba(250, 204, 21, 0.72); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 18px 38px rgba(0, 0, 0, 0.78); }
+      .ab-drawer-panel { direction:rtl; position:relative; width:228px; display:flex; flex-direction:column; gap:7px; padding:11px 10px 12px; background:rgba(14, 14, 18, 0.94); border:1.8px solid rgba(250, 204, 21, 0.72); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 14px 30px rgba(0, 0, 0, 0.72); }
       .ab-drawer-header { display:flex; align-items:center; justify-content:space-between; padding:2px 4px 6px; border-bottom:1px solid rgba(250, 204, 21, 0.25); font-size:10.5px; font-weight:900; color:#fde047; }
       .ab-drawer-badge { padding:1px 6px; border-radius:6px; background:rgba(56, 189, 248, 0.18); border:1px solid rgba(56, 189, 248, 0.5); color:#7dd3fc; font-size:9px; }
       .ab-drawer-item { position:relative; display:flex; align-items:center; gap:9px; padding:8px 10px 8px 9px; border-radius:12px; background:rgba(255, 255, 255, 0.08); border:1px solid rgba(255, 255, 255, 0.16); color:#fffbeb; font-family:inherit; cursor:pointer; text-align:right; }
@@ -343,24 +346,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
       .ab-di-title { font-size:11.5px; font-weight:900; color:#fff8e7; }
       .ab-di-sub { font-size:9.3px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:rgba(12, 12, 15, 0.84); backdrop-filter:blur(10px); border:1.8px solid rgba(250, 204, 21, 0.8); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
+      .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:rgba(14, 14, 18, 0.94); border:1.8px solid rgba(250, 204, 21, 0.8); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; }
       .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
-      .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:rgba(12, 12, 15, 0.82); backdrop-filter:blur(12px); border:1.8px solid rgba(250, 204, 21, 0.85); color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 10px 24px rgba(0, 0, 0, 0.65); }
+      .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:rgba(14, 14, 18, 0.92); border:1.8px solid rgba(250, 204, 21, 0.85); color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 8px 20px rgba(0, 0, 0, 0.6); }
       .ab-build-ico { width:28px; height:28px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; background:linear-gradient(180deg, #eab308, #a16207); border:1px solid #fef08a; }
       .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
-      .ab-action-bar { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:275; display:flex; flex-direction:column; align-items:center; gap:7px; padding:9px 12px; border-radius:16px; background:rgba(12,12,15,0.88); backdrop-filter:blur(12px); border:1.6px solid rgba(250,204,21,0.82); box-shadow:0 12px 28px rgba(0,0,0,0.75); width:min(360px, 94vw); }
+      .ab-action-bar { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:275; display:flex; flex-direction:column; align-items:center; gap:7px; padding:9px 12px; border-radius:16px; background:rgba(14,14,18,0.95); border:1.6px solid rgba(250,204,21,0.82); box-shadow:0 10px 24px rgba(0,0,0,0.7); width:min(360px, 94vw); }
       .ab-action-btns { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; width:100%; }
-      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:rgba(14, 14, 18, 0.78); backdrop-filter:blur(14px); border:1.5px solid rgba(250, 204, 21, 0.6); border-radius:18px; padding:12px 14px; color:#fff8e7; animation:abPopoverInSlow 0.55s ease; }
+      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:rgba(15, 15, 20, 0.95); border:1.5px solid rgba(250, 204, 21, 0.65); border-radius:18px; padding:12px 14px; color:#fff8e7; animation:abPopoverInFast 0.18s ease-out; }
       .ab-pop-head { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:6px; margin-bottom:8px; }
       .ab-pop-title { font-size:13.5px; font-weight:900; color:#fde047; }
       .ab-pop-close { width:26px; height:26px; border-radius:8px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; }
       .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.1); }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#f1f5f9; line-height:1.65; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.12); padding:7px 9px; border-radius:11px; }
-      .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.42); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; backdrop-filter:blur(3px); animation:abFadeInSlow 0.5s ease; }
-      .ab-modal-box { width:100%; max-width:450px; max-height:86vh; overflow-y:auto; background:rgba(14, 14, 18, 0.78); backdrop-filter:blur(16px); border:1.6px solid rgba(250, 204, 21, 0.58); border-radius:20px; padding:14px 16px; color:#fdf5e6; box-shadow:0 24px 54px rgba(0,0,0,0.7); animation:abPopInSlow 0.6s ease; }
+      .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.64); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; animation:abFadeInFast 0.14s ease-out; }
+      .ab-modal-box { width:100%; max-width:450px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:rgba(16, 16, 22, 0.96); border:1.6px solid rgba(250, 204, 21, 0.62); border-radius:20px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 42px rgba(0,0,0,0.75); animation:abPopInFast 0.16s ease-out; }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:9px; }
       .ab-modal-title { font-size:15px; font-weight:900; color:#ffd97d; margin:0; }
       .ab-close-x { width:32px; height:32px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; }
@@ -370,7 +373,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-tab-btn { flex:1; min-width:56px; padding:7px 4px; border-radius:11px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.08); color:#e2e8f0; font-family:inherit; font-size:10px; font-weight:800; cursor:pointer; }
       .ab-tab-btn.active { background:linear-gradient(180deg, rgba(234,179,8,0.92), rgba(161,98,7,0.92)); color:#fff; border-color:#fef08a; }
       .ab-bld-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-      .ab-bld-card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px; border-radius:15px; background:rgba(255,255,255,0.08); border:1.5px solid rgba(250,204,21,0.4); cursor:pointer; text-align:center; }
+      .ab-bld-card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px; border-radius:15px; background:rgba(255,255,255,0.08); border:1.5px solid rgba(250,204,21,0.4); cursor:pointer; text-align:center; touch-action:manipulation; }
+      .ab-bld-card.danger-card { border-color:rgba(248,113,113,0.65); background:rgba(153,27,27,0.22); }
       .ab-bld-thumb { width:100%; height:94px; object-fit:contain; border-radius:11px; background:radial-gradient(circle, rgba(250,204,21,0.16), rgba(0,0,0,0.35)); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:32px; }
       .ab-bld-name { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-cost-pills { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
@@ -385,12 +389,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-menu-card .mc-sub { font-size:10px; color:#d6cbb8; }
       .ab-menu-card.danger { border-color:rgba(248,113,113,0.48); background:rgba(185,28,28,0.24); }
       .ab-menu-card.danger .mc-title { color:#fecaca; }
-      .ab-textarea, .ab-select, .ab-input { width:100%; padding:8px 10px; border-radius:11px; background:rgba(10,8,6,0.65); border:1px solid rgba(250,204,21,0.4); color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px; }
+      .ab-textarea, .ab-select, .ab-input { width:100%; padding:8px 10px; border-radius:11px; background:rgba(10,8,6,0.75); border:1px solid rgba(250,204,21,0.4); color:#fff8e7; font-family:inherit; font-size:12px; margin-bottom:8px; }
       .ab-btn-gold { padding:7px 11px; border-radius:10px; border:1px solid #fde68a; background:linear-gradient(180deg, #e59a2c, #96520b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
-      .ab-btn-dark { padding:7px 11px; border-radius:10px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.1); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-btn-dark { padding:7px 11px; border-radius:10px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.12); color:#fde68a; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
       .ab-btn-danger { padding:7px 11px; border-radius:10px; border:1px solid #fca5a5; background:linear-gradient(180deg, #dc2626, #991b1b); color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
-      .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.92); backdrop-filter:blur(8px); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; }
-      .ab-toast.err { background:rgba(127,29,29,0.92); border-color:#f87171; }
+      .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.96); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; max-width:92vw; text-align:center; }
+      .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
     `;
     document.head.appendChild(styleEl);
   }
@@ -398,7 +402,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function toast(msg, isError = false) {
     if (!toastEl) return;
     toastEl.textContent = msg; toastEl.className = "ab-toast ab-ptr" + (isError ? " err" : "");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2700);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2800);
   }
 
   function renderNotStartedBox(icon, title, sub) { return `<div class="ab-lock-box"><div class="lb-ico">${icon}</div><div class="lb-title">${title}</div><div class="lb-sub">${sub}</div></div>`; }
@@ -442,12 +446,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
     return HOUSE_LEVEL_SPECS;
   }
 
-  // نوار انتخاب کلش‌آف‌کلنزی در پایین صفحه (بدون مسدود کردن دایره شعاع پوشش)
   function hideBuildingActionBar() {
     selectedBuildingId = null;
     hudRoot?.querySelector("#ab-action-bar")?.classList.add("ab-hidden");
     hudRoot?.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
     window.ABADINO_VILLAGE?.hideServiceRadiusOverlay?.();
+  }
+
+  function startRoadDeleteTool(startX = null, startZ = null) {
+    closeModal();
+    hideBuildingActionBar();
+    const def = { type: "road_delete", name: "راه و جوی", tilesW: 1, tilesD: 1 };
+    if (typeof startX === "number" && typeof startZ === "number") {
+      def.startX = startX;
+      def.startZ = startZ;
+    }
+    if (window.ABADINO_VILLAGE?.startBuildingPlacement?.(def)) {
+      showPlacementBar("راه و جوی", false, 0, false, false, false, false, true);
+    }
   }
 
   function showBuildingActionBar(bld) {
@@ -481,6 +497,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ${!isRoadLike && isWorking ? `<button class="ab-btn-gold" id="ab-act-skip">⚡ اتمام فوری</button>` : ""}
         ${!isRoadLike && !isWorking && specNext ? `<button class="ab-btn-gold" id="ab-act-up">⬆️ ارتقا</button>` : ""}
         ${!isFixed && !isRoadLike ? `<button class="ab-btn-dark" id="ab-act-move">📍 جابه‌جایی</button>` : ""}
+        ${isRoadLike ? `<button class="ab-btn-danger" id="ab-act-del-line">🗑️ حذف مسیر</button>` : ""}
         ${!isFixed ? `<button class="ab-btn-danger" id="ab-act-del">🗑️ حذف</button>` : ""}
       </div>
     `;
@@ -500,7 +517,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
     bar.querySelector("#ab-act-move")?.addEventListener("click", () => {
       hideBuildingActionBar();
-      if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false);
+      if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false);
+    });
+    bar.querySelector("#ab-act-del-line")?.addEventListener("click", () => {
+      startRoadDeleteTool(fresh.x, fresh.z);
     });
     bar.querySelector("#ab-act-del")?.addEventListener("click", () => {
       window.ABADINO_VILLAGE?.removeBuildingById(fresh.id);
@@ -509,21 +529,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false, isChannel = false, isQanatChannel = false) {
+  function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false, isChannel = false, isQanatChannel = false, isDelete = false) {
     hideBuildingActionBar();
     let bar = hudRoot.querySelector("#ab-place-bar");
     if (!bar) {
       bar = document.createElement("div"); bar.id = "ab-place-bar"; bar.className = "ab-ptr";
-      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:rgba(12,12,15,0.86);backdrop-filter:blur(12px);border:1.8px solid rgba(250,204,21,0.85);box-shadow:0 12px 30px rgba(0,0,0,0.75);width:min(345px,94vw);";
+      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:rgba(14,14,18,0.95);border:1.8px solid rgba(250,204,21,0.85);box-shadow:0 12px 26px rgba(0,0,0,0.72);width:min(350px,94vw);";
       hudRoot.appendChild(bar);
     }
 
-    const isLinear = isRoad || isChannel || isQanatChannel;
+    const isLinear = isRoad || isChannel || isQanatChannel || isDelete;
     let hasRoadStart = false;
     const renderBar = () => {
       const lineBtnLabel = hasRoadStart
-        ? (isChannel ? "💧 جوی تا مقصد" : (isQanatChannel ? "⛏️ قنات تا مقصد" : "🛣️ ساخت تا مقصد"))
-        : "📍 ثبت مبدا";
+        ? (isDelete ? "🗑️ حذف تا مقصد" : (isChannel ? "💧 جوی تا مقصد" : (isQanatChannel ? "⛏️ قنات تا مقصد" : "🛣️ ساخت تا مقصد")))
+        : (isDelete ? "📍 مبدا حذف" : "📍 ثبت مبدا");
 
       const controlsHtml = isFixed
         ? `<div style="font-size:10.5px;color:#cbd5e1;text-align:center;">محل ثابت و متقارن (مدت ساخت: ${formatDuration(buildSec)})</div>`
@@ -532,18 +552,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <button class="ab-btn-dark" id="ab-nudge-up">⬆️</button>
             <button class="ab-btn-dark" id="ab-nudge-down">⬇️</button>
             <button class="ab-btn-dark" id="ab-nudge-left">⬅️</button>
-            ${!isLinear ? `<button class="ab-btn-dark" id="ab-plc-rotate">🔄 چرخش</button>` : `<button class="ab-btn-dark" id="ab-road-line">${lineBtnLabel}</button>`}
+            ${!isLinear ? `<button class="ab-btn-dark" id="ab-plc-rotate">🔄 چرخش</button>` : `<button class="${hasRoadStart ? (isDelete ? "ab-btn-danger" : "ab-btn-gold") : "ab-btn-dark"}" id="ab-road-line">${lineBtnLabel}</button>`}
+            ${isLinear && hasRoadStart ? `<button class="ab-btn-dark" id="ab-road-reset" title="لغو مبدا">↺</button>` : ""}
           </div>`;
 
-      const titlePrefix = isChannel ? "💧 نصب جوی آب:" : (isQanatChannel ? "⛏️ حفر قنات:" : (isRoad ? "🛣️ راه‌سازی:" : (isRelocating ? "📍 جابه‌جایی" : "🏗️ ساخت")));
-      const okLabel = isChannel ? "نصب روی این بخش" : (isQanatChannel ? "حفر این قطعه" : (isRoad ? "ساخت این قطعه" : (isRelocating ? "تأیید جابه‌جایی" : "تأیید ساخت")));
+      const titlePrefix = isDelete ? "🗑️ حذف مسیر:" : (isChannel ? "💧 نصب جوی آب:" : (isQanatChannel ? "⛏️ حفر قنات:" : (isRoad ? "🛣️ راه‌سازی:" : (isRelocating ? "📍 جابه‌جایی" : "🏗️ ساخت"))));
+      const okLabel = isDelete ? "حذف این قطعه" : (isChannel ? "نصب روی این بخش" : (isQanatChannel ? "حفر این قطعه" : (isRoad ? "ساخت این قطعه" : (isRelocating ? "تأیید جابه‌جایی" : "تأیید ساخت"))));
+      const okBtnClass = isDelete ? "ab-btn-danger" : "ab-btn-gold";
 
       bar.innerHTML = `
-        <div style="font-size:11.5px;font-weight:900;color:#fde68a;text-align:center;">${titlePrefix} ${title}</div>
+        <div style="font-size:11.5px;font-weight:900;color:${isDelete ? "#fca5a5" : "#fde68a"};text-align:center;">${titlePrefix} ${title}</div>
+        ${isLinear && hasRoadStart ? `<div style="font-size:10px;color:#cbd5e1;text-align:center;">${isDelete ? "راه‌های قرمز در مسیر آماده حذف هستند" : "مسیر سبز = مجاز • مسیر قرمز = مانع یا بدون آب"}</div>` : ""}
         ${controlsHtml}
         <div style="display:flex;gap:8px;width:100%;">
-          <button class="ab-btn-gold" id="ab-plc-ok" style="flex:1;">✅ ${okLabel}</button>
-          <button class="ab-btn-danger" id="ab-plc-cancel" style="flex:1;">✕ ${isLinear ? "پایان" : "انصراف"}</button>
+          <button class="${okBtnClass}" id="ab-plc-ok" style="flex:1;">${isDelete ? "🗑️" : "✅"} ${okLabel}</button>
+          <button class="ab-btn-dark" id="ab-plc-cancel" style="flex:1;">✕ ${isLinear ? "پایان" : "انصراف"}</button>
         </div>
       `;
 
@@ -554,13 +577,22 @@ window.ABADINO_VILLAGE_HUD = (() => {
         bar.querySelector("#ab-nudge-right").onclick = () => window.ABADINO_VILLAGE?.nudgePlacement(1, 0);
         if (!isLinear) bar.querySelector("#ab-plc-rotate").onclick = () => window.ABADINO_VILLAGE?.rotatePlacement();
         else {
+          bar.querySelector("#ab-road-reset")?.addEventListener("click", () => {
+            window.ABADINO_VILLAGE?.clearRoadStartPoint?.();
+            hasRoadStart = false;
+            renderBar();
+          });
           bar.querySelector("#ab-road-line").onclick = () => {
-            if (!hasRoadStart) { window.ABADINO_VILLAGE?.setRoadStartPoint(); hasRoadStart = true; toast("مبدا ثبت شد! حالا مقصد را انتخاب کنید و دکمه ساخت تا مقصد را بزنید."); renderBar(); }
-            else {
+            if (!hasRoadStart) {
+              window.ABADINO_VILLAGE?.setRoadStartPoint();
+              hasRoadStart = true;
+              toast(isDelete ? "مبدا حذف ثبت شد! مقصد را مشخص کنید؛ قطعات قرمز آماده حذف‌اند." : "مبدا ثبت شد! حالا مقصد را حرکت دهید (سبز=مجاز، قرمز=غیرمجاز).");
+              renderBar();
+            } else {
               const r = window.ABADINO_VILLAGE?.confirmRoadLine(); hasRoadStart = false;
               if (r && r.ok) {
                 performFullSave(); renderHUD(getSafeEconomyState());
-                toast(isChannel ? `💧 جوی آب در ${toFa(r.count)} بخش فعال شد!` : (isQanatChannel ? `⛏️ رشته قنات با ${toFa(r.count)} قطعه حفر شد!` : `🛣️ مسیر با ${toFa(r.count)} قطعه راه ساخته شد!`));
+                toast(isDelete ? `🗑️ ${toFa(r.count)} قطعه راه/جوی در این مسیر حذف شد!` : (isChannel ? `💧 جوی آب در ${toFa(r.count)} بخش فعال شد!` : (isQanatChannel ? `⛏️ رشته قنات با ${toFa(r.count)} قطعه حفر شد!` : `🛣️ مسیر با ${toFa(r.count)} قطعه راه ساخته شد!`)));
               } else toast(r?.reason || "مسیر نامعتبر است", true);
               renderBar();
             }
@@ -574,11 +606,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!res.ok) { toast(res.reason, true); return; }
         saveZeroLockFlag(false); performFullSave(); renderHUD(getSafeEconomyState());
         if (res.continuousRoad) {
-          toast(isChannel ? "💧 جوی آب روان نصب شد! (روی راه اصلی ۶×۶ و روی میدان کل دور میدان)" : (isQanatChannel ? "⛏️ قطعه رشته قنات حفر شد؛ می‌توانید ادامه دهید یا پایان را بزنید." : "قطعه راه ساخته شد؛ می‌توانید ادامه دهید یا پایان را بزنید."));
+          toast(isDelete ? "🗑️ قطعه حذف شد؛ می‌توانید ادامه دهید یا پایان را بزنید." : (isChannel ? "💧 جوی آب روان نصب شد! (آب از رودخانه/قنات تأمین شد)" : (isQanatChannel ? "⛏️ قطعه رشته قنات حفر شد؛ می‌توانید ادامه دهید یا پایان را بزنید." : "قطعه راه ساخته شد؛ می‌توانید ادامه دهید یا پایان را بزنید.")));
           return;
         }
         bar.classList.add("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden"); updateActiveWorkBanner();
-        toast(res.isRelocating ? `📍 ${title} جابه‌جا شد.` : `🔨 کارگران مشغول ساخت ${title} شدند (${formatDuration(buildSec)})`);
+        toast(res.isRelocating ? `📍 ${title} جابه‌جا شد.` : (buildSec > 0 ? `🔨 کارگران مشغول ساخت ${title} شدند (${formatDuration(buildSec)})` : `✅ ${title} ساخته شد!`));
       };
 
       bar.querySelector("#ab-plc-cancel").onclick = () => {
@@ -610,9 +642,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">${desc}</div>
         ${!isQanatChannel ? `<div class="ab-row-item"><span>وضعیت اتصال به راه اصلی</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ قطع از راه اصلی"}</strong></div>` : ""}
         ${!isQanatChannel ? `<div class="ab-row-item"><span>💧 جوی آب جاری</span><strong>${fresh.hasChannel ? "✅ فعال در دو لبه داخلی" : "ندارد"}</strong></div>` : ""}
-        <button class="ab-btn-danger" id="ab-insp-remove" style="width:100%;margin-top:6px;">🗑️ برداشتن این قطعه</button>
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button class="ab-btn-danger" id="ab-insp-remove" style="flex:1;">🗑️ حذف همین قطعه</button>
+          <button class="ab-btn-dark" id="ab-insp-remove-line" style="flex:1;border-color:#fca5a5;color:#fecaca;">🗑️ حذف مسیر (مبدا تا مقصد)</button>
+        </div>
       `);
       box.querySelector("#ab-insp-remove").addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); closeModal(); hideBuildingActionBar(); toast("قطعه برداشته شد."); });
+      box.querySelector("#ab-insp-remove-line").addEventListener("click", () => { startRoadDeleteTool(fresh.x, fresh.z); });
       return;
     }
 
@@ -673,8 +709,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
       updateActiveWorkBanner(); renderHUD(getSafeEconomyState()); toast(`🔨 کارگران مشغول ارتقا به سطح ${toFa(nextLvl)} شدند!`);
       if (updated) showBuildingInspectCard(updated);
     });
-    box.querySelector("#ab-insp-move")?.addEventListener("click", () => { closeModal(); hideBuildingActionBar(); if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false); });
+    box.querySelector("#ab-insp-move")?.addEventListener("click", () => { closeModal(); hideBuildingActionBar(); if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false); });
     box.querySelector("#ab-insp-remove")?.addEventListener("click", () => { window.ABADINO_VILLAGE?.removeBuildingById(fresh.id); performFullSave(); renderHUD(getSafeEconomyState()); closeModal(); hideBuildingActionBar(); toast("سازه برداشته شد."); });
+  }
+
+  function hydratePreviewThumbs(container) {
+    if (!container || !window.ABADINO_VILLAGE?.requestBuildingPreviewImage) return;
+    container.querySelectorAll("[data-preview-type]").forEach(el => {
+      const t = el.getAttribute("data-preview-type");
+      if (!t) return;
+      window.ABADINO_VILLAGE.requestBuildingPreviewImage(t, 1, (url) => {
+        if (!url || !el.isConnected) return;
+        const img = document.createElement("img");
+        img.src = url;
+        img.className = "ab-bld-thumb";
+        img.alt = t;
+        el.replaceWith(img);
+      });
+    });
   }
 
   function openBuildModal(cat = "public") {
@@ -707,7 +759,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const imgOf = t => window.ABADINO_VILLAGE?.getBuildingPreviewImage?.(t, 1) || "";
     const thumbOf = (t, fallbackEmoji) => {
       const src = imgOf(t);
-      return src ? `<img src="${src}" class="ab-bld-thumb" alt="${t}">` : `<div class="ab-bld-thumb">${fallbackEmoji}</div>`;
+      return src ? `<img src="${src}" class="ab-bld-thumb" alt="${t}">` : `<div class="ab-bld-thumb" data-preview-type="${t}">${fallbackEmoji}</div>`;
     };
 
     if (cat === "public") {
@@ -723,6 +775,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">میدان کوچک</div>
             <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(SMALL_PLAZA_SPECS[0].reqCoins)}</div>
           </div>
+          <div class="ab-bld-card" id="ab-build-abanbar">
+            ${thumbOf("ab_anbar", "🏺")}
+            <div class="ab-bld-name">آب‌انبار سنتی</div>
+            <div style="font-size:10px;color:#7dd3fc;">🪙 ${fmtNum(AB_ANBAR_SPECS[0].reqCoins)} • ضد خشکسالی</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-warehouse">
+            ${thumbOf("warehouse", "📦")}
+            <div class="ab-bld-name">انبار آذوقه و مصالح</div>
+            <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(WAREHOUSE_SPECS[0].reqCoins)} • +${fmtNum(WAREHOUSE_SPECS[0].storageAdd)} ظرفیت</div>
+          </div>
           <div class="ab-bld-card" id="ab-build-road-s">
             ${thumbOf("road_small", "🛣️")}
             <div class="ab-bld-name">راه خاکی کوچه</div>
@@ -731,12 +793,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-bld-card" id="ab-build-road-b">
             ${thumbOf("road_big", "🛤️")}
             <div class="ab-bld-name">جاده کاروان‌رو</div>
-            <div style="font-size:10px;color:#cbd5e1;">مسیرهای طولانی</div>
+            <div style="font-size:10px;color:#cbd5e1;">اتصال به رودخانه و قنات</div>
           </div>
           <div class="ab-bld-card" id="ab-build-channel">
             ${thumbOf("water_channel", "💧")}
             <div class="ab-bld-name">جوی آب جاری</div>
-            <div style="font-size:10px;color:#7dd3fc;">راه‌ها، راه اصلی و میدان</div>
+            <div style="font-size:10px;color:#7dd3fc;">نیازمند اتصال به رود یا قنات</div>
+          </div>
+          <div class="ab-bld-card danger-card" id="ab-build-road-del">
+            <div class="ab-bld-thumb" style="color:#fca5a5;">🗑️</div>
+            <div class="ab-bld-name" style="color:#fecaca;">حذف راه و جوی</div>
+            <div style="font-size:10px;color:#fca5a5;">تکی یا مبدا تا مقصد</div>
           </div>
           <div class="ab-bld-card" id="ab-build-well">
             ${thumbOf("water_well", "🪣")}
@@ -746,7 +813,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-bld-card" id="ab-build-mother-well">
             ${thumbOf("qanat_mother_well", "⛏️")}
             <div class="ab-bld-name">مادرچاه قنات</div>
-            <div style="font-size:10px;color:#7dd3fc;">فقط در کوهپایه قهوه‌ای</div>
+            <div style="font-size:10px;color:#7dd3fc;">۳×۳ • فقط در کوهپایه قهوه‌ای</div>
           </div>
           <div class="ab-bld-card" id="ab-build-qanat-ch">
             ${thumbOf("qanat_channel", "🕳️")}
@@ -756,7 +823,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-bld-card" id="ab-build-qanat-out">
             ${thumbOf("qanat_outlet", "🌊")}
             <div class="ab-bld-name">مظهر قنات</div>
-            <div style="font-size:10px;color:#7dd3fc;">دهانه خروج آب قنات</div>
+            <div style="font-size:10px;color:#7dd3fc;">۱×۱ • قابل تردد (خروجی آب قنات)</div>
           </div>
         </div>
       `;
@@ -764,55 +831,71 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (pCard && !hasPlaza) pCard.addEventListener("click", () => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "central_plaza", name: "میدان مرکزی", tilesW: 32, tilesD: 32, fixedPosition: true });
-        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec, false, false, false, false, false);
       });
       body.querySelector("#ab-build-small-plaza").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "small_plaza", name: "میدان کوچک", tilesW: 8, tilesD: 8 });
-        showPlacementBar("میدان کوچک", false, SMALL_PLAZA_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("میدان کوچک", false, SMALL_PLAZA_SPECS[0].buildSec, false, false, false, false, false);
+      });
+      body.querySelector("#ab-build-abanbar").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "ab_anbar", name: "آب‌انبار سنتی", tilesW: 3, tilesD: 3, level: 1 });
+        showPlacementBar("آب‌انبار سنتی", false, AB_ANBAR_SPECS[0].buildSec, false, false, false, false, false);
+      });
+      body.querySelector("#ab-build-warehouse").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "warehouse", name: "انبار آذوقه و مصالح", tilesW: 3, tilesD: 3, level: 1 });
+        showPlacementBar("انبار آذوقه و مصالح", false, WAREHOUSE_SPECS[0].buildSec, false, false, false, false, false);
       });
       body.querySelector("#ab-build-road-s").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_small", name: "راه خاکی کوچه", tilesW: 1, tilesD: 1 });
-        showPlacementBar("راه خاکی کوچه", false, 0, false, true, false, false);
+        showPlacementBar("راه خاکی کوچه", false, 0, false, true, false, false, false);
       });
       body.querySelector("#ab-build-road-b").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_big", name: "جاده کاروان‌رو", tilesW: 6, tilesD: 6 });
-        showPlacementBar("جاده کاروان‌رو", false, 0, false, true, false, false);
+        showPlacementBar("جاده کاروان‌رو", false, 0, false, true, false, false, false);
       });
       body.querySelector("#ab-build-channel").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "water_channel", name: "جوی آب جاری", tilesW: 1, tilesD: 1 });
-        showPlacementBar("جوی آب جاری", false, 0, false, false, true, false);
+        showPlacementBar("جوی آب جاری", false, 0, false, false, true, false, false);
+      });
+      body.querySelector("#ab-build-road-del").addEventListener("click", () => {
+        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
+        startRoadDeleteTool();
       });
       body.querySelector("#ab-build-well").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "water_well", name: "چاه آب سنتی", tilesW: 1, tilesD: 1, level: 1 });
-        showPlacementBar("چاه آب سنتی", false, WELL_LEVEL_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("چاه آب سنتی", false, WELL_LEVEL_SPECS[0].buildSec, false, false, false, false, false);
       });
       body.querySelector("#ab-build-mother-well").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_mother_well", name: "مادرچاه قنات", tilesW: 2, tilesD: 2, level: 1 });
-        showPlacementBar("مادرچاه قنات", false, QANAT_MOTHER_WELL_SPECS[0].buildSec, false, false, false, false);
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_mother_well", name: "مادرچاه قنات", tilesW: 3, tilesD: 3, level: 1 });
+        showPlacementBar("مادرچاه قنات", false, QANAT_MOTHER_WELL_SPECS[0].buildSec, false, false, false, false, false);
       });
       body.querySelector("#ab-build-qanat-ch").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_channel", name: "رشته قنات", tilesW: 1, tilesD: 1 });
-        showPlacementBar("رشته قنات", false, 0, false, false, false, true);
+        showPlacementBar("رشته قنات", false, 0, false, false, false, true, false);
       });
       body.querySelector("#ab-build-qanat-out").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_outlet", name: "مظهر قنات", tilesW: 2, tilesD: 2, level: 1 });
-        showPlacementBar("مظهر قنات", false, QANAT_OUTLET_SPECS[0].buildSec, false, false, false, false);
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_outlet", name: "مظهر قنات", tilesW: 1, tilesD: 1, level: 1 });
+        showPlacementBar("مظهر قنات", false, 0, false, false, false, false, false);
       });
     } else if (cat === "management") {
       body.innerHTML = `
@@ -829,7 +912,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasPlaza) { toast("ابتدا میدان مرکزی را از تب «راه‌ها و عمومی» بنا کنید.", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
-        showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec, false, false, false, false, false);
       });
     } else if (cat === "services") {
       body.innerHTML = `
@@ -839,16 +922,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">مسجد جامع</div>
             <div style="font-size:10px;color:#fde68a;">${hasMosque ? "✅ ساخته‌شده" : (hasDarol ? "قرینه دارالحکومه" : "🔒 پس از دارالحکومه")}</div>
           </div>
-          <div class="ab-bld-card" id="ab-build-abanbar">
-            ${thumbOf("ab_anbar", "🏺")}
-            <div class="ab-bld-name">آب‌انبار سنتی</div>
-            <div style="font-size:10px;color:#7dd3fc;">🪙 ${fmtNum(AB_ANBAR_SPECS[0].reqCoins)} • ضد خشکسالی</div>
-          </div>
-          <div class="ab-bld-card" id="ab-build-warehouse">
-            ${thumbOf("warehouse", "📦")}
-            <div class="ab-bld-name">انبار آذوقه و مصالح</div>
-            <div style="font-size:10px;color:#fde68a;">🪙 ${fmtNum(WAREHOUSE_SPECS[0].reqCoins)} • +${fmtNum(WAREHOUSE_SPECS[0].storageAdd)} ظرفیت</div>
-          </div>
         </div>
       `;
       const mCard = body.querySelector("#ab-build-mosque");
@@ -856,19 +929,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "mosque", name: "مسجد جامع", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 34 });
-        showPlacementBar("مسجد جامع", true, MOSQUE_LEVEL_SPECS[0].buildSec, false, false, false, false);
-      });
-      body.querySelector("#ab-build-abanbar").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
-        closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "ab_anbar", name: "آب‌انبار سنتی", tilesW: 3, tilesD: 3, level: 1 });
-        showPlacementBar("آب‌انبار سنتی", false, AB_ANBAR_SPECS[0].buildSec, false, false, false, false);
-      });
-      body.querySelector("#ab-build-warehouse").addEventListener("click", () => {
-        if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
-        closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "warehouse", name: "انبار آذوقه و مصالح", tilesW: 3, tilesD: 3, level: 1 });
-        showPlacementBar("انبار آذوقه و مصالح", false, WAREHOUSE_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("مسجد جامع", true, MOSQUE_LEVEL_SPECS[0].buildSec, false, false, false, false, false);
       });
     } else if (cat === "residential") {
       body.innerHTML = `
@@ -889,7 +950,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "house", name: "خانه خشتی", tilesW: 3, tilesD: 3 });
-        showPlacementBar("خانه خشتی", false, HOUSE_LEVEL_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("خانه خشتی", false, HOUSE_LEVEL_SPECS[0].buildSec, false, false, false, false, false);
       });
       body.querySelector("#ab-build-noble").addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید", true); return; }
@@ -899,12 +960,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "noble_house", name: "خانه اعیانی", tilesW: 5, tilesD: 3 });
-        showPlacementBar("خانه اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec, false, false, false, false);
+        showPlacementBar("خانه اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec, false, false, false, false, false);
       });
     } else {
       body.innerHTML = `<div class="ab-lock-box"><div class="lb-ico">🛡️</div><div class="lb-title">در حال آماده‌سازی</div><div class="lb-sub">به‌زودی سازه‌های دفاعی اضافه می‌شوند.</div></div>`;
     }
 
+    hydratePreviewThumbs(body);
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
   }
 
@@ -1001,10 +1063,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }));
 
     modalEl.addEventListener("click", e => { if (e.target === modalEl && !isModalLocked) closeModal(); });
-    clearInterval(visibilitySyncTimer); visibilitySyncTimer = setInterval(syncHudVisibilityWithVillageStage, 400);
+    clearInterval(visibilitySyncTimer); visibilitySyncTimer = setInterval(syncHudVisibilityWithVillageStage, 650);
     clearInterval(workTimerInterval); workTimerInterval = setInterval(updateActiveWorkBanner, 1000); updateActiveWorkBanner();
     renderHUD(getSafeEconomyState());
-    if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 300); }
+    if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 400); }
   }
 
   function confirmTestReset() {
@@ -1019,10 +1081,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!modalEl || !box) return null;
     box.innerHTML = `<div class="ab-modal-head"><h3 class="ab-modal-title">${title}</h3>${locked ? "" : `<button class="ab-close-x" id="ab-m-close">✕</button>`}</div><div>${html}</div>`;
     box.querySelector("#ab-m-close")?.addEventListener("click", closeModal);
-    modalEl.classList.remove("ab-hidden"); return box;
+    modalEl.classList.remove("ab-hidden");
+    window.ABADINO_VILLAGE?.setModalPaused?.(true);
+    return box;
   }
 
-  function closeModal() { isModalLocked = false; hudRoot?.querySelector("#ab-modal-bg")?.classList.add("ab-hidden"); }
+  function closeModal() {
+    isModalLocked = false;
+    hudRoot?.querySelector("#ab-modal-bg")?.classList.add("ab-hidden");
+    window.ABADINO_VILLAGE?.setModalPaused?.(false);
+  }
 
   function openTreasury() {
     const st = getSafeEconomyState(), used = st.storage.wood + st.storage.brick + st.storage.food;
@@ -1078,7 +1146,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
     box.querySelector("#ab-q-save").onclick = () => { performFullSave(); toast("ذخیره شد."); openQuickMenu(); };
     box.querySelector("#ab-q-help").onclick = () => {
-      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> را بنا کنید.<br>۲. سپس دارالحکومه و مسجد جامع را در دو سمت میدان بسازید.<br>۳. برای تأمین آب پایدار، مادرچاه و رشته قنات را در کوهپایه قهوه‌ای حفر کنید و آب‌انبار بسازید.<br>۴. به ازای هر ۳ خانه خشتی، مجوز ساخت ۱ خانه اعیانی باز می‌شود.<br>۵. با چرخاندن دو انگشت روی صفحه می‌توانید دوربین را ۳۶۰ درجه دور آبادی بچرخانید.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
+      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> را بنا کنید.<br>۲. سپس دارالحکومه و مسجد جامع را در دو سمت میدان بسازید.<br>۳. برای کشیدن جوی آب، ابتدا راهی به سمت <strong>رودخانه</strong> یا <strong>مظهر قنات</strong> بکشید و جوی را از همان‌جا امتداد دهید.<br>۴. مادرچاه (۳×۳) و رشته قنات در کوهپایه قهوه‌ای حفر می‌شوند و مظهر قنات (۱×۱) آب را به سطح می‌آورد.<br>۵. به ازای هر ۳ خانه خشتی، مجوز ساخت ۱ خانه اعیانی باز می‌شود.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
       hBox.querySelector("#ab-help-back").onclick = () => openQuickMenu();
     };
     box.querySelector("#ab-q-bug").onclick = () => {
@@ -1128,6 +1196,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function showFirstTimeWelcome(playerData = null) { buildHUD(); if (playerData && (playerData.isNewAccount || playerData.resetAccount)) resetAccountProgress(playerData); }
 
   function close() {
+    window.ABADINO_VILLAGE?.setModalPaused?.(false);
     if (unsubEco) { unsubEco(); unsubEco = null; }
     clearInterval(fallbackTickTimer); clearInterval(visibilitySyncTimer); clearInterval(workTimerInterval);
     if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
