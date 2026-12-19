@@ -1,5 +1,6 @@
 /* =========================================================
    آبادینو | رابط کاربری جامع با دسته‌بندی ۶گانه، کشاورزی اقلیمی، استخدام نیروی کار و ذخیره ابری (village-hud.js)
+   - عایق‌سازی کامل buildHUD و init برای جلوگیری از حذف نوار منابع و دکمه ساخت‌وساز
    - دسته‌بندی منظم ۶گانه بدون نوشتن عدد ابعاد در نام یا زیرنویس سازه‌ها
    - قانون دقیق ۳ مرحله ارتقا برای همه سازه‌ها به جز دارالحکومه (۱۵ مرحله ارتقا)
    - پنجره انتخاب محصول پس از ساخت مزرعه با نمایش مزیت اقلیمی ۳۱ استان ایران
@@ -50,7 +51,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     road_big: "جاده عریض و استاندارد برای مسیرهای اصلی، اتصال به رودخانه یا مظهر قنات و تردد کاروان‌ها."
   };
 
-  // دارالحکومه: ۱۵ مرحله ارتقا
   const DAROL_LEVEL_SPECS = [
     { lvl: 1,  buildSec: 15,   coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 2, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار کاه‌گلی، سردر قوسی، ۴ دروازه با نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۲ بنای اولیه" },
     { lvl: 2,  buildSec: 30,   coinsCap: 15000,    storageCap: 1200,   hp: 3200,  builders: 2, reqCoins: 2500,    reqWood: 80,    reqBrick: 100,   visual: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه", feature: "افزایش سقف خزانه و انبار برای شروع ساخت خانه‌ها" },
@@ -69,7 +69,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     { lvl: 15, buildSec: 9600, coinsCap: 15000000, storageCap: 500000, hp: 65000, builders: 6, reqCoins: 9500000, reqWood: 90000, reqBrick: 120000, visual: "شکوه نهایی ارگ دارالحکومه با سنگ‌فرش روشن", feature: "تکمیل نهایی ارگ با حداکثر ظرفیت‌های بازی" }
   ];
 
-  // سایر سازه‌ها: دقیقاً ۳ مرحله ارتقا با تفاوت ساختاری محسوس
   const PLAZA_LEVEL_SPECS = [
     { lvl: 1, buildSec: 12, hp: 1500, reqCoins: 0,    reqWood: 0,   reqBrick: 0,   visual: "میدان دایره‌ای خشت و سنگ با حوض مرکزی، ۴ ورودی پله‌دار، نیمکت و باغچه", feature: "مرکزیت آبادی، تقسیم جاده اصلی به دو مسیر و باز شدن دارالحکومه" },
     { lvl: 2, buildSec: 45, hp: 2600, reqCoins: 1800, reqWood: 120, reqBrick: 180, visual: "افزودن فواره فیروزه‌ای حوض، فانوس‌های ورودی و درختان سرو بیشتر", feature: "افزایش رضایت عمومی اهالی و شکوه ورودی آبادی" },
@@ -272,8 +271,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function resetAccountProgress(playerData = null, opts = {}) {
     purgeAllStoredProgress(); saveZeroLockFlag(true); lastSavedTimeStr = "";
-    window.ABADINO_FARMING?.resetAll?.();
-    window.ABADINO_WORKFORCE?.resetAll?.();
+    try { window.ABADINO_FARMING?.resetAll?.(); } catch (e) {}
+    try { window.ABADINO_WORKFORCE?.resetAll?.(); } catch (e) {}
     const eco = window.ABADINO_ECONOMY;
     if (eco) { if (typeof eco.reset === "function") eco.reset(playerData || {}); const st = eco.getState ? eco.getState() : null; if (st) { forceEconomyToZero(st); eco.save?.(); } }
     window.ABADINO_VILLAGE?.cancelBuildingPlacement?.();
@@ -356,7 +355,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       @keyframes abFadeInFast { from { opacity:0; } to { opacity:1; } }
       @keyframes abPopInFast { 0% { opacity:0; transform:scale(0.95) translateY(8px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
       @keyframes abPopoverInFast { 0% { opacity:0; transform:translateX(-50%) scale(0.95) translateY(-6px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(14, 14, 18, 0.9) !important; border:1.5px solid rgba(250, 204, 21, 0.72) !important; box-shadow:0 4px 12px rgba(0,0,0,0.55) !important; touch-action:manipulation !important; }
+      #stage-village .map-ctrl-btn { width:38px !important; height:38px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(14, 14, 18, 0.92) !important; border:1.5px solid rgba(250, 204, 21, 0.78) !important; color:#fff6c4 !important; box-shadow:0 4px 12px rgba(0,0,0,0.55) !important; touch-action:manipulation !important; }
       .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:4px 11px; border-radius:14px; background:rgba(10, 10, 14, 0.92); border:1.5px solid rgba(255, 255, 255, 0.18); box-shadow:0 6px 16px rgba(0,0,0,0.55); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 4px; border-radius:8px; }
       .ab-stat-chip.clickable { cursor:pointer; }
@@ -511,10 +510,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
-  // پنجره انتخاب محصول بلافاصله پس از ساخت مزرعه (یا تغییر محصول)
   function openCropSelectModal(farmId) {
     const fm = window.ABADINO_FARMING;
-    if (!fm) return;
+    if (!fm) { toast("ماژول کشاورزی هنوز بارگذاری نشده است.", true); return; }
     const prov = getPlayerProvince();
     const prof = fm.getProvinceProfile(prov);
     const sorted = fm.getSortedCropsForProvince(prov);
@@ -834,7 +832,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span style="color:#e7dcc8;">${label}</span><strong>${fmtNum(cur)} ${unit}${delta}</strong></div><div style="height:8px;border-radius:6px;background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.16);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#4ade80);border-radius:6px;"></div></div></div>`;
     };
 
-    // بخش اختصاصی اطلاعات مزرعه و محصول
     let farmSectionHtml = "";
     if (isFarm && window.ABADINO_FARMING) {
       const fm = window.ABADINO_FARMING;
@@ -868,7 +865,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       `;
     }
 
-    // بخش اختصاصی خرمنگاه
     let threshSectionHtml = "";
     if (isThresh) {
       const isThreshing = Boolean(fresh.threshingEndAt && fresh.threshingEndAt > now);
@@ -881,7 +877,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       `;
     }
 
-    // نمایش نیروی کار استخدام‌شده برای این سازه
     let workforceRowHtml = "";
     if (window.ABADINO_WORKFORCE?.WORKPLACE_DEFS?.[fresh.type]) {
       const wf = window.ABADINO_WORKFORCE;
@@ -983,7 +978,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  // دسته‌بندی ۶گانه منظم سازه‌ها (بدون نوشتن عدد ابعاد در نام یا زیرنویس سازه‌ها)
   function openBuildModal(cat = "public") {
     hideBuildingActionBar();
     const st = getSafeEconomyState();
@@ -1290,7 +1284,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
   }
 
-  // پنل مدیریت و استخدام نیروی انسانی (از منوی کشویی بالا)
   function openWorkforceModal(tab = "requests", filterBldId = null) {
     const wf = window.ABADINO_WORKFORCE;
     const st = getSafeEconomyState();
@@ -1404,30 +1397,48 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function renderHUD(stInput) {
     if (!hudRoot) return;
-    const raw = Object.assign(getZeroStartState(), stInput || getSafeEconomyState());
-    raw.storage = Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {});
-    raw.buildings = getPlacedBuildings();
-    const started = hasVillageStarted(raw), st = started ? raw : getZeroStartState(), metrics = computeNeighborhoodMetrics(st);
+    try {
+      const raw = Object.assign(getZeroStartState(), stInput || getSafeEconomyState());
+      raw.storage = Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {});
+      raw.buildings = getPlacedBuildings();
+      const started = hasVillageStarted(raw), st = started ? raw : getZeroStartState(), metrics = computeNeighborhoodMetrics(st);
 
-    hudRoot.querySelector("#ab-bar-lvl").style.width = `${!started ? 0 : Math.min(100, Math.round((st.xp / Math.max(1, st.xpNext)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(started ? (st.level || 1) : 1)}`;
-    hudRoot.querySelector("#ab-bar-coin").style.width = `${!started ? 0 : Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-coin").textContent = fmtNum(started ? (st.coins || 0) : 0);
-    hudRoot.querySelector("#ab-bar-water").style.width = `${!started ? 0 : Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-water").textContent = fmtNum(started ? (st.water || 0) : 0);
-    hudRoot.querySelector("#ab-bar-oil").style.width = `${!started ? 0 : Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-oil").textContent = fmtNum(started ? (st.fuel || 0) : 0);
+      const barLvl = hudRoot.querySelector("#ab-bar-lvl");
+      const valLvl = hudRoot.querySelector("#ab-val-lvl");
+      if (barLvl) barLvl.style.width = `${!started ? 0 : Math.min(100, Math.round((st.xp / Math.max(1, st.xpNext)) * 100))}%`;
+      if (valLvl) valLvl.textContent = `سطح ${toFa(started ? (st.level || 1) : 1)}`;
 
-    const storedCrops = window.ABADINO_FARMING?.getTotalStoredCropsCount ? window.ABADINO_FARMING.getTotalStoredCropsCount() : 0;
-    const used = !started ? 0 : (st.storage.wood + st.storage.brick + st.storage.food + storedCrops);
-    const storagePct = Math.min(100, Math.round((used / Math.max(1, st.storageCap)) * 100));
-    hudRoot.querySelector("#ab-bar-storage").style.width = `${storagePct}%`;
-    hudRoot.querySelector("#ab-val-storage").textContent = `انبار ${toFa(storagePct)}٪`;
+      const barCoin = hudRoot.querySelector("#ab-bar-coin");
+      const valCoin = hudRoot.querySelector("#ab-val-coin");
+      if (barCoin) barCoin.style.width = `${!started ? 0 : Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100))}%`;
+      if (valCoin) valCoin.textContent = fmtNum(started ? (st.coins || 0) : 0);
 
-    const freeBuilders = !started ? 0 : Math.max(0, (st.buildersTotal || 0) - (st.buildersBusy || 0));
-    hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population || 0)}/${toFa(st.populationCap || 0)}`;
-    hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(started ? (st.buildersTotal || 0) : 0)}`;
-    hudRoot.querySelector("#ab-st-sat").textContent = `${toFa(metrics.satisfaction)}٪`;
+      const barWater = hudRoot.querySelector("#ab-bar-water");
+      const valWater = hudRoot.querySelector("#ab-val-water");
+      if (barWater) barWater.style.width = `${!started ? 0 : Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100))}%`;
+      if (valWater) valWater.textContent = fmtNum(started ? (st.water || 0) : 0);
+
+      const barOil = hudRoot.querySelector("#ab-bar-oil");
+      const valOil = hudRoot.querySelector("#ab-val-oil");
+      if (barOil) barOil.style.width = `${!started ? 0 : Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100))}%`;
+      if (valOil) valOil.textContent = fmtNum(started ? (st.fuel || 0) : 0);
+
+      const storedCrops = window.ABADINO_FARMING?.getTotalStoredCropsCount ? window.ABADINO_FARMING.getTotalStoredCropsCount() : 0;
+      const used = !started ? 0 : (st.storage.wood + st.storage.brick + st.storage.food + storedCrops);
+      const storagePct = Math.min(100, Math.round((used / Math.max(1, st.storageCap)) * 100));
+      const barStorage = hudRoot.querySelector("#ab-bar-storage");
+      const valStorage = hudRoot.querySelector("#ab-val-storage");
+      if (barStorage) barStorage.style.width = `${storagePct}%`;
+      if (valStorage) valStorage.textContent = `انبار ${toFa(storagePct)}٪`;
+
+      const freeBuilders = !started ? 0 : Math.max(0, (st.buildersTotal || 0) - (st.buildersBusy || 0));
+      const stPop = hudRoot.querySelector("#ab-st-pop");
+      const stWrk = hudRoot.querySelector("#ab-st-wrk");
+      const stSat = hudRoot.querySelector("#ab-st-sat");
+      if (stPop) stPop.textContent = `${toFa(st.population || 0)}/${toFa(st.populationCap || 0)}`;
+      if (stWrk) stWrk.textContent = `${toFa(freeBuilders)}/${toFa(started ? (st.buildersTotal || 0) : 0)}`;
+      if (stSat) stSat.textContent = `${toFa(metrics.satisfaction)}٪`;
+    } catch (e) {}
   }
 
   function attachEconomyListener() {
@@ -1481,12 +1492,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     popoverEl = hudRoot.querySelector("#ab-popover"); toastEl = hudRoot.querySelector("#ab-toast");
     syncHudVisibilityWithVillageStage(); syncDrawer();
 
-    hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
-    hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
-    hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
-    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal("public"));
+    hudRoot.querySelector("#ab-chip-pop")?.addEventListener("click", () => openStatPopover("pop"));
+    hudRoot.querySelector("#ab-chip-wrk")?.addEventListener("click", () => openStatPopover("worker"));
+    hudRoot.querySelector("#ab-chip-sat")?.addEventListener("click", () => openStatPopover("happy"));
+    hudRoot.querySelector("#ab-btn-build")?.addEventListener("click", () => openBuildModal("public"));
     hudRoot.querySelectorAll(".ab-clash-bar").forEach(bar => bar.addEventListener("click", () => openResourceModal(bar.dataset.res)));
-    hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => { closePopover(); isDrawerOpen = !isDrawerOpen; syncDrawer(); });
+    hudRoot.querySelector("#ab-drawer-knob")?.addEventListener("click", () => { closePopover(); isDrawerOpen = !isDrawerOpen; syncDrawer(); });
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => btn.addEventListener("click", () => {
       isDrawerOpen = false; syncDrawer();
       const act = btn.dataset.act;
@@ -1498,11 +1509,25 @@ window.ABADINO_VILLAGE_HUD = (() => {
       else if (act === "test_reset") confirmTestReset();
     }));
 
-    modalEl.addEventListener("click", e => { if (e.target === modalEl && !isModalLocked) closeModal(); });
+    modalEl?.addEventListener("click", e => { if (e.target === modalEl && !isModalLocked) closeModal(); });
     clearInterval(visibilitySyncTimer); visibilitySyncTimer = setInterval(syncHudVisibilityWithVillageStage, 650);
     clearInterval(workTimerInterval); workTimerInterval = setInterval(updateActiveWorkBanner, 1000); updateActiveWorkBanner();
     renderHUD(getSafeEconomyState());
     if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 400); }
+  }
+
+  function safeBuildHUD() {
+    try {
+      buildHUD();
+    } catch (err) {
+      if (!hudRoot) {
+        hudRoot = document.createElement("div");
+        hudRoot.id = "ab-hud-root";
+        hudRoot.style.cssText = "position:fixed;inset:0;z-index:250;pointer-events:none;";
+        document.body.appendChild(hudRoot);
+      }
+      toast("خطا در بارگذاری رابط کاربری؛ لطفاً دوباره تلاش کنید.", true);
+    }
   }
 
   function confirmTestReset() {
@@ -1692,21 +1717,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function init(opts = {}) {
-    callbacks = opts;
-    const incomingKey = opts.playerData && (opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) ? String(opts.playerData.id || opts.playerData.uid || opts.playerData.accountId || opts.playerData.createdAt) : null;
+    callbacks = opts || {};
+    const incomingKey = callbacks.playerData && (callbacks.playerData.id || callbacks.playerData.uid || callbacks.playerData.accountId || callbacks.playerData.createdAt) ? String(callbacks.playerData.id || callbacks.playerData.uid || callbacks.playerData.accountId || callbacks.playerData.createdAt) : null;
     let savedAccKey = null;
     try { const snap = JSON.parse(localStorage.getItem("abadino_full_save_v1") || "null"); if (snap && snap.accountKey) savedAccKey = String(snap.accountKey); } catch (e) {}
-    if (opts.isNewAccount || opts.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) {
+    if (callbacks.isNewAccount || callbacks.resetAccount || (incomingKey && savedAccKey && incomingKey !== savedAccKey)) {
       activeAccountKey = incomingKey || ("acc_" + Date.now());
-      buildHUD();
-      resetAccountProgress(opts.playerData || null, { skipCloudClear: true });
+      safeBuildHUD();
+      resetAccountProgress(callbacks.playerData || null, { skipCloudClear: true });
       return;
     }
     if (incomingKey) activeAccountKey = incomingKey;
-    buildHUD();
+    safeBuildHUD();
   }
 
-  function showFirstTimeWelcome(playerData = null) { buildHUD(); if (playerData && (playerData.isNewAccount || playerData.resetAccount)) resetAccountProgress(playerData, { skipCloudClear: true }); }
+  function showFirstTimeWelcome(playerData = null) {
+    safeBuildHUD();
+    if (playerData && (playerData.isNewAccount || playerData.resetAccount)) resetAccountProgress(playerData, { skipCloudClear: true });
+  }
 
   function close() {
     window.ABADINO_VILLAGE?.setModalPaused?.(false);
