@@ -1,10 +1,10 @@
 /* =========================================================
-   آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، مزرعه دلخواه، خرمنگاه و بهینه‌سازی موبایل (village.js)
-   - ساخت مزرعه با ابعاد دلخواه (مربع/مستطیل) با پیش‌نمایش زنده چهارضلع سبز/قرمز
-   - چرخه زنده کشاورزی (۷ مرحله رشد، درو، بافه و خرمن‌کوبی در خرمنگاه) + خودکارسازی با نیروهای استخدام‌شده
-   - ابزار راه مزرعه و فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک
-   - قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم و فعال شدن خودکار هنگام نزدیک شدن
-   - عایق‌سازی کامل بازسازی سازه‌ها و جاده اصلی برای جلوگیری از خالی ماندن صحنه و HUD
+   آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، قنات، مسیر فرضی و بهینه‌سازی موبایل (village.js)
+   - رفع سنگینی، تأخیر دکمه‌ها و کرش روی گوشی (بهینه‌سازی WebGL + آزادسازی حافظه GPU + رندر غیرفریز تصاویر سازه‌ها)
+   - مادرچاه ۳×۳ مربع + مظهر قنات ۱×۱ مربع قابل تردد
+   - قانون تأمین آب جوی: جوی فقط با اتصال به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار ساخته می‌شود
+   - نمایش زنده مسیر فرضی سبز/قرمز هنگام انتخاب مبدا و مقصد (برای راه‌ها، جوی آب، رشته قنات و حذف راه)
+   - حالت حذف مسیر راه‌ها (تکی و مبدا تا مقصد)
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -35,11 +35,6 @@ window.ABADINO_VILLAGE = (() => {
     qanat_mother_well: [3, 3],
     qanat_outlet: [1, 1],
     qanat_channel: [1, 1],
-    windcatcher: [1, 1],
-    threshing_floor: [2, 2],
-    farm: [2, 2],
-    farm_road: [1, 1],
-    farm_irrigation: [1, 1],
     road_big: [6, 6],
     road_small: [1, 1],
     water_channel: [1, 1],
@@ -79,11 +74,11 @@ window.ABADINO_VILLAGE = (() => {
   let onCloudsCoveredCallback = null, onCloudsClearedCallback = null;
   let _cachedBuildings = null;
 
+  // کش تنظیمات، المان DOM، هندسه‌های مشترک و صف رندر غیرفریز پیش‌نمایش سازه‌ها
   let cachedSettingsObj = null, lastSettingsReadMs = 0;
   let cachedCompassArrowEl = null;
   let lastSessionSaveMs = 0, lastSavedCamSig = "";
   let frameCounter = 0;
-  let farmTickAccum = 0;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
   let sharedUnitBoxGeo = null, sharedGhostGreenMat = null, sharedGhostRedMat = null, sharedGhostGrayMat = null;
@@ -94,29 +89,14 @@ window.ABADINO_VILLAGE = (() => {
   let sharedPreviewRT = null, sharedPreviewCanvas = null, sharedPreviewCtx = null;
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
-  function ext() { return window.ABADINO_STRUCTURES_EXT || null; }
-  function farmMod() { return window.ABADINO_FARMING || null; }
-  function wfMod() { return window.ABADINO_WORKFORCE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
-  function isDeletableRoadType(type) { return isRoadType(type) || type === "farm_road" || type === "qanat_channel"; }
-  function isLinearToolType(type) { return isRoadType(type) || type === "farm_road" || type === "water_channel" || type === "qanat_channel" || type === "road_delete"; }
-  function isAreaToolType(type) { return type === "farm"; }
+  function isDeletableRoadType(type) { return isRoadType(type) || type === "qanat_channel"; }
+  function isLinearToolType(type) { return isRoadType(type) || type === "water_channel" || type === "qanat_channel" || type === "road_delete"; }
   function getTerrain() { return window.ABADINO_TERRAIN || null; }
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
-
-  function showDebugHudError(tag, err) {
-    try {
-      const msg = (err && err.message) ? err.message : String(err || "خطای نامعلوم");
-      window.ABADINO_VILLAGE_HUD?.toast?.(`⚠️ ${tag}: ${msg.slice(0, 80)}`, true);
-    } catch (e) {}
-  }
-
-  function isRotationLockedByZoom() {
-    return camDist >= getDynamicMaxCamDist() * 0.88;
-  }
 
   function getRiverBanksSafe(x) {
     const t = getTerrain();
@@ -228,15 +208,6 @@ window.ABADINO_VILLAGE = (() => {
     }) || null;
   }
 
-  function findFarmAt(x, z, listInput = null) {
-    const list = listInput || loadSavedPlacedBuildings();
-    return list.find(b => {
-      if (b.type !== "farm") return false;
-      const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-      return Math.abs(x - b.x) <= bw + 4 && Math.abs(z - b.z) <= bd + 4;
-    }) || null;
-  }
-
   function isOnMainRoadAt(x, z) {
     if (x < unlockedMinX + 200 || x > unlockedMaxX - 200) return false;
     if (Math.abs(z) > MAIN_ROAD_HALF_W + 8) return false;
@@ -297,6 +268,7 @@ window.ABADINO_VILLAGE = (() => {
     const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
     const foothillMaxZ = getTerrain()?.FOOTHILL_MAX_BUILD_Z || -41500;
 
+    // ابزار حذف راه: هر نقطه‌ای که روی راه، رشته قنات، یا جوی راه اصلی/دور میدان باشد قابل انتخاب است
     if (forType === "road_delete") {
       if (findDeletableRoadAt(x, z, list)) return true;
       if (findPlazaRingSegmentAt(x, z) >= 0 && (eng()?.getPlazaRingChannels?.().length || 0) > 0) return true;
@@ -306,13 +278,7 @@ window.ABADINO_VILLAGE = (() => {
       return false;
     }
 
-    if (forType === "farm_irrigation") {
-      const f = findFarmAt(x, z, list);
-      if (!f) return false;
-      if (f.hasIrrigation) return false;
-      return Boolean(ext()?.canIrrigateFarm?.(f, list)?.ok);
-    }
-
+    // جوی آب: فقط زمانی مجاز است که روی راه/راه اصلی/دور میدان باشد AND آب آن از رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار تأمین شود
     if (forType === "water_channel") {
       if (eng()?.canPlaceWaterChannelAt) {
         return eng().canPlaceWaterChannelAt(x, z, [], list).ok;
@@ -320,6 +286,7 @@ window.ABADINO_VILLAGE = (() => {
       return false;
     }
 
+    // مادرچاه (۳×۳): فقط در نوار قهوه‌ای کوهپایه (دقیقاً بعد از مرز زمین اصلی و نه خیلی بالاتر)
     if (forType === "qanat_mother_well") {
       if (!isMotherWellZone(x, z)) return false;
       const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
@@ -331,6 +298,7 @@ window.ABADINO_VILLAGE = (() => {
       return true;
     }
 
+    // رشته قنات (۱×۱): فقط داخل کوهپایه قهوه‌ای و متصل به مادرچاه یا ادامه قنات
     if (forType === "qanat_channel") {
       if (z > foothillStart || z < foothillMaxZ || x < unlockedMinX + 400 || x > unlockedMaxX - 400) return false;
       const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
@@ -346,6 +314,7 @@ window.ABADINO_VILLAGE = (() => {
       return touchesQanat;
     }
 
+    // مظهر قنات (۱×۱ شبیه راه): می‌تواند پایین‌تر بیاید و باید متصل به رشته قنات باشد
     if (forType === "qanat_outlet") {
       const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
       if (z < foothillMaxZ || z > PAN_MAX_Z - 400 || x < unlockedMinX + 400 || x > unlockedMaxX - 400) return false;
@@ -364,21 +333,19 @@ window.ABADINO_VILLAGE = (() => {
       return touchesChannel;
     }
 
-    if (forType === "farm_road") {
-      if (!ext()?.isFarmRoadPositionValid?.(x, z, list)) return false;
-    }
-
-    const isRoad = isRoadType(forType) || forType === "farm_road";
+    const isRoad = isRoadType(forType);
     const halfW = (tilesW * GRID_SIZE) * 0.5, halfD = (tilesD * GRID_SIZE) * 0.5;
     if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < foothillMaxZ || z > PAN_MAX_Z - 400) return false;
 
+    // بررسی دقیق رودخانه: راه‌ها اجازه دارند دقیقاً تا لبه آب رودخانه بیایند (برای تأمین آب جوی)، ولی وارد آب نشوند
     const banks = getRiverBanksSafe(x);
-    if (isRoad || forType === "farm") {
+    if (isRoad) {
       if ((z + halfD) > (banks.northZ + 22) && (z - halfD) < (banks.southZ - 22)) return false;
     } else {
       if ((z + halfD) > (banks.northZ - 30) && (z - halfD) < (banks.southZ + 30)) return false;
     }
 
+    // راه ساده داخل کوهپایه هم مجاز است؛ جاده بزرگ تا مرز کوهپایه/مظهر قنات؛ بقیه سازه‌ها فقط در زمین اصلی
     if (forType === "road_small") {
       if (getTerrainHeightSafe(x, z) > 760) return false;
     } else if (forType === "road_big") {
@@ -417,6 +384,7 @@ window.ABADINO_VILLAGE = (() => {
   function applyGraphicsQuality(quality) {
     graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
     const dpr = window.devicePixelRatio || 1;
+    // محدود کردن هوشمند DPR در موبایل برای رفع کامل لگ، داغ شدن و بسته شدن ناگهانی برنامه
     currentPixelRatio = graphicsQuality === "low"
       ? Math.min(dpr, isMobileDevice ? 0.85 : 1.0)
       : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.2 : 1.75) : Math.min(dpr, isMobileDevice ? 1.0 : 1.45));
@@ -467,11 +435,11 @@ window.ABADINO_VILLAGE = (() => {
     serviceRadiusMesh = null;
   }
 
-  function createCursorBoxMesh(colorHex = 0xef4444) {
+  function createDeleteCursorMesh() {
     const root = new THREE_LIB.Group();
     const body = new THREE_LIB.Group();
     body.name = "buildingBody";
-    const mat = new THREE_LIB.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.55, transparent: true, opacity: 0.72, roughness: 0.4 });
+    const mat = new THREE_LIB.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.65, transparent: true, opacity: 0.72, roughness: 0.4 });
     const box = new THREE_LIB.Mesh(new THREE_LIB.BoxGeometry(GRID_SIZE - 2, 4.5, GRID_SIZE - 2), mat);
     box.position.y = 2.6;
     body.add(box);
@@ -480,13 +448,12 @@ window.ABADINO_VILLAGE = (() => {
     return root;
   }
 
-  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false, buildingData = null) {
-    if (type === "road_delete") return createCursorBoxMesh(0xef4444);
-    if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8);
-    if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e);
-    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel, buildingData) || null;
+  function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false) {
+    if (type === "road_delete") return createDeleteCursorMesh();
+    return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel) || null;
   }
 
+  // رندر یک تصویر سه‌بعدی واقعی از سازه با اشتراک‌گذاری RenderTarget و آزادسازی فوری حافظه (بدون نشت رم)
   function renderSinglePreviewNow(type, level = 1) {
     if (!renderer || !THREE_LIB || !eng()) return "";
     const cacheKey = `${type}_${level}`;
@@ -503,7 +470,7 @@ window.ABADINO_VILLAGE = (() => {
 
     try {
       const [tw, td] = getDefaultTiles(type);
-      mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel", type === "farm" ? { cropType: "wheat", cropProgress: 1, hasIrrigation: true } : null);
+      mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel");
       if (!mesh) return "";
 
       if (!sharedPreviewRT) {
@@ -587,11 +554,13 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
+  // برگرداندن فوری تصویر کش‌شده (بدون فریز کردن UI)
   function getBuildingPreviewImage(type, level = 1) {
     const cacheKey = `${type}_${level}`;
     return previewImageCache.get(cacheKey) || "";
   }
 
+  // صف‌بندی غیرفریز رندر تصویر سه‌بعدی سازه (هر بار یکی در پس‌زمینه)
   function requestBuildingPreviewImage(type, level = 1, onReady = null) {
     const cacheKey = `${type}_${level}`;
     if (previewImageCache.has(cacheKey)) {
@@ -629,243 +598,34 @@ window.ABADINO_VILLAGE = (() => {
 
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
-    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel), b);
+    const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel));
     if (!mesh) return;
     applyTerrainElevationAndSkirt(mesh, b.x, b.z, b.tilesW || 1, b.tilesD || 1, false);
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = b.rotY || 0;
-    mesh.userData.buildingId = b.id;
-    mesh.userData.buildingType = b.type;
+    mesh.userData = { buildingId: b.id, buildingType: b.type };
 
-    const isWorking = !isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel" && b.type !== "qanat_outlet" && b.buildEndAt && b.buildEndAt > Date.now();
+    const isWorking = !isRoadType(b.type) && b.type !== "qanat_channel" && b.type !== "qanat_outlet" && b.buildEndAt && b.buildEndAt > Date.now();
     if (isWorking && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
       mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "warehouse", "windcatcher", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
+    } else if (!isRoadType(b.type) && !["central_plaza", "small_plaza", "water_well", "ab_anbar", "warehouse", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
       const needsRoad = !isBuildingConnectedToRoad(b.id);
-      const needsWater = (b.type === "house" || b.type === "noble_house" || b.type === "mosque" || b.type === "darol_hokomeh" || b.type === "farm") && !hasBuildingWaterAccess(b.id);
+      const needsWater = (b.type === "house" || b.type === "noble_house" || b.type === "mosque" || b.type === "darol_hokomeh") && !hasBuildingWaterAccess(b.id);
       if (needsRoad || needsWater) {
         const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
-        const badgeY = isLarge ? 215 : (b.type === "farm" ? 48 : 82);
+        const badgeY = isLarge ? 215 : 82;
         const badgeScale = isLarge ? 68 : 30;
         mesh.add(eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, badgeY, badgeScale));
       }
     }
     scene.add(mesh);
     placedMeshes.push(mesh);
-    if (!isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel") {
+    if (!isRoadType(b.type) && b.type !== "qanat_channel") {
       nonRoadMeshes.push(mesh);
     }
   }
 
-  function restorePlacedBuildings() {
-    clearAllPlacedMeshes();
-    const list = loadSavedPlacedBuildings();
-    villageBuildings = list.slice();
-    for (const b of list) {
-      try {
-        spawnBuildingInScene(b);
-      } catch (err) {
-        showDebugHudError(`سازه ${b?.type || ""}`, err);
-      }
-    }
-    try {
-      rebuildMainRoad();
-    } catch (err) {
-      showDebugHudError("جاده اصلی", err);
-    }
-    try {
-      window.ABADINO_CITIZENS?.refreshNetwork?.();
-    } catch (err) {}
-  }
-
-  function plantCropOnFarm(farmId, cropId) {
-    const fm = farmMod();
-    if (!fm || !fm.CROPS[cropId]) return { ok: false, reason: "محصول نامعتبر است" };
-    const list = loadSavedPlacedBuildings().slice();
-    const f = list.find(b => b.id === farmId && b.type === "farm");
-    if (!f) return { ok: false, reason: "مزرعه پیدا نشد" };
-    f.cropType = cropId;
-    f.cropProgress = 0.08;
-    f.farmState = "growing";
-    f.visualStage = fm.getFarmVisualStageIndex(f);
-    delete f.harvestEndAt;
-    delete f.sheafAmount;
-    savePlacedBuildingsList(list);
-    restorePlacedBuildings();
-    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
-    return { ok: true, farm: f };
-  }
-
-  function harvestFarmNow(farmId) {
-    const fm = farmMod();
-    const list = loadSavedPlacedBuildings().slice();
-    const f = list.find(b => b.id === farmId && b.type === "farm");
-    if (!f || !f.cropType || !fm) return { ok: false, reason: "محصولی برای برداشت نیست" };
-    if (f.farmState === "harvesting") return { ok: false, reason: "در حال درو کردن است" };
-    if ((Number(f.cropProgress) || 0) < 1) return { ok: false, reason: "محصول هنوز نرسیده است" };
-
-    const spd = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(f.id) : 1.0;
-    const harvestMs = Math.max(2200, Math.round(5200 / spd));
-    f.farmState = "harvesting";
-    f.harvestEndAt = Date.now() + harvestMs;
-    f.visualStage = 5;
-    savePlacedBuildingsList(list);
-    restorePlacedBuildings();
-    return { ok: true, farm: f };
-  }
-
-  function transferSheavesToThreshing(farmId) {
-    const fm = farmMod();
-    const list = loadSavedPlacedBuildings().slice();
-    const f = list.find(b => b.id === farmId && b.type === "farm");
-    if (!f || f.farmState !== "sheaves" || !f.cropType) return { ok: false, reason: "بافه‌ای برای انتقال وجود ندارد" };
-    const now = Date.now();
-    const freeThresh = list.find(b =>
-      b.type === "threshing_floor" &&
-      !(b.buildEndAt && b.buildEndAt > now) &&
-      !(b.threshingEndAt && b.threshingEndAt > now)
-    );
-    if (!freeThresh) return { ok: false, reason: "خرمنگاه خالی در آبادی نیست! ابتدا یک خرمنگاه بسازید یا صبر کنید." };
-
-    const cropDef = fm?.CROPS?.[f.cropType];
-    const lvl = Math.max(1, Math.min(3, Number(freeThresh.level) || 1));
-    const lvlSpeed = lvl === 3 ? 1.8 : (lvl === 2 ? 1.35 : 1.0);
-    const workerSpeed = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(freeThresh.id) : 1.0;
-    const threshSec = Math.max(4, Math.round(14 / (lvlSpeed * workerSpeed)));
-
-    freeThresh.threshingCropId = f.cropType;
-    freeThresh.threshingAmount = Number(f.sheafAmount) || fm.calculateFarmYield(f, playerData?.province);
-    freeThresh.threshingEndAt = now + threshSec * 1000;
-
-    f.farmState = "growing";
-    f.cropProgress = 0.08;
-    f.visualStage = 1;
-    delete f.sheafAmount;
-
-    savePlacedBuildingsList(list);
-    restorePlacedBuildings();
-    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
-    return { ok: true, threshingFloor: freeThresh, cropName: cropDef?.name || "محصول", durationSec: threshSec };
-  }
-
-  function activateFarmIrrigation(farmId) {
-    const list = loadSavedPlacedBuildings().slice();
-    const f = list.find(b => b.id === farmId && b.type === "farm");
-    if (!f) return { ok: false, reason: "مزرعه پیدا نشد" };
-    if (f.hasIrrigation) return { ok: false, reason: "جوی آبیاری این مزرعه از قبل فعال است" };
-    const chk = ext()?.canIrrigateFarm ? ext().canIrrigateFarm(f, list) : { ok: false, reason: "خطای بررسی آبیاری" };
-    if (!chk.ok) return chk;
-    f.hasIrrigation = true;
-    savePlacedBuildingsList(list);
-    restorePlacedBuildings();
-    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
-    return { ok: true, farm: f };
-  }
-
-  function updateFarmingAndThreshing(dt) {
-    farmTickAccum += dt;
-    if (farmTickAccum < 1.0) return;
-    const stepSec = farmTickAccum;
-    farmTickAccum = 0;
-
-    const fm = farmMod();
-    if (!fm) return;
-    const list = loadSavedPlacedBuildings();
-    if (!list.length) return;
-
-    const now = Date.now();
-    const prov = playerData?.province || "";
-    let needsVisualRebuild = false;
-    let needsSave = false;
-
-    for (const b of list) {
-      if (b.buildEndAt && b.buildEndAt > now) continue;
-
-      if (b.type === "farm" && b.cropType) {
-        const crop = fm.CROPS[b.cropType];
-        if (!crop) continue;
-
-        if (b.farmState === "harvesting") {
-          if (b.harvestEndAt && now >= b.harvestEndAt) {
-            delete b.harvestEndAt;
-            const amount = fm.calculateFarmYield(b, prov);
-            if (crop.needsThreshing) {
-              b.farmState = "sheaves";
-              b.sheafAmount = amount;
-              b.visualStage = 6;
-            } else {
-              fm.addCropToInventory(crop.id, amount);
-              b.farmState = "growing";
-              b.cropProgress = 0.08;
-              b.visualStage = 1;
-              window.ABADINO_VILLAGE_HUD?.toast?.(`🌾 ${amount} واحد ${crop.name} برداشت و به انبار منتقل شد!`);
-            }
-            needsVisualRebuild = true;
-            needsSave = true;
-          }
-          continue;
-        }
-
-        if (b.farmState === "sheaves") {
-          const autoThresh = list.find(t =>
-            t.type === "threshing_floor" &&
-            !(t.buildEndAt && t.buildEndAt > now) &&
-            !(t.threshingEndAt && t.threshingEndAt > now) &&
-            (wfMod()?.getHiredForBuilding?.(t.id)?.length || 0) > 0
-          );
-          if (autoThresh) {
-            transferSheavesToThreshing(b.id);
-            return;
-          }
-          continue;
-        }
-
-        const curProg = Number(b.cropProgress) || 0;
-        if (curProg < 1) {
-          const hasWater = hasBuildingWaterAccess(b.id);
-          const waterFactor = hasWater ? 1.0 : 0.22;
-          const suit = fm.getCropSuitability(crop.id, prov);
-          const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
-          const lvlSpeed = lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0);
-          const workerSpeed = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(b.id) : 1.0;
-
-          const deltaProg = (stepSec / Math.max(10, crop.growSec)) * waterFactor * suit.speedMult * lvlSpeed * workerSpeed;
-          b.cropProgress = Math.min(1, curProg + deltaProg);
-          needsSave = true;
-
-          const nextStage = fm.getFarmVisualStageIndex(b);
-          if (nextStage !== b.visualStage) {
-            b.visualStage = nextStage;
-            needsVisualRebuild = true;
-          }
-        } else if (curProg >= 1 && b.farmState !== "harvesting" && b.farmState !== "sheaves") {
-          const hiredFarmers = wfMod()?.getHiredForBuilding?.(b.id)?.length || 0;
-          if (hiredFarmers > 0) {
-            harvestFarmNow(b.id);
-            return;
-          }
-        }
-      } else if (b.type === "threshing_floor" && b.threshingEndAt) {
-        if (now >= b.threshingEndAt) {
-          const cid = b.threshingCropId;
-          const amt = Number(b.threshingAmount) || 10;
-          const crop = fm.CROPS[cid];
-          if (cid && amt > 0) {
-            fm.addCropToInventory(cid, amt);
-            window.ABADINO_VILLAGE_HUD?.toast?.(`⚙️ خرمن‌کوبی تمام شد! ${amt} واحد ${crop?.name || "محصول"} به انبار افزوده شد.`);
-          }
-          delete b.threshingEndAt;
-          delete b.threshingCropId;
-          delete b.threshingAmount;
-          needsVisualRebuild = true;
-          needsSave = true;
-        }
-      }
-    }
-
-    if (needsSave) savePlacedBuildingsList(list);
-    if (needsVisualRebuild) restorePlacedBuildings();
-  }
+  function restorePlacedBuildings() { clearAllPlacedMeshes(); const list = loadSavedPlacedBuildings(); villageBuildings = list.slice(); list.forEach(spawnBuildingInScene); rebuildMainRoad(); }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
     const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
@@ -881,7 +641,6 @@ window.ABADINO_VILLAGE = (() => {
     b.level = Math.max(1, Math.min(b.type === "darol_hokomeh" ? 15 : 3, Number(b.targetLevel) || Number(b.level) || 1));
     if (b.type === "water_well" && eng()?.getWellRadiusCells) b.serviceRadius = eng().getWellRadiusCells(b.level);
     if (b.type === "ab_anbar" && eng()?.getAbAnbarRadiusCells) b.serviceRadius = eng().getAbAnbarRadiusCells(b.level);
-    if (b.type === "windcatcher" && eng()?.getWindcatcherRadiusCells) b.serviceRadius = eng().getWindcatcherRadiusCells(b.level);
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
     savePlacedBuildingsList(list); restorePlacedBuildings();
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
@@ -894,17 +653,17 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function startMovingExistingBuilding(bld) {
-    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza" || bld.type === "mosque" || bld.type === "farm") return false;
+    if (!bld || bld.type === "darol_hokomeh" || bld.type === "central_plaza" || bld.type === "mosque") return false;
     return startBuildingPlacement({ type: bld.type, name: bld.name, tilesW: bld.tilesW || 2, tilesD: bld.tilesD || 2, level: bld.level || 1, rotY: bld.rotY || 0, isRelocating: true, originalId: bld.id, serviceRadius: bld.serviceRadius || 0 });
   }
 
   function getRadiusForBuilding(type, level = 1, fallback = 0) {
     if (type === "water_well") return eng()?.getWellRadiusCells?.(level) || 3.6;
     if (type === "ab_anbar") return eng()?.getAbAnbarRadiusCells?.(level) || 8.0;
-    if (type === "windcatcher") return eng()?.getWindcatcherRadiusCells?.(level) || 5.5;
     return fallback || 0;
   }
 
+  // محاسبه نقاط مسیر از مبدا تا مقصد (افقی + عمودی، یا یک خط کاملاً مستقیم)
   function computeLinearPathPoints(startX, startZ, endX, endZ, tilesW, tilesD, step) {
     const pts = [];
     const seen = new Set();
@@ -933,19 +692,7 @@ window.ABADINO_VILLAGE = (() => {
     return pts;
   }
 
-  function computeFarmAreaRect(startX, startZ, endX, endZ) {
-    const minX = Math.min(startX, endX);
-    const maxX = Math.max(startX, endX);
-    const minZ = Math.min(startZ, endZ);
-    const maxZ = Math.max(startZ, endZ);
-    const tilesW = Math.max(1, Math.min(24, Math.round((maxX - minX) / GRID_SIZE) + 1));
-    const tilesD = Math.max(1, Math.min(24, Math.round((maxZ - minZ) / GRID_SIZE) + 1));
-    const centerX = snapForTiles((minX + maxX) * 0.5, tilesW);
-    const centerZ = snapForTiles((minZ + maxZ) * 0.5, tilesD);
-    const valid = tilesW >= 2 && tilesD >= 2 && isPointBuildableSafe(centerX, centerZ, tilesW, tilesD, null, "farm");
-    return { centerX, centerZ, tilesW, tilesD, valid };
-  }
-
+  // ارزیابی دقیق مجاز بودن هر قطعه در مسیر فرضی (برای رنگ سبز/قرمز و ساخت/حذف دقیق)
   function evaluateLinearPath(type, pts, tilesW, tilesD) {
     const list = loadSavedPlacedBuildings();
     const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
@@ -974,16 +721,6 @@ window.ABADINO_VILLAGE = (() => {
       }));
     }
 
-    if (type === "farm_road") {
-      const simList = list.slice();
-      return pts.map(p => {
-        const ok = isPointBuildableSafe(p.x, p.z, 1, 1, null, "farm_road") ||
-          (ext()?.isFarmRoadPositionValid?.(p.x, p.z, simList) && isPointBuildableSafe(p.x, p.z, 1, 1, null, "road_small"));
-        if (ok) simList.push({ id: "sim_" + p.x + "_" + p.z, type: "farm_road", x: p.x, z: p.z, tilesW: 1, tilesD: 1 });
-        return { x: p.x, z: p.z, valid: ok };
-      });
-    }
-
     if (type === "qanat_channel") {
       const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
       const baseValidFlags = pts.map(p => {
@@ -994,6 +731,7 @@ window.ABADINO_VILLAGE = (() => {
         }
         return true;
       });
+      // BFS برای اتصال زنجیره‌ای رشته قنات در هر دو جهت
       const connected = new Array(pts.length).fill(false);
       const queue = [];
       const existingQanats = list.filter(b => b.type === "qanat_mother_well" || b.type === "qanat_channel");
@@ -1033,9 +771,11 @@ window.ABADINO_VILLAGE = (() => {
 
   function ensureGhostLineAssets() {
     if (!THREE_LIB) return false;
-    if (!sharedUnitBoxGeo) sharedUnitBoxGeo = new THREE_LIB.BoxGeometry(1, 1, 1);
+    if (!sharedUnitBoxGeo) {
+      sharedUnitBoxGeo = new THREE_LIB.BoxGeometry(1, 1, 1);
+    }
     if (!sharedGhostGreenMat) {
-      sharedGhostGreenMat = new THREE_LIB.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.56, depthWrite: false });
+      sharedGhostGreenMat = new THREE_LIB.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.58, depthWrite: false });
       sharedGhostGreenMat.userData = { isShared: true };
     }
     if (!sharedGhostRedMat) {
@@ -1049,33 +789,18 @@ window.ABADINO_VILLAGE = (() => {
     return true;
   }
 
+  // رسم زنده مسیر فرضی سبز (مجاز) و قرمز (غیرمجاز/مانع) هنگام انتخاب مقصد
   function updateLinePreview() {
     clearLinePreview();
-    if (!placementState || !placementState.roadStart || !scene || !ensureGhostLineAssets()) return;
+    if (!placementState || !placementState.isLinear || !placementState.roadStart || !scene || !ensureGhostLineAssets()) return;
 
-    const { def, tilesW, tilesD, roadStart, x: endX, z: endZ, isArea } = placementState;
-    linePreviewGroup = new THREE_LIB.Group();
-    linePreviewGroup.name = "abadinoLineGhostPreview";
-
-    if (isArea) {
-      const rect = computeFarmAreaRect(roadStart.x, roadStart.z, endX, endZ);
-      placementState.areaRect = rect;
-      const mat = rect.valid ? sharedGhostGreenMat : sharedGhostRedMat;
-      const m = new THREE_LIB.Mesh(sharedUnitBoxGeo, mat);
-      const y = getTerrainHeightSafe(rect.centerX, rect.centerZ) + 4.8;
-      m.position.set(rect.centerX, y, rect.centerZ);
-      m.scale.set(rect.tilesW * GRID_SIZE - 2, 2.4, rect.tilesD * GRID_SIZE - 2);
-      m.renderOrder = 20;
-      linePreviewGroup.add(m);
-      scene.add(linePreviewGroup);
-      window.ABADINO_VILLAGE_HUD?.updateAreaPreviewLabel?.(rect.tilesW, rect.tilesD, rect.valid);
-      return;
-    }
-
-    if (!placementState.isLinear) return;
+    const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
     const step = def.type === "road_big" ? GRID_SIZE * 6 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
     const pts = computeLinearPathPoints(roadStart.x, roadStart.z, endX, endZ, tilesW, tilesD, step);
     const evaluated = evaluateLinearPath(def.type, pts, tilesW, tilesD);
+
+    linePreviewGroup = new THREE_LIB.Group();
+    linePreviewGroup.name = "abadinoLineGhostPreview";
 
     const w = tilesW * GRID_SIZE - 2;
     const d = tilesD * GRID_SIZE - 2;
@@ -1115,7 +840,7 @@ window.ABADINO_VILLAGE = (() => {
       (placementState.mesh.userData.previewMats || []).forEach(m => { m.emissive.setHex(tintHex); m.emissiveIntensity = valid ? 0.35 : 0.72; m.opacity = 0.76; });
     }
 
-    if ((placementState.isLinear || placementState.isArea) && placementState.roadStart) {
+    if (placementState.isLinear && placementState.roadStart) {
       updateLinePreview();
     }
   }
@@ -1136,17 +861,14 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function setRoadStartPoint() {
-    if (!placementState || (!placementState.isLinear && !placementState.isArea)) return null;
+    if (!placementState || !placementState.isLinear) return null;
     placementState.roadStart = { x: placementState.x, z: placementState.z };
     updateLinePreview();
     return placementState.roadStart;
   }
 
   function clearRoadStartPoint() {
-    if (placementState) {
-      placementState.roadStart = null;
-      placementState.areaRect = null;
-    }
+    if (placementState) placementState.roadStart = null;
     clearLinePreview();
   }
 
@@ -1166,48 +888,15 @@ window.ABADINO_VILLAGE = (() => {
     return activatedExtra;
   }
 
+  // پشتیبانی مبدا و مقصد برای راه، جوی آب جاری (با شرط اتصال به منبع آب)، رشته قنات و حذف راه‌ها
   function confirmRoadLine() {
-    if (!placementState || (!placementState.isLinear && !placementState.isArea) || !placementState.roadStart) {
-      return { ok: false, reason: "ابتدا نقطه اول را ثبت کنید" };
-    }
-
-    if (placementState.isArea) {
-      const rect = computeFarmAreaRect(placementState.roadStart.x, placementState.roadStart.z, placementState.x, placementState.z);
-      if (rect.tilesW < 2 || rect.tilesD < 2) {
-        return { ok: false, reason: "مزرعه باید حداقل ۲ خانه عرض و ۲ خانه طول داشته باشد" };
-      }
-      if (!rect.valid) {
-        return { ok: false, reason: "در محدوده انتخابی مانع وجود دارد؛ محدوده سبز انتخاب کنید" };
-      }
-      const newFarm = {
-        id: "farm_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-        type: "farm",
-        name: "مزرعه",
-        level: 1,
-        tilesW: rect.tilesW,
-        tilesD: rect.tilesD,
-        rotY: 0,
-        x: rect.centerX,
-        z: rect.centerZ,
-        cropType: null,
-        cropProgress: 0,
-        farmState: "empty",
-        visualStage: 0,
-        hasIrrigation: false
-      };
-      const list = loadSavedPlacedBuildings().slice();
-      list.push(newFarm);
-      savePlacedBuildingsList(list);
-      restorePlacedBuildings();
-      cancelBuildingPlacement();
-      return { ok: true, isFarmArea: true, building: newFarm };
-    }
-
+    if (!placementState || !placementState.isLinear || !placementState.roadStart) return { ok: false, reason: "ابتدا نقطه مبدا را ثبت کنید" };
     const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
     const step = def.type === "road_big" ? GRID_SIZE * 6 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
     const pts = computeLinearPathPoints(roadStart.x, roadStart.z, endX, endZ, tilesW, tilesD, step);
     const evaluated = evaluateLinearPath(def.type, pts, tilesW, tilesD);
 
+    // حالت حذف مسیر راه‌ها (مبدا تا مقصد)
     if (def.type === "road_delete") {
       let list = loadSavedPlacedBuildings().slice();
       const idsToDelete = new Set();
@@ -1251,6 +940,7 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: "در این مسیر هیچ راه یا جوی قابل حذفی پیدا نشد" };
     }
 
+    // حالت جوی آب جاری (با شرط اتصال به رودخانه، مظهر قنات فعال یا ادامه جوی آب‌دار)
     if (def.type === "water_channel") {
       const list = loadSavedPlacedBuildings().slice();
       let placedCount = 0;
@@ -1279,6 +969,7 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: "آب جوی تأمین نشده! مسیر باید به رودخانه، مظهر قنات فعال یا جوی آب‌دار وصل باشد" };
     }
 
+    // حالت ساخت راه (کوچک/بزرگ) و رشته قنات
     const list = loadSavedPlacedBuildings().slice();
     let placedCount = 0;
     const now = Date.now();
@@ -1313,10 +1004,9 @@ window.ABADINO_VILLAGE = (() => {
     const type = buildingDef.type;
     const isFixed = Boolean(buildingDef.fixedPosition || type === "central_plaza" || type === "darol_hokomeh" || type === "mosque");
     const isLinear = isLinearToolType(type);
-    const isArea = isAreaToolType(type);
     const [defTw, defTd] = getDefaultTiles(type);
-    const tw = isArea ? 1 : (buildingDef.tilesW || defTw);
-    const td = isArea ? 1 : (buildingDef.tilesD || defTd);
+    const tw = buildingDef.tilesW || defTw;
+    const td = buildingDef.tilesD || defTd;
     const mesh = createMesh(type, buildingDef.level || 1, true, tw, td, false, null, null, type === "water_channel");
     if (!mesh) return false;
     scene.add(mesh);
@@ -1341,14 +1031,14 @@ window.ABADINO_VILLAGE = (() => {
       const refQ = chList.sort((a, b) => b.z - a.z)[0];
       if (refQ) { startX = snapForTiles(refQ.x, tw); startZ = snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td); }
       else { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-34200, td); }
-    } else if (type === "water_channel" || type === "road_delete" || type === "farm_irrigation" || type === "farm" || type === "farm_road") {
+    } else if (type === "water_channel" || type === "road_delete") {
       startX = snapForTiles(targetX, tw);
       startZ = snapForTiles(targetZ, td);
     }
 
     desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : ((type === "darol_hokomeh" || type === "mosque") ? 1850 : 950));
-    placementState = { def: buildingDef, isFixed, isRoad: isRoadType(type) || type === "farm_road", isDelete: type === "road_delete", isLinear, isArea, roadStart: null, areaRect: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
+    targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : ((type === "darol_hokomeh" || type === "mosque") ? 1850 : 900));
+    placementState = { def: buildingDef, isFixed, isRoad: isRoadType(type), isDelete: type === "road_delete", isLinear, roadStart: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
     updatePlacementPreviewPos(startX, startZ);
     return true;
@@ -1357,20 +1047,9 @@ window.ABADINO_VILLAGE = (() => {
   function confirmBuildingPlacement(durationSec = 15) {
     if (!placementState) return { ok: false, reason: "حالت جانمایی فعال نیست" };
 
-    const { def, tilesW, tilesD, rotY, x, z, isLinear, isArea, onConfirm } = placementState;
+    const { def, tilesW, tilesD, rotY, x, z, isLinear, onConfirm } = placementState;
 
-    if (isArea) {
-      return confirmRoadLine();
-    }
-
-    if (def.type === "farm_irrigation") {
-      const f = findFarmAt(x, z);
-      if (!f) return { ok: false, reason: "نشانگر را روی یکی از مزارع قرار دهید" };
-      const res = activateFarmIrrigation(f.id);
-      if (!res.ok) return res;
-      return { ok: true, continuousRoad: true, building: res.farm };
-    }
-
+    // حالت حذف تکی راه / رشته قنات / جوی
     if (def.type === "road_delete") {
       if (!placementState.valid) return { ok: false, reason: "روی یک قطعه راه، رشته قنات یا جوی بزنید" };
       const list = loadSavedPlacedBuildings().slice();
@@ -1401,11 +1080,10 @@ window.ABADINO_VILLAGE = (() => {
         const chk = eng().canPlaceWaterChannelAt(x, z);
         return { ok: false, reason: chk.reason };
       }
-      const msg = t === "farm_road" ? "راه مزرعه فقط در کنار مزارع، خرمنگاه یا ادامه راه مزرعه قابل ساخت است"
-        : (t === "qanat_mother_well" ? "مادرچاه را فقط می‌توان در کوهپایه قهوه‌ای (دقیقاً بعد از مرز زمین) ساخت"
+      const msg = t === "qanat_mother_well" ? "مادرچاه (۳×۳) را فقط می‌توان در کوهپایه قهوه‌ای (دقیقاً بعد از مرز زمین) ساخت"
         : (t === "qanat_channel" ? "رشته قنات فقط داخل کوهپایه قهوه‌ای و متصل به مادرچاه یا ادامه قنات ساخته می‌شود"
-        : (t === "qanat_outlet" ? "مظهر قنات باید حتماً متصل به رشته قنات باشد"
-        : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید")));
+        : (t === "qanat_outlet" ? "مظهر قنات (۱×۱) باید حتماً متصل به رشته قنات باشد"
+        : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید"));
       return { ok: false, reason: msg };
     }
 
@@ -1499,6 +1177,7 @@ window.ABADINO_VILLAGE = (() => {
     return sharedRaycaster.ray.intersectPlane(sharedGroundPlane, sharedHitVec) ? sharedHitVec.clone() : null;
   }
 
+  // انتخاب فوق‌سریع سازه (ابتدا بررسی ریاضی O(N) بدون تأخیر؛ فقط در صورت نیاز Raycast روی سازه‌های بزرگ)
   function pickPlacedBuildingAt(clientX, clientY) {
     if (!camera || !canvas || !ensureRayHelpers()) return null;
     const list = loadSavedPlacedBuildings();
@@ -1564,7 +1243,7 @@ window.ABADINO_VILLAGE = (() => {
       if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
         if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
         if (ambCtx && ambCtx.state === "suspended") ambCtx.resume().catch(() => {});
-        if (!animId && !isModalPaused) animId = requestAnimationFrame(animate);
+        if (!animId) animId = requestAnimationFrame(animate);
       }
     }
   }
@@ -1661,6 +1340,7 @@ window.ABADINO_VILLAGE = (() => {
     THREE_LIB = THREE; graphicsQuality = readSavedGraphicsQuality();
     const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
 
+    // تنظیمات بهینه WebGL برای اجرای فوق‌العاده روان و بدون کرش روی موبایل
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false });
     renderer.shadowMap.enabled = graphicsQuality !== "low";
     renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -1680,7 +1360,7 @@ window.ABADINO_VILLAGE = (() => {
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0); lightningLight.position.set(centerX, 18000, centerZ); scene.add(lightningLight);
     applyGraphicsQuality(graphicsQuality);
-    if (t) { try { t.buildScene(THREE, scene, renderer, habitableHalfSize); } catch (err) { showDebugHudError("زمین", err); } }
+    if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
     if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
     if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {} }
     restorePlacedBuildings();
@@ -1727,10 +1407,6 @@ window.ABADINO_VILLAGE = (() => {
     targetCamDist = Math.max(MIN_CAM_DIST, Math.min(maxDist, targetCamDist));
     camDist += (targetCamDist - camDist) * zoomSmooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * zoomSmooth;
-
-    if (isRotationLockedByZoom()) {
-      targetCamYaw = 0;
-    }
     camYaw += (targetCamYaw - camYaw) * zoomSmooth;
 
     if (cachedCompassArrowEl) {
@@ -1760,6 +1436,7 @@ window.ABADINO_VILLAGE = (() => {
       animId = null;
       return;
     }
+    // وقتی یک پنجره تمام‌صفحه (مثل منوی ساخت‌وساز یا دیوان) باز است، رندر سه‌بعدی را موقتاً سبک می‌کنیم تا دکمه‌ها بدون هیچ تأخیری عمل کنند
     if (isModalPaused && !cloudActive) {
       animId = null;
       return;
@@ -1770,9 +1447,7 @@ window.ABADINO_VILLAGE = (() => {
 
     if (renderer && scene && camera) {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
-      try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
-      try { ext()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
-      try { updateFarmingAndThreshing(dt); } catch (e) {}
+      eng()?.updateWaterChannels?.(dt, nowSec);
 
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings();
@@ -1816,12 +1491,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function handleCanvasTap(clientX, clientY) {
-    if (placementState) {
-      if (placementState.isFixed) return;
-      const hit = raycastGroundPoint(clientX, clientY);
-      if (hit) updatePlacementPreviewPos(hit.x, hit.z);
-      return;
-    }
+    if (placementState) { if (placementState.isFixed) return; const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
     hideServiceRadiusOverlay();
     const bld = pickPlacedBuildingAt(clientX, clientY);
     if (bld) {
@@ -1888,15 +1558,12 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY;
       panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
-      if (e.button === 2) { if (!isRotationLockedByZoom()) isRightRotating = true; return; }
+      if (e.button === 2) { isRightRotating = true; return; }
       if (placementState && !placementState.isFixed && isPointerOverPreviewBody(e.clientX, e.clientY)) { isDraggingBuilding = true; isDragging = false; return; }
       isDragging = true; isDraggingBuilding = false;
     });
     window.addEventListener("mousemove", e => {
-      if (isRightRotating) {
-        if (!isRotationLockedByZoom()) targetCamYaw -= (e.clientX - dragStartX) * 0.006;
-        dragStartX = e.clientX; dragStartY = e.clientY; return;
-      }
+      if (isRightRotating) { targetCamYaw -= (e.clientX - dragStartX) * 0.006; dragStartX = e.clientX; dragStartY = e.clientY; return; }
       if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
       if (!isDragging || camDist >= getDynamicMaxCamDist() * 0.96) return;
       applyRotatedPan(e.clientX - dragStartX, e.clientY - dragStartY, camDist * 0.0016);
@@ -1946,11 +1613,11 @@ window.ABADINO_VILLAGE = (() => {
         let angDelta = ang - twoFingerStartAngle; while (angDelta > Math.PI) angDelta -= Math.PI * 2; while (angDelta < -Math.PI) angDelta += Math.PI * 2;
         if (!twoFingerMode) {
           const distDelta = Math.abs(dist - pinchStartDist), dy0 = y0 - twoFingerStartY0, dy1 = y1 - twoFingerStartY1, avgVert = Math.abs((dy0 + dy1) * 0.5);
-          if (!isRotationLockedByZoom() && Math.abs(angDelta) > 0.14 && distDelta < 28) twoFingerMode = "rotate";
+          if (Math.abs(angDelta) > 0.14 && distDelta < 28) twoFingerMode = "rotate";
           else if ((dy0 * dy1 > 0) && Math.abs(dy0) > 10 && Math.abs(dy1) > 10 && avgVert > distDelta * 1.45 && avgVert > 16) { twoFingerMode = "tilt"; twoFingerPrevCenterY = centerY; }
           else if (distDelta > 12) twoFingerMode = "zoom";
         }
-        if (twoFingerMode === "rotate" && !isRotationLockedByZoom()) targetCamYaw = twoFingerStartYaw - angDelta;
+        if (twoFingerMode === "rotate") targetCamYaw = twoFingerStartYaw - angDelta;
         else if (twoFingerMode === "zoom") targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), pinchStartCamDist * (pinchStartDist / Math.max(10, dist))));
         else if (twoFingerMode === "tilt") { targetPitchOffset = Math.max(-0.55, Math.min(0, targetPitchOffset + (centerY - twoFingerPrevCenterY) * 0.0024)); twoFingerPrevCenterY = centerY; }
       }
@@ -2014,7 +1681,7 @@ window.ABADINO_VILLAGE = (() => {
         camera.updateProjectionMatrix();
         applyGraphicsQuality(readSavedGraphicsQuality());
       }
-    } catch (e) { showDebugHudError("صحنه", e); }
+    } catch (e) {}
     saveSessionState(true);
     lastTime = performance.now();
     if (animId) cancelAnimationFrame(animId);
@@ -2025,7 +1692,6 @@ window.ABADINO_VILLAGE = (() => {
     init(callbacks) { api = callbacks; canvas = document.getElementById("village-canvas"); if (!canvas) return; setupVillageHUD(); bindControls(); },
     applyGraphicsQuality, setModalPaused, startBuildingPlacement, confirmBuildingPlacement, cancelBuildingPlacement,
     nudgePlacement, rotatePlacement, startMovingExistingBuilding, setRoadStartPoint, clearRoadStartPoint, confirmRoadLine,
-    plantCropOnFarm, harvestFarmNow, transferSheavesToThreshing, activateFarmIrrigation,
     isBuildingConnectedToRoad, hasBuildingWaterAccess,
     showServiceRadiusOverlay, hideServiceRadiusOverlay, startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
     getBuildingPreviewImage, requestBuildingPreviewImage,
@@ -2057,7 +1723,7 @@ window.ABADINO_VILLAGE = (() => {
         try {
           const THREE = await threePromise; buildScene(THREE);
           if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); applyGraphicsQuality(readSavedGraphicsQuality()); const fittedMaxDist = getDynamicMaxCamDist(); camDist = fittedMaxDist; targetCamDist = fittedMaxDist; }
-        } catch (e) { showDebugHudError("صحنه", e); }
+        } catch (e) {}
       }, () => { if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData); });
       lastTime = performance.now(); if (animId) cancelAnimationFrame(animId); animId = requestAnimationFrame(animate);
     },
