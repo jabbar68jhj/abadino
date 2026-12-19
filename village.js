@@ -2,7 +2,7 @@
    آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، مزرعه دلخواه، خرمنگاه و بهینه‌سازی موبایل (village.js)
    - ساخت مزرعه با ابعاد دلخواه (مربع/مستطیل) با پیش‌نمایش زنده چهارضلع سبز/قرمز
    - چرخه زنده کشاورزی (۷ مرحله رشد، درو، بافه و خرمن‌کوبی در خرمنگاه) + خودکارسازی با نیروهای استخدام‌شده
-   - ابزار راه مزرعه و فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک
+   - فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک + اصلاح پیش‌نمایش مزرعه سنتی
    - قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم + رفتار خروج/بازگشایی مشابه کلش (sessionStorage)
    ========================================================= */
 
@@ -433,7 +433,7 @@ window.ABADINO_VILLAGE = (() => {
     const prevClearAlpha = renderer.getClearAlpha();
     try {
       const [tw, td] = getDefaultTiles(type);
-      mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel", type === "farm" ? { cropType: "wheat", cropProgress: 1, hasIrrigation: true } : null);
+      mesh = createMesh(type, level, false, tw, td, true, null, null, type === "water_channel", type === "farm" ? { cropType: "wheat", cropProgress: 1, hasIrrigation: false } : null);
       if (!mesh) return "";
       if (!sharedPreviewRT) sharedPreviewRT = new THREE_LIB.WebGLRenderTarget(size, size, { minFilter: THREE_LIB.LinearFilter, magFilter: THREE_LIB.LinearFilter, format: THREE_LIB.RGBAFormat });
       const pScene = new THREE_LIB.Scene();
