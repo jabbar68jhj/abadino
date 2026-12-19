@@ -4,7 +4,7 @@
    - چرخه زنده کشاورزی (۷ مرحله رشد، درو، بافه و خرمن‌کوبی در خرمنگاه) + خودکارسازی با نیروهای استخدام‌شده
    - ابزار راه مزرعه و فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک
    - قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم و فعال شدن خودکار هنگام نزدیک شدن
-   - بهینه‌سازی کامل موبایل (GPU Disposal، انتخاب آنی سازه‌ها و رندر غیرفریز تصاویر)
+   - عایق‌سازی کامل بازسازی سازه‌ها و جاده اصلی برای جلوگیری از خالی ماندن صحنه و HUD
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -106,6 +106,13 @@ window.ABADINO_VILLAGE = (() => {
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
   function riverHalfWidthSafe(x) { const t = getTerrain(); return t && typeof t.riverHalfWidth === "function" ? t.riverHalfWidth(x) : 1100; }
   function squareDistSafe(x, z) { const t = getTerrain(); return t ? t.squareDistFromCenter(x, z) : Math.max(Math.abs(x), Math.abs(z)); }
+
+  function showDebugHudError(tag, err) {
+    try {
+      const msg = (err && err.message) ? err.message : String(err || "خطای نامعلوم");
+      window.ABADINO_VILLAGE_HUD?.toast?.(`⚠️ ${tag}: ${msg.slice(0, 80)}`, true);
+    } catch (e) {}
+  }
 
   function isRotationLockedByZoom() {
     return camDist >= getDynamicMaxCamDist() * 0.88;
@@ -357,7 +364,6 @@ window.ABADINO_VILLAGE = (() => {
       return touchesChannel;
     }
 
-    // راه مزرعه: فقط در محدوده زمین‌های کشاورزی (مجاور مزرعه، راه مزرعه یا خرمنگاه)
     if (forType === "farm_road") {
       if (!ext()?.isFarmRoadPositionValid?.(x, z, list)) return false;
     }
@@ -655,14 +661,23 @@ window.ABADINO_VILLAGE = (() => {
     clearAllPlacedMeshes();
     const list = loadSavedPlacedBuildings();
     villageBuildings = list.slice();
-    list.forEach(spawnBuildingInScene);
-    rebuildMainRoad();
-    window.ABADINO_CITIZENS?.refreshNetwork?.();
+    for (const b of list) {
+      try {
+        spawnBuildingInScene(b);
+      } catch (err) {
+        showDebugHudError(`سازه ${b?.type || ""}`, err);
+      }
+    }
+    try {
+      rebuildMainRoad();
+    } catch (err) {
+      showDebugHudError("جاده اصلی", err);
+    }
+    try {
+      window.ABADINO_CITIZENS?.refreshNetwork?.();
+    } catch (err) {}
   }
 
-  /* =========================================================
-     چرخه زنده کشاورزی، برداشت، انتقال بافه و خرمن‌کوبی (با خودکارسازی نیروی کار)
-     ========================================================= */
   function plantCropOnFarm(farmId, cropId) {
     const fm = farmMod();
     if (!fm || !fm.CROPS[cropId]) return { ok: false, reason: "محصول نامعتبر است" };
@@ -722,7 +737,6 @@ window.ABADINO_VILLAGE = (() => {
     freeThresh.threshingAmount = Number(f.sheafAmount) || fm.calculateFarmYield(f, playerData?.province);
     freeThresh.threshingEndAt = now + threshSec * 1000;
 
-    // مزرعه پس از انتقال بافه‌ها آماده کشت مجدد همان محصول می‌شود
     f.farmState = "growing";
     f.cropProgress = 0.08;
     f.visualStage = 1;
@@ -793,7 +807,6 @@ window.ABADINO_VILLAGE = (() => {
         }
 
         if (b.farmState === "sheaves") {
-          // اگر در خرمنگاهی کارگر استخدام شده باشد، بافه‌ها خودکار به خرمنگاه منتقل می‌شوند
           const autoThresh = list.find(t =>
             t.type === "threshing_floor" &&
             !(t.buildEndAt && t.buildEndAt > now) &&
@@ -807,11 +820,10 @@ window.ABADINO_VILLAGE = (() => {
           continue;
         }
 
-        // رشد تدریجی محصول
         const curProg = Number(b.cropProgress) || 0;
         if (curProg < 1) {
           const hasWater = hasBuildingWaterAccess(b.id);
-          const waterFactor = hasWater ? 1.0 : 0.22; // بدون جوی آبیاری بسیار کند رشد می‌کند
+          const waterFactor = hasWater ? 1.0 : 0.22;
           const suit = fm.getCropSuitability(crop.id, prov);
           const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
           const lvlSpeed = lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0);
@@ -827,7 +839,6 @@ window.ABADINO_VILLAGE = (() => {
             needsVisualRebuild = true;
           }
         } else if (curProg >= 1 && b.farmState !== "harvesting" && b.farmState !== "sheaves") {
-          // اگر برای این مزرعه کشاورز استخدام شده باشد، برداشت خودکار شروع می‌شود
           const hiredFarmers = wfMod()?.getHiredForBuilding?.(b.id)?.length || 0;
           if (hiredFarmers > 0) {
             harvestFarmNow(b.id);
@@ -922,7 +933,6 @@ window.ABADINO_VILLAGE = (() => {
     return pts;
   }
 
-  // محاسبه چهارضلع مستطیل/مربع مزرعه از دو گوشه انتخاب‌شده
   function computeFarmAreaRect(startX, startZ, endX, endZ) {
     const minX = Math.min(startX, endX);
     const maxX = Math.max(startX, endX);
@@ -1047,7 +1057,6 @@ window.ABADINO_VILLAGE = (() => {
     linePreviewGroup = new THREE_LIB.Group();
     linePreviewGroup.name = "abadinoLineGhostPreview";
 
-    // پیش‌نمایش مستطیل/مربع دلخواه مزرعه
     if (isArea) {
       const rect = computeFarmAreaRect(roadStart.x, roadStart.z, endX, endZ);
       placementState.areaRect = rect;
@@ -1162,7 +1171,6 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: "ابتدا نقطه اول را ثبت کنید" };
     }
 
-    // تأیید ساخت مزرعه با ابعاد دلخواه (چهارضلع مربع یا مستطیل)
     if (placementState.isArea) {
       const rect = computeFarmAreaRect(placementState.roadStart.x, placementState.roadStart.z, placementState.x, placementState.z);
       if (rect.tilesW < 2 || rect.tilesD < 2) {
@@ -1355,7 +1363,6 @@ window.ABADINO_VILLAGE = (() => {
       return confirmRoadLine();
     }
 
-    // فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک روی مزرعه
     if (def.type === "farm_irrigation") {
       const f = findFarmAt(x, z);
       if (!f) return { ok: false, reason: "نشانگر را روی یکی از مزارع قرار دهید" };
@@ -1673,7 +1680,7 @@ window.ABADINO_VILLAGE = (() => {
 
     lightningLight = new THREE.DirectionalLight(0xdbeafe, 0); lightningLight.position.set(centerX, 18000, centerZ); scene.add(lightningLight);
     applyGraphicsQuality(graphicsQuality);
-    if (t) t.buildScene(THREE, scene, renderer, habitableHalfSize);
+    if (t) { try { t.buildScene(THREE, scene, renderer, habitableHalfSize); } catch (err) { showDebugHudError("زمین", err); } }
     if (window.ABADINO_WILDLIFE) { try { window.ABADINO_WILDLIFE.buildAll(THREE, { scene, valleyCenterX: centerX, valleyCenterZ: centerZ, valleyHalf: half, habitableHalfSize, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {} }
     if (window.ABADINO_CITIZENS) { try { window.ABADINO_CITIZENS.buildAll(THREE, { scene, getTerrainHeight: getTerrainHeightSafe }); } catch (e) {} }
     restorePlacedBuildings();
@@ -1721,7 +1728,6 @@ window.ABADINO_VILLAGE = (() => {
     camDist += (targetCamDist - camDist) * zoomSmooth;
     userPitchOffset += (targetPitchOffset - userPitchOffset) * zoomSmooth;
 
-    // قفل چرخش ۳۶۰ درجه در دورترین زوم (بازگشت نرم به زاویه ثابت شمال)
     if (isRotationLockedByZoom()) {
       targetCamYaw = 0;
     }
@@ -1764,9 +1770,9 @@ window.ABADINO_VILLAGE = (() => {
 
     if (renderer && scene && camera) {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
-      eng()?.updateWaterChannels?.(dt, nowSec);
-      ext()?.updateAnimations?.(dt, nowSec, placedMeshes);
-      updateFarmingAndThreshing(dt);
+      try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
+      try { ext()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
+      try { updateFarmingAndThreshing(dt); } catch (e) {}
 
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings();
@@ -2008,7 +2014,7 @@ window.ABADINO_VILLAGE = (() => {
         camera.updateProjectionMatrix();
         applyGraphicsQuality(readSavedGraphicsQuality());
       }
-    } catch (e) {}
+    } catch (e) { showDebugHudError("صحنه", e); }
     saveSessionState(true);
     lastTime = performance.now();
     if (animId) cancelAnimationFrame(animId);
@@ -2051,7 +2057,7 @@ window.ABADINO_VILLAGE = (() => {
         try {
           const THREE = await threePromise; buildScene(THREE);
           if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); applyGraphicsQuality(readSavedGraphicsQuality()); const fittedMaxDist = getDynamicMaxCamDist(); camDist = fittedMaxDist; targetCamDist = fittedMaxDist; }
-        } catch (e) {}
+        } catch (e) { showDebugHudError("صحنه", e); }
       }, () => { if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.showFirstTimeWelcome(playerData); });
       lastTime = performance.now(); if (animId) cancelAnimationFrame(animId); animId = requestAnimationFrame(animate);
     },
