@@ -14,7 +14,7 @@
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="style.css?v=30" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d98c24" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -128,7 +128,7 @@
       <div><button id="btn-reset-test" class="reset-test-btn">🗑️ پاک کردن اکانت تست من</button></div>
     </div>
     <div class="arch-base"></div>
-    <div class="version-badge">✨ نسخه ۳.۱.۰</div>
+    <div class="version-badge">✨ نسخه ۳.۰.۰</div>
   </div>
 
   <!-- پنجره تأیید خروج از حساب -->
@@ -398,20 +398,18 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="data.js?v=32"></script>
-  <script src="story.js?v=32"></script>
-  <script src="map.js?v=32"></script>
-  <script src="village-audio.js?v=32"></script>
-  <script src="village-wildlife.js?v=32"></script>
-  <script src="village-terrain.js?v=32"></script>
-  <script src="village-economy.js?v=32"></script>
-  <script src="village-farming.js?v=32"></script>
-  <script src="village-structures-ext.js?v=32"></script>
-  <script src="village-buildings.js?v=32"></script>
-  <script src="village-citizens.js?v=32"></script>
-  <script src="village-hud.js?v=32"></script>
-  <script src="village-engine.js?v=32"></script>
-  <script src="village.js?v=32"></script>
+  <script src="data.js?v=30"></script>
+  <script src="story.js?v=30"></script>
+  <script src="map.js?v=30"></script>
+  <script src="village-audio.js?v=30"></script>
+  <script src="village-wildlife.js?v=30"></script>
+  <script src="village-terrain.js?v=30"></script>
+  <script src="village-economy.js?v=30"></script>
+  <script src="village-buildings.js?v=30"></script>
+  <script src="village-citizens.js?v=30"></script>
+  <script src="village-hud.js?v=30"></script>
+  <script src="village-engine.js?v=30"></script>
+  <script src="village.js?v=30"></script>
 
   <script>
     const DEFAULT_SETTINGS = { masterVol: 85, musicVol: 70, sfxVol: 80, narratorVol: 100, muted: false, realDayNight: false, subtitles: true, highGraphics: true, graphicsQuality: "high", haptics: true };
@@ -680,7 +678,7 @@
       const s = supportSubject.value.trim(), m = supportMessage.value.trim();
       if (s.length < 2) return showStatus(supportStatus, "لطفاً موضوع پیام را بنویسید.", true);
       if (m.length < 5) return showStatus(supportStatus, "لطفاً شرح پیام را کامل‌تر بنویسید.", true);
-      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "3.1.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
+      const tk = { uid: currentUser ? currentUser.uid : "guest", authorName: (currentPlayerData && currentPlayerData.username) || "کدخدا", subject: s, message: m, fileName: selectedSupportFile ? selectedSupportFile.name : null, version: "3.0.0", device: navigator.userAgent.slice(0, 120), status: "در انتظار بررسی", createdAtMs: Date.now() };
       if (fbDb && fbMods.setDoc && currentUser) try { await fbMods.setDoc(fbMods.doc(fbDb, SUPPORT_COL, `${currentUser.uid}_${Date.now()}`), tk); } catch (e) {}
       localTicketsCache = [tk, ...localTicketsCache]; supportSubject.value = supportMessage.value = ""; selectedSupportFile = null; supportFileInput.value = ""; supportFileChip.classList.add("hidden");
       playUiChime(659, 0.13); loadTicketsFromDb(); showStatus(supportStatus, "پیام شما با موفقیت ارسال شد ✓", false);
@@ -693,7 +691,7 @@
     const getThreadId = (u1, u2) => [u1, u2].sort().join("__");
 
     /* =========================================================
-       سیستم ذخیره ابری سازه‌ها، مزارع، محصولات، نیروها و منابع روی فایربیس (ABADINO_CLOUD)
+       سیستم ذخیره ابری سازه‌ها، راه‌ها، قنات‌ها و منابع روی فایربیس (ABADINO_CLOUD)
        ========================================================= */
     window.ABADINO_CLOUD = (() => {
       const META_KEY = "abadino_cloud_meta_v1";
@@ -745,8 +743,6 @@
         const plazaRingChannels = safeReadJson("abadino_plaza_ring_channels_v1", []);
         const mainRoadChannels = safeReadJson("abadino_main_road_channels_v1", []);
         const caravanPerm = safeReadJson("abadino_caravan_perm_v1", { allowLodgingProfit: true });
-        const farmCrops = safeReadJson("abadino_farm_crops_v1", {});
-        const workforce = safeReadJson("abadino_workforce_v1", { requests: [], applicants: [], hired: [], nextId: 1 });
         const fullSave = safeReadJson("abadino_full_save_v1", null);
         const zeroStartLocked = localStorage.getItem("abadino_zero_lock_v1") !== "0";
 
@@ -771,7 +767,7 @@
 
         return sanitizeForFirestore({
           uid,
-          version: 2,
+          version: 1,
           updatedAtMs,
           updatedTimeStr: getNowTimeStr(),
           zeroStartLocked: Array.isArray(buildings) && buildings.length > 0 ? false : zeroStartLocked,
@@ -779,8 +775,6 @@
           plazaRingChannels: Array.isArray(plazaRingChannels) ? plazaRingChannels : [],
           mainRoadChannels: Array.isArray(mainRoadChannels) ? mainRoadChannels : [],
           caravanPerm: caravanPerm || { allowLodgingProfit: true },
-          farmCrops: (farmCrops && typeof farmCrops === "object") ? farmCrops : {},
-          workforce: (workforce && typeof workforce === "object") ? workforce : { requests: [], applicants: [], hired: [], nextId: 1 },
           economy,
           ecoRawKeys
         });
@@ -793,8 +787,6 @@
           const plazaRingChannels = Array.isArray(data.plazaRingChannels) ? data.plazaRingChannels : [];
           const mainRoadChannels = Array.isArray(data.mainRoadChannels) ? data.mainRoadChannels : [];
           const caravanPerm = (data.caravanPerm && typeof data.caravanPerm === "object") ? data.caravanPerm : { allowLodgingProfit: true };
-          const farmCrops = (data.farmCrops && typeof data.farmCrops === "object") ? data.farmCrops : {};
-          const workforce = (data.workforce && typeof data.workforce === "object") ? data.workforce : { requests: [], applicants: [], hired: [], nextId: 1 };
           const zeroLocked = buildings.length > 0 ? false : (data.zeroStartLocked !== false);
           const timeStr = data.updatedTimeStr || getNowTimeStr();
           const eco = (data.economy && typeof data.economy === "object") ? Object.assign({}, data.economy, { buildings }) : null;
@@ -803,8 +795,6 @@
           localStorage.setItem("abadino_plaza_ring_channels_v1", JSON.stringify(plazaRingChannels));
           localStorage.setItem("abadino_main_road_channels_v1", JSON.stringify(mainRoadChannels));
           localStorage.setItem("abadino_caravan_perm_v1", JSON.stringify(caravanPerm));
-          localStorage.setItem("abadino_farm_crops_v1", JSON.stringify(farmCrops));
-          localStorage.setItem("abadino_workforce_v1", JSON.stringify(workforce));
           localStorage.setItem("abadino_zero_lock_v1", zeroLocked ? "1" : "0");
 
           if (data.ecoRawKeys && typeof data.ecoRawKeys === "object") {
@@ -823,7 +813,6 @@
             economy: eco || { buildings }
           }));
 
-          window.ABADINO_WORKFORCE?.reloadFromStorage?.();
           writeMeta({ uid, updatedAtMs: Number(data.updatedAtMs) || Date.now(), lastCloudTimeStr: timeStr });
           lastUploadedPayloadStr = "";
           return true;
@@ -836,15 +825,12 @@
         try {
           [
             "abadino_placed_buildings_v1", "abadino_plaza_ring_channels_v1", "abadino_main_road_channels_v1",
-            "abadino_full_save_v1", "abadino_caravan_perm_v1", "abadino_village_active_session_v1",
-            "abadino_farm_crops_v1", "abadino_workforce_v1"
+            "abadino_full_save_v1", "abadino_caravan_perm_v1", "abadino_village_active_session_v1"
           ].forEach(k => localStorage.removeItem(k));
           Object.keys(localStorage).forEach(k => {
             if (k.startsWith("abadino_eco")) localStorage.removeItem(k);
           });
           localStorage.setItem("abadino_zero_lock_v1", "1");
-          window.ABADINO_FARMING?.resetAll?.();
-          window.ABADINO_WORKFORCE?.resetAll?.();
           writeMeta({ uid, updatedAtMs: 0, lastCloudTimeStr: "" });
         } catch (e) {}
       }
@@ -988,7 +974,7 @@
             const tStr = getNowTimeStr();
             await fbMods.setDoc(fbMods.doc(fbDb, VILLAGE_SAVES_COL, uid), {
               uid,
-              version: 2,
+              version: 1,
               updatedAtMs: nowMs,
               updatedTimeStr: tStr,
               zeroStartLocked: true,
@@ -996,8 +982,6 @@
               plazaRingChannels: [],
               mainRoadChannels: [],
               caravanPerm: { allowLodgingProfit: true },
-              farmCrops: {},
-              workforce: { requests: [], applicants: [], hired: [], nextId: 1 },
               economy: null,
               ecoRawKeys: {}
             });
@@ -1020,6 +1004,7 @@
         };
       }
 
+      // همگام‌سازی خودکار هنگام رفتن به پس‌زمینه یا بازگشت اتصال اینترنت
       document.addEventListener("visibilitychange", () => {
         if (document.hidden && (saveTimer || hasPendingRetry)) saveNow(true);
       });
@@ -1105,6 +1090,7 @@
           }
           try { localStorage.setItem("abadino_registered_v1", "1"); } catch (e) {}
 
+          // همگام‌سازی خودکار آبادی با ابر فایربیس به محض شناسایی کاربر
           window.ABADINO_CLOUD.syncForUser(user, false);
 
           if (isVillageVisibleNow() || ["village", "world", "story"].includes(currentScreen)) {
@@ -1330,6 +1316,7 @@
       }
     });
 
+    // در صورت بازگشت از پس‌زمینه بعد از رفرش WebView، مستقیم به آبادی برگرد
     tryAutoResumeVillage();
   </script>
 </body>
