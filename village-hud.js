@@ -88,7 +88,40 @@ window.ABADINO_VILLAGE_HUD = (() => {
     decor_flowerbed: "🌺",
     decor_bench: "🪑",
     decor_fountain: "⛲",
-    decor_lamp: "🏮"
+    decor_lamp: "🏮",
+    kababi: "🍢",
+    yakhchal: "❄️",
+    small_mosque: "🕌",
+    darolshafa: "🏥",
+    pharmacy: "🌿",
+    library: "📚",
+    observatory: "🔭",
+    dokan: "🏪",
+    timcheh: "🏛️",
+    mint: "🪙",
+    treasury_house: "💰",
+    divan_house: "📜",
+    court_house: "⚖️",
+    tax_office: "🧾",
+    post_office: "✉️",
+    gov_guesthouse: "🏨",
+    cemetery: "🪦",
+    ghassalkhaneh: "🚿",
+    felt_workshop: "🧶",
+    woodturning: "🪵",
+    saddlery: "🐎",
+    basketry: "🧺",
+    tannery: "🧥",
+    soap_workshop: "🧼",
+    candle_workshop: "🕯️",
+    lime_kiln: "🔥",
+    harness_workshop: "⛓️",
+    royal_menagerie: "🦁",
+    persian_garden: "🌳",
+    pleasure_garden: "🌺",
+    wrestling_arena: "🤼",
+    horse_racing: "🏇",
+    naqqalkhaneh: "🎭"
   };
 
   // آیکون‌های وکتور اختصاصی (SVG) با سایه و درخشش برای دکمه‌های شیشه‌ای منوی انتخاب
@@ -171,7 +204,40 @@ window.ABADINO_VILLAGE_HUD = (() => {
     decor_flowerbed: "باغچه گل‌های رنگارنگ برای زیباسازی حاشیه راه‌ها و میدانچه‌ها.",
     decor_bench: "سکو و نیمکت استراحت برای آسایش رهگذران و اهالی آبادی.",
     decor_fountain: "حوضچه و فواره کوچک تزئینی با آب متحرک.",
-    decor_lamp: "چراغ‌پایه و مشعل سنتی ایرانی برای روشنایی گرم کوچه‌ها و محله‌ها در شب."
+    decor_lamp: "چراغ‌پایه و مشعل سنتی ایرانی برای روشنایی گرم کوچه‌ها و محله‌ها در شب.",
+    kababi: "کبابی سنتی خشتی با منقل زغالی گداخته، دود خوش‌عطر کباب و تخت چوبی برای پذیرایی از اهالی و مسافران.",
+    yakhchal: "یخچال خشتی اصیل ایرانی با گنبد مخروطی پلکانی، دیوار سایه‌انداز بلند و حوضچه یخ‌گیری برای ذخیره یخ در تابستان.",
+    small_mosque: "مسجد محله تمام‌خشتی (کوچک‌تر از مسجد جامع) با یک مناره، حوض وضو و جاکفشی برای آرامش و عبادت ساکنان محله.",
+    darolshafa: "دارالشفا و مرکز درمانی خشتی آبادی برای مداوای بیماران و افزایش سلامت و رضایت عمومی.",
+    pharmacy: "داروخانه سنتی و عطاری برای نگهداری و عرضه داروهای گیاهی و نسخه‌های حکیمان.",
+    library: "کتابخانه خشتی آبادی برای نگهداری نسخه‌های خطی، دیوان اشعار و ارتقای دانش اهالی.",
+    observatory: "رصدخانه خشتی با حلقه نجومی ذات‌الحلق چرخان برای رصد ستارگان، تقویم‌نگاری و شکوه علمی آبادی.",
+    dokan: "دکان کوچک خشتی محلی برای فروش مایحتاج روزانه ساکنان کوچه‌ها.",
+    timcheh: "تیمچه سرپوشیده و باشکوه خشتی با حوض مرکزی ویژه حجره‌داران، بازرگانان و تجارت فرش و ابریشم.",
+    mint: "ضرابخانه حکومتی برای ضرب سکه‌های رسمی آبادی؛ نیازمند استخدام استادکاران ضراب برای افزایش درآمد خزانه.",
+    treasury_house: "خزانه‌خانه مستحکم برای نگهداری سکه، درآمد و دارایی‌های حکومت و افزایش سقف خزانه.",
+    divan_house: "دیوان‌خانه برای رسیدگی به امور اداری، ثبت اسناد و مکاتبات حکومتی.",
+    court_house: "محکمه (دارالقضا) برای رسیدگی به اختلافات و دعاوی مردم و برقراری عدالت در آبادی.",
+    tax_office: "دفتر مالیات برای ثبت دقیق و دریافت منظم مالیات و عوارض آبادی.",
+    post_office: "پست‌خانه برای دریافت، ثبت و توزیع نامه‌ها و بسته‌های اهالی و همسایگان.",
+    gov_guesthouse: "مهمان‌سرای حکومتی برای اقامت مأموران، سفیران و مهمانان ویژه حکومتی.",
+    cemetery: "گورستان آرام و محصور خشتی با درختان سرو برای دفن درگذشتگان آبادی.",
+    ghassalkhaneh: "غسال‌خانه سنتی برای شست‌وشو و آماده‌سازی اموات با حفظ حرمت.",
+    felt_workshop: "کارگاه نمدمالی برای تولید زیرانداز، پوشش و محصولات نمدی گرم و بادوام.",
+    woodturning: "کارگاه خراطی با چرخ خراطی برای ساخت ظروف، پایه‌ها و وسایل چوبی ظریف.",
+    saddlery: "کارگاه زین‌سازی برای ساخت زین و تجهیزات چرمی اسب و الاغ.",
+    basketry: "کارگاه سبدبافی برای بافت سبدهای حصیری از شاخه و الیاف گیاهی.",
+    tannery: "کارگاه دباغی پوست برای آماده‌سازی پوست دام جهت تولید محصولات چرمی.",
+    soap_workshop: "کارگاه صابون‌پزی سنتی برای تولید صابون‌های گیاهی و بهداشتی.",
+    candle_workshop: "کارگاه شمع‌سازی برای تولید شمع مومی جهت روشنایی خانه‌ها و شبستان‌ها.",
+    lime_kiln: "کوره آهک‌پزی خشتی برای تولید آهک و ساروج موردنیاز در ساخت‌وسازهای مستحکم.",
+    harness_workshop: "کارگاه یراق‌سازی برای ساخت دهنه، رکاب، قفل و یراق‌آلات فلزی اسب و دروازه‌ها.",
+    royal_menagerie: "وحش سلطنتی با جایگاه‌های باز و حیوانات وحشی باکیفیت (شیر، آهو و طاووس) برای شکوه و بازدید اهالی.",
+    persian_garden: "باغ ایرانی (چهارباغ) با کوشک خشتی مرکزی، جوی‌های متقاطع آب، سروهای بلند و حوض فواره‌دار.",
+    pleasure_garden: "باغ تفرج سرسبز با حوض فواره‌دار برای گردش، استراحت و نشاط خانواده‌ها.",
+    wrestling_arena: "میدان کشتی سنتی با گود خاکی و سکوهای تماشاچیان برای برگزاری مسابقات پهلوانی.",
+    horse_racing: "میدان اسب‌دوانی با پیست بیضی، جایگاه تماشاچیان و مسابقه زنده اسب‌سواران.",
+    naqqalkhaneh: "نقال‌خانه سنتی برای اجرای داستان‌های حماسی، شاهنامه‌خوانی و نشاط فرهنگی مردم."
   };
 
   const PROVINCE_SOUVENIRS = {
@@ -776,7 +842,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         { lvl: 3, buildSec: 90, hp: 2600, reqCoins: 2500, reqWood: 260, reqBrick: 390, visual: "گنبد طلایی و سردر باشکوه سرای سوغات", feature: `حداکثر سود فروش ${sv} به کاروان‌ها و مسافران` }
       ];
     }
-    if (["bathhouse","windmill","watermill","pigeon_tower","livestock_pen","stable","hay_barn","granary","bazaar","blacksmith","bakery","zurkhaneh","maktab","chaykhaneh","hosseiniyeh","saqakhaneh","coop","woodcutter","fishery","brickworks","stone_quarry","weaving_workshop","silk_farm","silk_reeling","dyehouse","rosewater_workshop","carpet_workshop","handicrafts_workshop","coppersmith","pottery"].includes(type)) {
+    if (["bathhouse","windmill","watermill","pigeon_tower","livestock_pen","stable","hay_barn","granary","bazaar","blacksmith","bakery","zurkhaneh","maktab","chaykhaneh","hosseiniyeh","saqakhaneh","coop","woodcutter","fishery","brickworks","stone_quarry","weaving_workshop","silk_farm","silk_reeling","dyehouse","rosewater_workshop","carpet_workshop","handicrafts_workshop","coppersmith","pottery","kababi","yakhchal","small_mosque","darolshafa","pharmacy","library","observatory","dokan","timcheh","mint","treasury_house","divan_house","court_house","tax_office","post_office","gov_guesthouse","cemetery","ghassalkhaneh","felt_workshop","woodturning","saddlery","basketry","tannery","soap_workshop","candle_workshop","lime_kiln","harness_workshop","royal_menagerie","persian_garden","pleasure_garden","wrestling_arena","horse_racing","naqqalkhaneh"].includes(type)) {
       return [
         { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 320,  reqWood: 55,  reqBrick: 75,  visual: "بنای اصیل یکپارچه با معماری سنتی کاه‌گلی و آجری", feature: "فعال‌سازی تولید و خدمات اصلی سازه (نیازمند راه و آب)" },
         { lvl: 2, buildSec: 45, hp: 1650, reqCoins: 980,  reqWood: 130, reqBrick: 190, visual: "ارتقای دیوارها به آجر پخته، افزودن کاشی فیروزه‌ای، فانوس و جزئیات بیشتر", feature: "افزایش ۵۰٪ سرعت تولید، ظرفیت و رضایت اهالی" },
@@ -1380,6 +1446,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <button class="ab-tab-btn ${cat === "management" ? "active" : ""}" data-c="management">مدیریتی و بازار</button>
         <button class="ab-tab-btn ${cat === "workshops" ? "active" : ""}" data-c="workshops">کارگاه‌ها و صنایع</button>
         <button class="ab-tab-btn ${cat === "culture" ? "active" : ""}" data-c="culture">فرهنگی و خدماتی</button>
+        <button class="ab-tab-btn ${cat === "leisure" ? "active" : ""}" data-c="leisure">تفریحی و سلطنتی</button>
         <button class="ab-tab-btn ${cat === "decor" ? "active" : ""}" data-c="decor">تزئینات</button>
         <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
       </div>
@@ -1508,6 +1575,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">مظهر قنات</div>
             <div style="font-size:10px;color:#7dd3fc;">قابل تردد (خروجی آب قنات)</div>
           </div>
+          <div class="ab-bld-card" id="ab-build-yakhchal">
+            ${thumbOf("yakhchal", "❄️")}
+            <div class="ab-bld-name">یخچال خشتی</div>
+            <div style="font-size:10px;color:#7dd3fc;">ذخیره یخ با دیوار سایه‌انداز</div>
+          </div>
         </div>
       `;
       body.querySelector("#ab-build-windcatcher").addEventListener("click", () => {
@@ -1539,6 +1611,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "qanat_channel", name: "رشته قنات", tilesW: 1, tilesD: 1 });
         showPlacementBar("رشته قنات", false, 0, false, false, false, true);
+      });
+      body.querySelector("#ab-build-yakhchal")?.addEventListener("click", () => {
+        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "yakhchal", name: "یخچال خشتی", tilesW: 5, tilesD: 5, level: 1 });
+        showPlacementBar("یخچال خشتی", false, 25);
       });
       body.querySelector("#ab-build-qanat-out").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1728,6 +1806,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">نانوایی عمومی</div>
             <div style="font-size:10px;color:#fde68a;">پخت نان تازه برای اهالی</div>
           </div>
+          <div class="ab-bld-card" id="ab-m-kababi">${thumbOf("kababi", "🍢")}<div class="ab-bld-name">کبابی سنتی</div><div style="font-size:10px;color:#fde68a;">منقل زغالی با دود و کباب</div></div>
+          <div class="ab-bld-card" id="ab-m-dokan">${thumbOf("dokan", "🏪")}<div class="ab-bld-name">دکان محلی</div><div style="font-size:10px;color:#fde68a;">فروشگاه کوچک محله (۲×۲)</div></div>
+          <div class="ab-bld-card" id="ab-m-timcheh">${thumbOf("timcheh", "🏛️")}<div class="ab-bld-name">تیمچه</div><div style="font-size:10px;color:#fde68a;">سرای تجارت فرش و ابریشم</div></div>
+          <div class="ab-bld-card" id="ab-m-mint">${thumbOf("mint", "🪙")}<div class="ab-bld-name">ضرابخانه</div><div style="font-size:10px;color:#fde68a;">ضرب سکه (نیازمند استخدام)</div></div>
+          <div class="ab-bld-card" id="ab-m-treasury">${thumbOf("treasury_house", "💰")}<div class="ab-bld-name">خزانه‌خانه</div><div style="font-size:10px;color:#fde68a;">نگهداری سکه و دارایی‌ها</div></div>
+          <div class="ab-bld-card" id="ab-m-divan">${thumbOf("divan_house", "📜")}<div class="ab-bld-name">دیوان‌خانه</div><div style="font-size:10px;color:#fde68a;">امور اداری و مکاتبات</div></div>
+          <div class="ab-bld-card" id="ab-m-court">${thumbOf("court_house", "⚖️")}<div class="ab-bld-name">محکمه (دارالقضا)</div><div style="font-size:10px;color:#fde68a;">رسیدگی به دعاوی مردم</div></div>
+          <div class="ab-bld-card" id="ab-m-tax">${thumbOf("tax_office", "🧾")}<div class="ab-bld-name">دفتر مالیات</div><div style="font-size:10px;color:#fde68a;">ثبت و دریافت مالیات</div></div>
+          <div class="ab-bld-card" id="ab-m-post">${thumbOf("post_office", "✉️")}<div class="ab-bld-name">پست‌خانه</div><div style="font-size:10px;color:#fde68a;">توزیع نامه‌ها و بسته‌ها</div></div>
+          <div class="ab-bld-card" id="ab-m-guest">${thumbOf("gov_guesthouse", "🏨")}<div class="ab-bld-name">مهمان‌سرای حکومتی</div><div style="font-size:10px;color:#fde68a;">اقامت مهمانان حکومتی</div></div>
         </div>
       `;
       const dCard = body.querySelector("#ab-build-darol");
@@ -1765,7 +1853,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
       [
         ["#ab-build-bazaar", "bazaar", "بازارچه", 6, 3],
         ["#ab-build-blacksmith", "blacksmith", "آهنگری", 3, 3],
-        ["#ab-build-bakery", "bakery", "نانوایی عمومی", 3, 3]
+        ["#ab-build-bakery", "bakery", "نانوایی عمومی", 3, 3],
+        ["#ab-m-kababi", "kababi", "کبابی سنتی", 3, 3],
+        ["#ab-m-dokan", "dokan", "دکان محلی", 2, 2],
+        ["#ab-m-timcheh", "timcheh", "تیمچه", 5, 5],
+        ["#ab-m-mint", "mint", "ضرابخانه", 4, 4],
+        ["#ab-m-treasury", "treasury_house", "خزانه‌خانه", 4, 4],
+        ["#ab-m-divan", "divan_house", "دیوان‌خانه", 4, 4],
+        ["#ab-m-court", "court_house", "محکمه (دارالقضا)", 4, 4],
+        ["#ab-m-tax", "tax_office", "دفتر مالیات", 3, 3],
+        ["#ab-m-post", "post_office", "پست‌خانه", 3, 3],
+        ["#ab-m-guest", "gov_guesthouse", "مهمان‌سرای حکومتی", 5, 4]
       ].forEach(([id, type, name, w, d]) => {
         body.querySelector(id)?.addEventListener("click", () => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1792,7 +1890,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ["#ab-ws-handicrafts", "handicrafts_workshop", "صنایع دستی", 3, 3, "🏺", "میناکاری، خاتم و قلم‌زنی"],
         ["#ab-ws-souvenir", "souvenir_workshop", "کارگاه سوغات", 3, 3, "🎁", `سوغات منطقه: ${svName}`],
         ["#ab-ws-copper", "coppersmith", "مسگری", 3, 3, "⚱️", "ساخت ظروف مسی بادوام"],
-        ["#ab-ws-pottery", "pottery", "سفالگری", 3, 3, "🫖", "ساخت کوزه و ظروف سفالی"]
+        ["#ab-ws-pottery", "pottery", "سفالگری", 3, 3, "🫖", "ساخت کوزه و ظروف سفالی"],
+        ["#ab-ws-felt", "felt_workshop", "نمدمالی", 3, 3, "🧶", "تولید زیرانداز و نمد"],
+        ["#ab-ws-woodturn", "woodturning", "خراطی", 3, 3, "🪵", "ساخت وسایل چوبی تراشیده"],
+        ["#ab-ws-saddlery", "saddlery", "زین‌سازی", 3, 3, "🐎", "ساخت زین اسب و الاغ"],
+        ["#ab-ws-basketry", "basketry", "سبدبافی", 3, 3, "🧺", "بافت سبد با الیاف گیاهی"],
+        ["#ab-ws-tannery", "tannery", "دباغی پوست", 3, 3, "🧥", "آماده‌سازی پوست و چرم"],
+        ["#ab-ws-soap", "soap_workshop", "صابون‌پزی", 3, 3, "🧼", "تولید صابون سنتی"],
+        ["#ab-ws-candle", "candle_workshop", "شمع‌سازی", 3, 3, "🕯️", "تولید شمع برای روشنایی"],
+        ["#ab-ws-lime", "lime_kiln", "کوره آهک‌پزی", 3, 3, "🔥", "تولید آهک و ساروج"],
+        ["#ab-ws-harness", "harness_workshop", "یراق‌سازی", 3, 3, "⛓️", "ساخت یراق‌آلات فلزی"]
       ];
       body.innerHTML = `<div class="ab-bld-grid">${wsItems.map(([id, type, name, w, d, em, sub]) => `
         <div class="ab-bld-card" id="${id.slice(1)}">
@@ -1819,6 +1926,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-bld-card" id="ab-build-chaykhaneh">${thumbOf("chaykhaneh", "☕")}<div class="ab-bld-name">چای‌خانه</div><div style="font-size:10px;color:#fde68a;">نشاط و گفت‌وگو (+صدا)</div></div>
           <div class="ab-bld-card" id="ab-build-hosseiniyeh">${thumbOf("hosseiniyeh", "🏴")}<div class="ab-bld-name">حسینیه</div><div style="font-size:10px;color:#86efac;">گردهمایی مذهبی</div></div>
           <div class="ab-bld-card" id="ab-build-saqakhaneh">${thumbOf("saqakhaneh", "🚰")}<div class="ab-bld-name">سقاخانه</div><div style="font-size:10px;color:#7dd3fc;">آب آشامیدنی رهگذران</div></div>
+          <div class="ab-bld-card" id="ab-c-smosque">${thumbOf("small_mosque", "🕌")}<div class="ab-bld-name">مسجد محله</div><div style="font-size:10px;color:#86efac;">مسجد خشتی محلی</div></div>
+          <div class="ab-bld-card" id="ab-c-shafa">${thumbOf("darolshafa", "🏥")}<div class="ab-bld-name">دارالشفا</div><div style="font-size:10px;color:#86efac;">مرکز درمانی آبادی</div></div>
+          <div class="ab-bld-card" id="ab-c-pharm">${thumbOf("pharmacy", "🌿")}<div class="ab-bld-name">داروخانه سنتی</div><div style="font-size:10px;color:#86efac;">عرضه داروهای گیاهی</div></div>
+          <div class="ab-bld-card" id="ab-c-lib">${thumbOf("library", "📚")}<div class="ab-bld-name">کتابخانه</div><div style="font-size:10px;color:#7dd3fc;">مرکز علم و نسخ خطی</div></div>
+          <div class="ab-bld-card" id="ab-c-obs">${thumbOf("observatory", "🔭")}<div class="ab-bld-name">رصدخانه</div><div style="font-size:10px;color:#fde68a;">نجوم و تقویم‌نگاری</div></div>
+          <div class="ab-bld-card" id="ab-c-cem">${thumbOf("cemetery", "🪦")}<div class="ab-bld-name">گورستان آبادی</div><div style="font-size:10px;color:#cbd5e1;">آرامستان درگذشتگان</div></div>
+          <div class="ab-bld-card" id="ab-c-ghas">${thumbOf("ghassalkhaneh", "🚿")}<div class="ab-bld-name">غسال‌خانه</div><div style="font-size:10px;color:#cbd5e1;">شست‌وشوی اموات</div></div>
         </div>
       `;
       [
@@ -1827,13 +1941,41 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ["#ab-build-maktab", "maktab", "مکتب‌خانه", 3, 3],
         ["#ab-build-chaykhaneh", "chaykhaneh", "چای‌خانه", 3, 3],
         ["#ab-build-hosseiniyeh", "hosseiniyeh", "حسینیه", 5, 5],
-        ["#ab-build-saqakhaneh", "saqakhaneh", "سقاخانه", 1, 1]
+        ["#ab-build-saqakhaneh", "saqakhaneh", "سقاخانه", 1, 1],
+        ["#ab-c-smosque", "small_mosque", "مسجد محله", 5, 5],
+        ["#ab-c-shafa", "darolshafa", "دارالشفا", 5, 5],
+        ["#ab-c-pharm", "pharmacy", "داروخانه سنتی", 3, 3],
+        ["#ab-c-lib", "library", "کتابخانه", 4, 4],
+        ["#ab-c-obs", "observatory", "رصدخانه", 4, 4],
+        ["#ab-c-cem", "cemetery", "گورستان آبادی", 4, 4],
+        ["#ab-c-ghas", "ghassalkhaneh", "غسال‌خانه", 3, 3]
       ].forEach(([id, type, name, w, d]) => {
         body.querySelector(id)?.addEventListener("click", () => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
           showPlacementBar(name, false, 20);
+        });
+      });
+
+    } else if (cat === "leisure") {
+      const leiItems = [
+        ["#ab-l-menag", "royal_menagerie", "وحش سلطنتی", 6, 6, "🦁", "شیر، آهو و طاووس باکیفیت"],
+        ["#ab-l-pgarden", "persian_garden", "باغ ایرانی", 6, 6, "🌳", "چهارباغ، کوشک و فواره"],
+        ["#ab-l-pleasure", "pleasure_garden", "باغ تفرج", 5, 5, "🌺", "گردشگاه سرسبز و آرامش‌بخش"],
+        ["#ab-l-wrest", "wrestling_arena", "میدان کشتی", 5, 5, "🤼", "مسابقات کشتی پهلوانی"],
+        ["#ab-l-race", "horse_racing", "میدان اسب‌دوانی", 8, 6, "🏇", "مسابقه زنده و دویدن اسب‌ها"],
+        ["#ab-l-naqqal", "naqqalkhaneh", "نقال‌خانه", 4, 4, "🎭", "شاهنامه‌خوانی و داستان حماسی"]
+      ];
+      body.innerHTML = `<div class="ab-bld-grid">${leiItems.map(([id, type, name, w, d, em, sub]) => `
+        <div class="ab-bld-card" id="${id.slice(1)}">${thumbOf(type, em)}<div class="ab-bld-name">${name}</div><div style="font-size:10px;color:#fde68a;">${sub}</div></div>
+      `).join("")}</div>`;
+      leiItems.forEach(([id, type, name, w, d]) => {
+        body.querySelector(id)?.addEventListener("click", () => {
+          if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+          closeModal();
+          window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
+          showPlacementBar(name, false, 25);
         });
       });
 
@@ -1923,7 +2065,58 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
   }
 
+  function syncExtendedWorkforceDefs() {
+    const defs = window.ABADINO_WORKFORCE?.WORKPLACE_DEFS;
+    if (!defs) return;
+    const extDefs = {
+      mint: { icon: "🪙", roleTitle: "استاد ضراب", desc: "ضرب سکه رسمی و افزایش درآمد خزانه", maxSlotsByLevel: [2, 4, 6] },
+      treasury_house: { icon: "💰", roleTitle: "خزانه‌دار", desc: "نگهداری و حسابداری دارایی‌های آبادی", maxSlotsByLevel: [1, 2, 3] },
+      divan_house: { icon: "📜", roleTitle: "منشی دیوان", desc: "ثبت اسناد و مکاتبات حکومتی", maxSlotsByLevel: [2, 3, 4] },
+      court_house: { icon: "⚖️", roleTitle: "قاضی و دبیر", desc: "رسیدگی به دعاوی و عدالت در آبادی", maxSlotsByLevel: [1, 2, 3] },
+      tax_office: { icon: "🧾", roleTitle: "مأمور مالیات", desc: "ثبت و وصول منظم مالیات و عوارض", maxSlotsByLevel: [1, 2, 3] },
+      post_office: { icon: "✉️", roleTitle: "پیک و نامه‌رسان", desc: "دریافت و توزیع نامه‌ها و بسته‌ها", maxSlotsByLevel: [1, 2, 3] },
+      gov_guesthouse: { icon: "🏨", roleTitle: "مهماندار حکومتی", desc: "پذیرایی از مأموران و مهمانان ویژه", maxSlotsByLevel: [2, 3, 4] },
+      darolshafa: { icon: "🏥", roleTitle: "حکیم و طبیب", desc: "درمان بیماران و حفظ سلامت آبادی", maxSlotsByLevel: [2, 3, 5] },
+      pharmacy: { icon: "🌿", roleTitle: "عطار و داروساز", desc: "تهیه و عرضه داروهای گیاهی", maxSlotsByLevel: [1, 2, 3] },
+      library: { icon: "📚", roleTitle: "کتابدار و کاتب", desc: "نگهداری نسخ خطی و آموزش", maxSlotsByLevel: [1, 2, 3] },
+      observatory: { icon: "🔭", roleTitle: "منجم", desc: "رصد ستارگان و تقویم‌نگاری", maxSlotsByLevel: [1, 2, 3] },
+      kababi: { icon: "🍢", roleTitle: "آشپز کبابی", desc: "پخت کباب و پذیرایی از اهالی", maxSlotsByLevel: [1, 2, 3] },
+      timcheh: { icon: "🏛️", roleTitle: "حجره‌دار تیمچه", desc: "مدیریت تجارت فرش و کالاهای نفیس", maxSlotsByLevel: [2, 3, 5] },
+      dokan: { icon: "🏪", roleTitle: "دکان‌دار", desc: "فروش مایحتاج روزانه محله", maxSlotsByLevel: [1, 2, 2] },
+      ghassalkhaneh: { icon: "🚿", roleTitle: "غسال", desc: "انجام آیین شست‌وشوی اموات", maxSlotsByLevel: [1, 2, 2] },
+      naqqalkhaneh: { icon: "🎭", roleTitle: "نقال و شاهنامه‌خوان", desc: "اجرای داستان‌های حماسی", maxSlotsByLevel: [1, 2, 3] },
+      royal_menagerie: { icon: "🦁", roleTitle: "نگهبان وحش سلطنتی", desc: "مراقبت از حیوانات وحشی سلطنتی", maxSlotsByLevel: [2, 3, 4] },
+      horse_racing: { icon: "🏇", roleTitle: "سوارکار و مربی", desc: "برگزاری مسابقات اسب‌دوانی", maxSlotsByLevel: [2, 4, 6] },
+      felt_workshop: { icon: "🧶", roleTitle: "نمدمال", desc: "تولید زیرانداز و محصولات نمدی", maxSlotsByLevel: [1, 2, 3] },
+      woodturning: { icon: "🪵", roleTitle: "خراط", desc: "ساخت وسایل چوبی با چرخ خراطی", maxSlotsByLevel: [1, 2, 3] },
+      saddlery: { icon: "🐎", roleTitle: "زین‌ساز", desc: "ساخت زین و تجهیزات اسب", maxSlotsByLevel: [1, 2, 3] },
+      basketry: { icon: "🧺", roleTitle: "سبدباف", desc: "تولید سبد با شاخه و الیاف", maxSlotsByLevel: [1, 2, 3] },
+      tannery: { icon: "🧥", roleTitle: "دباغ", desc: "دباغی پوست و تولید چرم", maxSlotsByLevel: [1, 2, 3] },
+      soap_workshop: { icon: "🧼", roleTitle: "صابون‌پز", desc: "تولید صابون سنتی", maxSlotsByLevel: [1, 2, 3] },
+      candle_workshop: { icon: "🕯️", roleTitle: "شمع‌ساز", desc: "تولید شمع برای روشنایی", maxSlotsByLevel: [1, 2, 3] },
+      lime_kiln: { icon: "🔥", roleTitle: "کوره‎دار آهک", desc: "تولید آهک و ساروج", maxSlotsByLevel: [1, 2, 3] },
+      harness_workshop: { icon: "⛓️", roleTitle: "یراق‌ساز", desc: "ساخت یراق‌آلات فلزی", maxSlotsByLevel: [1, 2, 3] },
+      woodcutter: { icon: "🪓", roleTitle: "هیزم‌شکن", desc: "تأمین چوب و الوار از جنگل", maxSlotsByLevel: [1, 2, 3] },
+      fishery: { icon: "🎣", roleTitle: "صیاد", desc: "صید ماهی تازه از رودخانه", maxSlotsByLevel: [1, 2, 3] },
+      brickworks: { icon: "🧱", roleTitle: "خشت‌مال", desc: "تولید خشت خام و آجر", maxSlotsByLevel: [1, 2, 3] },
+      stone_quarry: { icon: "⛏️", roleTitle: "معدن‌چی سنگ", desc: "استخراج سنگ کوهستان", maxSlotsByLevel: [2, 3, 4] },
+      tileworks: { icon: "💠", roleTitle: "کاشی‌پز", desc: "تولید کاشی ساده و فیروزه‌ای", maxSlotsByLevel: [1, 2, 3] },
+      weaving_workshop: { icon: "🧵", roleTitle: "بافنده", desc: "تولید پارچه و پوشاک", maxSlotsByLevel: [1, 2, 3] },
+      silk_farm: { icon: "🐛", roleTitle: "نوغان‌دار", desc: "پرورش کرم ابریشم و پیله", maxSlotsByLevel: [1, 2, 3] },
+      silk_reeling: { icon: "🕸️", roleTitle: "ابریشم‌کش", desc: "تولید نخ ابریشم خام", maxSlotsByLevel: [1, 2, 3] },
+      dyehouse: { icon: "🎨", roleTitle: "رنگرز", desc: "رنگرزی طبیعی نخ و پارچه", maxSlotsByLevel: [1, 2, 3] },
+      rosewater_workshop: { icon: "🌹", roleTitle: "گلاب‌گیر", desc: "تقطیر گلاب ناب", maxSlotsByLevel: [1, 2, 3] },
+      carpet_workshop: { icon: "🧶", roleTitle: "قالی‌باف", desc: "بافت قالی دستباف صادراتی", maxSlotsByLevel: [2, 3, 4] },
+      handicrafts_workshop: { icon: "🏺", roleTitle: "هنرمند صنایع دستی", desc: "ساخت آثار میناکاری و خاتم", maxSlotsByLevel: [1, 2, 3] },
+      souvenir_workshop: { icon: "🎁", roleTitle: "قناد سوغات", desc: "تولید سوغات سنتی استان", maxSlotsByLevel: [1, 2, 3] },
+      coppersmith: { icon: "⚱️", roleTitle: "مسگر", desc: "ساخت ظروف مسی", maxSlotsByLevel: [1, 2, 3] },
+      pottery: { icon: "🫖", roleTitle: "سفالگر", desc: "ساخت کوزه و ظروف سفالی", maxSlotsByLevel: [1, 2, 3] }
+    };
+    Object.keys(extDefs).forEach(k => { if (!defs[k]) defs[k] = extDefs[k]; });
+  }
+
   function openWorkforceModal(tab = "requests", filterBldId = null) {
+    syncExtendedWorkforceDefs();
     const wf = window.ABADINO_WORKFORCE;
     const st = getSafeEconomyState();
     const started = hasVillageStarted(st);
