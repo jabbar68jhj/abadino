@@ -192,124 +192,6 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     });
 
 
-    /* ---------- دیوار بزرگ خشتی، دروازه ۶ خانه‌ای با ۲ برج و نگهبان، برج دیده‌بانی و تزئینات ریز ---------- */
-    else if (type === "city_wall") {
-      // دیوار بزرگ خشتی (۲×۲) با کنگره و راهروی نگهبانی روی دیوار
-      const s = 72, h = 34 + (lvl - 1) * 6;
-      addBox(s, h, s, 0, h * 0.5, 0, mats.kahgel);
-      addBox(s + 2, 4, s + 2, 0, 2, 0, mats.kahgelDark, false);
-      addBox(s, 2.6, s, 0, h + 1.3, 0, mats.kahgelDark, false);
-      // کنگره‌های خشتی دو لبه دیوار
-      [-24, 0, 24].forEach(cx => {
-        addBox(12, 6, 6, cx, h + 4.5, s * 0.5 - 3, mats.kahgel);
-        addBox(12, 6, 6, cx, h + 4.5, -s * 0.5 + 3, mats.kahgel);
-      });
-    }
-
-    else if (type === "watchtower") {
-      // برج دیده‌بانی خشتی بلند (۲×۲) با نگهبان روی برج
-      const h = 64 + (lvl - 1) * 10;
-      addCyl(26, 33, h, 10, 0, h * 0.5, 0, mats.kahgel);
-      addCyl(30, 27, 6, 10, 0, h + 3, 0, mats.kahgelDark);
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        addBox(8, 7, 5, Math.cos(ang) * 26, h + 8.5, Math.sin(ang) * 26, mats.kahgel).rotation.y = -ang;
-      }
-      if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
-        const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
-        if (g?.mesh) { g.mesh.position.set(0, h + 6.2, 0); body.add(g.mesh); }
-      }
-    }
-
-    else if (type === "city_gate") {
-      // دروازه بزرگ خشتی (۱۴×۲): ۶ خانه دهانه دروازه (دو لت ۳ خانه‌ای) + ۲ برج ۲×۲ با نگهبان + ۲ خانه دیوار آماده در هر طرف
-      const wallH = 34 + (lvl - 1) * 6;
-      const gateH = wallH + 14;
-      const towerH = gateH + 14;
-      const d = 72; // 2 tiles deep
-
-      // ۱. دو لت دروازه به عرض کل ۶ خانه (۲۱۶ واحد) با سردر خشتی قوسی بلند
-      addBox(216, 18, d, 0, gateH - 9, 0, mats.kahgel);
-      addBox(222, 3.2, d + 4, 0, gateH + 1.6, 0, mats.kahgelDark, false);
-      // کنگره‌های خشتی روی سردر دروازه
-      for (let cx = -96; cx <= 96; cx += 24) {
-        addBox(12, 6.5, 6, cx, gateH + 5.5, d * 0.5 - 3, mats.kahgel);
-        addBox(12, 6.5, 6, cx, gateH + 5.5, -d * 0.5 + 3, mats.kahgel);
-      }
-      // دو لت درِ چوبی نیمه‌باز (هر لت ۳ خانه = ۱۰۸ واحد)
-      addBox(42, gateH - 18, 5, -86, (gateH - 18) * 0.5, 16, mats.wood);
-      addBox(42, gateH - 18, 5, 86, (gateH - 18) * 0.5, 16, mats.wood);
-
-      // ۲. دو برج دیده‌بانی خشتی کمی بلندتر از دروازه در دو طرف (x = ±144) همراه با نگهبان روی هر برج
-      [-144, 144].forEach(tx => {
-        addCyl(30, 36, towerH, 10, tx, towerH * 0.5, 0, mats.kahgel);
-        addCyl(34, 31, 6, 10, tx, towerH + 3, 0, mats.kahgelDark);
-        for (let i = 0; i < 8; i++) {
-          const ang = (i / 8) * Math.PI * 2;
-          addBox(8.5, 7, 5, tx + Math.cos(ang) * 29, towerH + 8.5, Math.sin(ang) * 29, mats.kahgel).rotation.y = -ang;
-        }
-        if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
-          const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
-          if (g?.mesh) { g.mesh.position.set(tx, towerH + 6.2, 0); body.add(g.mesh); }
-        }
-      });
-
-      // ۳. دو خانه دیوار آماده در هر طرف (x = ±216) برای اتصال بی‌تداخل به ادامه دیوار بزرگ
-      [-216, 216].forEach(wx => {
-        addBox(72, wallH, d, wx, wallH * 0.5, 0, mats.kahgel);
-        addBox(72, 2.6, d, wx, wallH + 1.3, 0, mats.kahgelDark, false);
-        [-22, 0, 22].forEach(cx => {
-          addBox(12, 6, 6, wx + cx, wallH + 4.5, d * 0.5 - 3, mats.kahgel);
-          addBox(12, 6, 6, wx + cx, wallH + 4.5, -d * 0.5 + 3, mats.kahgel);
-        });
-      });
-    }
-
-    else if (type === "decor_tree") {
-      // درخت تزیینی ریزمقیاس با باغچه خشتی
-      addCyl(11, 12, 2.4, 8, 0, 1.2, 0, mats.kahgelDark, false);
-      addCyl(1.6, 2.2, 10, 6, 0, 6, 0, mats.wood);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(8.5, 22, 8), mats.leaf);
-      crown.position.set(0, 18, 0); if (!isPreview) crown.castShadow = true; body.add(crown);
-    }
-
-    else if (type === "decor_flowerbed") {
-      // باغچه گل ریزمقیاس
-      addBox(28, 2.6, 28, 0, 1.3, 0, mats.kahgelDark, false);
-      addBox(23, 1.6, 23, 0, 2.4, 0, mats.leaf, false);
-      [[-6, -6, mats.rose], [6, -6, mats.saffron], [-6, 6, mats.saffron], [6, 6, mats.rose], [0, 0, mats.white]].forEach(([fx, fz, col]) => {
-        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), col);
-        fl.position.set(fx, 4.4, fz); body.add(fl);
-      });
-    }
-
-    else if (type === "decor_bench") {
-      // سکو و نیمکت استراحت ریزمقیاس
-      addBox(28, 2.2, 24, 0, 1.1, 0, mats.stone, false);
-      addBox(20, 2.4, 6.5, 0, 4.4, 2, mats.woodLight);
-      addBox(20, 5.5, 1.6, 0, 7.6, -1.2, mats.wood);
-      [-8, 8].forEach(lx => addBox(2, 3.2, 6, lx, 2.6, 2, mats.wood, false));
-    }
-
-    else if (type === "decor_fountain") {
-      // حوض و فواره کوچک تزئینی با آب متحرک
-      addCyl(14, 15.5, 3.2, 8, 0, 1.6, 0, mats.stone, false);
-      const watMat = eng()?.getSharedPoolWaterMaterial ? eng().getSharedPoolWaterMaterial(THREE) : mats.water;
-      addCyl(11.8, 11.8, 2.2, 8, 0, 2.4, 0, watMat, false);
-      addCyl(1.8, 2.6, 6.5, 8, 0, 5.5, 0, mats.stone);
-      const jet = new THREE.Mesh(new THREE.ConeGeometry(2.6, 8.5, 7), watMat);
-      jet.position.set(0, 11.5, 0); body.add(jet);
-      root.userData.spinY = jet;
-    }
-
-    else if (type === "decor_lamp") {
-      // چراغ‌پایه و مشعل سنتی برای روشنایی شبانه آبادی
-      addCyl(4.5, 5.8, 3.2, 8, 0, 1.6, 0, mats.stoneDark, false);
-      addCyl(1.2, 1.6, 18, 6, 0, 11.5, 0, mats.iron);
-      addBox(5.2, 6.2, 5.2, 0, 22, 0, mats.glow, false);
-      addBox(6.8, 1.8, 6.8, 0, 25.8, 0, mats.iron, false);
-    }
-
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
@@ -433,7 +315,31 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addBox(11, 0.8, 4.2, x, 2.4, z, mats.woodLight, false);
       addBox(11, 0.8, 4.2, x, 4.6, z, mats.woodLight, false);
     };
-    return { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack };
+    const addAdobeParapet = (w, d, yTop, zOff = 0) => {
+      const step = 14;
+      for (let x = -w * 0.5 + 6; x <= w * 0.5 - 6; x += step) {
+        addBox(7, 3.8, 3.2, x, yTop + 1.9, zOff + d * 0.5 - 1.6, mats.kahgelDark, false);
+        addBox(7, 3.8, 3.2, x, yTop + 1.9, zOff - d * 0.5 + 1.6, mats.kahgelDark, false);
+      }
+      for (let z = -d * 0.5 + 10; z <= d * 0.5 - 10; z += step) {
+        addBox(3.2, 3.8, 7, -w * 0.5 + 1.6, yTop + 1.9, zOff + z, mats.kahgelDark, false);
+        addBox(3.2, 3.8, 7, w * 0.5 - 1.6, yTop + 1.9, zOff + z, mats.kahgelDark, false);
+      }
+    };
+    const addWindowRow = (xs, y, z, w = 9, h = 9) => {
+      xs.forEach(wx => {
+        addBox(w + 2.4, h + 2.4, 2.2, wx, y, z, mats.kahgelDark, false);
+        addBox(w, h, 2.8, wx, y, z + 0.2, mats.win, false);
+      });
+    };
+    const addButtresses = (w, d, h, zOff = 0) => {
+      [-w * 0.5 - 1.2, w * 0.5 + 1.2].forEach(bx => {
+        [-d * 0.32, d * 0.32].forEach(bz => {
+          addBox(3.8, h * 0.92, 6.5, bx, 2.2 + h * 0.46, zOff + bz, mats.kahgelDark, false);
+        });
+      });
+    };
+    return { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack, addAdobeParapet, addWindowRow, addButtresses };
   }
 
   function createBuildingMesh(THREE, type, level = 1, isPreview = false) {
@@ -441,7 +347,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const root = new THREE.Group(), body = new THREE.Group();
     body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack } = createHelpers(THREE, body, isPreview, previewMats);
+    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack, addAdobeParapet, addWindowRow, addButtresses } = createHelpers(THREE, body, isPreview, previewMats);
     const baseSizes = {
       bathhouse:[140,140], windmill:[104,104], watermill:[104,104], pigeon_tower:[70,70],
       livestock_pen:[140,140], stable:[140,104], hay_barn:[104,104], granary:[104,104],
@@ -455,8 +361,9 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     };
     if (baseSizes[type]) addBasePad(baseSizes[type][0], baseSizes[type][1]);
 
-    const wallLvl = lvl === 1 ? mats.kahgel : (lvl === 2 ? mats.brick : mats.brick);
-    const trimLvl = lvl === 1 ? mats.brickDark : (lvl === 2 ? mats.turquoise : mats.gold);
+    // معماری اصیل خشتی و کاه‌گلی در تمام سطوح (در ارتقا فرم و شکوه خشتی بنا بیشتر می‌شود، نه رنگ آبی/چوبی)
+    const wallLvl = mats.kahgel;
+    const trimLvl = mats.kahgelDark;
 
     /* ---------- ۱۷ سازه بازطراحی‌شده (بدون سکوی سفید، با ۳ سطح ظاهری متمایز) ---------- */
     if (type === "bathhouse") {
@@ -464,10 +371,10 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addBox(128, h, 124, 0, h * 0.5, -4, wallLvl);
       addBox(132, 2.4, 128, 0, h + 1.2, -4, trimLvl, false);
       addPortal(36, h + 8, 16, 0, 62, mats.brickDark, trimLvl);
-      addDome(26 + lvl * 2, 0, h + 1, -4, lvl === 3 ? mats.turquoise : mats.kahgel);
+      addDome(26 + lvl * 2, 0, h + 1, -4, mats.kahgel);
       addDome(7, 0, h + 26 + lvl * 2, -4, mats.glass);
       [[-36, -34], [36, -34], [-36, 26], [36, 26]].forEach(([dx, dz]) => {
-        addDome(16, dx, h + 1, dz, lvl >= 2 ? mats.brick : mats.kahgelDark);
+        addDome(16, dx, h + 1, dz, mats.kahgelDark);
         addDome(4.5, dx, h + 16, dz, mats.glass);
       });
       if (lvl >= 2) { addLantern(-24, 68); addLantern(24, 68); }
@@ -517,7 +424,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addCyl(24, 30, h, 18, 0, h * 0.5, 0, wallLvl);
       addCyl(26, 25, 3.2, 18, 0, h + 1.5, 0, trimLvl);
       addCyl(15, 17, 16, 14, 0, h + 10, 0, mats.kahgelDark);
-      addDome(15, 0, h + 18, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      addDome(15, 0, h + 18, 0, mats.kahgel);
       const turrets = lvl === 1 ? 4 : (lvl === 2 ? 6 : 8);
       for (let i = 0; i < turrets; i++) {
         const ang = (i / turrets) * Math.PI * 2;
@@ -616,7 +523,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       // انبار غله یکپارچه با ۳ گنبد انبار غله و کیسه‌های گندم
       const h = 24 + lvl * 4;
       addBox(94, h, 86, 0, h * 0.5, -4, lvl === 1 ? mats.kahgel : mats.brick);
-      [-26, 0, 26].forEach(dx => addDome(18, dx, h, -4, lvl === 3 ? mats.gold : mats.kahgelDark));
+      [-26, 0, 26].forEach(dx => addDome(18, dx, h, -4, mats.kahgelDark));
       addPortal(30, 20, 12, 0, 42, mats.brickDark, mats.gold);
       [[-32, 42], [-24, 44], [24, 42], [32, 44]].forEach(([sx, sz]) => {
         const sack = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), mats.sack);
@@ -639,7 +546,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
         addBox(16, h + 8, 36, sx, (h + 8) * 0.5, 0, mats.brickDark);
         addBox(19, 18, 20, sx, 9, 0, mats.voidArch, false);
         addCyl(10, 10, 19, 10, sx, 18, 0, mats.voidArch, false).rotation.z = Math.PI * 0.5;
-        addDome(14, sx, h + 8, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+        addDome(14, sx, h + 8, 0, mats.kahgel);
       });
       if (lvl === 3) addFinial(0, h + 19, 0);
     }
@@ -661,7 +568,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       // نانوایی عمومی یکپارچه بدون سکوی سفید
       const h = 21 + lvl * 3;
       addBox(92, h, 84, 0, h * 0.5, -2, wallLvl);
-      addDome(26, 0, h, -4, lvl === 3 ? mats.turquoise : mats.brick);
+      addDome(26, 0, h, -4, mats.kahgel);
       addCyl(4.2, 6.0, h + 16, 8, 28, (h + 16) * 0.5, -24, mats.brickDark);
       addPortal(34, 19, 10, 0, 42, mats.brickDark, trimLvl);
       addBox(12, 7, 8, 0, 4.5, 40, mats.fire, false);
@@ -674,7 +581,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const h = 24 + lvl * 4;
       addCyl(54, 58, h, 8, 0, h * 0.5, 0, wallLvl);
       addCyl(56, 56, 3.0, 8, 0, h + 1.5, 0, trimLvl);
-      addDome(44, 0, h + 2, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      addDome(44, 0, h + 2, 0, mats.kahgel);
       addDome(10, 0, h + 44, 0, mats.glass);
       addPortal(34, 20, 18, 0, 56, mats.brickDark, trimLvl);
       addShoeRack(22, 62);
@@ -686,7 +593,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const h = 22 + lvl * 4;
       addBox(94, h, 88, 0, h * 0.5, 0, wallLvl);
       addBox(98, 2.6, 92, 0, h + 1.3, 0, trimLvl, false);
-      addDome(24, 0, h + 2, -6, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      addDome(24, 0, h + 2, -6, mats.kahgel);
       addPortal(30, h + 4, 12, 0, 46, mats.brickDark, trimLvl);
       [-32, 32].forEach(wx => addBox(13, 11, 2.5, wx, 13, 44.5, mats.win, false));
       addShoeRack(-18, 48); addShoeRack(18, 48);
@@ -715,7 +622,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const s = 166, h = 26 + lvl * 4;
       addBox(s, h, 64, 0, h * 0.5, -48, wallLvl);
       addBox(s + 4, 3.2, 68, 0, h + 1.6, -48, mats.green, false);
-      addDome(28, 0, h + 2, -48, lvl === 3 ? mats.gold : mats.turquoise);
+      addDome(28, 0, h + 2, -48, mats.kahgel);
       // دیوارهای محصور صحن حسینیه
       addBox(12, 18, s - 64, -s * 0.5 + 6, 9, 16, wallLvl);
       addBox(12, 18, s - 64, s * 0.5 - 6, 9, 16, wallLvl);
@@ -887,7 +794,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const h = 22 + lvl * 4;
       addBox(92, h, 82, 0, h * 0.5, -6, wallLvl);
       addDome(22, -16, h, -6, mats.kahgel);
-      addDome(22, 16, h, -6, lvl >= 2 ? mats.turquoise : mats.kahgelDark);
+      addDome(22, 16, h, -6, mats.kahgelDark);
       addPortal(28, 19, 10, 0, 38, mats.brickDark, trimLvl);
       // چرخ ابریشم‌کشی متحرک در جلوی کارگاه
       const reel = new THREE.Group();
@@ -924,7 +831,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       // کارگاه گلاب‌گیری کاشان با دیگ‌های مسی و سبدهای گل محمدی
       const h = 22 + lvl * 4;
       addBox(90, h, 82, 0, h * 0.5, -4, wallLvl);
-      addDome(26, 0, h, -4, lvl === 3 ? mats.turquoise : mats.kahgel);
+      addDome(26, 0, h, -4, mats.kahgel);
       addPortal(30, 19, 10, 0, 40, mats.brickDark, mats.rose);
       // دیگ مسی گلاب‌گیری و سبدهای گل محمدی
       [-30, 30].forEach(dx => {
@@ -955,7 +862,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const h = 22 + lvl * 4;
       addBox(92, h, 86, 0, h * 0.5, -2, wallLvl);
       addBox(96, 2.8, 90, 0, h + 1.4, -2, mats.turquoise, false);
-      addDome(24, 0, h + 2, -2, lvl >= 2 ? mats.cobalt : mats.turquoise);
+      addDome(24, 0, h + 2, -2, mats.kahgel);
       addPortal(32, h + 5, 12, 0, 44, mats.cobalt, mats.gold);
       addAmphora(-30, 0, 45, mats.turquoise, 1.4);
       addAmphora(30, 0, 45, mats.cobalt, 1.4);
@@ -966,7 +873,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       // کارگاه سوغات محلی (سوهان، گز، قطاب و شیرینی‌های سنتی بر اساس استان)
       const h = 21 + lvl * 4;
       addBox(92, h, 84, 0, h * 0.5, -4, wallLvl);
-      addDome(23, 0, h, -4, lvl === 3 ? mats.gold : mats.turquoise);
+      addDome(23, 0, h, -4, mats.kahgel);
       addPortal(34, 20, 12, 0, 42, mats.brickDark, mats.gold);
       // سایه‌بان رنگارنگ قنادی سنتی و سینی‌های مسی شیرینی و سوغات
       addBox(86, 2.2, 14, 0, 18, 45, mats.red, false);
@@ -1010,6 +917,142 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addAmphora(-20, 0, 46, mats.turquoise, 1.25);
       addAmphora(14, 0, 46, mats.terracotta, 1.3);
       if (lvl === 3) addFinial(0, h + 24, -4);
+    }
+
+    /* ---------- دیوار بزرگ خشتی، دروازه ۶ خانه‌ای با ۲ برج و نگهبان، برج دیده‌بانی و تزئینات ریز ---------- */
+    else if (type === "city_wall") {
+      // دیوار بزرگ خشتی (۲×۲) با کنگره و راهروی نگهبانی روی دیوار
+      const s = 72, h = 34 + (lvl - 1) * 6;
+      addBox(s, h, s, 0, h * 0.5, 0, mats.kahgel);
+      addBox(s + 2, 4, s + 2, 0, 2, 0, mats.kahgelDark, false);
+      addBox(s, 2.6, s, 0, h + 1.3, 0, mats.kahgelDark, false);
+      // کنگره‌های خشتی دو لبه دیوار
+      [-24, 0, 24].forEach(cx => {
+        addBox(12, 6, 6, cx, h + 4.5, s * 0.5 - 3, mats.kahgel);
+        addBox(12, 6, 6, cx, h + 4.5, -s * 0.5 + 3, mats.kahgel);
+      });
+    }
+
+    else if (type === "watchtower") {
+      // برج دیده‌بانی خشتی بلند (۲×۲) با نگهبان روی برج
+      const h = 64 + (lvl - 1) * 10;
+      addCyl(26, 33, h, 10, 0, h * 0.5, 0, mats.kahgel);
+      addCyl(30, 27, 6, 10, 0, h + 3, 0, mats.kahgelDark);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        addBox(8, 7, 5, Math.cos(ang) * 26, h + 8.5, Math.sin(ang) * 26, mats.kahgel).rotation.y = -ang;
+      }
+      if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
+        const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
+        if (g?.mesh) { g.mesh.position.set(0, h + 6.2, 0); body.add(g.mesh); }
+      }
+    }
+
+    else if (type === "city_gate") {
+      // دروازه بزرگ خشتی (۱۴×۲): ۶ خانه دهانه دروازه (دو لت ۳ خانه‌ای) + ۲ برج ۲×۲ با نگهبان + ۲ خانه دیوار آماده در هر طرف
+      const wallH = 34 + (lvl - 1) * 6;
+      const gateH = wallH + 14;
+      const towerH = gateH + 14;
+      const d = 72; // 2 tiles deep
+
+      // ۱. دو لت دروازه به عرض کل ۶ خانه (۲۱۶ واحد) با سردر خشتی قوسی بلند
+      addBox(216, 18, d, 0, gateH - 9, 0, mats.kahgel);
+      addBox(222, 3.2, d + 4, 0, gateH + 1.6, 0, mats.kahgelDark, false);
+      // کنگره‌های خشتی روی سردر دروازه
+      for (let cx = -96; cx <= 96; cx += 24) {
+        addBox(12, 6.5, 6, cx, gateH + 5.5, d * 0.5 - 3, mats.kahgel);
+        addBox(12, 6.5, 6, cx, gateH + 5.5, -d * 0.5 + 3, mats.kahgel);
+      }
+      // دو لت درِ چوبی نیمه‌باز (هر لت ۳ خانه = ۱۰۸ واحد)
+      addBox(42, gateH - 18, 5, -86, (gateH - 18) * 0.5, 16, mats.wood);
+      addBox(42, gateH - 18, 5, 86, (gateH - 18) * 0.5, 16, mats.wood);
+
+      // ۲. دو برج دیده‌بانی خشتی کمی بلندتر از دروازه در دو طرف (x = ±144) همراه با نگهبان روی هر برج
+      [-144, 144].forEach(tx => {
+        addCyl(30, 36, towerH, 10, tx, towerH * 0.5, 0, mats.kahgel);
+        addCyl(34, 31, 6, 10, tx, towerH + 3, 0, mats.kahgelDark);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          addBox(8.5, 7, 5, tx + Math.cos(ang) * 29, towerH + 8.5, Math.sin(ang) * 29, mats.kahgel).rotation.y = -ang;
+        }
+        if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
+          const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
+          if (g?.mesh) { g.mesh.position.set(tx, towerH + 6.2, 0); body.add(g.mesh); }
+        }
+      });
+
+      // ۳. دو خانه دیوار آماده در هر طرف (x = ±216) برای اتصال بی‌تداخل به ادامه دیوار بزرگ
+      [-216, 216].forEach(wx => {
+        addBox(72, wallH, d, wx, wallH * 0.5, 0, mats.kahgel);
+        addBox(72, 2.6, d, wx, wallH + 1.3, 0, mats.kahgelDark, false);
+        [-22, 0, 22].forEach(cx => {
+          addBox(12, 6, 6, wx + cx, wallH + 4.5, d * 0.5 - 3, mats.kahgel);
+          addBox(12, 6, 6, wx + cx, wallH + 4.5, -d * 0.5 + 3, mats.kahgel);
+        });
+      });
+    }
+
+    else if (type === "decor_tree") {
+      // درخت تزیینی ریزمقیاس با باغچه خشتی
+      addCyl(11, 12, 2.4, 8, 0, 1.2, 0, mats.kahgelDark, false);
+      addCyl(1.6, 2.2, 10, 6, 0, 6, 0, mats.wood);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(8.5, 22, 8), mats.leaf);
+      crown.position.set(0, 18, 0); if (!isPreview) crown.castShadow = true; body.add(crown);
+    }
+
+    else if (type === "decor_flowerbed") {
+      // باغچه گل ریزمقیاس
+      addBox(28, 2.6, 28, 0, 1.3, 0, mats.kahgelDark, false);
+      addBox(23, 1.6, 23, 0, 2.4, 0, mats.leaf, false);
+      [[-6, -6, mats.rose], [6, -6, mats.saffron], [-6, 6, mats.saffron], [6, 6, mats.rose], [0, 0, mats.white]].forEach(([fx, fz, col]) => {
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), col);
+        fl.position.set(fx, 4.4, fz); body.add(fl);
+      });
+    }
+
+    else if (type === "decor_bench") {
+      // سکو و نیمکت استراحت ریزمقیاس
+      addBox(28, 2.2, 24, 0, 1.1, 0, mats.stone, false);
+      addBox(20, 2.4, 6.5, 0, 4.4, 2, mats.woodLight);
+      addBox(20, 5.5, 1.6, 0, 7.6, -1.2, mats.wood);
+      [-8, 8].forEach(lx => addBox(2, 3.2, 6, lx, 2.6, 2, mats.wood, false));
+    }
+
+    else if (type === "decor_fountain") {
+      // حوض و فواره کوچک تزئینی با آب متحرک
+      addCyl(14, 15.5, 3.2, 8, 0, 1.6, 0, mats.stone, false);
+      const watMat = eng()?.getSharedPoolWaterMaterial ? eng().getSharedPoolWaterMaterial(THREE) : mats.water;
+      addCyl(11.8, 11.8, 2.2, 8, 0, 2.4, 0, watMat, false);
+      addCyl(1.8, 2.6, 6.5, 8, 0, 5.5, 0, mats.stone);
+      const jet = new THREE.Mesh(new THREE.ConeGeometry(2.6, 8.5, 7), watMat);
+      jet.position.set(0, 11.5, 0); body.add(jet);
+      root.userData.spinY = jet;
+    }
+
+    else if (type === "decor_lamp") {
+      // چراغ‌پایه و مشعل سنتی برای روشنایی شبانه آبادی
+      addCyl(4.5, 5.8, 3.2, 8, 0, 1.6, 0, mats.stoneDark, false);
+      addCyl(1.2, 1.6, 18, 6, 0, 11.5, 0, mats.iron);
+      addBox(5.2, 6.2, 5.2, 0, 22, 0, mats.glow, false);
+      addBox(6.8, 1.8, 6.8, 0, 25.8, 0, mats.iron, false);
+    }
+
+
+    // جزئیات خشتی پیشرفته در ارتقا برای تمام سازه‌های کارگاهی، کشاورزی، فرهنگی و خدماتی
+    if (baseSizes[type] && !["livestock_pen", "saqakhaneh", "stone_quarry"].includes(type)) {
+      const [bw, bd] = baseSizes[type];
+      const topH = 22 + lvl * 4;
+      addButtresses(bw * 0.86, bd * 0.80, topH * 0.85, -2);
+      if (lvl >= 2) {
+        addAdobeParapet(bw * 0.84, bd * 0.78, topH + 1.5, -2);
+        addWindowRow([-bw * 0.28, bw * 0.28], 13, bd * 0.40, 8, 8);
+      }
+      if (lvl === 3) {
+        // طبقه دوم / بادگیرک خشتی اصیل در سطح ۳
+        addBox(bw * 0.36, 12, bd * 0.32, 0, topH + 7, -4, mats.kahgel);
+        addAdobeParapet(bw * 0.36, bd * 0.32, topH + 13, -4);
+        addWindowRow([0], topH + 7, -4 + bd * 0.16, 10, 7);
+      }
     }
 
     if (isPreview) root.userData.previewMats = previewMats;
