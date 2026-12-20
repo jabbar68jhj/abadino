@@ -1,9 +1,11 @@
 /* =========================================================
-   آبادینو | ماژول مستقل سازه‌های اقلیمی و کشاورزی (village-structures-ext.js)
+   آبادینو | ماژول مستقل سازه‌های اقلیمی، کشاورزی و بناهای اختصاصی (village-structures-ext.js)
    - بادگیر سنتی ایرانی (۳ سطح متمایز برگرفته از معماری اصیل یزد، کاشان و باغ دولت‌آباد)
    - خرمنگاه سنتی (۳ سطح با کف کوبیده و صاف، بافه‌ها و انیمیشن چرخش چوم خرمن‌کوب)
    - مزرعه با ابعاد دلخواه (۳ سطح + ۷ مرحله انیمیشن رشد و درو با InstancedMesh فوق‌سبک)
    - جوی آبیاری دور مزرعه + اتصال زنجیره‌ای مزارع به راه و آب
+   - سرای بناها (۳×۳، ۳ سطح)، داروغه‌خانه (۶×۶، ۳ سطح)، قلعه آبادی (۸×۸، ۳ سطح)،
+     کاروانسرا (۸×۸، ۳ سطح با صحن باز و کاروان)، چاپارخانه (۵×۵، ۳ سطح با اسب و شتر)
    ========================================================= */
 
 window.ABADINO_STRUCTURES_EXT = (() => {
@@ -702,7 +704,6 @@ window.ABADINO_STRUCTURES_EXT = (() => {
       body.add(hut, hutRoof, sluice);
     }
 
-    // نوار آبی جوی آبیاری دور محدوده مزرعه
     const hasIrrigation = Boolean(buildingData && buildingData.hasIrrigation);
     if (hasIrrigation && !isPreview) {
       const chStoneMat = getSharedIrrigationStoneMat(THREE);
@@ -897,12 +898,217 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     return root;
   }
 
+  /* =========================================================
+     ۵. سازه‌های جدید سه‌بعدی ۳ سطحی (سرای بناها، داروغه، قلعه، کاروانسرا، چاپارخانه)
+     ========================================================= */
+  function createExtBuildingHelpers(THREE, body, isPreview, previewMats) {
+    const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview;
+    const mkMat = (color, opts = {}) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.06, transparent, opacity }, opts));
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
+    const addBox = (w, h, d, x, y, z, color, opts = {}) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mkMat(color, opts));
+      m.position.set(x, y, z);
+      if (!isPreview && opts.cast !== false) { m.castShadow = true; m.receiveShadow = true; }
+      else if (!isPreview) m.receiveShadow = true;
+      body.add(m);
+      return m;
+    };
+    const addCyl = (rt, rb, h, seg, x, y, z, color, opts = {}) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mkMat(color, opts));
+      m.position.set(x, y, z);
+      if (!isPreview && opts.cast !== false) { m.castShadow = true; m.receiveShadow = true; }
+      body.add(m);
+      return m;
+    };
+    const addCone = (r, h, seg, x, y, z, color, opts = {}) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mkMat(color, opts));
+      m.position.set(x, y, z);
+      if (!isPreview) m.castShadow = true;
+      body.add(m);
+      return m;
+    };
+    const addCamel = (x, y, z, rotY = 0, scale = 1) => {
+      const cg = new THREE.Group();
+      cg.position.set(x, y, z); cg.rotation.y = rotY; cg.scale.setScalar(scale);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.6, 3.4), mkMat(0xc79253)); b.position.y = 4.2;
+      const h = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.8, 8), mkMat(0xb88142)); h.position.set(-0.5, 6.9, 0);
+      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 3.9, 6), mkMat(0xc79253)); n.position.set(3.8, 5.2, 0);
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.7, 1.8), mkMat(0xc79253)); hd.position.set(4.8, 7.2, 0);
+      const pk = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.1, 2.8), mkMat(0x991b1b)); pk.position.set(-0.2, 8.1, 0);
+      cg.add(b, h, n, hd, pk);
+      [[-2.2, -1.1], [2.2, -1.1], [-2.2, 1.1], [2.2, 1.1]].forEach(([lx, lz]) => {
+        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.3, 3.1, 6), mkMat(0x8f6232));
+        lg.position.set(lx, 1.55, lz); cg.add(lg);
+      });
+      body.add(cg);
+    };
+    const addHorse = (x, y, z, rotY = 0, color = 0x5c361c, scale = 1) => {
+      const hg = new THREE.Group();
+      hg.position.set(x, y, z); hg.rotation.y = rotY; hg.scale.setScalar(scale);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.8, 2.6), mkMat(color)); b.position.y = 3.9;
+      const n = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.9, 1.2), mkMat(color)); n.position.set(3.1, 5.4, 0);
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.2), mkMat(color)); hd.position.set(4.1, 6.2, 0);
+      hg.add(b, n, hd);
+      [[-2.2, -0.9], [2.2, -0.9], [-2.2, 0.9], [2.2, 0.9]].forEach(([lx, lz]) => {
+        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.25, 2.8, 6), mkMat(0x29180e));
+        lg.position.set(lx, 1.4, lz); hg.add(lg);
+      });
+      body.add(hg);
+    };
+    const addFlag = (x, y, z, h, color) => {
+      addCyl(0.35, 0.4, h, 6, x, y + h / 2, z, 0x4b2e18);
+      addBox(4.8, 2.4, 0.3, x + 2.4, y + h - 1.5, z, color, { cast: false });
+    };
+    const addBattlements = (halfW, halfD, y, color) => {
+      for (let x = -halfW + 3.5; x <= halfW - 3.5; x += 7.2) {
+        addBox(3.6, 2.6, 2.2, x, y, halfD - 1.0, color);
+        addBox(3.6, 2.6, 2.2, x, y, -halfD + 1.0, color);
+      }
+      for (let z = -halfD + 3.5; z <= halfD - 3.5; z += 7.2) {
+        addBox(2.2, 2.6, 3.6, -halfW + 1.0, y, z, color);
+        addBox(2.2, 2.6, 3.6, halfW - 1.0, y, z, color);
+      }
+    };
+    return { addBox, addCyl, addCone, addCamel, addHorse, addFlag, addBattlements };
+  }
+
+  function createBuildersHallMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
+    const previewMats = [];
+    const { addBox, addCyl, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
+    const s = lvl === 1 ? 86 : (lvl === 2 ? 92 : 98);
+    const wall = lvl === 1 ? 0x9b7042 : (lvl === 2 ? 0xb08250 : 0xc5955a);
+    addBox(s, 2.4, s, 0, 1.2, 0, 0x6b5b4b);
+    addBox(s * 0.56, 16, s * 0.44, -8, 10.4, -12, wall);
+    addBox(s * 0.62, 2.2, s * 0.5, -8, 19.5, -12, lvl >= 2 ? 0x0f766e : 0x5c361c);
+    addBox(16, 3.4, 8, 22, 4.1, 16, 0xb45309);
+    addBox(12, 3.0, 7, -24, 3.9, 20, 0xd97706);
+    addCyl(0.7, 0.85, 26, 6, 28, 15, -22, 0x6b4423);
+    addCyl(0.7, 0.85, 26, 6, 10, 15, -22, 0x6b4423);
+    addBox(19, 1.3, 1.6, 19, 25, -22, 0xd97706);
+    if (lvl === 3) {
+      addFlag(-8, 20.6, -12, 16, 0xf59e0b);
+      addBox(18, 1.6, 1.6, 0, 19.2, 12, 0xf59e0b, { metalness: 0.65 });
+    }
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  function createDarughehMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
+    const previewMats = [];
+    const { addBox, addCyl, addCone, addFlag, addBattlements } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
+    const s = lvl === 1 ? 186 : (lvl === 2 ? 196 : 204);
+    const h = lvl === 1 ? 18 : (lvl === 2 ? 23 : 28);
+    const wall = lvl === 1 ? 0x9c7b58 : (lvl === 2 ? 0x8b6a4a : 0xa37f57);
+    addBox(s + 14, 3.2, s + 14, 0, 1.6, 0, 0x5c5346);
+    addBox(s, h, 8, 0, 3.2 + h / 2, -s / 2, wall);
+    addBox(s * 0.41, h, 8, -s * 0.295, 3.2 + h / 2, s / 2, wall);
+    addBox(s * 0.41, h, 8, s * 0.295, 3.2 + h / 2, s / 2, wall);
+    addBox(8, h, s, -s / 2, 3.2 + h / 2, 0, wall);
+    addBox(8, h, s, s / 2, 3.2 + h / 2, 0, wall);
+    addBox(34, h + 11, 14, 0, 3.2 + (h + 11) / 2, s / 2, lvl >= 2 ? 0x0f766e : 0x6e4f32);
+    addCyl(11, 13, h + 22, 8, -s / 2 + 4, (h + 22) / 2, -s / 2 + 4, wall);
+    addCyl(11, 13, h + 22, 8, s / 2 - 4, (h + 22) / 2, -s / 2 + 4, wall);
+    addFlag(0, 3.2 + h + 11, s / 2, 20, 0x1d4ed8);
+    if (lvl >= 2) addBattlements(s / 2 - 2, s / 2 - 2, 3.2 + h + 1.5, 0x78593c);
+    if (lvl === 3) {
+      addCone(13, 12, 8, -s / 2 + 4, h + 25, -s / 2 + 4, 0xf59e0b, { metalness: 0.6 });
+      addCone(13, 12, 8, s / 2 - 4, h + 25, -s / 2 + 4, 0xf59e0b, { metalness: 0.6 });
+    }
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  function createFortressMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
+    const previewMats = [];
+    const { addBox, addCyl, addCone, addFlag, addBattlements } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
+    const s = lvl === 1 ? 252 : (lvl === 2 ? 264 : 274);
+    const h = lvl === 1 ? 28 : (lvl === 2 ? 36 : 44);
+    const stone = lvl === 1 ? 0x6e6559 : (lvl === 2 ? 0x7a7062 : 0x8a7d6b);
+    addBox(s + 18, 4.0, s + 18, 0, 2.0, 0, 0x4b453d);
+    addBox(s, h, 12, 0, 4.0 + h / 2, -s / 2, stone);
+    addBox(s * 0.38, h, 12, -s * 0.31, 4.0 + h / 2, s / 2, stone);
+    addBox(s * 0.38, h, 12, s * 0.31, 4.0 + h / 2, s / 2, stone);
+    addBox(12, h, s, -s / 2, 4.0 + h / 2, 0, stone);
+    addBox(12, h, s, s / 2, 4.0 + h / 2, 0, stone);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addCyl(18, 21, h + 24, 8, sx * (s / 2 - 4), (h + 24) / 2, sz * (s / 2 - 4), stone);
+      addCone(20, 16, 8, sx * (s / 2 - 4), h + 34, sz * (s / 2 - 4), lvl === 3 ? 0xd97706 : 0x475569, { metalness: lvl === 3 ? 0.55 : 0.2 });
+    });
+    addBox(s * 0.42, h + 18, s * 0.42, 0, 4.0 + (h + 18) / 2, -s * 0.08, 0x85755e);
+    addBattlements(s / 2 - 3, s / 2 - 3, 4.0 + h + 1.8, stone);
+    addFlag(0, 4.0 + h + 18, -s * 0.08, 24, 0x991b1b);
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  function createCaravanseraiMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
+    const previewMats = [];
+    const { addBox, addCyl, addCamel, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
+    const s = lvl === 1 ? 256 : (lvl === 2 ? 266 : 274);
+    const h = lvl === 1 ? 22 : (lvl === 2 ? 28 : 34);
+    const wall = lvl === 1 ? 0xcfa572 : (lvl === 2 ? 0xc49259 : 0xd4a362);
+    addBox(s + 16, 3.4, s + 16, 0, 1.7, 0, 0x9e835d);
+    addBox(s, h, 28, 0, 3.4 + h / 2, -s / 2 + 14, wall);
+    addBox(s * 0.36, h, 26, -s * 0.32, 3.4 + h / 2, s / 2 - 13, wall);
+    addBox(s * 0.36, h, 26, s * 0.32, 3.4 + h / 2, s / 2 - 13, wall);
+    addBox(26, h, s - 52, -s / 2 + 13, 3.4 + h / 2, 0, wall);
+    addBox(26, h, s - 52, s / 2 - 13, 3.4 + h / 2, 0, wall);
+    addBox(44, h + 14, 30, 0, 3.4 + (h + 14) / 2, s / 2 - 12, lvl >= 2 ? 0x0f766e : 0x8f6238);
+    if (lvl >= 2) addCyl(18, 19, 2.6, 16, 0, 4.4, 0, 0x0ea5e9, { roughness: 0.15, metalness: 0.3 });
+    addCamel(-34, 3.4, -14, 0.35, 1.45);
+    addCamel(-12, 3.4, -34, 0.1, 1.4);
+    addCamel(34, 3.4, 12, -2.4, 1.45);
+    if (lvl >= 2) addCamel(30, 3.4, -28, 2.7, 1.38);
+    addBox(12, 9, 12, -28, 7.9, 26, 0x8b5a2b);
+    addBox(10, 8, 10, -14, 7.4, 30, 0xb45309);
+    if (lvl === 3) addFlag(0, 3.4 + h + 14, s / 2 - 12, 22, 0xf59e0b);
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
+  function createChaparMesh(THREE, level = 1, isPreview = false) {
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
+    const previewMats = [];
+    const { addBox, addHorse, addCamel, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
+    const s = lvl === 1 ? 156 : (lvl === 2 ? 164 : 172);
+    const h = lvl === 1 ? 19 : (lvl === 2 ? 25 : 30);
+    const wall = lvl === 1 ? 0xc29866 : (lvl === 2 ? 0xb58652 : 0xc99a5b);
+    addBox(s + 12, 3.0, s + 12, 0, 1.5, 0, 0x8d7452);
+    addBox(s * 0.72, h, 26, 0, 3.0 + h / 2, -s / 2 + 13, wall);
+    addBox(22, h, s * 0.65, -s / 2 + 11, 3.0 + h / 2, 4, wall);
+    addBox(26, h * 0.78, s * 0.52, s / 2 - 13, 3.0 + (h * 0.78) / 2, 6, 0x7c5331);
+    addHorse(-8, 3.0, 12, 0.4, 0x4a2c18, 1.45);
+    addHorse(16, 3.0, 4, -0.5, 0x8b5a2b, 1.4);
+    addCamel(4, 3.0, 28, 2.9, 1.25);
+    addFlag(0, 3.0 + h, -s / 2 + 13, 20, 0xd97706);
+    if (lvl === 3) addBox(s * 0.72, 2.4, 2.4, 0, 3.0 + h + 1.2, -s / 2 + 8, 0xf59e0b, { metalness: 0.6 });
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
+
   function createBuildingMesh(THREE, type, level, isPreview, tilesW, tilesD, buildingData = null) {
     if (type === "windcatcher") return createWindcatcherMesh(THREE, level, isPreview);
     if (type === "threshing_floor") return createThreshingFloorMesh(THREE, level, isPreview, buildingData);
     if (type === "farm") return createFarmMesh(THREE, level, isPreview, tilesW, tilesD, buildingData);
     if (type === "farm_road") return createFarmRoadMesh(THREE, isPreview);
     if (type === "farm_irrigation") return createFarmMesh(THREE, 1, false, 2, 2, { hasIrrigation: true, cropType: null });
+    if (type === "builders_hall") return createBuildersHallMesh(THREE, level, isPreview);
+    if (type === "darugheh") return createDarughehMesh(THREE, level, isPreview);
+    if (type === "fortress") return createFortressMesh(THREE, level, isPreview);
+    if (type === "caravanserai") return createCaravanseraiMesh(THREE, level, isPreview);
+    if (type === "chapar") return createChaparMesh(THREE, level, isPreview);
     return null;
   }
 
