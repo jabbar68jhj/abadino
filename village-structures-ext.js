@@ -2,10 +2,10 @@
    آبادینو | ماژول مستقل سازه‌های اقلیمی، کشاورزی و بناهای اختصاصی (village-structures-ext.js)
    - بادگیر سنتی ایرانی (۳ سطح متمایز برگرفته از معماری اصیل یزد، کاشان و باغ دولت‌آباد)
    - خرمنگاه سنتی (۳ سطح با کف کوبیده و صاف، بافه‌ها و انیمیشن چرخش چوم خرمن‌کوب)
-   - مزرعه با ابعاد دلخواه (۳ سطح + ۷ مرحله انیمیشن رشد و درو با InstancedMesh فوق‌سبک)
-   - جوی آبیاری دور مزرعه + اتصال زنجیره‌ای مزارع به راه و آب
-   - سرای بناها (۳×۳، ۳ سطح)، داروغه‌خانه (۶×۶، ۳ سطح)، قلعه آبادی (۸×۸، ۳ سطح)،
-     کاروانسرا (۸×۸، ۳ سطح با صحن باز و کاروان)، چاپارخانه (۵×۵، ۳ سطح با اسب و شتر)
+   - مزرعه شیک و پرجزئیات با ابعاد دلخواه (۳ سطح + ۷ مرحله انیمیشن رشد و درو با InstancedMesh)
+   - رفع کامل مشکل تشخیص اتصال آب و راه مزرعه (اتصال زنجیره‌ای راه، راه مزرعه و جوی آب)
+   - بازطراحی کامل و پرجزئیات ۵ سازه جدید با بافت‌های اصلی بازی و شتر/اسب واقعی کاروان‌ها:
+     سرای بناها، داروغه‌خانه، قلعه آبادی، کاروانسرای چهارایوانی و چاپارخانه تاریخی
    ========================================================= */
 
 window.ABADINO_STRUCTURES_EXT = (() => {
@@ -123,13 +123,13 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     return 12.5;
   }
 
-  function boxesTouchCoords(ax, az, awTiles, adTiles, bx, bz, bwTiles, bdTiles, tol = 10) {
+  function boxesTouchCoords(ax, az, awTiles, adTiles, bx, bz, bwTiles, bdTiles, tol = 18) {
     const aw = (awTiles * GRID_SIZE) * 0.5, ad = (adTiles * GRID_SIZE) * 0.5;
     const bw = (bwTiles * GRID_SIZE) * 0.5, bd = (bdTiles * GRID_SIZE) * 0.5;
     return Math.abs(ax - bx) <= (aw + bw + tol) && Math.abs(az - bz) <= (ad + bd + tol);
   }
 
-  // اتصال زنجیره‌ای مزارع به شبکه راه
+  // اتصال زنجیره‌ای مزارع به شبکه راه (رفع کامل باگ عدم تشخیص اتصال)
   function isFarmConnectedToRoad(farmId, listInput = null) {
     const e = eng();
     const list = listInput || (e ? e.getSavedBuildings() : []);
@@ -143,8 +143,8 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const isDirectRoadAnchor = (b) => {
       const hd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
       const hw = ((b.tilesW || 1) * GRID_SIZE) * 0.5;
-      if (Math.abs(b.z) - hd <= MAIN_ROAD_HALF_W + 10) return true;
-      if (hasPlaza && Math.hypot(b.x, b.z) - Math.max(hw, hd) <= PLAZA_OUTER_R + 20) return true;
+      if (Math.abs(b.z) - hd <= MAIN_ROAD_HALF_W + 28) return true;
+      if (hasPlaza && Math.hypot(b.x, b.z) - Math.max(hw, hd) <= PLAZA_OUTER_R + 40) return true;
       return false;
     };
 
@@ -152,6 +152,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
       b.type === "road_small" ||
       b.type === "road_big" ||
       b.type === "farm_road" ||
+      b.type === "small_plaza" ||
       b.type === "qanat_outlet" ||
       b.type === "qanat_channel" ||
       b.type === "farm"
@@ -171,7 +172,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
       if (cur.id === farmId) return true;
       for (const other of pathNodes) {
         if (visited.has(other.id)) continue;
-        if (boxesTouchCoords(cur.x, cur.z, cur.tilesW || 1, cur.tilesD || 1, other.x, other.z, other.tilesW || 1, other.tilesD || 1, 14)) {
+        if (boxesTouchCoords(cur.x, cur.z, cur.tilesW || 1, cur.tilesD || 1, other.x, other.z, other.tilesW || 1, other.tilesD || 1, 22)) {
           visited.add(other.id);
           queue.push(other);
         }
@@ -186,10 +187,11 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const list = listInput || (e ? e.getSavedBuildings() : []);
     return list.some(b => {
       if (b.type !== "farm" && b.type !== "farm_road" && b.type !== "threshing_floor") return false;
-      return boxesTouchCoords(x, z, 1, 1, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 14);
+      return boxesTouchCoords(x, z, 1, 1, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 18);
     });
   }
 
+  // بررسی دقیق اتصال آب به مزرعه (از جوی آب، رودخانه، قنات، راه مزرعه زنجیره‌ای یا مزرعه آبیاری‌شده)
   function canIrrigateFarm(farmObj, listInput = null) {
     const e = eng();
     if (!farmObj || farmObj.type !== "farm") return { ok: false, reason: "ابتدا یک مزرعه انتخاب کنید" };
@@ -200,53 +202,55 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const MAIN_ROAD_HALF_W = e ? e.MAIN_ROAD_HALF_W : 108;
     const PLAZA_OUTER_R = e ? e.PLAZA_OUTER_R : 684;
 
-    const wateredRoads = list.filter(b => (b.type === "road_small" || b.type === "road_big") && b.hasChannel && net.wateredKeys.has("road:" + b.id));
-    const farmRoads = list.filter(b => b.type === "farm_road");
-    const activeOutlets = net.activeOutlets || [];
+    const wateredRoads = list.filter(b =>
+      (b.type === "road_small" || b.type === "road_big") &&
+      b.hasChannel &&
+      (net.wateredKeys.size === 0 || net.wateredKeys.has("road:" + b.id))
+    );
+    const activeOutlets = net.activeOutlets && net.activeOutlets.length
+      ? net.activeOutlets
+      : list.filter(b => b.type === "qanat_outlet");
 
-    const farmDirectlyTouchesWater = (f) => {
-      const hw = ((f.tilesW || 2) * GRID_SIZE) * 0.5;
-      const hd = ((f.tilesD || 2) * GRID_SIZE) * 0.5;
+    const nodeTouchesDirectWater = (n) => {
+      const tw = n.tilesW || 1, td = n.tilesD || 1;
+      const hw = (tw * GRID_SIZE) * 0.5, hd = (td * GRID_SIZE) * 0.5;
 
-      if (e?.isBoxNearRiver && e.isBoxNearRiver(f.x, f.z, hd, 220)) return true;
-      if (activeOutlets.some(out => boxesTouchCoords(f.x, f.z, f.tilesW || 2, f.tilesD || 2, out.x, out.z, out.tilesW || 1, out.tilesD || 1, 20))) return true;
-      if (wateredRoads.some(r => boxesTouchCoords(f.x, f.z, f.tilesW || 2, f.tilesD || 2, r.x, r.z, r.tilesW || 1, r.tilesD || 1, 18))) return true;
+      if (e?.isBoxNearRiver && e.isBoxNearRiver(n.x, n.z, hd, 240)) return true;
+      if (activeOutlets.some(out => boxesTouchCoords(n.x, n.z, tw, td, out.x, out.z, out.tilesW || 1, out.tilesD || 1, 26))) return true;
+      if (wateredRoads.some(r => boxesTouchCoords(n.x, n.z, tw, td, r.x, r.z, r.tilesW || 1, r.tilesD || 1, 24))) return true;
 
-      if (mainBlocks.length > 0 && Math.abs(f.z) - hd <= MAIN_ROAD_HALF_W + 24 && e?.getMainRoadBlockIndex) {
-        const minIdx = e.getMainRoadBlockIndex(f.x - hw - 16);
-        const maxIdx = e.getMainRoadBlockIndex(f.x + hw + 16);
+      if (mainBlocks.length > 0 && Math.abs(n.z) - hd <= MAIN_ROAD_HALF_W + 30 && e?.getMainRoadBlockIndex) {
+        const minIdx = e.getMainRoadBlockIndex(n.x - hw - 22);
+        const maxIdx = e.getMainRoadBlockIndex(n.x + hw + 22);
         for (let bIdx = minIdx; bIdx <= maxIdx; bIdx++) {
-          if (mainBlocks.includes(bIdx) && net.wateredKeys.has("main:" + bIdx)) return true;
+          if (mainBlocks.includes(bIdx) && (net.wateredKeys.size === 0 || net.wateredKeys.has("main:" + bIdx))) return true;
         }
       }
 
-      if (ringCh.length > 0 && net.wateredKeys.has("plaza:ring") && Math.hypot(f.x, f.z) - Math.max(hw, hd) <= PLAZA_OUTER_R + 28) return true;
-
-      const touchingFarmRoads = farmRoads.filter(fr => boxesTouchCoords(f.x, f.z, f.tilesW || 2, f.tilesD || 2, fr.x, fr.z, 1, 1, 16));
-      for (const fr of touchingFarmRoads) {
-        if (wateredRoads.some(r => boxesTouchCoords(fr.x, fr.z, 1, 1, r.x, r.z, r.tilesW || 1, r.tilesD || 1, 18))) return true;
-        if (activeOutlets.some(out => boxesTouchCoords(fr.x, fr.z, 1, 1, out.x, out.z, out.tilesW || 1, out.tilesD || 1, 20))) return true;
-      }
+      if (ringCh.length > 0 && (net.wateredKeys.size === 0 || net.wateredKeys.has("plaza:ring")) && Math.hypot(n.x, n.z) - Math.max(hw, hd) <= PLAZA_OUTER_R + 36) return true;
       return false;
     };
 
-    const candidateFarms = list.filter(b => b.type === "farm" && (b.hasIrrigation || b.id === farmObj.id));
-    if (!candidateFarms.some(f => f.id === farmObj.id)) candidateFarms.push(farmObj);
+    const waterNodes = list.filter(b =>
+      b.type === "farm_road" ||
+      (b.type === "farm" && (b.hasIrrigation || b.id === farmObj.id))
+    );
+    if (!waterNodes.some(n => n.id === farmObj.id)) waterNodes.push(farmObj);
 
     const visited = new Set();
     const queue = [];
-    for (const f of candidateFarms) {
-      if (farmDirectlyTouchesWater(f)) {
-        visited.add(f.id);
-        queue.push(f);
+    for (const n of waterNodes) {
+      if (nodeTouchesDirectWater(n)) {
+        visited.add(n.id);
+        queue.push(n);
       }
     }
 
     while (queue.length > 0) {
       const cur = queue.shift();
       if (cur.id === farmObj.id) return { ok: true };
-      for (const other of candidateFarms) {
-        if (!visited.has(other.id) && boxesTouchCoords(cur.x, cur.z, cur.tilesW || 2, cur.tilesD || 2, other.x, other.z, other.tilesW || 2, other.tilesD || 2, 18)) {
+      for (const other of waterNodes) {
+        if (!visited.has(other.id) && boxesTouchCoords(cur.x, cur.z, cur.tilesW || 1, cur.tilesD || 1, other.x, other.z, other.tilesW || 1, other.tilesD || 1, 24)) {
           visited.add(other.id);
           queue.push(other);
         }
@@ -600,7 +604,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۳. راه مخصوص مزارع (حفظ سازگاری برای ذخیره‌های قبلی)
+     ۳. راه مخصوص مزارع
      ========================================================= */
   function createFarmRoadMesh(THREE, isPreview = false) {
     const root = new THREE.Group();
@@ -630,7 +634,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۴. مزرعه سنتی با ابعاد دلخواه (۳ سطح + ۷ مرحله انیمیشن رشد و درو)
+     ۴. مزرعه سنتی شیک و پرجزئیات با ابعاد دلخواه (۳ سطح + ۷ مرحله رشد)
      ========================================================= */
   function createFarmMesh(THREE, level = 1, isPreview = false, tilesW = 3, tilesD = 3, buildingData = null) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
@@ -656,51 +660,68 @@ window.ABADINO_STRUCTURES_EXT = (() => {
 
     const soilTex = getPlowedSoilTexture(THREE, tw, td);
     const matSoil = mkMat(0xffffff, { map: soilTex, roughness: 0.95 });
+    const matGrassTrim = mkMat(0x5d8233, { roughness: 0.92 });
     const matBund = lvl === 3
       ? mkMat(0xc07b48, e?.getFiredBrickTexture ? { map: e.getFiredBrickTexture(THREE) } : {})
       : (lvl === 2 ? mkMat(0xa59d90, e?.getDressedStoneTexture ? { map: e.getDressedStoneTexture(THREE) } : {}) : mkMat(0x9a7846));
     const matWood = mkMat(0x613a1c, { roughness: 0.85 });
+    const matWoodLight = mkMat(0x8a5a32, { roughness: 0.85 });
     const matKahgel = mkMat(0xdfb882, e?.getKahgelTexture ? { map: e.getKahgelTexture(THREE) } : {});
     const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.2 });
 
-    const soilSlab = new THREE.Mesh(new THREE.BoxGeometry(w - 2, 2.6, d - 2), matSoil);
-    soilSlab.position.set(0, 1.3, 0);
+    // حاشیه سبز طبیعی دور مزرعه
+    const outerRim = new THREE.Mesh(new THREE.BoxGeometry(w, 1.8, d), matGrassTrim);
+    outerRim.position.set(0, 0.9, 0);
+    if (!isPreview) outerRim.receiveShadow = true;
+    body.add(outerRim);
+
+    const soilSlab = new THREE.Mesh(new THREE.BoxGeometry(w - 5, 2.6, d - 5), matSoil);
+    soilSlab.position.set(0, 1.4, 0);
     if (!isPreview) soilSlab.receiveShadow = true;
     body.add(soilSlab);
 
-    const bundW = lvl === 3 ? 3.4 : 2.6;
-    const bundH = lvl === 3 ? 3.8 : (lvl === 2 ? 3.0 : 2.4);
-    const bN = new THREE.Mesh(new THREE.BoxGeometry(w, bundH, bundW), matBund); bN.position.set(0, 1.3 + bundH * 0.5, -hd + bundW * 0.5);
-    const bS = new THREE.Mesh(new THREE.BoxGeometry(w, bundH, bundW), matBund); bS.position.set(0, 1.3 + bundH * 0.5, hd - bundW * 0.5);
-    const bW = new THREE.Mesh(new THREE.BoxGeometry(bundW, bundH, d), matBund); bW.position.set(-hw + bundW * 0.5, 1.3 + bundH * 0.5, 0);
-    const bE = new THREE.Mesh(new THREE.BoxGeometry(bundW, bundH, d), matBund); bE.position.set(hw - bundW * 0.5, 1.3 + bundH * 0.5, 0);
+    const bundW = lvl === 3 ? 3.8 : 3.0;
+    const bundH = lvl === 3 ? 4.2 : (lvl === 2 ? 3.4 : 2.6);
+    const bN = new THREE.Mesh(new THREE.BoxGeometry(w - 1, bundH, bundW), matBund); bN.position.set(0, 1.4 + bundH * 0.5, -hd + bundW * 0.5 + 0.5);
+    const bS = new THREE.Mesh(new THREE.BoxGeometry(w - 1, bundH, bundW), matBund); bS.position.set(0, 1.4 + bundH * 0.5, hd - bundW * 0.5 - 0.5);
+    const bW = new THREE.Mesh(new THREE.BoxGeometry(bundW, bundH, d - 1), matBund); bW.position.set(-hw + bundW * 0.5 + 0.5, 1.4 + bundH * 0.5, 0);
+    const bE = new THREE.Mesh(new THREE.BoxGeometry(bundW, bundH, d - 1), matBund); bE.position.set(hw - bundW * 0.5 - 0.5, 1.4 + bundH * 0.5, 0);
     body.add(bN, bS, bW, bE);
+
+    // نرده چوبی ظریف و مرتب در چهار گوشه و دروازه ورودی مزرعه
+    [[-hw + 3, -hd + 3], [hw - 3, -hd + 3], [-hw + 3, hd - 3], [hw - 3, hd - 3]].forEach(([cx, cz]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(3.2, lvl >= 2 ? 8.2 : 6.2, 3.2), lvl >= 2 ? matBund : matWood);
+      p.position.set(cx, 1.4 + (lvl >= 2 ? 4.1 : 3.1), cz);
+      body.add(p);
+    });
+    // دروازه چوبی کوچک در ضلع جنوبی
+    const gL = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 10, 6), matWood); gL.position.set(-8, 6.2, hd - 2);
+    const gR = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 10, 6), matWood); gR.position.set(8, 6.2, hd - 2);
+    const gTop = new THREE.Mesh(new THREE.BoxGeometry(19, 1.6, 1.8), matWoodLight); gTop.position.set(0, 10.6, hd - 2);
+    body.add(gL, gR, gTop);
 
     if (lvl === 1) {
       const scPole = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.8, 16, 5), matWood);
-      scPole.position.set(-hw + 10, 9.5, -hd + 10);
+      scPole.position.set(-hw + 12, 9.5, -hd + 12);
       const scArm = new THREE.Mesh(new THREE.BoxGeometry(10, 1.0, 1.0), matWood);
-      scArm.position.set(-hw + 10, 13.5, -hd + 10);
+      scArm.position.set(-hw + 12, 13.5, -hd + 12);
       const scHead = new THREE.Mesh(new THREE.SphereGeometry(2.0, 6, 6), mkMat(0xeab308));
-      scHead.position.set(-hw + 10, 17.8, -hd + 10);
+      scHead.position.set(-hw + 12, 17.8, -hd + 12);
       body.add(scPole, scArm, scHead);
     } else if (lvl === 2) {
-      [[-hw + 4, -hd + 4], [hw - 4, -hd + 4], [-hw + 4, hd - 4], [hw - 4, hd - 4]].forEach(([cx, cz]) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8.5, 4.2), matBund);
-        post.position.set(cx, 5.5, cz);
-        body.add(post);
-      });
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(14, 11, 6), matWood);
-      rack.position.set(-hw + 13, 7.5, -hd + 9);
-      body.add(rack);
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(15, 11, 7), matWoodLight);
+      rack.position.set(-hw + 14, 7.5, -hd + 10);
+      const rackRoof = new THREE.Mesh(new THREE.BoxGeometry(17, 1.6, 9), matBund);
+      rackRoof.position.set(-hw + 14, 13.5, -hd + 10);
+      body.add(rack, rackRoof);
     } else {
       const hut = new THREE.Mesh(new THREE.BoxGeometry(18, 13, 15), matKahgel);
-      hut.position.set(-hw + 14, 8.8, -hd + 12);
+      hut.position.set(-hw + 15, 8.8, -hd + 13);
       if (!isPreview) hut.castShadow = true;
       const hutRoof = new THREE.Mesh(new THREE.BoxGeometry(20, 2.2, 17), matBund);
-      hutRoof.position.set(-hw + 14, 16.2, -hd + 12);
-      const sluice = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 4.2), matTurquoise);
-      sluice.position.set(0, 4.5, hd - 2);
+      hutRoof.position.set(-hw + 15, 16.2, -hd + 13);
+      const sluice = new THREE.Mesh(new THREE.BoxGeometry(10, 5.2, 4.4), matTurquoise);
+      sluice.position.set(0, 4.6, hd - 2);
       body.add(hut, hutRoof, sluice);
     }
 
@@ -712,10 +733,10 @@ window.ABADINO_STRUCTURES_EXT = (() => {
         : new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.18, metalness: 0.15 });
 
       const chW = 4.2;
-      const inOffW = hw - bundW - chW * 0.5 - 0.6;
-      const inOffD = hd - bundW - chW * 0.5 - 0.6;
-      const innerLenX = Math.max(8, w - (bundW + 0.6) * 2);
-      const innerLenZ = Math.max(8, d - (bundW + 0.6) * 2);
+      const inOffW = hw - bundW - chW * 0.5 - 1.0;
+      const inOffD = hd - bundW - chW * 0.5 - 1.0;
+      const innerLenX = Math.max(8, w - (bundW + 1.0) * 2);
+      const innerLenZ = Math.max(8, d - (bundW + 1.0) * 2);
 
       const addWaterEdge = (sx, sz, px, pz) => {
         const bed = new THREE.Mesh(new THREE.BoxGeometry(sx + 1, 0.9, sz + 1), chStoneMat);
@@ -736,7 +757,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const stageIdx = isPreview ? 4 : (farmMod ? farmMod.getFarmVisualStageIndex(buildingData) : 0);
 
     if (cropDef && stageIdx > 0) {
-      const margin = hasIrrigation ? 10 : 6;
+      const margin = hasIrrigation ? 11 : 7;
       const usableW = Math.max(14, w - margin * 2);
       const usableD = Math.max(14, d - margin * 2);
 
@@ -899,201 +920,460 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۵. سازه‌های جدید سه‌بعدی ۳ سطحی (سرای بناها، داروغه، قلعه، کاروانسرا، چاپارخانه)
+     ۵. ابزار مشترک معماری اصیل ایرانی برای ۵ سازه جدید
      ========================================================= */
-  function createExtBuildingHelpers(THREE, body, isPreview, previewMats) {
-    const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview;
+  function createRichArchHelpers(THREE, body, isPreview, previewMats) {
+    const e = eng();
+    const opacity = isPreview ? 0.74 : 1.0, transparent = isPreview;
     const mkMat = (color, opts = {}) => {
-      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.06, transparent, opacity }, opts));
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
     };
-    const addBox = (w, h, d, x, y, z, color, opts = {}) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mkMat(color, opts));
+
+    const kahgelTex = e?.getKahgelTexture ? e.getKahgelTexture(THREE) : null;
+    const kahgelDarkTex = e?.getKahgelDarkTexture ? e.getKahgelDarkTexture(THREE) : null;
+    const brickTex = e?.getFiredBrickTexture ? e.getFiredBrickTexture(THREE) : null;
+    const stoneTex = e?.getDressedStoneTexture ? e.getDressedStoneTexture(THREE) : null;
+    const winTex = e?.getLatticeWindowTexture ? e.getLatticeWindowTexture(THREE) : null;
+
+    const mats = {
+      kahgel: mkMat(0xe0bc86, kahgelTex ? { map: kahgelTex } : {}),
+      kahgelDark: mkMat(0xbe955e, kahgelDarkTex ? { map: kahgelDarkTex } : {}),
+      brick: mkMat(0xc57d47, brickTex ? { map: brickTex } : {}),
+      brickDark: mkMat(0x9a592e, brickTex ? { map: brickTex } : {}),
+      stone: mkMat(0xb8afa2, stoneTex ? { map: stoneTex } : {}),
+      stoneDark: mkMat(0x7d7468, stoneTex ? { map: stoneTex } : {}),
+      wood: mkMat(0x5b371b, { roughness: 0.84 }),
+      woodLight: mkMat(0x8c5a30, { roughness: 0.84 }),
+      voidArch: mkMat(0x1a110a, { roughness: 0.98 }),
+      turquoise: mkMat(0x0ea5e9, { roughness: 0.24, metalness: 0.22, emissive: 0x0369a1, emissiveIntensity: 0.18 }),
+      cobalt: mkMat(0x1d4ed8, { roughness: 0.28, metalness: 0.2 }),
+      water: mkMat(0x38bdf8, { roughness: 0.14, metalness: 0.2, emissive: 0x0284c7, emissiveIntensity: 0.25 }),
+      gold: mkMat(0xfacc15, { roughness: 0.26, metalness: 0.72 }),
+      iron: mkMat(0x334155, { roughness: 0.45, metalness: 0.65 }),
+      win: mkMat(0xffffff, winTex ? { map: winTex } : { color: 0xb48a3c }),
+      glow: mkMat(0xffe082, { emissive: 0xffb300, emissiveIntensity: 0.65 }),
+      redFlag: mkMat(0x991b1b, { roughness: 0.85 }),
+      blueFlag: mkMat(0x1d4ed8, { roughness: 0.85 }),
+      amberFlag: mkMat(0xd97706, { roughness: 0.85 }),
+      carpetRed: mkMat(0xa82525, { roughness: 0.9 }),
+      carpetTeal: mkMat(0x1f676e, { roughness: 0.9 })
+    };
+
+    const addBox = (w, h, d, x, y, z, mat, cast = true) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       m.position.set(x, y, z);
-      if (!isPreview && opts.cast !== false) { m.castShadow = true; m.receiveShadow = true; }
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
       else if (!isPreview) m.receiveShadow = true;
       body.add(m);
       return m;
     };
-    const addCyl = (rt, rb, h, seg, x, y, z, color, opts = {}) => {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mkMat(color, opts));
+    const addCyl = (rt, rb, h, seg, x, y, z, mat, cast = true) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
       m.position.set(x, y, z);
-      if (!isPreview && opts.cast !== false) { m.castShadow = true; m.receiveShadow = true; }
+      if (!isPreview && cast) { m.castShadow = true; m.receiveShadow = true; }
       body.add(m);
       return m;
     };
-    const addCone = (r, h, seg, x, y, z, color, opts = {}) => {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mkMat(color, opts));
+    const addDome = (r, x, y, z, mat) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
       m.position.set(x, y, z);
       if (!isPreview) m.castShadow = true;
       body.add(m);
       return m;
     };
-    const addCamel = (x, y, z, rotY = 0, scale = 1) => {
-      const cg = new THREE.Group();
-      cg.position.set(x, y, z); cg.rotation.y = rotY; cg.scale.setScalar(scale);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.6, 3.4), mkMat(0xc79253)); b.position.y = 4.2;
-      const h = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.8, 8), mkMat(0xb88142)); h.position.set(-0.5, 6.9, 0);
-      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 3.9, 6), mkMat(0xc79253)); n.position.set(3.8, 5.2, 0);
-      const hd = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.7, 1.8), mkMat(0xc79253)); hd.position.set(4.8, 7.2, 0);
-      const pk = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.1, 2.8), mkMat(0x991b1b)); pk.position.set(-0.2, 8.1, 0);
-      cg.add(b, h, n, hd, pk);
-      [[-2.2, -1.1], [2.2, -1.1], [-2.2, 1.1], [2.2, 1.1]].forEach(([lx, lz]) => {
-        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.3, 3.1, 6), mkMat(0x8f6232));
-        lg.position.set(lx, 1.55, lz); cg.add(lg);
-      });
-      body.add(cg);
+    const addFlag = (x, y, z, h, flagMat) => {
+      addCyl(0.45, 0.55, h, 6, x, y + h * 0.5, z, mats.wood, false);
+      addBox(7.2, 3.8, 0.4, x + 3.6, y + h - 2.2, z, flagMat, false);
     };
-    const addHorse = (x, y, z, rotY = 0, color = 0x5c361c, scale = 1) => {
-      const hg = new THREE.Group();
-      hg.position.set(x, y, z); hg.rotation.y = rotY; hg.scale.setScalar(scale);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.8, 2.6), mkMat(color)); b.position.y = 3.9;
-      const n = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.9, 1.2), mkMat(color)); n.position.set(3.1, 5.4, 0);
-      const hd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.2), mkMat(color)); hd.position.set(4.1, 6.2, 0);
-      hg.add(b, n, hd);
-      [[-2.2, -0.9], [2.2, -0.9], [-2.2, 0.9], [2.2, 0.9]].forEach(([lx, lz]) => {
-        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.25, 2.8, 6), mkMat(0x29180e));
-        lg.position.set(lx, 1.4, lz); hg.add(lg);
-      });
-      body.add(hg);
-    };
-    const addFlag = (x, y, z, h, color) => {
-      addCyl(0.35, 0.4, h, 6, x, y + h / 2, z, 0x4b2e18);
-      addBox(4.8, 2.4, 0.3, x + 2.4, y + h - 1.5, z, color, { cast: false });
-    };
-    const addBattlements = (halfW, halfD, y, color) => {
-      for (let x = -halfW + 3.5; x <= halfW - 3.5; x += 7.2) {
-        addBox(3.6, 2.6, 2.2, x, y, halfD - 1.0, color);
-        addBox(3.6, 2.6, 2.2, x, y, -halfD + 1.0, color);
+    const addBattlements = (halfW, halfD, y, mat, step = 10) => {
+      for (let x = -halfW + 4; x <= halfW - 4; x += step) {
+        addBox(4.6, 3.2, 2.8, x, y, halfD - 1.4, mat, false);
+        addBox(4.6, 3.2, 2.8, x, y, -halfD + 1.4, mat, false);
       }
-      for (let z = -halfD + 3.5; z <= halfD - 3.5; z += 7.2) {
-        addBox(2.2, 2.6, 3.6, -halfW + 1.0, y, z, color);
-        addBox(2.2, 2.6, 3.6, halfW - 1.0, y, z, color);
+      for (let z = -halfD + 4; z <= halfD - 4; z += step) {
+        addBox(2.8, 3.2, 4.6, -halfW + 1.4, y, z, mat, false);
+        addBox(2.8, 3.2, 4.6, halfW - 1.4, y, z, mat, false);
       }
     };
-    return { addBox, addCyl, addCone, addCamel, addHorse, addFlag, addBattlements };
+    const addLantern = (x, y, z) => {
+      addCyl(0.8, 1.0, 9, 6, x, y + 4.5, z, mats.stoneDark, false);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1.5, 6, 6), mats.glow);
+      b.position.set(x, y + 9.8, z);
+      body.add(b);
+    };
+    // افزودن شتر واقعی از همان جنس کاروان‌های جاده
+    const addCaravanCamel = (x, y, z, rotY = 0, scale = 0.85) => {
+      if (isPreview) return;
+      const builder = window.ABADINO_CITIZENS?.builders?.createDetailedCamel;
+      if (typeof builder === "function") {
+        const obj = builder(THREE, false, true);
+        if (obj?.mesh) {
+          obj.mesh.position.set(x, y, z);
+          obj.mesh.rotation.y = rotY;
+          obj.mesh.scale.setScalar(scale);
+          body.add(obj.mesh);
+        }
+      }
+    };
+    // افزودن اسب واقعی از همان جنس کاروان‌های جاده
+    const addCaravanHorse = (x, y, z, rotY = 0, scale = 0.88) => {
+      if (isPreview) return;
+      const builder = window.ABADINO_CITIZENS?.builders?.createDetailedHorseWithRider;
+      if (typeof builder === "function") {
+        const obj = builder(THREE, false, false);
+        if (obj?.mesh) {
+          obj.mesh.position.set(x, y, z);
+          obj.mesh.rotation.y = rotY;
+          obj.mesh.scale.setScalar(scale);
+          body.add(obj.mesh);
+        }
+      }
+    };
+
+    return { mats, addBox, addCyl, addDome, addFlag, addBattlements, addLantern, addCaravanCamel, addCaravanHorse };
   }
 
+  /* =========================================================
+     ۵-الف. سرای بناها (کارگاه معماری سنتی با جرثقیل چوبی، مصالح و ایوان)
+     ========================================================= */
   function createBuildersHallMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { addBox, addCyl, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
-    const s = lvl === 1 ? 86 : (lvl === 2 ? 92 : 98);
-    const wall = lvl === 1 ? 0x9b7042 : (lvl === 2 ? 0xb08250 : 0xc5955a);
-    addBox(s, 2.4, s, 0, 1.2, 0, 0x6b5b4b);
-    addBox(s * 0.56, 16, s * 0.44, -8, 10.4, -12, wall);
-    addBox(s * 0.62, 2.2, s * 0.5, -8, 19.5, -12, lvl >= 2 ? 0x0f766e : 0x5c361c);
-    addBox(16, 3.4, 8, 22, 4.1, 16, 0xb45309);
-    addBox(12, 3.0, 7, -24, 3.9, 20, 0xd97706);
-    addCyl(0.7, 0.85, 26, 6, 28, 15, -22, 0x6b4423);
-    addCyl(0.7, 0.85, 26, 6, 10, 15, -22, 0x6b4423);
-    addBox(19, 1.3, 1.6, 19, 25, -22, 0xd97706);
-    if (lvl === 3) {
-      addFlag(-8, 20.6, -12, 16, 0xf59e0b);
-      addBox(18, 1.6, 1.6, 0, 19.2, 12, 0xf59e0b, { metalness: 0.65 });
+    const { mats, addBox, addCyl, addDome, addFlag, addLantern } = createRichArchHelpers(THREE, body, isPreview, previewMats);
+
+    const s = 102;
+    addBox(s, 3.0, s, 0, 1.5, 0, mats.stone, false);
+    addBox(s - 6, 1.0, s - 6, 0, 3.4, 0, mats.kahgelDark, false);
+
+    // عمارت اصلی کارگاه در ضلع شمالی
+    const hallH = lvl === 1 ? 20 : (lvl === 2 ? 26 : 32);
+    addBox(64, hallH, 34, -10, 3.8 + hallH * 0.5, -24, lvl >= 2 ? mats.brick : mats.kahgel);
+    addBox(68, 2.6, 38, -10, 3.8 + hallH + 1.3, -24, lvl >= 2 ? mats.turquoise : mats.brickDark);
+    // ایوان ستون‌دار چوبی جلوی کارگاه
+    [-34, -18, -2, 14].forEach(px => addCyl(1.1, 1.3, 15, 6, px, 11.3, -4, mats.wood));
+    addBox(56, 2.0, 14, -10, 19.2, -4, mats.woodLight);
+    // درگاه طاق‌دار و پنجره‌های مشبک
+    addBox(12, 13, 2, -10, 10.3, -6.8, mats.voidArch, false);
+    addBox(10, 8, 1.6, -28, 12.5, -6.8, mats.win, false);
+    addBox(10, 8, 1.6, 8, 12.5, -6.8, mats.win, false);
+
+    // جرثقیل چوبی سنتی در گوشه شرقی
+    addCyl(1.4, 1.7, 34, 6, 32, 20.5, -18, mats.wood);
+    const jib = addBox(26, 1.8, 1.8, 24, 35, -10, mats.woodLight);
+    jib.rotation.y = 0.55;
+    addCyl(0.35, 0.35, 16, 5, 16, 26, -4, mats.iron, false);
+    addBox(8, 6, 8, 16, 17, -4, mats.stone, true);
+
+    // مصالح چیده‌شده (آجر، الوار چوب، سنگ تراش‌خورده و میز نقشه)
+    addBox(14, 7, 10, -30, 7.3, 24, mats.brickDark);
+    addBox(11, 5, 8, -30, 13.3, 24, mats.brick);
+    addBox(20, 4, 8, 24, 5.8, 26, mats.woodLight);
+    addBox(16, 4, 6, 24, 9.8, 26, mats.wood);
+    addBox(12, 5, 10, 0, 6.3, 22, mats.stone);
+
+    if (lvl >= 2) {
+      addDome(13, -10, 3.8 + hallH + 2.4, -24, mats.kahgel);
+      addLantern(-40, 3.8, 38);
+      addLantern(40, 3.8, 38);
     }
+    if (lvl === 3) {
+      addDome(14, -10, 3.8 + hallH + 2.4, -24, mats.turquoise);
+      addCyl(0.8, 1.4, 7, 6, -10, 3.8 + hallH + 17, -24, mats.gold, false);
+      addFlag(32, 37.5, -18, 14, mats.amberFlag);
+    }
+
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
+  /* =========================================================
+     ۵-ب. داروغه‌خانه (عمارت دیوانی امنیتی با برجک دیده‌بانی و ایوان)
+     ========================================================= */
   function createDarughehMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { addBox, addCyl, addCone, addFlag, addBattlements } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
-    const s = lvl === 1 ? 186 : (lvl === 2 ? 196 : 204);
-    const h = lvl === 1 ? 18 : (lvl === 2 ? 23 : 28);
-    const wall = lvl === 1 ? 0x9c7b58 : (lvl === 2 ? 0x8b6a4a : 0xa37f57);
-    addBox(s + 14, 3.2, s + 14, 0, 1.6, 0, 0x5c5346);
-    addBox(s, h, 8, 0, 3.2 + h / 2, -s / 2, wall);
-    addBox(s * 0.41, h, 8, -s * 0.295, 3.2 + h / 2, s / 2, wall);
-    addBox(s * 0.41, h, 8, s * 0.295, 3.2 + h / 2, s / 2, wall);
-    addBox(8, h, s, -s / 2, 3.2 + h / 2, 0, wall);
-    addBox(8, h, s, s / 2, 3.2 + h / 2, 0, wall);
-    addBox(34, h + 11, 14, 0, 3.2 + (h + 11) / 2, s / 2, lvl >= 2 ? 0x0f766e : 0x6e4f32);
-    addCyl(11, 13, h + 22, 8, -s / 2 + 4, (h + 22) / 2, -s / 2 + 4, wall);
-    addCyl(11, 13, h + 22, 8, s / 2 - 4, (h + 22) / 2, -s / 2 + 4, wall);
-    addFlag(0, 3.2 + h + 11, s / 2, 20, 0x1d4ed8);
-    if (lvl >= 2) addBattlements(s / 2 - 2, s / 2 - 2, 3.2 + h + 1.5, 0x78593c);
+    const { mats, addBox, addCyl, addDome, addFlag, addBattlements, addLantern } = createRichArchHelpers(THREE, body, isPreview, previewMats);
+
+    const s = 204;
+    const wallH = lvl === 1 ? 18 : (lvl === 2 ? 23 : 28);
+    const wallMat = lvl >= 2 ? mats.brick : mats.kahgel;
+
+    addBox(s + 10, 3.4, s + 10, 0, 1.7, 0, mats.stoneDark, false);
+    addBox(s - 4, 1.2, s - 4, 0, 3.8, 0, mats.stone, false);
+
+    // حصار پیرامونی با دروازه جنوبی
+    addBox(s, wallH, 10, 0, 4.0 + wallH * 0.5, -s * 0.5 + 5, wallMat);
+    addBox(s * 0.37, wallH, 10, -s * 0.315, 4.0 + wallH * 0.5, s * 0.5 - 5, wallMat);
+    addBox(s * 0.37, wallH, 10, s * 0.315, 4.0 + wallH * 0.5, s * 0.5 - 5, wallMat);
+    addBox(10, wallH, s - 16, -s * 0.5 + 5, 4.0 + wallH * 0.5, 0, wallMat);
+    addBox(10, wallH, s - 16, s * 0.5 - 5, 4.0 + wallH * 0.5, 0, wallMat);
+
+    // سردر باشکوه ورودی داروغه‌خانه
+    const gateH = wallH + 14;
+    addBox(46, gateH, 18, 0, 4.0 + gateH * 0.5, s * 0.5 - 6, mats.brickDark);
+    addBox(24, 18, 20, 0, 13, s * 0.5 - 6, mats.voidArch, false);
+    addBox(48, 3.2, 20, 0, 4.0 + gateH + 1.6, s * 0.5 - 6, mats.turquoise);
+    addLantern(-28, 4.2, s * 0.5 + 6);
+    addLantern(28, 4.2, s * 0.5 + 6);
+
+    // عمارت دوطبقه مرکزی داروغه در بخش شمالی صحن
+    const mainH = lvl === 1 ? 26 : (lvl === 2 ? 34 : 42);
+    addBox(112, mainH, 48, 0, 4.2 + mainH * 0.5, -42, mats.kahgel);
+    addBox(116, 3.0, 52, 0, 4.2 + mainH + 1.5, -42, mats.brick);
+    // ایوان ستون‌دار و پنجره‌های مشبک
+    [-42, -21, 0, 21, 42].forEach(px => addCyl(1.8, 2.2, 20, 8, px, 14.2, -14, mats.wood));
+    addBox(98, 2.4, 14, 0, 24.5, -14, mats.woodLight);
+    [-34, -12, 12, 34].forEach(wx => {
+      addBox(11, 9, 2, wx, 14, -17.5, mats.win, false);
+      if (lvl >= 2) addBox(11, 9, 2, wx, 28, -17.5, mats.win, false);
+    });
+
+    // دو برجک دیده‌بانی در گوشه‌های شمالی
+    [[-s * 0.5 + 8, -s * 0.5 + 8], [s * 0.5 - 8, -s * 0.5 + 8]].forEach(([tx, tz]) => {
+      addCyl(13, 15, wallH + 22, 10, tx, 4.0 + (wallH + 22) * 0.5, tz, mats.brick);
+      addCyl(15, 14, 3.2, 10, tx, 4.0 + wallH + 23, tz, mats.stoneDark);
+      if (lvl === 3) addDome(13, tx, 4.0 + wallH + 24, tz, mats.turquoise);
+    });
+
+    // حوض کوچک وسط حیاط و سکوی پرچم
+    addBox(30, 2.6, 22, 0, 5.4, 24, mats.stone, false);
+    addBox(24, 1.4, 16, 0, 6.4, 24, mats.water, false);
+    addFlag(0, 4.0 + gateH + 3, s * 0.5 - 6, 22, mats.blueFlag);
+
+    if (lvl >= 2) addBattlements(s * 0.5 - 2, s * 0.5 - 2, 4.0 + wallH + 1.6, mats.brickDark, 12);
     if (lvl === 3) {
-      addCone(13, 12, 8, -s / 2 + 4, h + 25, -s / 2 + 4, 0xf59e0b, { metalness: 0.6 });
-      addCone(13, 12, 8, s / 2 - 4, h + 25, -s / 2 + 4, 0xf59e0b, { metalness: 0.6 });
+      addDome(20, 0, 4.2 + mainH + 3, -42, mats.cobalt);
+      addCyl(1.0, 1.8, 10, 6, 0, 4.2 + mainH + 23, -42, mats.gold, false);
     }
+
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
+  /* =========================================================
+     ۵-ج. قلعه آبادی (ارگ تاریخی ایرانی با ۴ برج عظیم، دروازه دوقلو و ارگ مرکزی)
+     ========================================================= */
   function createFortressMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { addBox, addCyl, addCone, addFlag, addBattlements } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
-    const s = lvl === 1 ? 252 : (lvl === 2 ? 264 : 274);
-    const h = lvl === 1 ? 28 : (lvl === 2 ? 36 : 44);
-    const stone = lvl === 1 ? 0x6e6559 : (lvl === 2 ? 0x7a7062 : 0x8a7d6b);
-    addBox(s + 18, 4.0, s + 18, 0, 2.0, 0, 0x4b453d);
-    addBox(s, h, 12, 0, 4.0 + h / 2, -s / 2, stone);
-    addBox(s * 0.38, h, 12, -s * 0.31, 4.0 + h / 2, s / 2, stone);
-    addBox(s * 0.38, h, 12, s * 0.31, 4.0 + h / 2, s / 2, stone);
-    addBox(12, h, s, -s / 2, 4.0 + h / 2, 0, stone);
-    addBox(12, h, s, s / 2, 4.0 + h / 2, 0, stone);
+    const { mats, addBox, addCyl, addDome, addFlag, addBattlements, addLantern } = createRichArchHelpers(THREE, body, isPreview, previewMats);
+
+    const s = 268;
+    const wallH = lvl === 1 ? 30 : (lvl === 2 ? 38 : 46);
+    const wallMat = lvl >= 2 ? mats.stone : mats.kahgelDark;
+
+    addBox(s + 16, 4.4, s + 16, 0, 2.2, 0, mats.stoneDark, false);
+    addBox(s - 6, 1.4, s - 6, 0, 4.8, 0, mats.kahgel, false);
+
+    // باروهای ضخیم چهارطرف
+    addBox(s, wallH, 16, 0, 4.4 + wallH * 0.5, -s * 0.5 + 8, wallMat);
+    addBox(s * 0.35, wallH, 16, -s * 0.325, 4.4 + wallH * 0.5, s * 0.5 - 8, wallMat);
+    addBox(s * 0.35, wallH, 16, s * 0.325, 4.4 + wallH * 0.5, s * 0.5 - 8, wallMat);
+    addBox(16, wallH, s - 24, -s * 0.5 + 8, 4.4 + wallH * 0.5, 0, wallMat);
+    addBox(16, wallH, s - 24, s * 0.5 - 8, 4.4 + wallH * 0.5, 0, wallMat);
+
+    // دروازه دوقلوی مستحکم جنوبی
+    addCyl(14, 16, wallH + 14, 10, -28, 4.4 + (wallH + 14) * 0.5, s * 0.5 - 4, mats.brickDark);
+    addCyl(14, 16, wallH + 14, 10, 28, 4.4 + (wallH + 14) * 0.5, s * 0.5 - 4, mats.brickDark);
+    addBox(56, wallH + 8, 18, 0, 4.4 + (wallH + 8) * 0.5, s * 0.5 - 8, mats.brick);
+    addBox(26, 22, 22, 0, 15.4, s * 0.5 - 8, mats.voidArch, false);
+    addBox(60, 3.2, 20, 0, 4.4 + wallH + 9.5, s * 0.5 - 8, lvl === 3 ? mats.gold : mats.turquoise);
+
+    // ۴ برج عظیم گوشه‌ها
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-      addCyl(18, 21, h + 24, 8, sx * (s / 2 - 4), (h + 24) / 2, sz * (s / 2 - 4), stone);
-      addCone(20, 16, 8, sx * (s / 2 - 4), h + 34, sz * (s / 2 - 4), lvl === 3 ? 0xd97706 : 0x475569, { metalness: lvl === 3 ? 0.55 : 0.2 });
+      const tx = sx * (s * 0.5 - 6), tz = sz * (s * 0.5 - 6);
+      const tH = wallH + 24;
+      addCyl(19, 23, tH, 12, tx, 4.4 + tH * 0.5, tz, mats.stone);
+      addCyl(22, 20, 4.0, 12, tx, 4.4 + tH + 2, tz, mats.brickDark);
+      if (lvl >= 2) addDome(18, tx, 4.4 + tH + 3.5, tz, lvl === 3 ? mats.turquoise : mats.brick);
+      if (lvl === 3) addCyl(1.0, 1.8, 9, 6, tx, 4.4 + tH + 22, tz, mats.gold, false);
     });
-    addBox(s * 0.42, h + 18, s * 0.42, 0, 4.0 + (h + 18) / 2, -s * 0.08, 0x85755e);
-    addBattlements(s / 2 - 3, s / 2 - 3, 4.0 + h + 1.8, stone);
-    addFlag(0, 4.0 + h + 18, -s * 0.08, 24, 0x991b1b);
+
+    // ارگ مرکزی پلکانی (حاکم‌نشین قلعه)
+    const keepH = wallH + 22;
+    addBox(118, keepH, 108, 0, 4.8 + keepH * 0.5, -16, mats.brick);
+    addBox(122, 3.2, 112, 0, 4.8 + keepH + 1.6, -16, mats.stoneDark);
+    [-36, -12, 12, 36].forEach(wx => {
+      addBox(12, 10, 2, wx, 24, 38.5, mats.win, false);
+      if (lvl >= 2) addBox(12, 10, 2, wx, 42, 38.5, mats.win, false);
+    });
+    if (lvl >= 2) {
+      addBox(76, 22, 68, 0, 4.8 + keepH + 14, -16, mats.kahgel);
+      addBox(80, 3.0, 72, 0, 4.8 + keepH + 26, -16, mats.turquoise);
+    }
+    if (lvl === 3) {
+      addDome(24, 0, 4.8 + keepH + 27, -16, mats.gold);
+    }
+
+    addBattlements(s * 0.5 - 4, s * 0.5 - 4, 4.4 + wallH + 1.6, mats.stoneDark, 14);
+    addFlag(0, 4.8 + keepH + (lvl >= 2 ? 28 : 4), -16, 26, mats.redFlag);
+    addLantern(-44, 4.8, s * 0.5 + 10);
+    addLantern(44, 4.8, s * 0.5 + 10);
+
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
+  /* =========================================================
+     ۵-د. کاروانسرای چهارایوانی اصیل (دور تا دور غرفه و اتاق + یک حوض مرکزی + شترهای کاروان)
+     ========================================================= */
   function createCaravanseraiMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { addBox, addCyl, addCamel, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
-    const s = lvl === 1 ? 256 : (lvl === 2 ? 266 : 274);
+    const { mats, addBox, addCyl, addDome, addFlag, addLantern, addCaravanCamel } = createRichArchHelpers(THREE, body, isPreview, previewMats);
+
+    const s = 272;
     const h = lvl === 1 ? 22 : (lvl === 2 ? 28 : 34);
-    const wall = lvl === 1 ? 0xcfa572 : (lvl === 2 ? 0xc49259 : 0xd4a362);
-    addBox(s + 16, 3.4, s + 16, 0, 1.7, 0, 0x9e835d);
-    addBox(s, h, 28, 0, 3.4 + h / 2, -s / 2 + 14, wall);
-    addBox(s * 0.36, h, 26, -s * 0.32, 3.4 + h / 2, s / 2 - 13, wall);
-    addBox(s * 0.36, h, 26, s * 0.32, 3.4 + h / 2, s / 2 - 13, wall);
-    addBox(26, h, s - 52, -s / 2 + 13, 3.4 + h / 2, 0, wall);
-    addBox(26, h, s - 52, s / 2 - 13, 3.4 + h / 2, 0, wall);
-    addBox(44, h + 14, 30, 0, 3.4 + (h + 14) / 2, s / 2 - 12, lvl >= 2 ? 0x0f766e : 0x8f6238);
-    if (lvl >= 2) addCyl(18, 19, 2.6, 16, 0, 4.4, 0, 0x0ea5e9, { roughness: 0.15, metalness: 0.3 });
-    addCamel(-34, 3.4, -14, 0.35, 1.45);
-    addCamel(-12, 3.4, -34, 0.1, 1.4);
-    addCamel(34, 3.4, 12, -2.4, 1.45);
-    if (lvl >= 2) addCamel(30, 3.4, -28, 2.7, 1.38);
-    addBox(12, 9, 12, -28, 7.9, 26, 0x8b5a2b);
-    addBox(10, 8, 10, -14, 7.4, 30, 0xb45309);
-    if (lvl === 3) addFlag(0, 3.4 + h + 14, s / 2 - 12, 22, 0xf59e0b);
+    const wingDepth = 34;
+    const wallMat = lvl >= 2 ? mats.brick : mats.kahgel;
+
+    // سکوی سنگی و سنگفرش صحن
+    addBox(s + 14, 3.4, s + 14, 0, 1.7, 0, mats.stoneDark, false);
+    addBox(s - 6, 1.0, s - 6, 0, 3.8, 0, mats.kahgelDark, false);
+
+    // ۴ دیوار بیرونی + سقف حجره‌های دورتادور صحن
+    addBox(s, h, wingDepth, 0, 4.0 + h * 0.5, -s * 0.5 + wingDepth * 0.5, wallMat);
+    addBox(s * 0.36, h, wingDepth, -s * 0.32, 4.0 + h * 0.5, s * 0.5 - wingDepth * 0.5, wallMat);
+    addBox(s * 0.36, h, wingDepth, s * 0.32, 4.0 + h * 0.5, s * 0.5 - wingDepth * 0.5, wallMat);
+    addBox(wingDepth, h, s - wingDepth * 2, -s * 0.5 + wingDepth * 0.5, 4.0 + h * 0.5, 0, wallMat);
+    addBox(wingDepth, h, s - wingDepth * 2, s * 0.5 - wingDepth * 0.5, 4.0 + h * 0.5, 0, wallMat);
+
+    // غرفه‌ها و اتاق‌های منظم دورتادور صحن (طاق‌های تاریک + ستون‌های آجری)
+    const innerEdge = s * 0.5 - wingDepth;
+    const cellPositions = [-78, -52, -26, 26, 52, 78];
+    cellPositions.forEach(pos => {
+      // ضلع شمالی
+      addBox(18, 14, 4, pos, 11.5, -innerEdge + 1, mats.voidArch, false);
+      addBox(20, 2.0, 5, pos, 19.2, -innerEdge + 1.5, mats.brickDark, false);
+      // ضلع غربی
+      addBox(4, 14, 18, -innerEdge + 1, 11.5, pos, mats.voidArch, false);
+      addBox(5, 2.0, 20, -innerEdge + 1.5, 19.2, pos, mats.brickDark, false);
+      // ضلع شرقی
+      addBox(4, 14, 18, innerEdge - 1, 11.5, pos, mats.voidArch, false);
+      addBox(5, 2.0, 20, innerEdge - 1.5, 19.2, pos, mats.brickDark, false);
+    });
+    // غرفه‌های ضلع جنوبی (چپ و راست سردر)
+    [-78, -52, 52, 78].forEach(pos => {
+      addBox(18, 14, 4, pos, 11.5, innerEdge - 1, mats.voidArch, false);
+      addBox(20, 2.0, 5, pos, 19.2, innerEdge - 1.5, mats.brickDark, false);
+    });
+
+    // ۴ ایوان شاخص (چهارایوانی ایرانی) + سردر باشکوه ورودی جنوبی
+    const iwanH = h + 14;
+    // سردر جنوبی
+    addBox(56, iwanH, wingDepth + 8, 0, 4.0 + iwanH * 0.5, s * 0.5 - wingDepth * 0.5, mats.brickDark);
+    addBox(28, 22, wingDepth + 12, 0, 15, s * 0.5 - wingDepth * 0.5, mats.voidArch, false);
+    addBox(60, 3.2, wingDepth + 10, 0, 4.0 + iwanH + 1.6, s * 0.5 - wingDepth * 0.5, lvl >= 2 ? mats.turquoise : mats.brick);
+    // ایوان شمالی، غربی و شرقی
+    addBox(42, h + 10, 12, 0, 4.0 + (h + 10) * 0.5, -innerEdge - 4, mats.brickDark);
+    addBox(24, 18, 14, 0, 13, -innerEdge - 4, mats.voidArch, false);
+    addBox(12, h + 8, 40, -innerEdge - 4, 4.0 + (h + 8) * 0.5, 0, mats.brickDark);
+    addBox(14, 17, 22, -innerEdge - 4, 12.5, 0, mats.voidArch, false);
+    addBox(12, h + 8, 40, innerEdge + 4, 4.0 + (h + 8) * 0.5, 0, mats.brickDark);
+    addBox(14, 17, 22, innerEdge + 4, 12.5, 0, mats.voidArch, false);
+
+    // ۴ برجک دفاعی گوشه کاروانسرا
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addCyl(11, 13, h + 10, 10, sx * (s * 0.5 - 4), 4.0 + (h + 10) * 0.5, sz * (s * 0.5 - 4), mats.brick);
+      if (lvl === 3) addDome(11, sx * (s * 0.5 - 4), 4.0 + h + 10, sz * (s * 0.5 - 4), mats.turquoise);
+    });
+
+    // فقط یک حوض مرکزی زیبا در وسط صحن
+    addCyl(24, 26, 3.2, 8, 0, 5.4, 0, mats.stone, false);
+    addCyl(20, 20, 2.0, 8, 0, 6.2, 0, mats.water, false);
+    if (lvl >= 2) {
+      addCyl(2.2, 3.2, 6.5, 8, 0, 8.8, 0, mats.turquoise, false);
+    }
+
+    // شترهای واقعی از همان جنس کاروان‌های جاده داخل صحن
+    addCaravanCamel(-54, 4.2, -32, 0.55, 0.88);
+    addCaravanCamel(52, 4.2, -26, -0.75, 0.85);
+    addCaravanCamel(-46, 4.2, 38, 1.25, 0.86);
+    if (lvl >= 2) addCaravanCamel(48, 4.2, 36, -2.35, 0.84);
+
+    // بار و فرش‌های تاجران کنار حجره‌ها
+    addBox(12, 8, 10, -76, 8.2, 18, mats.woodLight);
+    addBox(10, 7, 9, -76, 15.2, 18, mats.carpetRed);
+    addBox(12, 8, 10, 74, 8.2, -16, mats.wood);
+    addBox(10, 6, 8, 74, 14.5, -16, mats.carpetTeal);
+
+    addLantern(-34, 4.2, s * 0.5 + 6);
+    addLantern(34, 4.2, s * 0.5 + 6);
+    if (lvl === 3) {
+      addFlag(0, 4.0 + iwanH + 3.2, s * 0.5 - wingDepth * 0.5, 22, mats.amberFlag);
+    }
+
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
 
+  /* =========================================================
+     ۵-ه. چاپارخانه تاریخی (حصار آجری + اصطبل سرپوشیده + اسب‌های واقعی کاروان)
+     ========================================================= */
   function createChaparMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
     const root = new THREE.Group(), body = new THREE.Group(); body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { addBox, addHorse, addCamel, addFlag } = createExtBuildingHelpers(THREE, body, isPreview, previewMats);
-    const s = lvl === 1 ? 156 : (lvl === 2 ? 164 : 172);
-    const h = lvl === 1 ? 19 : (lvl === 2 ? 25 : 30);
-    const wall = lvl === 1 ? 0xc29866 : (lvl === 2 ? 0xb58652 : 0xc99a5b);
-    addBox(s + 12, 3.0, s + 12, 0, 1.5, 0, 0x8d7452);
-    addBox(s * 0.72, h, 26, 0, 3.0 + h / 2, -s / 2 + 13, wall);
-    addBox(22, h, s * 0.65, -s / 2 + 11, 3.0 + h / 2, 4, wall);
-    addBox(26, h * 0.78, s * 0.52, s / 2 - 13, 3.0 + (h * 0.78) / 2, 6, 0x7c5331);
-    addHorse(-8, 3.0, 12, 0.4, 0x4a2c18, 1.45);
-    addHorse(16, 3.0, 4, -0.5, 0x8b5a2b, 1.4);
-    addCamel(4, 3.0, 28, 2.9, 1.25);
-    addFlag(0, 3.0 + h, -s / 2 + 13, 20, 0xd97706);
-    if (lvl === 3) addBox(s * 0.72, 2.4, 2.4, 0, 3.0 + h + 1.2, -s / 2 + 8, 0xf59e0b, { metalness: 0.6 });
+    const { mats, addBox, addCyl, addDome, addFlag, addLantern, addCaravanHorse } = createRichArchHelpers(THREE, body, isPreview, previewMats);
+
+    const s = 172;
+    const h = lvl === 1 ? 20 : (lvl === 2 ? 25 : 30);
+    const wallMat = lvl >= 2 ? mats.brick : mats.kahgel;
+
+    addBox(s + 10, 3.0, s + 10, 0, 1.5, 0, mats.stoneDark, false);
+    addBox(s - 6, 1.0, s - 6, 0, 3.4, 0, mats.kahgelDark, false);
+
+    // دیوارهای حصار + عمارت چاپار در ضلع شمالی
+    addBox(s, h, 30, 0, 3.8 + h * 0.5, -s * 0.5 + 15, wallMat);
+    addBox(14, h * 0.85, s - 28, -s * 0.5 + 7, 3.8 + h * 0.425, 10, wallMat);
+    addBox(14, h * 0.85, s - 28, s * 0.5 - 7, 3.8 + h * 0.425, 10, wallMat);
+    // دروازه جنوبی چاپارخانه
+    addBox(s * 0.34, h * 0.85, 12, -s * 0.33, 3.8 + h * 0.425, s * 0.5 - 6, wallMat);
+    addBox(s * 0.34, h * 0.85, 12, s * 0.33, 3.8 + h * 0.425, s * 0.5 - 6, wallMat);
+    addBox(42, h + 8, 16, 0, 3.8 + (h + 8) * 0.5, s * 0.5 - 6, mats.brickDark);
+    addBox(24, 17, 18, 0, 12.2, s * 0.5 - 6, mats.voidArch, false);
+    addBox(46, 2.6, 18, 0, 3.8 + h + 9.2, s * 0.5 - 6, lvl >= 2 ? mats.turquoise : mats.brick);
+
+    // ۴ برجک کوچک گوشه (معماری اصیل چاپارخانه میبد)
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addCyl(8, 9.5, h + 8, 8, sx * (s * 0.5 - 3), 3.8 + (h + 8) * 0.5, sz * (s * 0.5 - 3), mats.brickDark);
+    });
+
+    // اصطبل سرپوشیده چوبی در ضلع شرقی و غربی حیاط
+    [-1, 1].forEach(side => {
+      const sx = side * (s * 0.5 - 24);
+      [-26, 0, 26].forEach(pz => addCyl(1.1, 1.3, 14, 6, sx, 10.8, pz, mats.wood));
+      addBox(22, 1.8, 76, side * (s * 0.5 - 18), 18.2, 0, mats.woodLight);
+      // آخور و آبشخور اصطبل
+      addBox(6, 4.2, 48, side * (s * 0.5 - 14), 5.8, 0, mats.stone, false);
+    });
+
+    // پنجره‌های اتاق پیک‌ها و استراحتگاه
+    [-40, -14, 14, 40].forEach(wx => addBox(10, 8, 2, wx, 13.5, -s * 0.5 + 30.5, mats.win, false));
+
+    // آبشخور مرکزی اسب‌ها
+    addBox(26, 3.2, 12, 0, 5.2, -10, mats.stone, false);
+    addBox(22, 1.4, 8, 0, 6.4, -10, mats.water, false);
+
+    // اسب‌های واقعی از همان جنس کاروان‌های جاده
+    addCaravanHorse(-26, 3.8, 16, 0.45, 0.88);
+    addCaravanHorse(26, 3.8, 12, -0.6, 0.86);
+    if (lvl >= 2) addCaravanHorse(0, 3.8, 28, 2.8, 0.88);
+
+    addFlag(0, 3.8 + h + 10, s * 0.5 - 6, 20, mats.amberFlag);
+    addLantern(-26, 3.8, s * 0.5 + 5);
+    addLantern(26, 3.8, s * 0.5 + 5);
+    if (lvl === 3) {
+      addDome(16, 0, 3.8 + h + 1, -s * 0.5 + 15, mats.turquoise);
+      addCyl(0.8, 1.4, 7, 6, 0, 3.8 + h + 16, -s * 0.5 + 15, mats.gold, false);
+    }
+
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
   }
