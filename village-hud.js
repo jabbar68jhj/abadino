@@ -849,7 +849,33 @@ window.ABADINO_VILLAGE_HUD = (() => {
         { lvl: 3, buildSec: 90, hp: 2700, reqCoins: 2450, reqWood: 270, reqBrick: 400, visual: "شکوه نهایی با گنبد فیروزه‌ای، تزئینات زرین و پرچم افتخار", feature: "حداکثر بهره‌وری، بالاترین کیفیت محصول و اعتبار آبادی" }
       ];
     }
-    return HOUSE_LEVEL_SPECS;
+    if (type === "house") return HOUSE_LEVEL_SPECS;
+    if (type === "watchtower") {
+      return [
+        { lvl: 1, buildSec: 20, hp: 1400, reqCoins: 420,  reqWood: 60,  reqBrick: 110, visual: "برج دیده‌بانی خشتی به ارتفاع ۷ مربع با کنگره و نگهبان", feature: "دیدبانی اطراف آبادی و افزایش امنیت مسیرها" },
+        { lvl: 2, buildSec: 45, hp: 2300, reqCoins: 1150, reqWood: 140, reqBrick: 260, visual: "تقویت دیواره خشتی، افزودن کتیبه کنگره‌دار و تیرک‌های چوبی", feature: "گسترش دید نگهبانان و استحکام بالاتر برج" },
+        { lvl: 3, buildSec: 85, hp: 3500, reqCoins: 2600, reqWood: 280, reqBrick: 520, visual: "برج دیده‌بانی شاهی با طاق‌نماهای خشتی و مشعل نگهبانی", feature: "حداکثر امنیت و دیدبانی شبانه‌روزی" }
+      ];
+    }
+    if (type === "city_wall") {
+      return [
+        { lvl: 1, buildSec: 0,  hp: 2000, reqCoins: 120,  reqWood: 15,  reqBrick: 65,  visual: "دیوار بزرگ خشتی به ارتفاع ۴ مربع با راهروی نگهبانی و کنگره", feature: "محصور کردن و حفاظت از پیرامون آبادی" },
+        { lvl: 2, buildSec: 25, hp: 3400, reqCoins: 420,  reqWood: 40,  reqBrick: 160, visual: "دیوار خشتی تقویت‌شده با پشت‌بند و کنگره‌های بلندتر", feature: "افزایش مقاومت دیوار دفاعی" },
+        { lvl: 3, buildSec: 50, hp: 5200, reqCoins: 980,  reqWood: 90,  reqBrick: 340, visual: "باروی مستحکم خشتی با تیرهای چوبی مهاربند و کنگره دوبل", feature: "بالاترین سطح استحکام حصار شهر" }
+      ];
+    }
+    if (type === "city_gate") {
+      return [
+        { lvl: 1, buildSec: 35, hp: 4800, reqCoins: 1600, reqWood: 220, reqBrick: 480, visual: "دروازه گنبدی خشتی با سردر باز (ارتفاع ۶ مربع)، دو لت در ۴ مربعی و ۲ برج ۷ مربعی با نگهبان", feature: "ورودی باشکوه و امن آبادی متصل به دیوارهای شهر" },
+        { lvl: 2, buildSec: 75, hp: 7400, reqCoins: 3800, reqWood: 460, reqBrick: 980, visual: "افزودن طاق‌نماهای خشتی، تقویت برج‌ها و کوبه‌های آهنین دروازه", feature: "افزایش امنیت و شکوه ورودی شهر" },
+        { lvl: 3, buildSec: 140, hp: 11000, reqCoins: 8200, reqWood: 920, reqBrick: 1900, visual: "دروازه شاهی با گنبد خشتی مرتفع، مشعل‌های برج‌ها و کنگره‌های کامل", feature: "بالاترین شکوه و امنیت دروازه اصلی آبادی" }
+      ];
+    }
+    return [
+      { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 300,  reqWood: 50,  reqBrick: 80,  visual: "بنای اصیل خشتی با معماری سنتی ایرانی", feature: "فعال‌سازی کاربری اصلی سازه" },
+      { lvl: 2, buildSec: 45, hp: 1600, reqCoins: 950,  reqWood: 120, reqBrick: 200, visual: "افزایش جزئیات خشتی، طاق‌نما و کنگره‌های دور بام", feature: "افزایش ۵۰٪ کارایی و شکوه سازه" },
+      { lvl: 3, buildSec: 90, hp: 2600, reqCoins: 2300, reqWood: 260, reqBrick: 420, visual: "تکمیل نهایی با ایوان، بادگیرک و جزئیات فاخر خشتی", feature: "حداکثر بهره‌وری و اعتبار در آبادی" }
+    ];
   }
 
   function hideBuildingActionBar() {
@@ -956,11 +982,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const cropDef = isFarm && fresh.cropType && fm ? fm.CROPS[fresh.cropType] : null;
     const titleLabel = isRoadLike
       ? `${fresh.name || "راه"}`
-      : `${fresh.name || "سازه"} (سطح ${toFa(lvl)})${isFarm && cropDef ? ` • ${cropDef.icon} ${toFa(farmInfo ? farmInfo.pct : 0)}٪` : ""}`;
+      : (String(fresh.type || "").startsWith("decor_") ? `${fresh.name || "تزئین"}` : `${fresh.name || "سازه"} (سطح ${toFa(lvl)})${isFarm && cropDef ? ` • ${cropDef.icon} ${toFa(farmInfo ? farmInfo.pct : 0)}٪` : ""}`);
 
     let btnsHtml = `<button class="ab-sq-btn info-btn" id="ab-act-info">${ACTION_SVGS.info}<span class="ab-sq-lbl">اطلاعات</span></button>`;
 
-    if (!isRoadLike) {
+    const isDecor = String(fresh.type || "").startsWith("decor_");
+    if (!isRoadLike && !isDecor) {
       if (isWorking) {
         btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-skip">${ACTION_SVGS.bolt}<span class="ab-sq-lbl">اتمام فوری</span></button>`;
       } else if (specNext) {
@@ -1291,7 +1318,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ${!["qanat_mother_well", "qanat_outlet", "water_well", "ab_anbar", "central_plaza", "small_plaza"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب (الزامی)</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ فعال و متصل" : "⚠️ قطع (غیرفعال)"}</strong></div>` : ""}
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;">
-        ${lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`}
+        ${String(fresh.type || "").startsWith("decor_") ? `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#7dd3fc;">✨ آیتم تزئینی (بدون نیاز به ارتقا)</div>` : (lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`)}
       </div>
     `);
 
@@ -1944,10 +1971,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ["#ab-build-saqakhaneh", "saqakhaneh", "سقاخانه", 1, 1],
         ["#ab-c-smosque", "small_mosque", "مسجد محله", 5, 5],
         ["#ab-c-shafa", "darolshafa", "دارالشفا", 5, 5],
-        ["#ab-c-pharm", "pharmacy", "داروخانه سنتی", 3, 3],
-        ["#ab-c-lib", "library", "کتابخانه", 4, 4],
+        ["#ab-c-pharm", "pharmacy", "داروخانه سنتی", 4, 3],
+        ["#ab-c-lib", "library", "کتابخانه", 5, 3],
         ["#ab-c-obs", "observatory", "رصدخانه", 4, 4],
-        ["#ab-c-cem", "cemetery", "گورستان آبادی", 4, 4],
+        ["#ab-c-cem", "cemetery", "گورستان آبادی", 14, 14],
         ["#ab-c-ghas", "ghassalkhaneh", "غسال‌خانه", 3, 3]
       ].forEach(([id, type, name, w, d]) => {
         body.querySelector(id)?.addEventListener("click", () => {
@@ -1964,7 +1991,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ["#ab-l-pgarden", "persian_garden", "باغ ایرانی", 6, 6, "🌳", "چهارباغ، کوشک و فواره"],
         ["#ab-l-pleasure", "pleasure_garden", "باغ تفرج", 5, 5, "🌺", "گردشگاه سرسبز و آرامش‌بخش"],
         ["#ab-l-wrest", "wrestling_arena", "میدان کشتی", 5, 5, "🤼", "مسابقات کشتی پهلوانی"],
-        ["#ab-l-race", "horse_racing", "میدان اسب‌دوانی", 8, 6, "🏇", "مسابقه زنده و دویدن اسب‌ها"],
+        ["#ab-l-race", "horse_racing", "میدان اسب‌دوانی", 10, 6, "🏇", "مسابقه زنده و دویدن اسب‌ها"],
         ["#ab-l-naqqal", "naqqalkhaneh", "نقال‌خانه", 4, 4, "🎭", "شاهنامه‌خوانی و داستان حماسی"]
       ];
       body.innerHTML = `<div class="ab-bld-grid">${leiItems.map(([id, type, name, w, d, em, sub]) => `
