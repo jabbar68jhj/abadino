@@ -80,7 +80,16 @@ window.ABADINO_VILLAGE = (() => {
     handicrafts_workshop: [3, 3],
     souvenir_workshop: [3, 3],
     coppersmith: [3, 3],
-    pottery: [3, 3]
+    pottery: [3, 3],
+    stone_paving: [1, 1],
+    city_wall: [2, 2],
+    city_gate: [14, 2],
+    watchtower: [2, 2],
+    decor_tree: [1, 1],
+    decor_flowerbed: [1, 1],
+    decor_bench: [1, 1],
+    decor_fountain: [1, 1],
+    decor_lamp: [1, 1]
   };
 
   function getDefaultTiles(type) { return DEFAULT_TILE_SIZES[type] || [1, 1]; }
@@ -136,7 +145,7 @@ window.ABADINO_VILLAGE = (() => {
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
   function isRoadType(type) { return eng() ? eng().isRoadType(type) : (type === "road_small" || type === "road_big"); }
   function isDeletableRoadType(type) { return isRoadType(type) || type === "farm_road" || type === "qanat_channel"; }
-  function isLinearToolType(type) { return isRoadType(type) || type === "farm_road" || type === "water_channel" || type === "qanat_channel" || type === "road_delete"; }
+  function isLinearToolType(type) { return isRoadType(type) || type === "farm_road" || type === "water_channel" || type === "stone_paving" || type === "city_wall" || type === "qanat_channel" || type === "road_delete"; }
   function isAreaToolType(type) { return type === "farm"; }
   function getTerrain() { return window.ABADINO_TERRAIN || null; }
   function riverCenterZSafe(x) { const t = getTerrain(); return t ? t.riverCenterZ(x) : 50000; }
@@ -323,6 +332,10 @@ window.ABADINO_VILLAGE = (() => {
       return eng()?.canPlaceWaterChannelAt ? eng().canPlaceWaterChannelAt(x, z, [], list).ok : false;
     }
 
+    if (forType === "stone_paving") {
+      return Boolean(list.find(b => isRoadType(b.type) && Math.abs(x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2));
+    }
+
     if (forType === "qanat_mother_well") {
       if (!isMotherWellZone(x, z)) return false;
       const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
@@ -425,7 +438,7 @@ window.ABADINO_VILLAGE = (() => {
       if (z - halfD <= foothillStart + 40 || getTerrainHeightSafe(x, z) > 120) return false;
     }
 
-    if (Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
+    if (forType !== "city_gate" && Math.abs(z) < MAIN_ROAD_HALF_W + halfD - 0.5) return false;
 
     const hasPlaza = list.some(b => b.type === "central_plaza" && (!ignoreId || b.id !== ignoreId));
     if (hasPlaza) {
@@ -620,7 +633,7 @@ window.ABADINO_VILLAGE = (() => {
     if (isWorking && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
       mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
+    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet", "city_wall", "city_gate", "watchtower", "decor_tree", "decor_flowerbed", "decor_bench", "decor_fountain", "decor_lamp"].includes(b.type) && eng()?.createWarningSprites) {
       const needsRoad = !isBuildingConnectedToRoad(b.id);
       const needsWater = !hasBuildingWaterAccess(b.id);
       if (needsRoad || needsWater) {
@@ -894,7 +907,7 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     if (!placementState.isLinear) return;
-    const step = def.type === "road_big" ? GRID_SIZE * 6 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
+    const step = def.type === "road_big" ? GRID_SIZE * 6 : def.type === "city_wall" ? GRID_SIZE * 2 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
     const evaluated = evaluateLinearPath(def.type, computeLinearPathPoints(roadStart.x, roadStart.z, endX, endZ, tilesW, tilesD, step), tilesW, tilesD);
     const w = tilesW * GRID_SIZE - 2, d = tilesD * GRID_SIZE - 2;
     for (const item of evaluated) {
@@ -974,7 +987,7 @@ window.ABADINO_VILLAGE = (() => {
     }
 
     const { def, tilesW, tilesD, roadStart, x: endX, z: endZ } = placementState;
-    const step = def.type === "road_big" ? GRID_SIZE * 6 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
+    const step = def.type === "road_big" ? GRID_SIZE * 6 : def.type === "city_wall" ? GRID_SIZE * 2 : (def.type === "water_channel" && isOnMainRoadAt(roadStart.x, roadStart.z) && isOnMainRoadAt(endX, endZ) ? GRID_SIZE * 6 : GRID_SIZE);
     const evaluated = evaluateLinearPath(def.type, computeLinearPathPoints(roadStart.x, roadStart.z, endX, endZ, tilesW, tilesD, step), tilesW, tilesD);
 
     if (def.type === "road_delete") {
@@ -998,6 +1011,18 @@ window.ABADINO_VILLAGE = (() => {
         return { ok: true, count: removedCount, isDelete: true };
       }
       return { ok: false, reason: "در این مسیر هیچ راه یا جوی قابل حذفی پیدا نشد" };
+    }
+
+    if (def.type === "stone_paving") {
+      const list = loadSavedPlacedBuildings().slice(); let placedCount = 0;
+      for (const item of evaluated) {
+        if (!item.valid) continue;
+        const rd = list.find(b => isRoadType(b.type) && Math.abs(item.x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(item.z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
+        if (rd && !rd.hasPaving) { rd.hasPaving = true; placedCount++; }
+      }
+      clearRoadStartPoint();
+      if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
+      return { ok: false, reason: "روی راه‌های ساخته‌شده بکشید تا سنگ‌فرش شوند" };
     }
 
     if (def.type === "water_channel") {
@@ -1131,7 +1156,15 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: msg };
     }
 
-    if (def.type === "water_channel") {
+    if (def.type === "stone_paving") {
+      const list = loadSavedPlacedBuildings().slice();
+      const rd = list.find(b => isRoadType(b.type) && Math.abs(x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
+      if (!rd) return { ok: false, reason: "سنگ‌فرش فقط روی راه‌های ساخته‌شده قرار می‌گیرد" };
+      rd.hasPaving = true; savePlacedBuildingsList(list); restorePlacedBuildings();
+      return { ok: true, building: rd, continuousRoad: true };
+    }
+
+        if (def.type === "water_channel") {
       const chk = eng()?.canPlaceWaterChannelAt?.(x, z);
       if (!chk || !chk.ok || !chk.candidate) return { ok: false, reason: chk?.reason || "آب جوی تأمین نشده است" };
       if (chk.candidate.kind === "plaza_ring" && eng()?.activateFullPlazaRingChannels) { eng().activateFullPlazaRingChannels(); restorePlacedBuildings(); return { ok: true, continuousRoad: true }; }
