@@ -13,6 +13,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   let isDrawerOpen = false, activePopover = null, callbacks = {}, lastSavedTimeStr = "", isModalLocked = false, activeAccountKey = null;
   let zeroStartLocked = true;
   let selectedBuildingId = null;
+  let lastBuildCat = (() => { try { return localStorage.getItem("abadino_last_build_cat_v1") || "public"; } catch (e) { return "public"; } })();
 
   const toFa = s => String(s).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
   const fmtNum = n => toFa(Number(n || 0).toLocaleString("en-US"));
@@ -64,7 +65,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hosseiniyeh: "🏴",
     saqakhaneh: "🚰",
     coop: "🐔",
-    river_bridge: "🌉"
+    woodcutter: "🪓",
+    fishery: "🎣",
+    brickworks: "🧱",
+    stone_quarry: "⛏️",
+    tileworks: "💠",
+    weaving_workshop: "🧵",
+    silk_farm: "🐛",
+    silk_reeling: "🕸️",
+    dyehouse: "🎨",
+    rosewater_workshop: "🌹",
+    carpet_workshop: "🧶",
+    handicrafts_workshop: "🏺",
+    souvenir_workshop: "🎁",
+    coppersmith: "⚱️",
+    pottery: "🫖"
   };
 
   // آیکون‌های وکتور اختصاصی (SVG) با سایه و درخشش برای دکمه‌های شیشه‌ای منوی انتخاب
@@ -124,8 +139,65 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hosseiniyeh: "حسینیه و تکیه سنتی برای برگزاری آیین‌ها و گردهمایی‌های مذهبی اهالی آبادی.",
     saqakhaneh: "سقاخانه کاشی‌کاری‌شده با سنگاب آب گوارا برای دسترسی سریع رهگذران و مردم به آب آشامیدنی.",
     coop: "مرغداری سرپوشیده و بسته (۲×۳) برای پرورش طیور و تأمین تخم‌مرغ و گوشت سفید آبادی.",
-    river_bridge: "پل تاریخی چنددهانه سنگی-آجری که دو سوی رودخانه را به هم متصل می‌کند تا آبادی در دو طرف رود گسترش یابد."
+    woodcutter: "کلبه و کارگاه هیزم‌شکن که فقط در جنگل (سمت جنوب رودخانه) قابل ساخت است. با قطع اصولی درختان جنگل، چوب و الوار موردنیاز ساخت‌وساز و گرمایش آبادی را به‌طور پیوسته تأمین می‌کند.",
+    fishery: "کلبه صیادی و توربافی سنتی که فقط روی زمین خشکِ ساحلِ چسبیده به رودخانه بنا می‌شود. صیادان با قایق و تور از رودخانه ماهی تازه صید کرده و ذخیره غذایی آبادی را غنی می‌کنند.",
+    brickworks: "کارگاه خشت‌مالی و کوره آجرپزی برای تولید خشت خام و آجر پخته باکیفیت. برای ساخت‌وساز و ارتقای عمارت‌ها، حصارها و بناهای سطح بالا ضروری است.",
+    stone_quarry: "معدن استخراج سنگ کوهستان که فقط در اولین ردیف چسبیده به دامنه کوه (بالای کوهپایه) ساخته می‌شود. سنگ‌های تراش‌خورده موردنیاز قلعه، داروغه‌خانه و بناهای مستحکم را تولید می‌کند.",
+    tileworks: "کارگاه سنتی کاشی‌پزی که هم کاشی‌های ساده برای بناهای معمولی و هم کاشی‌های فیروزه‌ای و لاجوردی ممتاز تولید می‌کند؛ کاشی‌های باکیفیت ارزش تجاری و قیمت فروش بسیار بالاتری در تجارت با کاروان‌ها دارند.",
+    weaving_workshop: "کارگاه بافندگی سنتی با دستگاه‌های پارچه‌بافی چوبی که از پنبه، پشم و نخ، پارچه‌های دستباف و پوشاک موردنیاز اهالی و بازارچه را تولید می‌کند.",
+    silk_farm: "تلمبار و کارگاه پرورش کرم ابریشم با برگ توت تازه که پیله‌های سفید و مرغوب ابریشم تولید می‌کند؛ ماده اولیه اصلی برای کارگاه ابریشم‌کشی است.",
+    silk_reeling: "کارگاه ابریشم‌کشی با دیگ‌های آب گرم و چرخ‌های نخ‌ریسی که پیله‌های تولیدشده را باز کرده و به نخ ابریشم خام و گران‌بها برای قالی‌بافی و تجارت جاده ابریشم تبدیل می‌کند.",
+    dyehouse: "رنگرزخانه سنتی با خم‌های رنگ طبیعی (روناس، نیل، زعفران و پوست گردو) که نخ‌های پشمی، پنبه‌ای و ابریشمی را رنگ‌آمیزی کرده و ارزش قالی و پارچه‌های آبادی را چند برابر می‌کند.",
+    rosewater_workshop: "کارگاه سنتی گلاب‌گیری با دیگ‌های مسی تقطیر که از گل‌های محمدی، گلاب ناب و عرقیات گیاهی تولید می‌کند و هم برای مصرف محلی و هم فروش پرسود به کاروان‌ها کاربرد دارد.",
+    carpet_workshop: "کارگاه قالی‌بافی ایرانی (۴×۳) که با استفاده از نخ‌های رنگ‌شده و ابریشم، قالی‌های دستباف نفیس تولید می‌کند؛ یکی از ارزشمندترین کالاهای صادراتی آبادی در مسیر راه ابریشم است.",
+    handicrafts_workshop: "کارگاه صنایع دستی (میناکاری، خاتم‌کاری و قلم‌زنی) برای ساخت آثار هنری ظریف که هم اعتبار فرهنگی آبادی را بالا می‌برد و هم با قیمت عالی به بازرگانان فروخته می‌شود.",
+    souvenir_workshop: "کارگاه تولید سوغات و شیرینی‌های سنتی ویژه اقلیم و استان هر آبادی؛ هر آبادی مطابق منطقه جغرافیایی خود سوغات اصیل همان خطه را تولید و به مسافران و کاروان‌ها عرضه می‌کند.",
+    coppersmith: "کارگاه مسگری با کوره و چکش‌کاری سنتی برای ساخت دیگ، سینی، ابریق و ظروف مسی بادوام که در بازارچه و خانه‌های اهالی کاربرد فراوان دارد.",
+    pottery: "کارگاه سفالگری و کوزه‌گری با چرخ سفالگری و کوره لعاب که انواع کوزه، خمره نگهداری آب و ظروف سفالی لعاب‌دار تولید می‌کند."
   };
+
+  const PROVINCE_SOUVENIRS = {
+    "قم": "سوهان عسلی و سوهان لقمه",
+    "اصفهان": "گز آردی، پولکی و نبات",
+    "یزد": "قطاب، باقلوا و پشمک یزدی",
+    "کرمان": "کلمپه، کماچ سهن و قاووت",
+    "خراسان رضوی": "زعفران ممتاز، زرشک و نبات",
+    "فارس": "مسقطی لاری، یوخه و کلوچه شیرازی",
+    "آذربایجان شرقی": "قرابیه، نوقا و اریس تبریز",
+    "آذربایجان غربی": "نقل بیدمشک و حلوای گردو ارومیه",
+    "گیلان": "کلوچه فومن و رشته خوشکار",
+    "مازندران": "پشت‌زیک، کماج و آغوزنون",
+    "همدان": "کماج، انگشت‌پیچ و حلوا لوزی",
+    "قزوین": "باقلوای لوزی و شیرینی قزوین",
+    "کرمانشاه": "نان برنجی، کاک و نان خرمایی",
+    "سمنان": "کماچ، شیرمال و نان گولاچ",
+    "خوزستان": "کلوچه خرمایی و حلوا ارده شوشتر",
+    "بوشهر": "رنگینک، حلوا مسقطی و خرما",
+    "گلستان": "حلوای آماج و نان پادرازی",
+    "کردستان": "کنجد عسلی و بادام سوخته",
+    "لرستان": "کاک، برساق و سغدو",
+    "زنجان": "چاقو، چاروق و نان چایی",
+    "اردبیل": "حلوای سیاه و عسل سبلان",
+    "چهارمحال و بختیاری": "گز بلداجی و عسل کوهستان",
+    "خراسان جنوبی": "زرشک، عناب و زعفران قائنات",
+    "خراسان شمالی": "شکرپنیر بجنورد و قره قروت",
+    "مرکزی": "فتیر، گوشفیل و جوزقند",
+    "ایلام": "بژی برساق و کله‌کنجی",
+    "هرمزگان": "حلوا، خرما و مهیاوه",
+    "سیستان و بلوچستان": "لندو، کلوچه خرمایی و سوزن‌دوزی",
+    "کهگیلویه و بویراحمد": "حلوای محلی و روغن حیوانی",
+    "البرز": "شیرینی سنتی و عسل طالقان",
+    "تهران": "سوهان عسلی و شیرینی سنتی ری"
+  };
+
+  function getProvinceSouvenirName(prov) {
+    const p = String(prov || "").trim();
+    if (!p) return "شیرینی و سوغات سنتی محلی";
+    for (const [k, v] of Object.entries(PROVINCE_SOUVENIRS)) {
+      if (p.includes(k) || k.includes(p)) return v;
+    }
+    return "شیرینی و سوغات اصیل محلی";
+  }
 
   const DAROL_LEVEL_SPECS = [
     { lvl: 1,  buildSec: 15,   coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 1, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار کاه‌گلی، سردر قوسی، ۴ دروازه با نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۱ بنای پایه" },
@@ -285,15 +357,23 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function getIranianDateInfo() { return { formatted: `${toFa(25)} آذر ${toFa(1405)}`, occasion: { title: "شب یلدا و بلندترین شب سال" } }; }
 
   const SVG_ICONS = {
-    starLevel: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.7));"><defs><linearGradient id="abStar3D" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="38%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><polygon points="22,4 28,15.5 41,17.5 31.5,26.8 33.8,39.8 22,33.5 10.2,39.8 12.5,26.8 3,17.5 16,15.5" fill="#075985" transform="translate(0,2)"/><polygon points="22,2 28,13.5 41,15.5 31.5,24.8 33.8,37.8 22,31.5 10.2,37.8 12.5,24.8 3,15.5 16,13.5" fill="url(#abStar3D)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><polygon points="22,6 25.5,14 18.5,14" fill="rgba(255,255,255,0.65)"/></svg>`,
-    coin: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.7));"><defs><radialGradient id="abCoin3D" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#fefce8"/><stop offset="45%" stop-color="#facc15"/><stop offset="100%" stop-color="#a16207"/></radialGradient></defs><ellipse cx="22" cy="24" rx="17" ry="16" fill="#713f12"/><circle cx="22" cy="21" r="16.5" fill="url(#abCoin3D)" stroke="#fef08a" stroke-width="2.2"/><circle cx="22" cy="21" r="11.5" fill="none" stroke="#854d0e" stroke-width="1.8"/><ellipse cx="16" cy="14" rx="5" ry="2.5" transform="rotate(-25 16 14)" fill="rgba(255,255,255,0.65)"/></svg>`,
-    waterDrop: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.7));"><defs><radialGradient id="abWat3D" cx="35%" cy="35%" r="70%"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="45%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0c4a6e"/></radialGradient></defs><path d="M22 4 C22 4 7 20 7 27.5 A15 15 0 0 0 37 27.5 C37 20 22 4 22 4 Z" fill="url(#abWat3D)" stroke="#e0f2fe" stroke-width="2"/><ellipse cx="16" cy="23" rx="3.2" ry="6" transform="rotate(18 16 23)" fill="rgba(255,255,255,0.58)"/></svg>`,
-    oilDrop: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.7));"><defs><radialGradient id="abOil3D" cx="35%" cy="35%" r="70%"><stop offset="0%" stop-color="#a8a29e"/><stop offset="40%" stop-color="#292524"/><stop offset="100%" stop-color="#09090b"/></radialGradient></defs><path d="M22 4 C22 4 7.5 20 7.5 27.5 A14.5 14.5 0 0 0 36.5 27.5 C36.5 20 22 4 22 4 Z" fill="url(#abOil3D)" stroke="#d6d3d1" stroke-width="2"/><ellipse cx="16.5" cy="23" rx="2.8" ry="5.5" transform="rotate(18 16.5 23)" fill="rgba(255,255,255,0.38)"/></svg>`,
-    warehouse: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.7));"><polygon points="22,4 38,12.5 22,21 6,12.5" fill="#fde68a" stroke="#78350f" stroke-width="1.5"/><polygon points="6,12.5 22,21 22,39 6,30.5" fill="#d97706" stroke="#78350f" stroke-width="1.5"/><polygon points="38,12.5 22,21 22,39 38,30.5" fill="#92400e" stroke="#451a03" stroke-width="1.5"/></svg>`,
-    pop: `<svg viewBox="0 0 30 30"><circle cx="11" cy="10" r="4.5" fill="#fde68a" stroke="#78350f" stroke-width="1.5"/><path d="M3.5 24.5 C3.5 18 18.5 18 18.5 24.5 Z" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.5"/><circle cx="20.5" cy="11.5" r="3.6" fill="#fef08a" stroke="#78350f" stroke-width="1.3"/><path d="M15.5 24.5 C15.5 19.5 26.5 19.5 26.5 24.5 Z" fill="#d97706" stroke="#fef3c7" stroke-width="1.3"/></svg>`,
-    worker: `<svg viewBox="0 0 32 32"><rect x="13.5" y="12" width="5" height="16.5" rx="2.2" transform="rotate(-38 16 20)" fill="#d97706" stroke="#451a03" stroke-width="1.4"/><path d="M6 10.5 L15.5 3.5 L21.5 11.5 L12 18.5 Z" fill="#cbd5e1" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
-    happy: `<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="#22c55e" stroke="#f0fdf4" stroke-width="2"/><circle cx="10.8" cy="12" r="1.7" fill="#14532d"/><circle cx="19.2" cy="12" r="1.7" fill="#14532d"/><path d="M9.8 17.5 Q15 22.5 20.2 17.5" fill="none" stroke="#14532d" stroke-width="2.2" stroke-linecap="round"/></svg>`,
-    calendar: `<svg viewBox="0 0 30 30"><rect x="4" y="6" width="22" height="19" rx="4.5" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/><rect x="4" y="6" width="22" height="6.5" rx="3.5" fill="#d97706"/></svg>`
+    starLevel: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><defs><linearGradient id="abStar3D" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="38%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><polygon points="22,4 28,15.5 41,17.5 31.5,26.8 33.8,39.8 22,33.5 10.2,39.8 12.5,26.8 3,17.5 16,15.5" fill="#075985" transform="translate(0,2.2)"/><polygon points="22,2 28,13.5 41,15.5 31.5,24.8 33.8,37.8 22,31.5 10.2,37.8 12.5,24.8 3,15.5 16,13.5" fill="url(#abStar3D)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><polygon points="22,6 25.5,14 18.5,14" fill="rgba(255,255,255,0.68)"/></svg>`,
+    coin: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><defs><radialGradient id="abCoin3D" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#fefce8"/><stop offset="45%" stop-color="#facc15"/><stop offset="100%" stop-color="#a16207"/></radialGradient></defs><ellipse cx="22" cy="24.5" rx="17" ry="15.5" fill="#713f12"/><circle cx="22" cy="21" r="16.5" fill="url(#abCoin3D)" stroke="#fef08a" stroke-width="2.2"/><circle cx="22" cy="21" r="11.5" fill="none" stroke="#854d0e" stroke-width="1.8"/><ellipse cx="16" cy="14" rx="5" ry="2.5" transform="rotate(-25 16 14)" fill="rgba(255,255,255,0.68)"/></svg>`,
+    waterDrop: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><defs><radialGradient id="abWat3D" cx="35%" cy="35%" r="70%"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="45%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0c4a6e"/></radialGradient></defs><path d="M22 4 C22 4 7 20 7 27.5 A15 15 0 0 0 37 27.5 C37 20 22 4 22 4 Z" fill="url(#abWat3D)" stroke="#e0f2fe" stroke-width="2"/><ellipse cx="16" cy="23" rx="3.2" ry="6" transform="rotate(18 16 23)" fill="rgba(255,255,255,0.62)"/></svg>`,
+    oilDrop: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><defs><radialGradient id="abOil3D" cx="35%" cy="35%" r="70%"><stop offset="0%" stop-color="#a8a29e"/><stop offset="40%" stop-color="#292524"/><stop offset="100%" stop-color="#09090b"/></radialGradient></defs><path d="M22 4 C22 4 7.5 20 7.5 27.5 A14.5 14.5 0 0 0 36.5 27.5 C36.5 20 22 4 22 4 Z" fill="url(#abOil3D)" stroke="#d6d3d1" stroke-width="2"/><ellipse cx="16.5" cy="23" rx="2.8" ry="5.5" transform="rotate(18 16.5 23)" fill="rgba(255,255,255,0.42)"/></svg>`,
+    warehouse: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><polygon points="22,4 38,12.5 22,21 6,12.5" fill="#fde68a" stroke="#78350f" stroke-width="1.5"/><polygon points="6,12.5 22,21 22,39 6,30.5" fill="#d97706" stroke="#78350f" stroke-width="1.5"/><polygon points="38,12.5 22,21 22,39 38,30.5" fill="#92400e" stroke="#451a03" stroke-width="1.5"/></svg>`,
+    pop: `<svg viewBox="0 0 34 34" style="filter:drop-shadow(0 2px 2px rgba(0,0,0,0.7));"><defs><radialGradient id="abPopH" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#fef9c3"/><stop offset="100%" stop-color="#d97706"/></radialGradient></defs><circle cx="12" cy="11" r="5" fill="url(#abPopH)" stroke="#fffbeb" stroke-width="1.4"/><path d="M3.5 28 C3.5 20 20.5 20 20.5 28 Z" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.5"/><circle cx="23" cy="13" r="4" fill="url(#abPopH)" stroke="#fffbeb" stroke-width="1.2"/><path d="M16.5 28 C16.5 21.5 29.5 21.5 29.5 28 Z" fill="#b45309" stroke="#fef3c7" stroke-width="1.3"/></svg>`,
+    worker: `<svg viewBox="0 0 34 34" style="filter:drop-shadow(0 2px 2px rgba(0,0,0,0.7));"><g transform="rotate(-38 17 17)"><rect x="14.5" y="13" width="5" height="17" rx="2.4" fill="#d97706" stroke="#451a03" stroke-width="1.3"/><rect x="7" y="6" width="20" height="8.5" rx="3" fill="#e2e8f0" stroke="#ffffff" stroke-width="1.4"/><line x1="9" y1="8.5" x2="25" y2="8.5" stroke="#94a3b8" stroke-width="1.4"/></g></svg>`,
+    happy: `<svg viewBox="0 0 34 34" style="filter:drop-shadow(0 2px 2px rgba(0,0,0,0.7));"><defs><radialGradient id="abHap3D" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="45%" stop-color="#22c55e"/><stop offset="100%" stop-color="#15803d"/></radialGradient></defs><circle cx="17" cy="17" r="13.5" fill="url(#abHap3D)" stroke="#f0fdf4" stroke-width="2"/><circle cx="12" cy="13.5" r="2" fill="#14532d"/><circle cx="22" cy="13.5" r="2" fill="#14532d"/><path d="M11 20 Q17 26 23 20" fill="none" stroke="#14532d" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+    calendar: `<svg viewBox="0 0 34 34" style="filter:drop-shadow(0 2px 2px rgba(0,0,0,0.7));"><rect x="4" y="7" width="26" height="22" rx="5" fill="#fef3c7" stroke="#78350f" stroke-width="1.8"/><rect x="4" y="7" width="26" height="7.5" rx="4" fill="#d97706"/><circle cx="11" cy="6" r="2" fill="#facc15"/><circle cx="23" cy="6" r="2" fill="#facc15"/><rect x="9" y="18" width="5" height="5" rx="1.2" fill="#b45309"/><rect x="19" y="18" width="5" height="5" rx="1.2" fill="#0ea5e9"/></svg>`,
+    buildHammer: `<svg viewBox="0 0 36 36" style="width:22px;height:22px;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.6));"><g transform="rotate(-36 18 18)"><rect x="15" y="13" width="6" height="20" rx="2.8" fill="#78350f" stroke="#fef3c7" stroke-width="1.2"/><path d="M6 6 H30 C32 6 32 14 29 15 H7 C4 14 4 6 6 6 Z" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/></g></svg>`,
+    drawerSettings: `<svg viewBox="0 0 28 28" width="18" height="18"><circle cx="14" cy="14" r="9.5" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-dasharray="4 2.5"/><circle cx="14" cy="14" r="4" fill="#bae6fd"/></svg>`,
+    drawerWorkforce: `<svg viewBox="0 0 28 28" width="18" height="18"><circle cx="14" cy="9.5" r="4.5" fill="#e9d5ff"/><path d="M5.5 23.5 C5.5 16.5 22.5 16.5 22.5 23.5 Z" fill="#a855f7"/></svg>`,
+    drawerDivan: `<svg viewBox="0 0 28 28" width="18" height="18"><rect x="6" y="4" width="16" height="20" rx="3" fill="#fde047" stroke="#92400e" stroke-width="1.6"/><line x1="9.5" y1="10" x2="18.5" y2="10" stroke="#78350f" stroke-width="2" stroke-linecap="round"/><line x1="9.5" y1="15" x2="18.5" y2="15" stroke="#78350f" stroke-width="2" stroke-linecap="round"/></svg>`,
+    drawerCaravan: `<svg viewBox="0 0 28 28" width="18" height="18"><circle cx="14" cy="14" r="10" fill="#fb923c" stroke="#ffedd5" stroke-width="1.6"/><polygon points="14,7 19,14 14,21 9,14" fill="#fff7ed"/></svg>`,
+    drawerVillages: `<svg viewBox="0 0 28 28" width="18" height="18"><polygon points="14,4 24,13 21,13 21,23 7,23 7,13 4,13" fill="#4ade80" stroke="#f0fdf4" stroke-width="1.5"/></svg>`,
+    drawerReset: `<svg viewBox="0 0 28 28" width="18" height="18"><path d="M21 14 A7 7 0 1 1 18.5 8.5" fill="none" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/><polygon points="21,4 22,10.5 16,9.5" fill="#fca5a5"/></svg>`,
+    crownLogo: `<svg viewBox="0 0 28 28" width="16" height="16"><path d="M4 21 L3 9 L9.5 14 L14 6 L18.5 14 L25 9 L24 21 Z" fill="#facc15" stroke="#fffbeb" stroke-width="1.4" stroke-linejoin="round"/></svg>`
   };
 
   function getZeroStartState() {
@@ -487,8 +567,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       @keyframes abPopInFast { 0% { opacity:0; transform:scale(0.95) translateY(8px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
       @keyframes abDockIn { 0% { opacity:0; transform:translateX(-50%) scale(0.92) translateY(10px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
       @keyframes abPopoverInFast { 0% { opacity:0; transform:translateX(-50%) scale(0.95) translateY(-6px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-      #stage-village .map-ctrl-btn { width:36px !important; height:36px !important; border-radius:12px !important; font-size:15px !important; font-weight:900 !important; background:rgba(14, 14, 18, 0.9) !important; border:1.5px solid rgba(250, 204, 21, 0.72) !important; box-shadow:0 4px 12px rgba(0,0,0,0.55) !important; touch-action:manipulation !important; }
-      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; padding:5px 12px; border-radius:15px; background:linear-gradient(180deg, rgba(28, 30, 40, 0.62), rgba(12, 14, 20, 0.72)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1.5px solid rgba(250, 204, 21, 0.45); box-shadow:0 8px 22px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.28); color:#fff9eb; font-size:10.5px; font-weight:900; white-space:nowrap; z-index:252; }
+      #stage-village .map-ctrl-btn { width:40px !important; height:40px !important; border-radius:13px !important; font-size:17px !important; font-weight:900 !important; color:#fef08a !important; background:linear-gradient(180deg, rgba(46, 40, 34, 0.84), rgba(18, 16, 14, 0.92)) !important; backdrop-filter:blur(10px) !important; -webkit-backdrop-filter:blur(10px) !important; border:2px solid rgba(250, 204, 21, 0.85) !important; box-shadow:0 6px 16px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.36), inset 0 -3px 5px rgba(0,0,0,0.45) !important; touch-action:manipulation !important; transition:transform 0.1s ease !important; }
+      #stage-village .map-ctrl-btn:active { transform:scale(0.92) !important; }
+      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:5px 13px; border-radius:16px; background:linear-gradient(180deg, rgba(38, 34, 52, 0.74), rgba(14, 15, 24, 0.84)); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:2px solid rgba(250, 204, 21, 0.72); box-shadow:0 8px 24px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.35), inset 0 -3px 6px rgba(0,0,0,0.4); color:#fff9eb; font-size:10.8px; font-weight:900; text-shadow:0 1.5px 2px #000; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 5px; border-radius:9px; transition:background 0.15s ease; }
       .ab-stat-chip.clickable { cursor:pointer; }
       .ab-stat-chip.clickable:active { background:rgba(255,255,255,0.14); }
@@ -519,8 +600,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; }
       .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
-      .ab-build-btn { display:flex; align-items:center; gap:8px; padding:10px 15px; border-radius:16px; background:linear-gradient(180deg, rgba(36, 34, 44, 0.76), rgba(14, 15, 20, 0.86)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1.8px solid rgba(250, 204, 21, 0.82); color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 8px 20px rgba(0, 0, 0, 0.6); }
-      .ab-build-ico { width:28px; height:28px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; background:linear-gradient(180deg, #eab308, #a16207); border:1px solid #fef08a; }
+      .ab-build-btn { position:relative; overflow:hidden; display:flex; align-items:center; gap:9px; padding:10px 16px; border-radius:18px; background:linear-gradient(180deg, rgba(56, 44, 26, 0.86), rgba(24, 19, 14, 0.94)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:2px solid #facc15; color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 9px 24px rgba(0, 0, 0, 0.68), inset 0 1.5px 0 rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.45); transition:transform 0.1s ease; }
+      .ab-build-btn:active { transform:scale(0.94); }
+      .ab-build-ico { width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg, #fde047, #b45309); border:1.5px solid #fef9c3; box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5); }
       .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
@@ -531,10 +613,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.1); }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#f1f5f9; line-height:1.65; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.12); padding:7px 9px; border-radius:11px; }
       .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.64); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; animation:abFadeInFast 0.14s ease-out; }
-      .ab-modal-box { width:100%; max-width:460px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:linear-gradient(180deg, rgba(24, 26, 36, 0.82), rgba(12, 13, 20, 0.90)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border:1.6px solid rgba(250, 204, 21, 0.62); border-radius:20px; padding:14px 16px; color:#fdf5e6; box-shadow:0 18px 42px rgba(0,0,0,0.75); animation:abPopInFast 0.16s ease-out; }
-      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:9px; }
-      .ab-modal-title { font-size:14.5px; font-weight:900; color:#ffd97d; margin:0; }
-      .ab-close-x { width:32px; height:32px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff8e7; cursor:pointer; font-size:15px; font-weight:900; }
+      .ab-modal-box { width:100%; max-width:468px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:linear-gradient(180deg, rgba(34, 30, 44, 0.86), rgba(14, 15, 22, 0.93)); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border:2px solid rgba(250, 204, 21, 0.78); border-radius:22px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 48px rgba(0,0,0,0.82), inset 0 1.5px 0 rgba(255,255,255,0.30); animation:abPopInFast 0.16s ease-out; }
+      .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding:8px 11px; border-radius:14px; background:linear-gradient(180deg, rgba(234,179,8,0.22), rgba(161,98,7,0.12)); border:1px solid rgba(250,204,21,0.45); }
+      .ab-modal-title { font-size:14.5px; font-weight:900; color:#fef08a; text-shadow:0 1.5px 3px #000; margin:0; }
+      .ab-close-x { width:32px; height:32px; border-radius:10px; border:1.5px solid rgba(248,113,113,0.75); background:linear-gradient(180deg, #ef4444, #991b1b); color:#fff; cursor:pointer; font-size:14px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.35); }
       .ab-row-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:13px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.13); margin-bottom:7px; font-size:11.8px; }
       .ab-sec-label { font-size:11px; font-weight:800; color:#fde047; margin:6px 2px 6px; }
       .ab-tabs { display:flex; gap:5px; margin-bottom:11px; flex-wrap:wrap; }
@@ -661,11 +743,26 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (type === "fortress") return FORTRESS_SPECS;
     if (type === "caravanserai") return CARAVANSERAI_SPECS;
     if (type === "chapar") return CHAPAR_SPECS;
-    if (["bathhouse","windmill","watermill","pigeon_tower","livestock_pen","stable","hay_barn","granary","bazaar","blacksmith","bakery","zurkhaneh","maktab","chaykhaneh","hosseiniyeh","saqakhaneh","coop","river_bridge"].includes(type)) {
+    if (type === "tileworks") {
       return [
-        { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 300,  reqWood: 50,  reqBrick: 70,  visual: "بنای پایه اصیل ایرانی با مصالح کاه‌گلی و آجری", feature: "فعال‌سازی کارکرد اصلی سازه در آبادی" },
-        { lvl: 2, buildSec: 45, hp: 1600, reqCoins: 950,  reqWood: 120, reqBrick: 180, visual: "تقویت بنا با آجرکاری، کاشی فیروزه‌ای و جزئیات بیشتر", feature: "افزایش ۵۰٪ کارایی و رضایت اهالی" },
-        { lvl: 3, buildSec: 90, hp: 2600, reqCoins: 2400, reqWood: 260, reqBrick: 380, visual: "شکوه نهایی بنا با تزئینات فیروزه‌ای و زرین", feature: "حداکثر بهره‌وری و اعتبار در کل آبادی" }
+        { lvl: 1, buildSec: 22, hp: 950,  reqCoins: 380,  reqWood: 55,  reqBrick: 85,  visual: "کارگاه کاشی‌پزی با کوره پایه و میز لعاب کاشی ساده", feature: "تولید کاشی ساده برای ساخت‌وساز و فروش محلی" },
+        { lvl: 2, buildSec: 50, hp: 1700, reqCoins: 1150, reqWood: 130, reqBrick: 200, visual: "کوره پیشرفته، سردر لاجوردی و میز کاشی‌های فیروزه‌ای", feature: "تولید کاشی باکیفیت و فیروزه‌ای با ارزش فروش دو برابر" },
+        { lvl: 3, buildSec: 95, hp: 2700, reqCoins: 2800, reqWood: 280, reqBrick: 420, visual: "کارگاه کاشی‌سازی شاهی با گنبد فیروزه‌ای و تاج زرین", feature: "حداکثر تولید کاشی ممتاز و سود صادراتی بسیار بالا" }
+      ];
+    }
+    if (type === "souvenir_workshop") {
+      const sv = getProvinceSouvenirName(getPlayerProvince());
+      return [
+        { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 350,  reqWood: 50,  reqBrick: 75,  visual: "کارگاه سنتی قنادی با سایه‌بان و سینی‌های مسی", feature: `تولید سوغات اصیل منطقه شما: ${sv}` },
+        { lvl: 2, buildSec: 45, hp: 1600, reqCoins: 1050, reqWood: 125, reqBrick: 190, visual: "تزئینات آجری، فانوس‌های ورودی و تنوع بیشتر سوغات", feature: `افزایش ۵۰٪ تولید و کیفیت ${sv}` },
+        { lvl: 3, buildSec: 90, hp: 2600, reqCoins: 2500, reqWood: 260, reqBrick: 390, visual: "گنبد طلایی و سردر باشکوه سرای سوغات", feature: `حداکثر سود فروش ${sv} به کاروان‌ها و مسافران` }
+      ];
+    }
+    if (["bathhouse","windmill","watermill","pigeon_tower","livestock_pen","stable","hay_barn","granary","bazaar","blacksmith","bakery","zurkhaneh","maktab","chaykhaneh","hosseiniyeh","saqakhaneh","coop","woodcutter","fishery","brickworks","stone_quarry","weaving_workshop","silk_farm","silk_reeling","dyehouse","rosewater_workshop","carpet_workshop","handicrafts_workshop","coppersmith","pottery"].includes(type)) {
+      return [
+        { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 320,  reqWood: 55,  reqBrick: 75,  visual: "بنای اصیل یکپارچه با معماری سنتی کاه‌گلی و آجری", feature: "فعال‌سازی تولید و خدمات اصلی سازه (نیازمند راه و آب)" },
+        { lvl: 2, buildSec: 45, hp: 1650, reqCoins: 980,  reqWood: 130, reqBrick: 190, visual: "ارتقای دیوارها به آجر پخته، افزودن کاشی فیروزه‌ای، فانوس و جزئیات بیشتر", feature: "افزایش ۵۰٪ سرعت تولید، ظرفیت و رضایت اهالی" },
+        { lvl: 3, buildSec: 90, hp: 2700, reqCoins: 2450, reqWood: 270, reqBrick: 400, visual: "شکوه نهایی با گنبد فیروزه‌ای، تزئینات زرین و پرچم افتخار", feature: "حداکثر بهره‌وری، بالاترین کیفیت محصول و اعتبار آبادی" }
       ];
     }
     return HOUSE_LEVEL_SPECS;
@@ -1084,6 +1181,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const wf = window.ABADINO_WORKFORCE, hired = wf.getHiredForBuilding(fresh.id), maxS = wf.getMaxSlotsForBuilding(fresh);
       extraRows += `<div class="ab-row-item"><span>👷 نیروی کار</span><strong>${toFa(hired.length)} / ${toFa(maxS)} نفر</strong></div>`;
     }
+    if (fresh.type === "souvenir_workshop") {
+      extraRows += `<div class="ab-row-item"><span>🎁 سوغات اختصاصی منطقه</span><strong style="color:#fde047;">${getProvinceSouvenirName(getPlayerProvince())}</strong></div>`;
+    }
 
     const box = openModal(`${icon} ${fresh.name} — سطح ${toFa(lvl)} از ${toFa(maxLvl)}`, `
       <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
@@ -1100,7 +1200,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       <div style="margin-top:9px;">
         ${extraRows}
         ${!["qanat_mother_well", "qanat_outlet"].includes(fresh.type) ? `<div class="ab-row-item"><span>🛣️ اتصال به راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ نیاز به راه"}</strong></div>` : ""}
-        ${["house", "noble_house", "mosque", "darol_hokomeh", "farm"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ تأمین‌شده" : "⚠️ نیاز به آب"}</strong></div>` : ""}
+        ${!["qanat_mother_well", "qanat_outlet", "water_well", "ab_anbar", "central_plaza", "small_plaza"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب (الزامی)</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ فعال و متصل" : "⚠️ قطع (غیرفعال)"}</strong></div>` : ""}
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;">
         ${lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`}
@@ -1229,7 +1329,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  function openBuildModal(cat = "public") {
+  function openBuildModal(cat = null) {
+    if (cat) {
+      lastBuildCat = cat;
+      try { localStorage.setItem("abadino_last_build_cat_v1", cat); } catch (e) {}
+    } else {
+      cat = lastBuildCat || "public";
+    }
     hideBuildingActionBar();
     const st = getSafeEconomyState();
     const blds = st.buildings || [];
@@ -1250,6 +1356,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <button class="ab-tab-btn ${cat === "farming" ? "active" : ""}" data-c="farming">کشاورزی و آذوقه</button>
         <button class="ab-tab-btn ${cat === "residential" ? "active" : ""}" data-c="residential">مسکونی</button>
         <button class="ab-tab-btn ${cat === "management" ? "active" : ""}" data-c="management">مدیریتی و بازار</button>
+        <button class="ab-tab-btn ${cat === "workshops" ? "active" : ""}" data-c="workshops">کارگاه‌ها و صنایع</button>
         <button class="ab-tab-btn ${cat === "culture" ? "active" : ""}" data-c="culture">فرهنگی و خدماتی</button>
         <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
       </div>
@@ -1280,22 +1387,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <div class="ab-bld-card" id="ab-build-road-s">
             ${thumbOf("road_small", "🛣️")}
             <div class="ab-bld-name">راه خاکی کوچه</div>
-            <div style="font-size:10px;color:#cbd5e1;">زمین اصلی و کوهپایه</div>
+            <div style="font-size:10px;color:#cbd5e1;">زمین، کوهپایه و پل چوبی روی رود</div>
           </div>
           <div class="ab-bld-card" id="ab-build-road-b">
             ${thumbOf("road_big", "🛤️")}
             <div class="ab-bld-name">جاده کاروان‌رو</div>
-            <div style="font-size:10px;color:#cbd5e1;">اتصال به رودخانه و قنات</div>
+            <div style="font-size:10px;color:#cbd5e1;">تبدیل خودکار به پل چوبی روی آب</div>
           </div>
           <div class="ab-bld-card" id="ab-build-channel">
             ${thumbOf("water_channel", "💧")}
             <div class="ab-bld-name">جوی آب جاری</div>
             <div style="font-size:10px;color:#7dd3fc;">نیازمند اتصال به رود یا قنات</div>
-          </div>
-          <div class="ab-bld-card" id="ab-build-bridge">
-            ${thumbOf("river_bridge", "🌉")}
-            <div class="ab-bld-name">پل روی رودخانه</div>
-            <div style="font-size:10px;color:#7dd3fc;">اتصال دو سوی رودخانه</div>
           </div>
           <div class="ab-bld-card danger-card" id="ab-build-road-del">
             <div class="ab-bld-thumb" style="color:#fca5a5;">🗑️</div>
@@ -1333,12 +1435,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "water_channel", name: "جوی آب جاری", tilesW: 1, tilesD: 1 });
         showPlacementBar("جوی آب جاری", false, 0, false, false, true);
-      });
-      body.querySelector("#ab-build-bridge").addEventListener("click", () => {
-        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
-        closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "river_bridge", name: "پل روی رودخانه", tilesW: 4, tilesD: 66, level: 1 });
-        showPlacementBar("پل روی رودخانه", false, 35);
       });
       body.querySelector("#ab-build-road-del").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1551,7 +1647,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           return;
         }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "noble_house", name: "عمارت اعیانی", tilesW: 5, tilesD: 3 });
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "noble_house", name: "عمارت اعیانی", tilesW: 4, tilesD: 4 });
         showPlacementBar("عمارت اعیانی", false, NOBLE_HOUSE_SPECS[0].buildSec);
       });
 
@@ -1637,6 +1733,41 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ["#ab-build-blacksmith", "blacksmith", "آهنگری", 3, 3],
         ["#ab-build-bakery", "bakery", "نانوایی عمومی", 3, 3]
       ].forEach(([id, type, name, w, d]) => {
+        body.querySelector(id)?.addEventListener("click", () => {
+          if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+          closeModal();
+          window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
+          showPlacementBar(name, false, 20);
+        });
+      });
+
+    } else if (cat === "workshops") {
+      const svName = getProvinceSouvenirName(getPlayerProvince());
+      const wsItems = [
+        ["#ab-ws-woodcutter", "woodcutter", "کلبه هیزم‌شکن", 3, 3, "🪓", "فقط در جنگل (جنوب رودخانه)"],
+        ["#ab-ws-fishery", "fishery", "کلبه صیادی", 3, 3, "🎣", "فقط روی ساحل کنار رودخانه"],
+        ["#ab-ws-brickworks", "brickworks", "خشت‌مالی", 3, 3, "🧱", "تولید خشت خام و آجر پخته"],
+        ["#ab-ws-quarry", "stone_quarry", "معدن سنگ", 4, 4, "⛏️", "فقط اولین ردیف چسبیده به کوه"],
+        ["#ab-ws-tileworks", "tileworks", "کاشی‌پزی", 3, 3, "💠", "کاشی ساده و فیروزه‌ای ممتاز"],
+        ["#ab-ws-weaving", "weaving_workshop", "کارگاه بافندگی", 3, 3, "🧵", "تولید پارچه و پوشاک سنتی"],
+        ["#ab-ws-silkfarm", "silk_farm", "تولید ابریشم", 3, 3, "🐛", "پرورش کرم ابریشم و پیله"],
+        ["#ab-ws-silkreel", "silk_reeling", "ابریشم‌کشی", 3, 3, "🕸️", "تبدیل پیله به نخ ابریشم خام"],
+        ["#ab-ws-dyehouse", "dyehouse", "رنگرزخانه", 3, 3, "🎨", "رنگرزی طبیعی نخ و پارچه"],
+        ["#ab-ws-rosewater", "rosewater_workshop", "گلاب‌گیری", 3, 3, "🌹", "تقطیر گلاب ناب با دیگ مسی"],
+        ["#ab-ws-carpet", "carpet_workshop", "قالی‌بافی", 4, 3, "🧶", "بافت قالی دستباف صادراتی"],
+        ["#ab-ws-handicrafts", "handicrafts_workshop", "صنایع دستی", 3, 3, "🏺", "میناکاری، خاتم و قلم‌زنی"],
+        ["#ab-ws-souvenir", "souvenir_workshop", "کارگاه سوغات", 3, 3, "🎁", `سوغات منطقه: ${svName}`],
+        ["#ab-ws-copper", "coppersmith", "مسگری", 3, 3, "⚱️", "ساخت ظروف مسی بادوام"],
+        ["#ab-ws-pottery", "pottery", "سفالگری", 3, 3, "🫖", "ساخت کوزه و ظروف سفالی"]
+      ];
+      body.innerHTML = `<div class="ab-bld-grid">${wsItems.map(([id, type, name, w, d, em, sub]) => `
+        <div class="ab-bld-card" id="${id.slice(1)}">
+          ${thumbOf(type, em)}
+          <div class="ab-bld-name">${name}</div>
+          <div style="font-size:9.8px;color:#cbd5e1;">${sub}</div>
+        </div>
+      `).join("")}</div>`;
+      wsItems.forEach(([id, type, name, w, d]) => {
         body.querySelector(id)?.addEventListener("click", () => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
@@ -1873,18 +2004,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </div>
       <div class="ab-drawer-corner ab-ptr" id="ab-drawer-corner">
         <div class="ab-drawer-panel">
-          <div class="ab-drawer-header"><span>🏛️ دیوان و فرماندهی</span><span class="ab-drawer-badge">آبادینو</span></div>
-          <button class="ab-drawer-item" data-act="settings" style="--neon-col:#38bdf8;"><span class="ab-di-ico">⚙️</span><span class="ab-di-txt"><span class="ab-di-title">تنظیمات و منو</span><span class="ab-di-sub">ذخیره ابری، آموزش، گزارش و خروج</span></span></button>
-          <button class="ab-drawer-item" data-act="workforce" style="--neon-col:#a855f7;"><span class="ab-di-ico">👷</span><span class="ab-di-txt"><span class="ab-di-title">استخدام و نیروی کار</span><span class="ab-di-sub">درخواست کدخدا، متقاضیان و کارگران</span></span></button>
-          <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">📜</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه، محله‌ها و فرمان‌ها</span></span></button>
-          <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">🐫</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">کاروان‌ها و تجارت محصولات</span></span></button>
-          <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">🏘️</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها</span></span></button>
-          <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">🔄</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی</span></span></button>
+          <div class="ab-drawer-header"><span style="display:flex;align-items:center;gap:5px;">${SVG_ICONS.crownLogo} دیوان و فرماندهی</span><span class="ab-drawer-badge">آبادینو</span></div>
+          <button class="ab-drawer-item" data-act="settings" style="--neon-col:#38bdf8;"><span class="ab-di-ico">${SVG_ICONS.drawerSettings}</span><span class="ab-di-txt"><span class="ab-di-title">تنظیمات و منو</span><span class="ab-di-sub">ذخیره ابری، آموزش، گزارش و خروج</span></span></button>
+          <button class="ab-drawer-item" data-act="workforce" style="--neon-col:#a855f7;"><span class="ab-di-ico">${SVG_ICONS.drawerWorkforce}</span><span class="ab-di-txt"><span class="ab-di-title">استخدام و نیروی کار</span><span class="ab-di-sub">درخواست کدخدا، متقاضیان و کارگران</span></span></button>
+          <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">${SVG_ICONS.drawerDivan}</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه، محله‌ها و فرمان‌ها</span></span></button>
+          <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">${SVG_ICONS.drawerCaravan}</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">کاروان‌ها و تجارت محصولات</span></span></button>
+          <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">${SVG_ICONS.drawerVillages}</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها</span></span></button>
+          <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">${SVG_ICONS.drawerReset}</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی</span></span></button>
         </div>
         <button class="ab-drawer-knob" id="ab-drawer-knob"><span class="ab-knob-dot"></span><span id="ab-drawer-arrow">▼</span></button>
       </div>
       <div class="ab-build-dock ab-ptr" id="ab-build-dock">
-        <button class="ab-build-btn" id="ab-btn-build"><span class="ab-build-ico">🏛️</span><span class="ab-build-txt"><span class="ab-build-title">ساخت‌وساز</span><span class="ab-build-sub">فهرست سازه‌ها</span></span></button>
+        <button class="ab-build-btn" id="ab-btn-build"><span class="ab-build-ico">${SVG_ICONS.buildHammer}</span><span class="ab-build-txt"><span class="ab-build-title">ساخت‌وساز</span><span class="ab-build-sub">فهرست سازه‌ها</span></span></button>
       </div>
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
       <div class="ab-modal-bg ab-ptr ab-hidden" id="ab-modal-bg"><div class="ab-modal-box" id="ab-modal-box"></div></div>
@@ -1899,7 +2030,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-chip-pop").addEventListener("click", () => openStatPopover("pop"));
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
-    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal("public"));
+    hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal());
+    try {
+      const zi = document.getElementById("btn-village-zoom-in"), zo = document.getElementById("btn-village-zoom-out"), zc = document.getElementById("btn-village-center");
+      if (zi) zi.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5 V19 M5 12 H19" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/></svg>`;
+      if (zo) zo.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12 H19" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/></svg>`;
+      if (zc) zc.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5" fill="none" stroke="#38bdf8" stroke-width="2.2"/><circle cx="12" cy="12" r="2" fill="#facc15"/><path d="M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    } catch (e) {}
     hudRoot.querySelectorAll(".ab-clash-bar").forEach(bar => bar.addEventListener("click", () => openResourceModal(bar.dataset.res)));
     hudRoot.querySelector("#ab-drawer-knob").addEventListener("click", () => { closePopover(); isDrawerOpen = !isDrawerOpen; syncDrawer(); });
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => btn.addEventListener("click", () => {
