@@ -1,6 +1,7 @@
 /* =========================================================
    آبادینو | کاروان‌ها، اسب‌ها، شترها + رفت‌وآمد هوشمند و زندگی روزمره مردم در کوچه‌ها (village-citizens.js)
    - حفظ کامل کاروان‌ها، ارابه‌ها، اسب‌سوارها و عابران جاده اصلی با دور زدن میدان مرکزی
+   - افزودن getCaravanPositions() برای پخش صوت فضایی هنگام نزدیک شدن دوربین به کاروان‌های در حال حرکت
    - افزودن سیستم هوشمند تردد اهالی داخل کوچه‌ها، میدان مرکزی، مزارع و سازه‌ها (بدون عبور از ساختمان‌ها)
    - تنوع رفتار (قدم زدن، کار در مزرعه، گفت‌وگو در میدان، حرکت دونفره) + زمان‌بندی شبانه‌روز
    ========================================================= */
@@ -30,7 +31,6 @@ window.ABADINO_CITIZENS = (() => {
   let cachedHasPlaza = false;
   let plazaCheckTimer = 0;
 
-  // گراف ناوبری کوچه‌ها و نقاط هدف
   let navNodes = [];
   let navAdjacency = [];
   let poiBuckets = { home: [], farm: [], work: [], plaza: [], market: [], mosque: [], civic: [], alley: [] };
@@ -96,6 +96,17 @@ window.ABADINO_CITIZENS = (() => {
     };
     const zNow = getZAt(x), zNext = getZAt(x + dir * 10);
     return { z: zNow, yaw: Math.atan2(dir * 10, zNext - zNow) };
+  }
+
+  function getCaravanPositions() {
+    const out = [];
+    for (let i = 0; i < caravans.length; i++) {
+      const cv = caravans[i];
+      if (!cv) continue;
+      const tr = getSmartRoadTransform(cv.x, cv.laneZ, cv.dir);
+      out.push({ x: cv.x, z: tr.z, dir: cv.dir });
+    }
+    return out;
   }
 
   function lpMat(THREE, colorHex, opts = {}) {
@@ -553,9 +564,6 @@ window.ABADINO_CITIZENS = (() => {
     }
   }
 
-  /* =========================================================
-     بخش ۲: سیستم هوشمند رفت‌وآمد و زندگی روزمره اهالی در کوچه‌ها و مزارع
-     ========================================================= */
   function boxesTouchCoords(ax, az, ahw, ahd, bx, bz, bhw, bhd, tol = 16) {
     return Math.abs(ax - bx) <= (ahw + bhw + tol) && Math.abs(az - bz) <= (ahd + bhd + tol);
   }
@@ -687,11 +695,11 @@ window.ABADINO_CITIZENS = (() => {
 
       if (b.type === "house" || b.type === "noble_house") poiBuckets.home.push(bestNode);
       else if (b.type === "farm") poiBuckets.farm.push(bestNode);
-      else if (b.type === "threshing_floor" || b.type === "qanat_mother_well") poiBuckets.work.push(bestNode);
-      else if (b.type === "warehouse" || b.type === "ab_anbar" || b.type === "water_well" || b.type === "windcatcher") poiBuckets.market.push(bestNode);
+      else if (b.type === "threshing_floor" || b.type === "qanat_mother_well" || b.type === "builders_hall") poiBuckets.work.push(bestNode);
+      else if (b.type === "warehouse" || b.type === "ab_anbar" || b.type === "water_well" || b.type === "windcatcher" || b.type === "caravanserai" || b.type === "chapar") poiBuckets.market.push(bestNode);
       else if (b.type === "small_plaza") poiBuckets.plaza.push(bestNode);
       else if (b.type === "mosque") poiBuckets.mosque.push(bestNode);
-      else if (b.type === "darol_hokomeh") poiBuckets.civic.push(bestNode);
+      else if (b.type === "darol_hokomeh" || b.type === "darugheh" || b.type === "fortress") poiBuckets.civic.push(bestNode);
     }
   }
 
@@ -1079,7 +1087,10 @@ window.ABADINO_CITIZENS = (() => {
   }
 
   return {
-    buildAll, update, refreshNetwork,
+    buildAll,
+    update,
+    refreshNetwork,
+    getCaravanPositions,
     builders: { createDetailedHuman, createDetailedHorseWithRider, createDetailedCamel, createWorkerWithCart }
   };
 })();
