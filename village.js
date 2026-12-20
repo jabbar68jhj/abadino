@@ -28,7 +28,7 @@ window.ABADINO_VILLAGE = (() => {
     small_plaza: [8, 8],
     darol_hokomeh: [20, 20],
     mosque: [20, 20],
-    noble_house: [5, 3],
+    noble_house: [4, 4],
     house: [3, 3],
     ab_anbar: [3, 3],
     warehouse: [3, 3],
@@ -66,7 +66,21 @@ window.ABADINO_VILLAGE = (() => {
     hosseiniyeh: [5, 5],
     saqakhaneh: [1, 1],
     coop: [2, 3],
-    river_bridge: [4, 66]
+    woodcutter: [3, 3],
+    fishery: [3, 3],
+    brickworks: [3, 3],
+    stone_quarry: [4, 4],
+    tileworks: [3, 3],
+    weaving_workshop: [3, 3],
+    silk_farm: [3, 3],
+    silk_reeling: [3, 3],
+    dyehouse: [3, 3],
+    rosewater_workshop: [3, 3],
+    carpet_workshop: [4, 3],
+    handicrafts_workshop: [3, 3],
+    souvenir_workshop: [3, 3],
+    coppersmith: [3, 3],
+    pottery: [3, 3]
   };
 
   function getDefaultTiles(type) { return DEFAULT_TILE_SIZES[type] || [1, 1]; }
@@ -142,6 +156,12 @@ window.ABADINO_VILLAGE = (() => {
     return { northZ: rz - (rw * 1.6 + 60), southZ: rz + (rw + 60) };
   }
 
+  function isRoadOverRiver(x, z, tilesD = 1) {
+    const banks = getRiverBanksSafe(x);
+    const hd = ((tilesD || 1) * GRID_SIZE) * 0.5;
+    return (z + hd) > (banks.northZ + 8) && (z - hd) < (banks.southZ - 8);
+  }
+
   function getCachedSettings() {
     const now = performance.now();
     if (cachedSettingsObj !== null && (now - lastSettingsReadMs) < 1200) return cachedSettingsObj;
@@ -173,6 +193,10 @@ window.ABADINO_VILLAGE = (() => {
     if (!mesh || !THREE_LIB) return;
     const oldSkirt = mesh.getObjectByName("slopeFoundationSkirt");
     if (oldSkirt) { mesh.remove(oldSkirt); eng()?.disposeObject3D?.(oldSkirt); }
+    if (mesh.userData && mesh.userData.isWaterBridge) {
+      mesh.position.set(x, 0.15, z);
+      return;
+    }
     const info = getPlacementTerrainInfo(x, z, tilesW, tilesD);
     const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
     const isOnSlope = info.drop > 0.45 || z <= foothillStart + 250;
@@ -339,13 +363,17 @@ window.ABADINO_VILLAGE = (() => {
       return touchesChannel;
     }
 
-    if (forType === "river_bridge") {
-      if (x < unlockedMinX + 600 || x > unlockedMaxX - 600) return false;
-      const rz = riverCenterZSafe(x);
-      if (Math.abs(z - rz) > 220) return false;
+    if (forType === "stone_quarry") {
+      // معدن سنگ فقط در اولین ردیف چسبیده به کوه (یک ردیف به عمق خود سازه بعد از مرز کوه)
+      const hw = (tilesW * GRID_SIZE) * 0.5, hd = (tilesD * GRID_SIZE) * 0.5;
+      if (x < unlockedMinX + 500 || x > unlockedMaxX - 500) return false;
+      const rowTop = foothillMaxZ;
+      const rowBottom = foothillMaxZ + (tilesD * GRID_SIZE) + 24;
+      if ((z - hd) < rowTop - 28 || (z + hd) > rowBottom + 28) return false;
       for (const b of list) {
         if (ignoreId && b.id === ignoreId) continue;
-        if (b.type === "river_bridge" && Math.abs(x - b.x) < GRID_SIZE * 5) return false;
+        const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
+        if (Math.abs(x - b.x) < (hw + bw - 1.5) && Math.abs(z - b.z) < (hd + bd - 1.5)) return false;
       }
       return true;
     }
@@ -370,7 +398,20 @@ window.ABADINO_VILLAGE = (() => {
     if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < foothillMaxZ || z > PAN_MAX_Z - 400) return false;
 
     const banks = getRiverBanksSafe(x);
-    if (isRoad || forType === "farm") {
+
+    if (forType === "woodcutter") {
+      // هیزم‌شکن فقط در جنگل (سمت جنوب رودخانه)
+      if ((z - halfD) < (banks.southZ + 36)) return false;
+    } else if (forType === "fishery") {
+      // کلبه صیادی فقط روی خشکی ساحل چسبیده به رودخانه (نه داخل آب)
+      const inWater = (z + halfD) > (banks.northZ + 14) && (z - halfD) < (banks.southZ - 14);
+      if (inWater) return false;
+      const nearNorthBank = Math.abs((z + halfD) - banks.northZ) <= 150;
+      const nearSouthBank = Math.abs((z - halfD) - banks.southZ) <= 150;
+      if (!nearNorthBank && !nearSouthBank) return false;
+    } else if (isRoadType(forType)) {
+      // راه‌ها روی آب رودخانه هم مجازند و به‌صورت خودکار به پل چوبی مسطح تبدیل می‌شوند
+    } else if (forType === "farm" || forType === "farm_road") {
       if ((z + halfD) > (banks.northZ + 22) && (z - halfD) < (banks.southZ - 22)) return false;
     } else {
       if ((z + halfD) > (banks.northZ - 30) && (z - halfD) < (banks.southZ + 30)) return false;
@@ -479,6 +520,10 @@ window.ABADINO_VILLAGE = (() => {
     if (type === "road_delete") return createCursorBoxMesh(0xef4444, 3.0);
     if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8, 8.5);
     if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e, 4.5);
+    if (isRoadType(type) && typeof posX === "number" && typeof posZ === "number" && isRoadOverRiver(posX, posZ, tilesD)) {
+      const br = ext2()?.createWoodenBridgeSegmentMesh?.(THREE_LIB, tilesW || 1, tilesD || 1, isPreview);
+      if (br) return br;
+    }
     if (["builders_hall", "darugheh", "fortress", "caravanserai", "chapar", "noble_house"].includes(type)) {
       const m = ext()?.createBuildingMesh?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData);
       if (m) return m;
@@ -575,7 +620,7 @@ window.ABADINO_VILLAGE = (() => {
     if (isWorking && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
       mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet", "river_bridge"].includes(b.type) && eng()?.createWarningSprites) {
+    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
       const needsRoad = !isBuildingConnectedToRoad(b.id);
       const needsWater = !hasBuildingWaterAccess(b.id);
       if (needsRoad || needsWater) {
@@ -687,6 +732,10 @@ window.ABADINO_VILLAGE = (() => {
           const workerSpeed = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(b.id) : 1.0;
           b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * waterFactor * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed);
           needsSave = true;
+          const liveMesh = placedMeshes.find(m => m.userData && m.userData.buildingId === b.id);
+          if (liveMesh && liveMesh.userData.cropGrowGroup) {
+            liveMesh.userData.targetGrowScale = 0.16 + Math.min(1, b.cropProgress) * 0.84;
+          }
           const nextStage = fm.getFarmVisualStageIndex(b);
           if (nextStage !== b.visualStage) { b.visualStage = nextStage; needsVisualRebuild = true; }
         } else if (curProg >= 1 && b.farmState !== "harvesting" && b.farmState !== "sheaves") {
@@ -859,7 +908,17 @@ window.ABADINO_VILLAGE = (() => {
     if (!placementState || !placementState.mesh) return;
     const type = placementState.def.type;
     const snappedX = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
-    const snappedZ = type === "river_bridge" ? riverCenterZSafe(snappedX) : (placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD));
+    const snappedZ = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
+    if (isRoadType(type) && scene) {
+      const wantBridge = isRoadOverRiver(snappedX, snappedZ, placementState.tilesD);
+      const isCurBridge = Boolean(placementState.mesh.userData && placementState.mesh.userData.isWaterBridge);
+      if (wantBridge !== isCurBridge) {
+        scene.remove(placementState.mesh);
+        eng()?.disposeObject3D?.(placementState.mesh);
+        const swapped = createMesh(type, 1, true, placementState.tilesW, placementState.tilesD, false, snappedX, snappedZ, false);
+        if (swapped) { placementState.mesh = swapped; scene.add(swapped); }
+      }
+    }
     const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null, type);
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     applyTerrainElevationAndSkirt(placementState.mesh, snappedX, snappedZ, placementState.tilesW, placementState.tilesD, true);
@@ -1029,10 +1088,14 @@ window.ABADINO_VILLAGE = (() => {
     if (!placementState.valid) {
       const t = def.type;
       if (t === "water_channel" && eng()?.canPlaceWaterChannelAt) return { ok: false, reason: eng().canPlaceWaterChannelAt(x, z).reason };
-      const msg = t === "farm_road" ? "راه مزرعه فقط در کنار مزارع، خرمنگاه یا ادامه راه مزرعه قابل ساخت است"
+      const msg = t === "woodcutter" ? "کلبه هیزم‌شکن فقط در جنگل (سمت جنوب رودخانه) قابل ساخت است"
+        : (t === "fishery" ? "کلبه صیادی فقط روی خشکی ساحل چسبیده به رودخانه قابل ساخت است"
+        : (t === "stone_quarry" ? "معدن سنگ فقط در اولین ردیف چسبیده به کوه (بالای کوهپایه) قابل ساخت است"
+        : (t === "watermill" ? "آسیاب آبی فقط کنار رودخانه، مظهر قنات یا جوی آب قابل ساخت است"
+        : (t === "farm_road" ? "راه مزرعه فقط در کنار مزارع، خرمنگاه یا ادامه راه مزرعه قابل ساخت است"
         : (t === "qanat_mother_well" ? "مادرچاه را فقط می‌توان در کوهپایه قهوه‌ای (دقیقاً بعد از مرز زمین) ساخت"
         : (t === "qanat_channel" ? "رشته قنات فقط داخل کوهپایه قهوه‌ای و متصل به مادرچاه یا ادامه قنات ساخته می‌شود"
-        : (t === "qanat_outlet" ? "مظهر قنات باید حتماً متصل به رشته قنات باشد" : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید")));
+        : (t === "qanat_outlet" ? "مظهر قنات باید حتماً متصل به رشته قنات باشد" : "این نقطه قابل ساخت نیست؛ جای دیگری انتخاب کنید")))))));
       return { ok: false, reason: msg };
     }
 
@@ -1228,7 +1291,7 @@ window.ABADINO_VILLAGE = (() => {
     const zoomInBtn = document.getElementById("btn-village-zoom-in"); if (!zoomInBtn || !zoomInBtn.parentElement) return;
     const compassBtn = document.createElement("button"); compassBtn.id = "village-north-compass"; compassBtn.className = "map-ctrl-btn"; compassBtn.title = "بازگشت به شمال";
     compassBtn.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;line-height:1;";
-    compassBtn.innerHTML = '<svg id="village-compass-arrow" width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 20,20 12,15 4,20" fill="#f5b942"/></svg><span style="font-family:Vazirmatn,sans-serif;font-size:9px;font-weight:800;color:#fff6c4;">شمال</span>';
+    compassBtn.innerHTML = '<svg id="village-compass-arrow" width="14" height="14" viewBox="0 0 24 24" style="filter:drop-shadow(0 1px 2px #000)"><polygon points="12,1 19,12 12,9 5,12" fill="#ef4444"/><polygon points="12,23 19,12 12,15 5,12" fill="#e2e8f0"/><circle cx="12" cy="12" r="2.2" fill="#facc15"/></svg><span style="font-family:Vazirmatn,sans-serif;font-size:8.5px;font-weight:900;color:#fef08a;text-shadow:0 1px 2px #000;">شمال</span>';
     compassBtn.addEventListener("click", () => { targetCamYaw = 0; });
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
     cachedCompassArrowEl = document.getElementById("village-compass-arrow");
@@ -1329,7 +1392,7 @@ window.ABADINO_VILLAGE = (() => {
   let lastTime = performance.now();
   function animate(now) {
     if (isPageHidden || (isModalPaused && !cloudActive)) { animId = null; return; }
-    const dt = Math.min(0.035, Math.max(0.001, (now - lastTime) * 0.001));
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now; const nowSec = now * 0.001, nowMs = Date.now(); frameCounter++;
     if (renderer && scene && camera) {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
@@ -1362,11 +1425,11 @@ window.ABADINO_VILLAGE = (() => {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
         window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings, caravans: getMovingCaravanPositions() });
       }
-      if (window.ABADINO_WILDLIFE && (!isMobileDevice || frameCounter % 2 === 0)) {
-        try { window.ABADINO_WILDLIFE.update(dt * (isMobileDevice ? 2 : 1), nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
+      if (window.ABADINO_WILDLIFE) {
+        try { window.ABADINO_WILDLIFE.update(dt, nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
       }
-      if (window.ABADINO_CITIZENS && (!isMobileDevice || frameCounter % 2 === 1)) {
-        try { window.ABADINO_CITIZENS.update(dt * (isMobileDevice ? 2 : 1), nowSec, { camDist, targetX, targetZ }); } catch (e) {}
+      if (window.ABADINO_CITIZENS) {
+        try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {}
       }
       renderer.render(scene, camera);
       saveSessionState(false);
