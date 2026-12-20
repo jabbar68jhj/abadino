@@ -94,8 +94,8 @@ window.ABADINO_VILLAGE = (() => {
     yakhchal: [5, 5],
     small_mosque: [5, 5],
     darolshafa: [5, 5],
-    pharmacy: [3, 3],
-    library: [4, 4],
+    pharmacy: [4, 3],
+    library: [5, 3],
     observatory: [4, 4],
     dokan: [2, 2],
     timcheh: [5, 5],
@@ -106,7 +106,7 @@ window.ABADINO_VILLAGE = (() => {
     tax_office: [3, 3],
     post_office: [3, 3],
     gov_guesthouse: [5, 4],
-    cemetery: [4, 4],
+    cemetery: [14, 14],
     ghassalkhaneh: [3, 3],
     felt_workshop: [3, 3],
     woodturning: [3, 3],
@@ -121,7 +121,7 @@ window.ABADINO_VILLAGE = (() => {
     persian_garden: [6, 6],
     pleasure_garden: [5, 5],
     wrestling_arena: [5, 5],
-    horse_racing: [8, 6],
+    horse_racing: [10, 6],
     naqqalkhaneh: [4, 4]
   };
 
@@ -442,7 +442,8 @@ window.ABADINO_VILLAGE = (() => {
 
     const isRoad = isRoadType(forType) || forType === "farm_road";
     const halfW = (tilesW * GRID_SIZE) * 0.5, halfD = (tilesD * GRID_SIZE) * 0.5;
-    if (x < unlockedMinX + 400 || x > unlockedMaxX - 400 || z < foothillMaxZ || z > PAN_MAX_Z - 400) return false;
+    const edgePadX = (forType === "city_gate" || forType === "city_wall") ? 120 : 400;
+    if (x < unlockedMinX + edgePadX || x > unlockedMaxX - edgePadX || z < foothillMaxZ || z > PAN_MAX_Z - 400) return false;
 
     const banks = getRiverBanksSafe(x);
 
@@ -528,8 +529,9 @@ window.ABADINO_VILLAGE = (() => {
     const t = getTerrain(), cx = t ? t.VALLEY_CENTER_X : 0, cz = t ? t.VALLEY_CENTER_Z : 0, maxDist = getDynamicMaxCamDist();
     const outRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(1, maxDist - 1200)));
     if (outRatio >= 0.96) { desiredTargetX = cx; desiredTargetZ = cz; panVelX = 0; panVelZ = 0; return; }
+    const freeRatioX = outRatio < 0.72 ? 1.0 : Math.min(1, Math.pow(1 - outRatio, 0.45) * 1.35);
     const freeRatio = Math.min(1, Math.pow(1 - outRatio, 0.55) * 1.15);
-    desiredTargetX = Math.max(cx - Math.max(0, (cx - unlockedMinX) * 0.96 * freeRatio), Math.min(cx + Math.max(0, (unlockedMaxX - cx) * 0.96 * freeRatio), desiredTargetX));
+    desiredTargetX = Math.max(cx - Math.max(0, (cx - unlockedMinX) * 0.998 * freeRatioX), Math.min(cx + Math.max(0, (unlockedMaxX - cx) * 0.998 * freeRatioX), desiredTargetX));
     desiredTargetZ = Math.max(cz - Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio), Math.min(cz + Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio), desiredTargetZ));
   }
 
@@ -1518,6 +1520,13 @@ window.ABADINO_VILLAGE = (() => {
       try { ext2()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
       try { ext3()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
       try { updateFarmingAndThreshing(dt); } catch (e) {}
+      if (frameCounter % 15 === 0) {
+        const showLodDetail = camDist < 7200;
+        for (let i = 0; i < nonRoadMeshes.length; i++) {
+          const dGrp = nonRoadMeshes[i]?.getObjectByName?.("lodDetail");
+          if (dGrp) dGrp.visible = showLodDetail;
+        }
+      }
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings(), hr = new Date().getHours();
         eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
