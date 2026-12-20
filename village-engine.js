@@ -29,6 +29,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let cachedWindowTex = null;
   let cachedDirtRoadTex = null;
   const cachedDirtRoadTexMap = new Map();
+  const cachedStonePavingTexMap = new Map();
   let cachedChannelWaterTex = null;
   let cachedWarnWaterTex = null;
   let cachedWarnRoadTex = null;
@@ -636,6 +637,26 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return tex;
   }
 
+  function getStonePavingTexture(THREE, repeatX = 1, repeatY = 1) {
+    const key = `${repeatX}_${repeatY}`;
+    if (cachedStonePavingTexMap.has(key)) return cachedStonePavingTexMap.get(key);
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#8c8376"; ctx.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 8; r++) {
+      const y = r * 16, off = (r % 2) * 12;
+      for (let col = -1; col < 6; col++) {
+        const shade = 166 + ((r * 17 + col * 23) % 28);
+        ctx.fillStyle = `rgb(${shade}, ${shade - 7}, ${shade - 18})`;
+        ctx.fillRect(col * 24 + off + 1.5, y + 1.5, 21, 13);
+      }
+    }
+    const tex = applyTexQuality(new THREE.CanvasTexture(c));
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeatX, repeatY);
+    cachedStonePavingTexMap.set(key, tex);
+    return tex;
+  }
+
   function getChannelWaterTexture(THREE) {
     if (cachedChannelWaterTex) return cachedChannelWaterTex;
     const c = document.createElement("canvas"); c.width = 128; c.height = 128;
@@ -927,14 +948,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   }
 
   // راه هوشمند + نوار قهوه‌ای و جوی آب دقیق خانه به خانه (بدون رسم نوار یا جوی در تقاطع‌ها)
-  function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null, hasChannel = false) {
+  function createRoadMesh(THREE, type, isPreview = false, tilesW = 1, tilesD = 1, posX = null, posZ = null, hasChannel = false, hasPaving = false) {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.4;
     const hw = w * 0.5, hd = d * 0.5;
 
     const topMat = new THREE.MeshStandardMaterial({
-      map: getDirtRoadTexture(THREE, tilesW, tilesD),
+      map: hasPaving ? getStonePavingTexture(THREE, tilesW, tilesD) : getDirtRoadTexture(THREE, tilesW, tilesD),
       roughness: 0.9,
       metalness: 0.0,
       transparent: isPreview,
@@ -1886,9 +1907,10 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (type === "darol_hokomeh") return createDarolHokomehMesh(THREE, level, isPreview, tilesW || 20, tilesD || 20, skipFlagAnim, animatedFlagsOut);
     if (type === "house") return createMudHouseMesh(THREE, level, isPreview, tilesW || 3, tilesD || 3);
     if (type === "noble_house") return createNobleHouseMesh(THREE, level, isPreview, tilesW || 5, tilesD || 3);
-    if (type === "road_small") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, hasChannel);
-    if (type === "road_big") return createRoadMesh(THREE, "road_big", isPreview, 6, 6, posX, posZ, hasChannel);
-    if (type === "water_channel") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, null, null, true);
+    if (type === "road_small") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, hasChannel, Boolean(buildingData && buildingData.hasPaving));
+    if (type === "road_big") return createRoadMesh(THREE, "road_big", isPreview, 6, 6, posX, posZ, hasChannel, Boolean(buildingData && buildingData.hasPaving));
+    if (type === "water_channel") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, null, null, true, false);
+    if (type === "stone_paving") return createRoadMesh(THREE, "road_small", isPreview, 1, 1, null, null, false, true);
     return null;
   }
 
