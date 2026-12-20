@@ -804,95 +804,119 @@ window.ABADINO_STRUCTURES_EXT = (() => {
         sheaves.instanceMatrix.needsUpdate = true;
         body.add(sheaves);
       } else {
+        const cropGrowGroup = new THREE.Group();
+        cropGrowGroup.position.set(0, 2.6, 0);
+        body.add(cropGrowGroup);
+
         let geo, mat, heightY, sx = 1, sy = 1, sz = 1;
-        let crownGeo = null, crownMat = null, crownOffsetY = 0;
+        let crownGeo = null, crownMat = null, crownOffsetY = 0, crownTilt = 0;
+
+        const isRipe = stageIdx >= 4;
+        const prog = isPreview ? 1.0 : Math.max(0.08, Math.min(1.0, Number(buildingData?.cropProgress) || (stageIdx / 4)));
 
         if (stageIdx === 1) {
-          geo = new THREE.SphereGeometry(1.1, 5, 4);
+          geo = new THREE.SphereGeometry(0.95, 5, 4);
           mat = mkMat(0xd4a96a);
-          heightY = 2.9;
+          heightY = 0.5;
         } else if (stageIdx === 2) {
-          geo = new THREE.ConeGeometry(1.8, 5.2, 5);
+          geo = new THREE.CylinderGeometry(0.32, 0.55, 6.2, 5);
           mat = mkMat(cropDef.colorSprout || 0x65a30d);
-          heightY = 5.0;
+          heightY = 3.1;
         } else {
-          const isRipe = stageIdx >= 4;
-          const growthScale = stageIdx === 3 ? 0.68 : (stageIdx === 5 ? 0.85 : 1.0);
-
           if (cropDef.style === "palm") {
-            geo = new THREE.CylinderGeometry(1.4, 2.2, 18 * growthScale, 6);
+            geo = new THREE.CylinderGeometry(1.3, 2.2, 20, 7);
             mat = mkMat(0x7c4d25);
-            heightY = 2.6 + 9 * growthScale;
-            crownGeo = new THREE.ConeGeometry(8.5 * growthScale, 6.5 * growthScale, 7);
+            heightY = 10;
+            crownGeo = new THREE.ConeGeometry(9.2, 6.2, 8);
             crownMat = mkMat(isRipe ? 0x2f6b24 : 0x3f7d32);
-            crownOffsetY = 17.5 * growthScale;
+            crownOffsetY = 19.5;
           } else if (cropDef.style === "tree") {
-            geo = new THREE.CylinderGeometry(1.2, 1.7, 10 * growthScale, 5);
+            geo = new THREE.CylinderGeometry(1.1, 1.7, 11, 6);
             mat = mkMat(0x6b401e);
-            heightY = 2.6 + 5 * growthScale;
-            crownGeo = new THREE.IcosahedronGeometry(6.8 * growthScale, 0);
+            heightY = 5.5;
+            crownGeo = new THREE.IcosahedronGeometry(7.2, 1);
             crownMat = mkMat(isRipe ? cropDef.colorRipe : cropDef.colorGrowing);
-            crownOffsetY = 11.5 * growthScale;
+            crownOffsetY = 12.2;
           } else if (cropDef.style === "cane") {
-            geo = new THREE.CylinderGeometry(0.9, 1.2, 18 * growthScale, 5);
-            mat = mkMat(isRipe ? cropDef.colorRipe : cropDef.colorGrowing);
-            heightY = 2.6 + 9 * growthScale;
+            geo = new THREE.CylinderGeometry(0.65, 0.95, 19.5, 6);
+            mat = mkMat(isRipe ? (cropDef.colorRipe || 0x84cc16) : (cropDef.colorGrowing || 0x4d7c0f));
+            heightY = 9.75;
+            crownGeo = new THREE.ConeGeometry(2.0, 4.5, 5);
+            crownMat = mkMat(0x3f6212);
+            crownOffsetY = 19.8;
           } else if (cropDef.style === "saffron") {
-            geo = new THREE.ConeGeometry(2.6 * growthScale, 7.5 * growthScale, 5);
-            mat = mkMat(isRipe ? cropDef.colorRipe : cropDef.colorGrowing);
-            heightY = 2.6 + 3.8 * growthScale;
+            geo = new THREE.CylinderGeometry(0.38, 0.72, 7.2, 5);
+            mat = mkMat(0x3f7d32);
+            heightY = 3.6;
+            crownGeo = new THREE.ConeGeometry(1.85, 3.0, 6);
+            crownMat = mkMat(isRipe ? (cropDef.colorRipe || 0x9333ea) : 0x65a30d);
+            crownOffsetY = 7.4;
           } else if (cropDef.style === "bush" || cropDef.style === "vine") {
-            geo = new THREE.DodecahedronGeometry(4.0 * growthScale, 0);
-            mat = mkMat(cropDef.colorGrowing);
-            heightY = 2.6 + 3.6 * growthScale;
+            geo = new THREE.DodecahedronGeometry(4.2, 1);
+            mat = mkMat(cropDef.colorGrowing || 0x3f7d32);
+            heightY = 3.6;
             if (isRipe) {
-              crownGeo = new THREE.SphereGeometry(2.2, 5, 5);
-              crownMat = mkMat(cropDef.colorRipe);
-              crownOffsetY = 6.2 * growthScale;
+              crownGeo = new THREE.SphereGeometry(2.0, 6, 5);
+              crownMat = mkMat(cropDef.colorRipe || 0xf8fafc);
+              crownOffsetY = 6.6;
             }
           } else {
-            geo = new THREE.CylinderGeometry(2.6 * growthScale, 3.4 * growthScale, 13.5 * growthScale, 5);
-            mat = mkMat(isRipe ? cropDef.colorRipe : cropDef.colorGrowing);
-            heightY = 2.6 + 6.7 * growthScale;
+            // گندم، جو، برنج و غلات: ساقه‌های بلند و باریک + خوشه‌های طلایی روی سر ساقه
+            const stalkH = cropDef.style === "rice" ? 13.5 : 17.5;
+            geo = new THREE.CylinderGeometry(0.42, 0.68, stalkH, 5);
+            mat = mkMat(isRipe ? 0xeab308 : (cropDef.colorGrowing || 0x65a30d));
+            heightY = stalkH * 0.5;
+            crownGeo = new THREE.CylinderGeometry(0.55, 1.15, 5.4, 6);
+            crownMat = mkMat(isRipe ? 0xf59e0b : 0x84cc16);
+            crownOffsetY = stalkH + 1.6;
+            crownTilt = isRipe ? 0.28 : 0.10;
           }
         }
 
-        const inst = new THREE.InstancedMesh(geo, mat, totalCount);
-        const crownInst = (crownGeo && crownMat) ? new THREE.InstancedMesh(crownGeo, crownMat, totalCount) : null;
+        const isGrain = !["palm", "tree", "cane", "saffron", "bush", "vine"].includes(cropDef.style) && stageIdx >= 3;
+        const multPerCluster = isGrain ? 2 : 1;
+        const inst = new THREE.InstancedMesh(geo, mat, totalCount * multPerCluster);
+        const crownInst = (crownGeo && crownMat) ? new THREE.InstancedMesh(crownGeo, crownMat, totalCount * multPerCluster) : null;
 
         let idx = 0;
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const px = -usableW * 0.46 + (cols > 1 ? (c / (cols - 1)) * usableW * 0.92 : usableW * 0.46);
             const pz = -usableD * 0.46 + (rows > 1 ? (r / (rows - 1)) * usableD * 0.92 : usableD * 0.46);
-            const jitterX = ((r * 13 + c * 7) % 5 - 2) * 0.7;
-            const jitterZ = ((r * 5 + c * 11) % 5 - 2) * 0.7;
-            const scaleVar = 0.88 + ((r * 3 + c * 7) % 5) * 0.06;
+            for (let k = 0; k < multPerCluster; k++) {
+              const jx = (((r * 13 + c * 7 + k * 5) % 7) - 3) * 0.85;
+              const jz = (((r * 5 + c * 11 + k * 9) % 7) - 3) * 0.85;
+              const scaleVar = 0.86 + ((r * 3 + c * 7 + k * 2) % 5) * 0.07;
 
-            dummy.position.set(px + jitterX, heightY, pz + jitterZ);
-            dummy.rotation.set(0, ((r + c) * 0.9), 0);
-            dummy.scale.set(sx * scaleVar, sy * scaleVar, sz * scaleVar);
-            dummy.updateMatrix();
-            inst.setMatrixAt(idx, dummy.matrix);
-
-            if (crownInst) {
-              dummy.position.set(px + jitterX, 2.6 + crownOffsetY * scaleVar, pz + jitterZ);
-              dummy.scale.set(scaleVar, scaleVar, scaleVar);
+              dummy.position.set(px + jx, heightY * scaleVar, pz + jz);
+              dummy.rotation.set(0, ((r + c + k) * 1.1), 0);
+              dummy.scale.set(sx * scaleVar, sy * scaleVar, sz * scaleVar);
               dummy.updateMatrix();
-              crownInst.setMatrixAt(idx, dummy.matrix);
+              inst.setMatrixAt(idx, dummy.matrix);
+
+              if (crownInst) {
+                dummy.position.set(px + jx, crownOffsetY * scaleVar, pz + jz);
+                dummy.rotation.set(crownTilt, ((r + c + k) * 1.1), 0);
+                dummy.scale.set(scaleVar, scaleVar, scaleVar);
+                dummy.updateMatrix();
+                crownInst.setMatrixAt(idx, dummy.matrix);
+              }
+              idx++;
             }
-            idx++;
           }
         }
         inst.instanceMatrix.needsUpdate = true;
-        body.add(inst);
+        cropGrowGroup.add(inst);
         if (crownInst) {
           crownInst.instanceMatrix.needsUpdate = true;
-          body.add(crownInst);
+          cropGrowGroup.add(crownInst);
         }
 
-        if (stageIdx >= 3 && stageIdx <= 4 && !isPreview) {
-          root.userData.cropSwayMesh = inst;
+        const initScaleY = isPreview ? 1.0 : (stageIdx >= 4 ? 1.0 : (0.16 + prog * 0.84));
+        cropGrowGroup.scale.set(1, initScaleY, 1);
+        if (!isPreview) {
+          root.userData.cropGrowGroup = cropGrowGroup;
+          root.userData.targetGrowScale = initScaleY;
         }
 
         if (stageIdx === 5 && !isPreview) {
@@ -1060,7 +1084,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۵-الف. سرای بناها (کارگاه معماری سنتی با جرثقیل چوبی، مصالح و ایوان)
+     ۵-الف. سرای بناها (عمارت و کارگاه یکپارچه بدون سکوی سفید + ۳ سطح ظاهری متمایز)
      ========================================================= */
   function createBuildersHallMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
@@ -1068,41 +1092,51 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const previewMats = [], animList = [];
     const { mats, addBox, addCyl, addDome, addFlag, addLantern, addPerson } = createRichArchHelpers(THREE, body, isPreview, previewMats, animList);
 
-    const s = 102;
-    addBox(s, 3.0, s, 0, 1.5, 0, mats.stone, false);
-    addBox(s - 6, 1.0, s - 6, 0, 3.4, 0, mats.kahgelDark, false);
+    const w = 96, d = 96;
+    const h = lvl === 1 ? 22 : (lvl === 2 ? 28 : 34);
+    const wallMat = lvl === 1 ? mats.kahgel : mats.brick;
 
-    const hallH = lvl === 1 ? 20 : (lvl === 2 ? 26 : 32);
-    addBox(64, hallH, 34, -10, 3.8 + hallH * 0.5, -24, lvl >= 2 ? mats.brick : mats.kahgel);
-    addBox(68, 2.6, 38, -10, 3.8 + hallH + 1.3, -24, lvl >= 2 ? mats.turquoise : mats.brickDark);
-    [-34, -18, -2, 14].forEach(px => addCyl(1.1, 1.3, 15, 6, px, 11.3, -4, mats.wood));
-    addBox(56, 2.0, 14, -10, 19.2, -4, mats.woodLight);
-    addBox(12, 13, 2, -10, 10.3, -6.8, mats.voidArch, false);
-    addBox(10, 8, 1.6, -28, 12.5, -6.8, mats.win, false);
-    addBox(10, 8, 1.6, 8, 12.5, -6.8, mats.win, false);
+    // بدنه یکپارچه ساختمان کل فضای ۳×۳ را پر می‌کند (بدون سکوی زیرین سفید)
+    addBox(w - 6, h, d - 12, 0, h * 0.5, -4, wallMat);
+    // پیش‌آمدگی سردر ورودی طاق‌دار در ضلع جنوبی
+    addBox(36, h + 6, 14, 0, (h + 6) * 0.5, d * 0.5 - 6, mats.brickDark);
+    addBox(16, 16, 16, 0, 8, d * 0.5 - 6, mats.voidArch, false);
+    addBox(38, 2.8, 16, 0, h + 7.2, d * 0.5 - 6, lvl >= 2 ? mats.turquoise : mats.brick);
 
-    addCyl(1.4, 1.7, 34, 6, 32, 20.5, -18, mats.wood);
-    const jib = addBox(26, 1.8, 1.8, 24, 35, -10, mats.woodLight);
-    jib.rotation.y = 0.55;
-    addCyl(0.35, 0.35, 16, 5, 16, 26, -4, mats.iron, false);
-    addBox(8, 6, 8, 16, 17, -4, mats.stone, true);
+    // طاق‌آهنگ و گنبد سقف کارگاه معماری (تفاوت واضح در هر سطح)
+    const vault = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, w - 12, 12, 1, false, 0, Math.PI), mats.kahgelDark);
+    vault.rotation.z = Math.PI * 0.5;
+    vault.position.set(0, h, -16);
+    if (!isPreview) vault.castShadow = true;
+    body.add(vault);
 
-    addBox(14, 7, 10, -30, 7.3, 24, mats.brickDark);
-    addBox(11, 5, 8, -30, 13.3, 24, mats.brick);
-    addBox(20, 4, 8, 24, 5.8, 26, mats.woodLight);
-    addBox(16, 4, 6, 24, 9.8, 26, mats.wood);
-    addBox(12, 5, 10, 0, 6.3, 22, mats.stone);
+    // پنجره‌های مشبک در دو طرف سردر
+    [-28, 28].forEach(wx => {
+      addBox(12, 9, 2.5, wx, 12, d * 0.5 - 9.5, mats.win, false);
+      if (lvl >= 2) addBox(12, 8, 2.5, wx, 24, d * 0.5 - 9.5, mats.win, false);
+    });
 
-    addPerson(-8, 3.8, 10, 0.4, "worker");
+    // جرثقیل چوبی چرخان روی بام و ابزار معماری
+    addCyl(1.5, 1.8, 22, 6, 32, h + 10, 12, mats.wood);
+    const jib = addBox(24, 2.0, 2.0, 24, h + 19, 18, mats.woodLight);
+    jib.rotation.y = 0.48;
+    addCyl(0.35, 0.35, 12, 5, 16, h + 12, 23, mats.iron, false);
+
+    // مصالح مرتب کنار ورودی
+    addBox(12, 6, 8, -32, 3, d * 0.5 - 2, mats.brickDark);
+    addBox(14, 4, 7, 32, 2, d * 0.5 - 2, mats.woodLight);
+    addPerson(-14, 0.2, d * 0.5 + 3, 0.3, "worker");
+
     if (lvl >= 2) {
-      addDome(13, -10, 3.8 + hallH + 2.4, -24, mats.kahgel);
-      addLantern(-40, 3.8, 38);
-      addLantern(40, 3.8, 38);
+      addDome(18, 0, h + 4, -14, mats.kahgel);
+      addLantern(-22, 0.2, d * 0.5 + 4);
+      addLantern(22, 0.2, d * 0.5 + 4);
     }
     if (lvl === 3) {
-      addDome(14, -10, 3.8 + hallH + 2.4, -24, mats.turquoise);
-      addCyl(0.8, 1.4, 7, 6, -10, 3.8 + hallH + 17, -24, mats.gold, false);
-      addFlag(32, 37.5, -18, 14, mats.amberFlag);
+      addDome(20, 0, h + 4, -14, mats.turquoise);
+      addCyl(0.9, 1.5, 8, 6, 0, h + 24, -14, mats.gold, false);
+      addBox(w - 2, 2.6, d - 8, 0, h + 1.2, -4, mats.gold, false);
+      addFlag(32, h + 21, 12, 16, mats.amberFlag);
     }
 
     root.userData.animActors = animList;
@@ -1390,7 +1424,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
   }
 
   /* =========================================================
-     ۵-و. عمارت اعیانی واقعی (بازطراحی باشکوه با تالار ستون‌دار، حوض فیروزه‌ای، سروها و بادگیر)
+     ۵-و. عمارت اعیانی مربعی (۴×۴ — ۱۴۴×۱۴۴، عمارت اصیل ایرانی شبیه خانه طباطبایی‌ها با ۳ سطح باشکوه)
      ========================================================= */
   function createNobleHouseMesh(THREE, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
@@ -1398,48 +1432,58 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const previewMats = [], animList = [];
     const { mats, addBox, addCyl, addDome, addLantern, addCypress } = createRichArchHelpers(THREE, body, isPreview, previewMats, animList);
 
-    const w = 176, d = 104;
-    addBox(w, 3.4, d, 0, 1.7, 0, mats.stone, false);
-    addBox(w - 8, 1.0, d - 8, 0, 3.8, 0, mats.kahgelDark, false);
+    const s = 140; // مربع کامل ۴×۴
+    const wallH = lvl === 1 ? 14 : (lvl === 2 ? 17 : 20);
+    const wallMat = lvl >= 2 ? mats.brick : mats.kahgel;
 
-    // حیاط باغچه‌دار جلو + حوض فیروزه‌ای مستطیلی
-    addBox(46, 2.4, 20, 0, 5.0, 24, mats.stone, false);
-    addBox(40, 1.4, 14, 0, 5.9, 24, mats.water, false);
-    addCypress(-68, 4.0, 34, 22);
-    addCypress(68, 4.0, 34, 22);
-    if (lvl >= 2) { addCypress(-68, 4.0, -34, 26); addCypress(68, 4.0, -34, 26); }
+    // کف سنگفرش گرم و حصار محصور عمارت (دیوارهای چهارطرف با سردر هشتی)
+    addBox(s, 2.2, s, 0, 1.1, 0, mats.kahgelDark, false);
+    addBox(s * 0.36, wallH, 7, -s * 0.32, 2.2 + wallH * 0.5, s * 0.5 - 3.5, wallMat);
+    addBox(s * 0.36, wallH, 7, s * 0.32, 2.2 + wallH * 0.5, s * 0.5 - 3.5, wallMat);
+    addBox(7, wallH, s - 12, -s * 0.5 + 3.5, 2.2 + wallH * 0.5, 0, wallMat);
+    addBox(7, wallH, s - 12, s * 0.5 - 3.5, 2.2 + wallH * 0.5, 0, wallMat);
 
-    // دیوار حیاط کوتاه با سردر عمارت
-    addBox(w * 0.36, 10, 5, -w * 0.32, 8.8, d * 0.5 - 2.5, mats.brick);
-    addBox(w * 0.36, 10, 5, w * 0.32, 8.8, d * 0.5 - 2.5, mats.brick);
-    addBox(28, 16, 8, 0, 11.8, d * 0.5 - 2.5, mats.brickDark);
-    addBox(14, 12, 10, 0, 9.8, d * 0.5 - 2.5, mats.voidArch, false);
-    addBox(30, 2.2, 9, 0, 20.5, d * 0.5 - 2.5, mats.turquoise);
+    // سردر هشتی با کاشی فیروزه‌ای
+    addBox(34, wallH + 10, 12, 0, 2.2 + (wallH + 10) * 0.5, s * 0.5 - 4, mats.brickDark);
+    addBox(16, 14, 14, 0, 9.2, s * 0.5 - 4, mats.voidArch, false);
+    addBox(38, 2.8, 14, 0, 2.2 + wallH + 11.4, s * 0.5 - 4, mats.turquoise);
 
-    // بدنه اصلی عمارت اعیانی با تالار ستون‌دار
-    const mainH = lvl === 1 ? 24 : (lvl === 2 ? 32 : 42);
-    addBox(132, mainH, 44, 0, 4.0 + mainH * 0.5, -24, mats.kahgel);
-    addBox(136, 2.8, 48, 0, 4.0 + mainH + 1.4, -24, mats.brick);
+    // حوض فیروزه‌ای هشت‌ضلعی وسط باغچه حیاط + سروهای قرینه
+    addCyl(20, 22, 2.6, 8, 0, 3.4, 24, mats.stone, false);
+    addCyl(16.5, 16.5, 1.6, 8, 0, 4.2, 24, mats.water, false);
+    if (lvl >= 2) addCyl(1.8, 2.6, 6, 8, 0, 6.8, 24, mats.turquoise, false);
+    addCypress(-48, 2.2, 42, 20);
+    addCypress(48, 2.2, 42, 20);
+    if (lvl >= 2) { addCypress(-48, 2.2, 12, 24); addCypress(48, 2.2, 12, 24); }
 
-    // ایوان باشکوه ۶ ستونه
+    // تالار اصلی عمارت اعیانی در نیمه شمالی (مربعی، باشکوه و دوطبقه در سطح ۲ و ۳)
+    const mainH = lvl === 1 ? 26 : (lvl === 2 ? 36 : 44);
+    addBox(s - 12, mainH, 54, 0, 2.2 + mainH * 0.5, -38, mats.kahgel);
+    addBox(s - 8, 3.0, 58, 0, 2.2 + mainH + 1.5, -38, mats.brick);
+
+    // ایوان باشکوه ۶ ستونه با سقف قوسی و پنجره‌های ارسی رنگارنگ
     const colMat = lvl >= 2 ? mats.gold : mats.wood;
-    [-46, -28, -10, 10, 28, 46].forEach(cx => addCyl(1.4, 1.8, 20, 8, cx, 14, 2, colMat));
-    addBox(112, 2.6, 14, 0, 24.8, 2, mats.brickDark);
+    [-46, -28, -10, 10, 28, 46].forEach(cx => addCyl(1.5, 1.9, 22, 8, cx, 13.2, -6, colMat));
+    addBox(114, 2.8, 16, 0, 25.2, -6, mats.brickDark);
     [-38, -18, 0, 18, 38].forEach(wx => {
-      addBox(12, 10, 2, wx, 14, -1.5, mats.win, false);
-      if (lvl >= 2) addBox(12, 9, 2, wx, 29, -1.5, mats.win, false);
+      addBox(12, 11, 2.4, wx, 14, -10.5, mats.win, false);
+      if (lvl >= 2) addBox(12, 10, 2.4, wx, 30, -10.5, mats.win, false);
     });
 
     if (lvl >= 2) {
-      addLantern(-22, 4.0, d * 0.5 + 3);
-      addLantern(22, 4.0, d * 0.5 + 3);
+      addLantern(-24, 2.2, s * 0.5 + 4);
+      addLantern(24, 2.2, s * 0.5 + 4);
+      addDome(18, 0, 2.2 + mainH + 2.5, -38, mats.kahgel);
     }
     if (lvl === 3) {
-      // شاه‌نشین طبقه بالا + گنبد فیروزه‌ای و بادگیر عمارت
-      addBox(64, 16, 32, 0, 4.0 + mainH + 10, -24, mats.brick);
-      addDome(18, 0, 4.0 + mainH + 18, -24, mats.turquoise);
-      addCyl(0.8, 1.4, 7, 6, 0, 4.0 + mainH + 36, -24, mats.gold, false);
-      addBox(12, 22, 10, 48, 4.0 + mainH + 11, -30, mats.kahgel);
+      // شاه‌نشین مرتفع با گنبد فیروزه‌ای، تاج طلایی و دو بادگیر قرینه
+      addBox(68, 16, 36, 0, 2.2 + mainH + 10, -38, mats.brick);
+      addDome(22, 0, 2.2 + mainH + 18, -38, mats.turquoise);
+      addCyl(0.9, 1.6, 8, 6, 0, 2.2 + mainH + 40, -38, mats.gold, false);
+      [-50, 50].forEach(bx => {
+        addBox(12, 24, 12, bx, 2.2 + mainH + 12, -46, mats.kahgel);
+        addBox(14, 2.4, 14, bx, 2.2 + mainH + 25, -46, mats.turquoise);
+      });
     }
 
     if (isPreview) root.userData.previewMats = previewMats;
@@ -1485,11 +1529,13 @@ window.ABADINO_STRUCTURES_EXT = (() => {
         }
       }
 
-      // انیمیشن نرم‌تر و زنده‌تر محصولات مزرعه (تکان موجی در باد)
-      if (m.userData.cropSwayMesh) {
-        const sway = Math.sin(nowSec * 2.1 + i * 0.85);
-        m.userData.cropSwayMesh.rotation.z = sway * 0.042;
-        m.userData.cropSwayMesh.rotation.x = Math.cos(nowSec * 1.5 + i * 0.6) * 0.024;
+      // رشد آرام و پیوسته محصولات مزرعه (بدون تکان موج مکزیکی)
+      if (m.userData.cropGrowGroup && typeof m.userData.targetGrowScale === "number") {
+        const curY = m.userData.cropGrowGroup.scale.y;
+        const tgtY = m.userData.targetGrowScale;
+        if (Math.abs(tgtY - curY) > 0.002) {
+          m.userData.cropGrowGroup.scale.y = curY + (tgtY - curY) * Math.min(1, dt * 1.8);
+        }
       }
 
       // انیمیشن حرکت سر، گردن و دم حیوانات و دست آدم‌های داخل سازه‌ها (کاروانسرا، چاپارخانه، داروغه‌خانه و ...)
