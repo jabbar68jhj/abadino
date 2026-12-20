@@ -2,8 +2,8 @@
    آبادینو | موتور اصلی صحنه سه‌بعدی، دوربین ۳۶۰ درجه، مزرعه دلخواه، خرمنگاه و بهینه‌سازی موبایل (village.js)
    - ساخت مزرعه با ابعاد دلخواه (مربع/مستطیل) با پیش‌نمایش زنده چهارضلع سبز/قرمز
    - چرخه زنده کشاورزی (۷ مرحله رشد، درو، بافه و خرمن‌کوبی در خرمنگاه) + خودکارسازی با نیروهای استخدام‌شده
-   - فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک + اصلاح پیش‌نمایش مزرعه سنتی
-   - قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم + رفتار خروج/بازگشایی مشابه کلش (sessionStorage)
+   - پشتیبانی کامل از ۵ سازه جدید (سرای بناها، داروغه‌خانه، قلعه آبادی، کاروانسرا و چاپارخانه) + صوت کاروان‌ها
+   - فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک + قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم
    ========================================================= */
 
 window.ABADINO_VILLAGE = (() => {
@@ -42,7 +42,12 @@ window.ABADINO_VILLAGE = (() => {
     road_big: [6, 6],
     road_small: [1, 1],
     water_channel: [1, 1],
-    road_delete: [1, 1]
+    road_delete: [1, 1],
+    builders_hall: [3, 3],
+    darugheh: [6, 6],
+    fortress: [8, 8],
+    caravanserai: [8, 8],
+    chapar: [5, 5]
   };
 
   function getDefaultTiles(type) { return DEFAULT_TILE_SIZES[type] || [1, 1]; }
@@ -419,6 +424,9 @@ window.ABADINO_VILLAGE = (() => {
     if (type === "road_delete") return createCursorBoxMesh(0xef4444);
     if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8);
     if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e);
+    if (["builders_hall", "darugheh", "fortress", "caravanserai", "chapar"].includes(type)) {
+      return ext()?.createBuildingMesh?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData) || null;
+    }
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel, buildingData) || null;
   }
 
@@ -653,6 +661,7 @@ window.ABADINO_VILLAGE = (() => {
     if (b.type === "water_well" && eng()?.getWellRadiusCells) b.serviceRadius = eng().getWellRadiusCells(b.level);
     if (b.type === "ab_anbar" && eng()?.getAbAnbarRadiusCells) b.serviceRadius = eng().getAbAnbarRadiusCells(b.level);
     if (b.type === "windcatcher" && eng()?.getWindcatcherRadiusCells) b.serviceRadius = eng().getWindcatcherRadiusCells(b.level);
+    if (b.type === "darugheh") b.serviceRadius = getRadiusForBuilding("darugheh", b.level);
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
     savePlacedBuildingsList(list); restorePlacedBuildings();
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
@@ -670,9 +679,11 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function getRadiusForBuilding(type, level = 1, fallback = 0) {
-    if (type === "water_well") return eng()?.getWellRadiusCells?.(level) || 3.6;
-    if (type === "ab_anbar") return eng()?.getAbAnbarRadiusCells?.(level) || 8.0;
-    if (type === "windcatcher") return eng()?.getWindcatcherRadiusCells?.(level) || 5.5;
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    if (type === "water_well") return eng()?.getWellRadiusCells?.(lvl) || 3.6;
+    if (type === "ab_anbar") return eng()?.getAbAnbarRadiusCells?.(lvl) || 8.0;
+    if (type === "windcatcher") return eng()?.getWindcatcherRadiusCells?.(lvl) || 5.5;
+    if (type === "darugheh") return lvl === 1 ? 9.5 : (lvl === 2 ? 13.5 : 18.0);
     return fallback || 0;
   }
 
@@ -1140,6 +1151,17 @@ window.ABADINO_VILLAGE = (() => {
 
   function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
 
+  function getMovingCaravanPositions() {
+    const out = [];
+    try {
+      const wList = window.ABADINO_WILDLIFE?.getCaravanPositions?.() || window.ABADINO_WILDLIFE?.getActiveCaravans?.();
+      if (Array.isArray(wList)) wList.forEach(c => { if (c && typeof c.x === "number" && typeof c.z === "number") out.push(c); });
+      const cList = window.ABADINO_CITIZENS?.getCaravanPositions?.() || window.ABADINO_CITIZENS?.getActiveCaravans?.();
+      if (Array.isArray(cList)) cList.forEach(c => { if (c && typeof c.x === "number" && typeof c.z === "number") out.push(c); });
+    } catch (e) {}
+    return out;
+  }
+
   function setupVillageHUD() {
     const backBtn = document.getElementById("btn-village-back"); if (backBtn && backBtn.parentElement) backBtn.parentElement.style.display = "none";
     const oldCompass = document.getElementById("village-north-compass"); if (oldCompass) oldCompass.remove();
@@ -1277,7 +1299,7 @@ window.ABADINO_VILLAGE = (() => {
       });
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
-        window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings });
+        window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings, caravans: getMovingCaravanPositions() });
       }
       if (window.ABADINO_WILDLIFE && (!isMobileDevice || frameCounter % 2 === 0)) {
         try { window.ABADINO_WILDLIFE.update(dt * (isMobileDevice ? 2 : 1), nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
