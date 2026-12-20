@@ -919,75 +919,115 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       if (lvl === 3) addFinial(0, h + 24, -4);
     }
 
-    /* ---------- دیوار بزرگ خشتی، دروازه ۶ خانه‌ای با ۲ برج و نگهبان، برج دیده‌بانی و تزئینات ریز ---------- */
+    /* ---------- دیوار بزرگ خشتی (ارتفاع ۴ مربع)، برج دیده‌بانی (ارتفاع ۷ مربع) و دروازه گنبدی با سردر باز (ارتفاع ۶ مربع) ---------- */
     else if (type === "city_wall") {
-      // دیوار بزرگ خشتی (۲×۲) با کنگره و راهروی نگهبانی روی دیوار
-      const s = 72, h = 34 + (lvl - 1) * 6;
+      // دیوار بزرگ خشتی (۲×۲، ارتفاع دقیق ۴ مربع = ۱۴۴ واحد) با پی پهن، تیرهای مهار چوبی و کنگره‌های دفاعی
+      const s = 72, h = 4 * GRID_SIZE; // 144
       addBox(s, h, s, 0, h * 0.5, 0, mats.kahgel);
-      addBox(s + 2, 4, s + 2, 0, 2, 0, mats.kahgelDark, false);
-      addBox(s, 2.6, s, 0, h + 1.3, 0, mats.kahgelDark, false);
+      addBox(s + 4, 18, s + 6, 0, 9, 0, mats.kahgelDark, false);
+      addBox(s + 2, 4, s + 4, 0, h - 2, 0, mats.kahgelDark, false);
+      // تیرهای چوبی مهاربند خشت (اصالت معماری دفاعی ایران)
+      [h * 0.35, h * 0.68].forEach(ty => {
+        addBox(s + 1, 2.6, s + 8, 0, ty, 0, mats.wood, false);
+      });
+      // طاق‌نماهای فرورفته روی بدنه دیوار
+      [-18, 18].forEach(nx => {
+        addBox(14, 34, 3.5, nx, h * 0.48, s * 0.5 + 0.5, mats.kahgelDark, false);
+        addBox(14, 34, 3.5, nx, h * 0.48, -s * 0.5 - 0.5, mats.kahgelDark, false);
+      });
       // کنگره‌های خشتی دو لبه دیوار
       [-24, 0, 24].forEach(cx => {
-        addBox(12, 6, 6, cx, h + 4.5, s * 0.5 - 3, mats.kahgel);
-        addBox(12, 6, 6, cx, h + 4.5, -s * 0.5 + 3, mats.kahgel);
+        addBox(14, 12, 7, cx, h + 6, s * 0.5 - 3.5, mats.kahgel);
+        addBox(14, 12, 7, cx, h + 6, -s * 0.5 + 3.5, mats.kahgel);
       });
     }
 
     else if (type === "watchtower") {
-      // برج دیده‌بانی خشتی بلند (۲×۲) با نگهبان روی برج
-      const h = 64 + (lvl - 1) * 10;
-      addCyl(26, 33, h, 10, 0, h * 0.5, 0, mats.kahgel);
-      addCyl(30, 27, 6, 10, 0, h + 3, 0, mats.kahgelDark);
+      // برج دیده‌بانی خشتی مرتفع (۲×۲، ارتفاع دقیق ۷ مربع = ۲۵۲ واحد) همراه با نگهبان روی برج
+      const h = 7 * GRID_SIZE; // 252
+      addCyl(30, 40, h, 10, 0, h * 0.5, 0, mats.kahgel);
+      addCyl(42, 44, 22, 10, 0, 11, 0, mats.kahgelDark, false);
+      addCyl(36, 31, 10, 10, 0, h - 5, 0, mats.kahgelDark);
+      // تیرهای چوبی و روزنه‌های دیده‌بانی
+      [h * 0.32, h * 0.64].forEach(ty => {
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(35, 35, 3, 10), mats.wood);
+        beam.position.set(0, ty, 0); body.add(beam);
+      });
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
-        addBox(8, 7, 5, Math.cos(ang) * 26, h + 8.5, Math.sin(ang) * 26, mats.kahgel).rotation.y = -ang;
+        addBox(10, 13, 6, Math.cos(ang) * 32, h + 6.5, Math.sin(ang) * 32, mats.kahgel).rotation.y = -ang;
+        addBox(4, 16, 4, Math.cos(ang) * 33, h * 0.78, Math.sin(ang) * 33, mats.voidArch, false).rotation.y = -ang;
       }
       if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
         const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
-        if (g?.mesh) { g.mesh.position.set(0, h + 6.2, 0); body.add(g.mesh); }
+        if (g?.mesh) { g.mesh.position.set(0, h + 1, 0); body.add(g.mesh); }
       }
     }
 
     else if (type === "city_gate") {
-      // دروازه بزرگ خشتی (۱۴×۲): ۶ خانه دهانه دروازه (دو لت ۳ خانه‌ای) + ۲ برج ۲×۲ با نگهبان + ۲ خانه دیوار آماده در هر طرف
-      const wallH = 34 + (lvl - 1) * 6;
-      const gateH = wallH + 14;
-      const towerH = gateH + 14;
-      const d = 72; // 2 tiles deep
+      // دروازه بزرگ گنبدی خشتی (۱۴×۲):
+      // - ارتفاع دیوارهای طرفین: ۴ مربع (۱۴۴)
+      // - ارتفاع سردر و دروازه: ۶ مربع (۲۱۶) با سردر باز و گنبد خشتی مرتفع
+      // - دو لت در چوبی-آهن‌کوب: عرض کل ۴ مربع (۱۴۴ واحد)
+      // - دو برج دیده‌بانی طرفین: ارتفاع ۷ مربع (۲۵۲) با نگهبان روی هر برج
+      const wallH = 4 * GRID_SIZE;   // 144
+      const gateH = 6 * GRID_SIZE;   // 216
+      const towerH = 7 * GRID_SIZE;  // 252
+      const d = 72;                  // 2 tiles deep
 
-      // ۱. دو لت دروازه به عرض کل ۶ خانه (۲۱۶ واحد) با سردر خشتی قوسی بلند
-      addBox(216, 18, d, 0, gateH - 9, 0, mats.kahgel);
-      addBox(222, 3.2, d + 4, 0, gateH + 1.6, 0, mats.kahgelDark, false);
+      // ۱. پایه‌های طرفین دهانه باز و قوس بزرگ سردر (سردر کاملاً باز برای عبور کاروان‌ها)
+      [-90, 90].forEach(px => {
+        addBox(36, gateH, d, px, gateH * 0.5, 0, mats.kahgel);
+        addBox(40, 20, d + 4, px, 10, 0, mats.kahgelDark, false);
+      });
+      // طاق و پل بالای سردر (باز بودن دهانه مرکزی به عرض ۴ مربع = ۱۴۴ واحد)
+      addBox(216, 44, d, 0, gateH - 22, 0, mats.kahgel);
+      addBox(222, 6, d + 6, 0, gateH + 3, 0, mats.kahgelDark, false);
+      // گنبد خشتی باشکوه روی سردر دروازه (حالت گنبدی)
+      addCyl(46, 52, 18, 14, 0, gateH + 12, 0, mats.kahgelDark);
+      addDome(46, 0, gateH + 20, 0, mats.kahgel);
+      addFinial(0, gateH + 64, 0);
+
       // کنگره‌های خشتی روی سردر دروازه
       for (let cx = -96; cx <= 96; cx += 24) {
-        addBox(12, 6.5, 6, cx, gateH + 5.5, d * 0.5 - 3, mats.kahgel);
-        addBox(12, 6.5, 6, cx, gateH + 5.5, -d * 0.5 + 3, mats.kahgel);
+        addBox(12, 11, 6, cx, gateH + 10, d * 0.5 - 3, mats.kahgel);
+        addBox(12, 11, 6, cx, gateH + 10, -d * 0.5 + 3, mats.kahgel);
       }
-      // دو لت درِ چوبی نیمه‌باز (هر لت ۳ خانه = ۱۰۸ واحد)
-      addBox(42, gateH - 18, 5, -86, (gateH - 18) * 0.5, 16, mats.wood);
-      addBox(42, gateH - 18, 5, 86, (gateH - 18) * 0.5, 16, mats.wood);
 
-      // ۲. دو برج دیده‌بانی خشتی کمی بلندتر از دروازه در دو طرف (x = ±144) همراه با نگهبان روی هر برج
+      // دو لت در چوبی-آهن‌کوب به عرض کل ۴ مربع (هر لت ۲ مربع = ۷۲ واحد) در حالت نیمه‌باز باشکوه
+      const leafW = 70, leafH = gateH - 52;
+      const leftLeaf = addBox(leafW, leafH, 6, -54, leafH * 0.5, 28, mats.wood);
+      leftLeaf.rotation.y = 0.65;
+      const rightLeaf = addBox(leafW, leafH, 6, 54, leafH * 0.5, 28, mats.wood);
+      rightLeaf.rotation.y = -0.65;
+
+      // ۲. دو برج دیده‌بانی خشتی بلندتر از سردر (ارتفاع ۷ مربع = ۲۵۲) همراه با نگهبان روی هر برج
       [-144, 144].forEach(tx => {
-        addCyl(30, 36, towerH, 10, tx, towerH * 0.5, 0, mats.kahgel);
-        addCyl(34, 31, 6, 10, tx, towerH + 3, 0, mats.kahgelDark);
+        addCyl(32, 42, towerH, 10, tx, towerH * 0.5, 0, mats.kahgel);
+        addCyl(44, 46, 22, 10, tx, 11, 0, mats.kahgelDark, false);
+        addCyl(38, 33, 10, 10, tx, towerH - 5, 0, mats.kahgelDark);
+        [towerH * 0.35, towerH * 0.68].forEach(ty => {
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(37, 37, 3, 10), mats.wood);
+          beam.position.set(tx, ty, 0); body.add(beam);
+        });
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2;
-          addBox(8.5, 7, 5, tx + Math.cos(ang) * 29, towerH + 8.5, Math.sin(ang) * 29, mats.kahgel).rotation.y = -ang;
+          addBox(10, 13, 6, tx + Math.cos(ang) * 34, towerH + 6.5, Math.sin(ang) * 34, mats.kahgel).rotation.y = -ang;
         }
         if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
           const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
-          if (g?.mesh) { g.mesh.position.set(tx, towerH + 6.2, 0); body.add(g.mesh); }
+          if (g?.mesh) { g.mesh.position.set(tx, towerH + 1, 0); body.add(g.mesh); }
         }
       });
 
-      // ۳. دو خانه دیوار آماده در هر طرف (x = ±216) برای اتصال بی‌تداخل به ادامه دیوار بزرگ
+      // ۳. دو خانه دیوار آماده در هر طرف (ارتفاع ۴ مربع = ۱۴۴) برای اتصال بی‌تداخل به ادامه دیوار بزرگ
       [-216, 216].forEach(wx => {
         addBox(72, wallH, d, wx, wallH * 0.5, 0, mats.kahgel);
-        addBox(72, 2.6, d, wx, wallH + 1.3, 0, mats.kahgelDark, false);
+        addBox(72, 18, d + 4, wx, 9, 0, mats.kahgelDark, false);
+        addBox(72, 4, d + 2, wx, wallH - 2, 0, mats.kahgelDark, false);
         [-22, 0, 22].forEach(cx => {
-          addBox(12, 6, 6, wx + cx, wallH + 4.5, d * 0.5 - 3, mats.kahgel);
-          addBox(12, 6, 6, wx + cx, wallH + 4.5, -d * 0.5 + 3, mats.kahgel);
+          addBox(13, 12, 7, wx + cx, wallH + 6, d * 0.5 - 3.5, mats.kahgel);
+          addBox(13, 12, 7, wx + cx, wallH + 6, -d * 0.5 + 3.5, mats.kahgel);
         });
       });
     }
