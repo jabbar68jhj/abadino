@@ -89,7 +89,40 @@ window.ABADINO_VILLAGE = (() => {
     decor_flowerbed: [1, 1],
     decor_bench: [1, 1],
     decor_fountain: [1, 1],
-    decor_lamp: [1, 1]
+    decor_lamp: [1, 1],
+    kababi: [3, 3],
+    yakhchal: [5, 5],
+    small_mosque: [5, 5],
+    darolshafa: [5, 5],
+    pharmacy: [3, 3],
+    library: [4, 4],
+    observatory: [4, 4],
+    dokan: [2, 2],
+    timcheh: [5, 5],
+    mint: [4, 4],
+    treasury_house: [4, 4],
+    divan_house: [4, 4],
+    court_house: [4, 4],
+    tax_office: [3, 3],
+    post_office: [3, 3],
+    gov_guesthouse: [5, 4],
+    cemetery: [4, 4],
+    ghassalkhaneh: [3, 3],
+    felt_workshop: [3, 3],
+    woodturning: [3, 3],
+    saddlery: [3, 3],
+    basketry: [3, 3],
+    tannery: [3, 3],
+    soap_workshop: [3, 3],
+    candle_workshop: [3, 3],
+    lime_kiln: [3, 3],
+    harness_workshop: [3, 3],
+    royal_menagerie: [6, 6],
+    persian_garden: [6, 6],
+    pleasure_garden: [5, 5],
+    wrestling_arena: [5, 5],
+    horse_racing: [8, 6],
+    naqqalkhaneh: [4, 4]
   };
 
   function getDefaultTiles(type) { return DEFAULT_TILE_SIZES[type] || [1, 1]; }
@@ -140,6 +173,7 @@ window.ABADINO_VILLAGE = (() => {
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function ext() { return window.ABADINO_STRUCTURES_EXT || null; }
   function ext2() { return window.ABADINO_STRUCTURES_EXT2 || null; }
+  function ext3() { return window.ABADINO_STRUCTURES_EXT3 || null; }
   function farmMod() { return window.ABADINO_FARMING || null; }
   function wfMod() { return window.ABADINO_WORKFORCE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
@@ -544,6 +578,10 @@ window.ABADINO_VILLAGE = (() => {
     if (ext2()?.hasType?.(type)) {
       const m2 = ext2().createBuildingMesh(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData);
       if (m2) return m2;
+    }
+    if (ext3()?.hasType?.(type)) {
+      const m3 = ext3().createBuildingMesh(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData);
+      if (m3) return m3;
     }
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel, buildingData) || null;
   }
@@ -1478,6 +1516,7 @@ window.ABADINO_VILLAGE = (() => {
       try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
       try { ext()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
       try { ext2()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
+      try { ext3()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
       try { updateFarmingAndThreshing(dt); } catch (e) {}
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings(), hr = new Date().getHours();
