@@ -48,7 +48,25 @@ window.ABADINO_VILLAGE = (() => {
     darugheh: [6, 6],
     fortress: [8, 8],
     caravanserai: [8, 8],
-    chapar: [5, 5]
+    chapar: [5, 5],
+    bathhouse: [4, 4],
+    windmill: [3, 3],
+    watermill: [3, 3],
+    pigeon_tower: [2, 2],
+    livestock_pen: [4, 4],
+    stable: [4, 3],
+    hay_barn: [3, 3],
+    granary: [3, 3],
+    bazaar: [6, 3],
+    blacksmith: [3, 3],
+    bakery: [3, 3],
+    zurkhaneh: [4, 4],
+    maktab: [3, 3],
+    chaykhaneh: [3, 3],
+    hosseiniyeh: [5, 5],
+    saqakhaneh: [1, 1],
+    coop: [2, 3],
+    river_bridge: [4, 66]
   };
 
   function getDefaultTiles(type) { return DEFAULT_TILE_SIZES[type] || [1, 1]; }
@@ -98,6 +116,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
   function ext() { return window.ABADINO_STRUCTURES_EXT || null; }
+  function ext2() { return window.ABADINO_STRUCTURES_EXT2 || null; }
   function farmMod() { return window.ABADINO_FARMING || null; }
   function wfMod() { return window.ABADINO_WORKFORCE || null; }
   function snapForTiles(v, t) { return eng() ? eng().snapForTiles(v, t) : Math.round(v / GRID_SIZE) * GRID_SIZE; }
@@ -320,6 +339,28 @@ window.ABADINO_VILLAGE = (() => {
       return touchesChannel;
     }
 
+    if (forType === "river_bridge") {
+      if (x < unlockedMinX + 600 || x > unlockedMaxX - 600) return false;
+      const rz = riverCenterZSafe(x);
+      if (Math.abs(z - rz) > 220) return false;
+      for (const b of list) {
+        if (ignoreId && b.id === ignoreId) continue;
+        if (b.type === "river_bridge" && Math.abs(x - b.x) < GRID_SIZE * 5) return false;
+      }
+      return true;
+    }
+
+    if (forType === "watermill") {
+      const banksWm = getRiverBanksSafe(x);
+      const nearRiver = Math.abs(z - banksWm.northZ) < 260 || Math.abs(z - banksWm.southZ) < 260;
+      const nearWaterStruct = list.some(b => {
+        if (b.type === "qanat_outlet") return boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 72);
+        if ((b.type === "road_small" || b.type === "road_big") && b.hasChannel) return boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 56);
+        return false;
+      });
+      if (!nearRiver && !nearWaterStruct) return false;
+    }
+
     if (forType === "farm_road") {
       if (!ext()?.isFarmRoadPositionValid?.(x, z, list)) return false;
     }
@@ -422,23 +463,29 @@ window.ABADINO_VILLAGE = (() => {
     serviceRadiusMesh = null;
   }
 
-  function createCursorBoxMesh(colorHex = 0xef4444) {
+  function createCursorBoxMesh(colorHex = 0xef4444, yPos = 2.6) {
     const root = new THREE_LIB.Group(), body = new THREE_LIB.Group();
     body.name = "buildingBody";
-    const mat = new THREE_LIB.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.55, transparent: true, opacity: 0.72, roughness: 0.4 });
+    const mat = new THREE_LIB.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.65, transparent: true, opacity: 0.82, roughness: 0.35, depthTest: yPos <= 3 });
     const box = new THREE_LIB.Mesh(new THREE_LIB.BoxGeometry(GRID_SIZE - 2, 4.5, GRID_SIZE - 2), mat);
-    box.position.y = 2.6;
+    box.position.y = yPos;
+    box.renderOrder = yPos > 3 ? 25 : 5;
     body.add(box); root.add(body);
     root.userData.previewMats = [mat];
     return root;
   }
 
   function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false, buildingData = null) {
-    if (type === "road_delete") return createCursorBoxMesh(0xef4444);
-    if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8);
-    if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e);
-    if (["builders_hall", "darugheh", "fortress", "caravanserai", "chapar"].includes(type)) {
-      return ext()?.createBuildingMesh?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData) || null;
+    if (type === "road_delete") return createCursorBoxMesh(0xef4444, 3.0);
+    if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8, 8.5);
+    if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e, 4.5);
+    if (["builders_hall", "darugheh", "fortress", "caravanserai", "chapar", "noble_house"].includes(type)) {
+      const m = ext()?.createBuildingMesh?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData);
+      if (m) return m;
+    }
+    if (ext2()?.hasType?.(type)) {
+      const m2 = ext2().createBuildingMesh(THREE_LIB, type, level, isPreview, tilesW, tilesD, buildingData);
+      if (m2) return m2;
     }
     return eng()?.createBuildingMeshByType?.(THREE_LIB, type, level, isPreview, tilesW, tilesD, skipFlagAnim, animatedFlags, posX, posZ, hasChannel, buildingData) || null;
   }
@@ -528,9 +575,9 @@ window.ABADINO_VILLAGE = (() => {
     if (isWorking && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
       mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "warehouse", "windcatcher", "qanat_mother_well", "qanat_channel", "qanat_outlet"].includes(b.type) && eng()?.createWarningSprites) {
+    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet", "river_bridge"].includes(b.type) && eng()?.createWarningSprites) {
       const needsRoad = !isBuildingConnectedToRoad(b.id);
-      const needsWater = (b.type === "house" || b.type === "noble_house" || b.type === "mosque" || b.type === "darol_hokomeh" || b.type === "farm") && !hasBuildingWaterAccess(b.id);
+      const needsWater = !hasBuildingWaterAccess(b.id);
       if (needsRoad || needsWater) {
         const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
         mesh.add(eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, isLarge ? 215 : (b.type === "farm" ? 48 : 82), isLarge ? 68 : 30));
@@ -812,7 +859,7 @@ window.ABADINO_VILLAGE = (() => {
     if (!placementState || !placementState.mesh) return;
     const type = placementState.def.type;
     const snappedX = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.max(unlockedMinX + 450, Math.min(unlockedMaxX - 450, rawX)), placementState.tilesW);
-    const snappedZ = placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD);
+    const snappedZ = type === "river_bridge" ? riverCenterZSafe(snappedX) : (placementState.isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(Math.max(PAN_MIN_Z + 450, Math.min(PAN_MAX_Z - 450, rawZ)), placementState.tilesD));
     const valid = placementState.isFixed ? true : isPointBuildableSafe(snappedX, snappedZ, placementState.tilesW, placementState.tilesD, placementState.def?.originalId || null, type);
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     applyTerrainElevationAndSkirt(placementState.mesh, snappedX, snappedZ, placementState.tilesW, placementState.tilesD, true);
@@ -1288,6 +1335,7 @@ window.ABADINO_VILLAGE = (() => {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
       try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
       try { ext()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
+      try { ext2()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
       try { updateFarmingAndThreshing(dt); } catch (e) {}
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings(), hr = new Date().getHours();
