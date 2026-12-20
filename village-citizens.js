@@ -630,17 +630,10 @@ window.ABADINO_CITIZENS = (() => {
       if (mainEast.length) connectNodes(mainEast[0], ringNodes[0]);
       if (mainWest.length) connectNodes(mainWest[mainWest.length - 1], ringNodes[RING_COUNT / 2]);
 
-      const innerNodes = [];
-      [0, 4, 8, 12].forEach(ringIdx => {
-        const ang = (ringIdx / RING_COUNT) * Math.PI * 2;
-        const gateNode = addNode(Math.cos(ang) * 440, Math.sin(ang) * 440, 42, 42, "plaza_inner");
-        const hubNode = addNode(Math.cos(ang) * 235, Math.sin(ang) * 235, 55, 55, "plaza_hub");
-        connectNodes(ringNodes[ringIdx], gateNode);
-        connectNodes(gateNode, hubNode);
-        innerNodes.push(hubNode);
-        poiBuckets.plaza.push(hubNode);
-      });
-      for (let i = 0; i < innerNodes.length; i++) connectNodes(innerNodes[i], innerNodes[(i + 1) % innerNodes.length]);
+      // مردم عادی فقط از مسیر حلقوی دور میدان مرکزی تردد می‌کنند و از وسط میدان رد نمی‌شوند
+      for (let i = 0; i < RING_COUNT; i += 2) {
+        poiBuckets.plaza.push(ringNodes[i]);
+      }
     }
 
     for (let i = 0; i < roadNodes.length; i++) {
@@ -915,7 +908,15 @@ window.ABADINO_CITIZENS = (() => {
             c.rotY = Math.atan2(dx, dz);
             c.walkPhase += dt * 7.5;
             animateHumanWalk(c.entity, c.walkPhase);
-            c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
+            if (cachedHasPlaza) {
+        const distP = Math.hypot(c.x, c.z);
+        if (distP < PLAZA_INNER_R + 18) {
+          const angP = distP > 1 ? Math.atan2(c.z, c.x) : (c.id * 0.7);
+          c.x = Math.cos(angP) * PLAZA_MID_R;
+          c.z = Math.sin(angP) * PLAZA_MID_R;
+        }
+      }
+      c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
             c.entity.mesh.rotation.y = c.rotY;
             c.currentNodeIdx = leader.currentNodeIdx;
             continue;
