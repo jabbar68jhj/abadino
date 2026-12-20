@@ -526,7 +526,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const active = actives[0];
     if (!banner) {
       banner = document.createElement("div"); banner.id = "ab-work-banner"; banner.className = "ab-ptr";
-      banner.style.cssText = "position:fixed;bottom:76px;right:14px;z-index:260;display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:14px;background:linear-gradient(180deg,rgba(26,28,38,0.78),rgba(12,13,18,0.86));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1.5px solid rgba(250,204,21,0.72);box-shadow:0 8px 20px rgba(0,0,0,0.6);color:#fff8e7;font-size:11px;";
+      banner.style.cssText = "position:fixed;bottom:76px;right:14px;z-index:260;display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:14px;background:linear-gradient(180deg,rgba(26,28,38,0.78),rgba(12,13,18,0.86));border:1.5px solid rgba(250,204,21,0.72);box-shadow:0 8px 20px rgba(0,0,0,0.6);color:#fff8e7;font-size:11px;";
       hudRoot.appendChild(banner);
     }
     const remSec = Math.max(0, (active.buildEndAt - now) / 1000);
@@ -567,16 +567,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
       @keyframes abPopInFast { 0% { opacity:0; transform:scale(0.95) translateY(8px); } 100% { opacity:1; transform:scale(1) translateY(0); } }
       @keyframes abDockIn { 0% { opacity:0; transform:translateX(-50%) scale(0.92) translateY(10px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
       @keyframes abPopoverInFast { 0% { opacity:0; transform:translateX(-50%) scale(0.95) translateY(-6px); } 100% { opacity:1; transform:translateX(-50%) scale(1) translateY(0); } }
-      #stage-village .map-ctrl-btn { width:40px !important; height:40px !important; border-radius:13px !important; font-size:17px !important; font-weight:900 !important; color:#fef08a !important; background:linear-gradient(180deg, rgba(46, 40, 34, 0.84), rgba(18, 16, 14, 0.92)) !important; backdrop-filter:blur(10px) !important; -webkit-backdrop-filter:blur(10px) !important; border:2px solid rgba(250, 204, 21, 0.85) !important; box-shadow:0 6px 16px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.36), inset 0 -3px 5px rgba(0,0,0,0.45) !important; touch-action:manipulation !important; transition:transform 0.1s ease !important; }
+      #stage-village .map-ctrl-btn { width:40px !important; height:40px !important; border-radius:13px !important; font-size:17px !important; font-weight:900 !important; color:#fef08a !important; background:linear-gradient(180deg, rgba(46, 40, 34, 0.84), rgba(18, 16, 14, 0.92)) !important; border:2px solid rgba(250, 204, 21, 0.85) !important; box-shadow:0 6px 16px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.36), inset 0 -3px 5px rgba(0,0,0,0.45) !important; touch-action:manipulation !important; transition:transform 0.1s ease !important; }
       #stage-village .map-ctrl-btn:active { transform:scale(0.92) !important; }
-      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:5px 13px; border-radius:16px; background:linear-gradient(180deg, rgba(38, 34, 52, 0.74), rgba(14, 15, 24, 0.84)); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:2px solid rgba(250, 204, 21, 0.72); box-shadow:0 8px 24px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.35), inset 0 -3px 6px rgba(0,0,0,0.4); color:#fff9eb; font-size:10.8px; font-weight:900; text-shadow:0 1.5px 2px #000; white-space:nowrap; z-index:252; }
+      .ab-top-center { position:fixed; top:7px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:5px 13px; border-radius:16px; background:linear-gradient(180deg, rgba(38, 34, 52, 0.74), rgba(14, 15, 24, 0.84)); border:2px solid rgba(250, 204, 21, 0.72); box-shadow:0 8px 24px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.35), inset 0 -3px 6px rgba(0,0,0,0.4); color:#fff9eb; font-size:10.8px; font-weight:900; text-shadow:0 1.5px 2px #000; white-space:nowrap; z-index:252; }
       .ab-stat-chip { display:flex; align-items:center; gap:3.5px; padding:2px 5px; border-radius:9px; transition:background 0.15s ease; }
       .ab-stat-chip.clickable { cursor:pointer; }
       .ab-stat-chip.clickable:active { background:rgba(255,255,255,0.14); }
       .ab-stat-chip svg { width:16px; height:16px; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
       .ab-sep { width:1px; height:14px; background:rgba(255,255,255,0.22); }
       .ab-right-stack { position:fixed; top:48px; right:12px; display:flex; flex-direction:column; gap:7px; align-items:flex-start; z-index:250; }
-      .ab-clash-bar { position:relative; width:126px; height:22px; background:rgba(15, 23, 42, 0.34); backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px); border:1.5px solid rgba(255, 255, 255, 0.34); border-radius:10px; padding:2px; display:flex; align-items:center; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.38), inset 0 2px 5px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.32); overflow:visible; }
+      .ab-clash-bar { position:relative; width:126px; height:22px; background:rgba(15, 23, 42, 0.34); border:1.5px solid rgba(255, 255, 255, 0.34); border-radius:10px; padding:2px; display:flex; align-items:center; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.38), inset 0 2px 5px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.32); overflow:visible; }
       .ab-clash-bar::before { content:""; position:absolute; top:2px; left:4px; right:4px; height:40%; border-radius:7px 7px 50% 50%; background:linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.02)); pointer-events:none; z-index:2; }
       .ab-clash-fill { position:relative; height:100%; border-radius:7px; transition:width 0.25s ease; box-shadow:0 0 8px rgba(255,255,255,0.22); }
       .ab-fill-lvl { background:linear-gradient(180deg, #38bdf8, #0284c7); }
@@ -588,7 +588,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-clash-ico { position:absolute; right:-10px; top:50%; transform:translateY(-50%); width:25px; height:25px; z-index:3; }
       .ab-drawer-corner { position:fixed; top:0; left:0; z-index:265; direction:ltr; display:flex; flex-direction:column; align-items:flex-start; transform:translate3d(0, calc(-100% + 24px), 0); transition:transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); will-change:transform; }
       .ab-drawer-corner.open { transform:translate3d(0, 0, 0); }
-      .ab-drawer-panel { direction:rtl; position:relative; width:232px; display:flex; flex-direction:column; gap:6px; padding:10px 10px 11px; background:linear-gradient(180deg, rgba(24, 26, 36, 0.74), rgba(12, 13, 18, 0.84)); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1.6px solid rgba(250, 204, 21, 0.65); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 14px 30px rgba(0, 0, 0, 0.72); max-height:84vh; overflow-y:auto; }
+      .ab-drawer-panel { direction:rtl; position:relative; width:232px; display:flex; flex-direction:column; gap:6px; padding:10px 10px 11px; background:linear-gradient(180deg, rgba(24, 26, 36, 0.74), rgba(12, 13, 18, 0.84)); border:1.6px solid rgba(250, 204, 21, 0.65); border-top:none; border-left:none; border-radius:0 0 18px 0; box-shadow:0 14px 30px rgba(0, 0, 0, 0.72); max-height:84vh; overflow-y:auto; }
       .ab-drawer-header { display:flex; align-items:center; justify-content:space-between; padding:2px 4px 6px; border-bottom:1px solid rgba(250, 204, 21, 0.25); font-size:10.5px; font-weight:900; color:#fde047; }
       .ab-drawer-badge { padding:1px 6px; border-radius:6px; background:rgba(56, 189, 248, 0.18); border:1px solid rgba(56, 189, 248, 0.5); color:#7dd3fc; font-size:9px; }
       .ab-drawer-item { position:relative; display:flex; align-items:center; gap:9px; padding:7.5px 10px 7.5px 9px; border-radius:12px; background:rgba(255, 255, 255, 0.08); border:1px solid rgba(255, 255, 255, 0.16); color:#fffbeb; font-family:inherit; cursor:pointer; text-align:right; }
@@ -597,23 +597,23 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
       .ab-di-title { font-size:11.2px; font-weight:900; color:#fff8e7; }
       .ab-di-sub { font-size:9.2px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
+      .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; }
       .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
-      .ab-build-btn { position:relative; overflow:hidden; display:flex; align-items:center; gap:9px; padding:10px 16px; border-radius:18px; background:linear-gradient(180deg, rgba(56, 44, 26, 0.86), rgba(24, 19, 14, 0.94)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:2px solid #facc15; color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 9px 24px rgba(0, 0, 0, 0.68), inset 0 1.5px 0 rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.45); transition:transform 0.1s ease; }
+      .ab-build-btn { position:relative; overflow:hidden; display:flex; align-items:center; gap:9px; padding:10px 16px; border-radius:18px; background:linear-gradient(180deg, rgba(56, 44, 26, 0.86), rgba(24, 19, 14, 0.94)); border:2px solid #facc15; color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 9px 24px rgba(0, 0, 0, 0.68), inset 0 1.5px 0 rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.45); transition:transform 0.1s ease; }
       .ab-build-btn:active { transform:scale(0.94); }
       .ab-build-ico { width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg, #fde047, #b45309); border:1.5px solid #fef9c3; box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5); }
       .ab-build-txt { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
       .ab-build-title { font-size:12.5px; font-weight:900; color:#fde68a; }
       .ab-build-sub { font-size:9.5px; color:#cbd5e1; }
-      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:linear-gradient(180deg, rgba(24, 26, 36, 0.80), rgba(12, 13, 18, 0.88)); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1.5px solid rgba(250, 204, 21, 0.65); border-radius:18px; padding:12px 14px; color:#fff8e7; animation:abPopoverInFast 0.18s ease-out; }
+      .ab-popover { position:fixed; top:46px; left:50%; transform:translateX(-50%); width:min(320px, 90vw); z-index:270; background:linear-gradient(180deg, rgba(24, 26, 36, 0.80), rgba(12, 13, 18, 0.88)); border:1.5px solid rgba(250, 204, 21, 0.65); border-radius:18px; padding:12px 14px; color:#fff8e7; animation:abPopoverInFast 0.18s ease-out; }
       .ab-pop-head { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:6px; margin-bottom:8px; }
       .ab-pop-title { font-size:13.5px; font-weight:900; color:#fde047; }
       .ab-pop-close { width:26px; height:26px; border-radius:8px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; }
       .ab-pop-row { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.1); }
       .ab-pop-note { margin-top:7px; font-size:11px; color:#f1f5f9; line-height:1.65; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.12); padding:7px 9px; border-radius:11px; }
       .ab-modal-bg { position:fixed; inset:0; background:rgba(6, 8, 12, 0.64); display:flex; align-items:center; justify-content:center; padding:14px; z-index:290; animation:abFadeInFast 0.14s ease-out; }
-      .ab-modal-box { width:100%; max-width:468px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:linear-gradient(180deg, rgba(34, 30, 44, 0.86), rgba(14, 15, 22, 0.93)); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border:2px solid rgba(250, 204, 21, 0.78); border-radius:22px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 48px rgba(0,0,0,0.82), inset 0 1.5px 0 rgba(255,255,255,0.30); animation:abPopInFast 0.16s ease-out; }
+      .ab-modal-box { width:100%; max-width:468px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:linear-gradient(180deg, rgba(34, 30, 44, 0.86), rgba(14, 15, 22, 0.93)); border:2px solid rgba(250, 204, 21, 0.78); border-radius:22px; padding:14px 16px; color:#fdf5e6; box-shadow:0 20px 48px rgba(0,0,0,0.82), inset 0 1.5px 0 rgba(255,255,255,0.30); animation:abPopInFast 0.16s ease-out; }
       .ab-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding:8px 11px; border-radius:14px; background:linear-gradient(180deg, rgba(234,179,8,0.22), rgba(161,98,7,0.12)); border:1px solid rgba(250,204,21,0.45); }
       .ab-modal-title { font-size:14.5px; font-weight:900; color:#fef08a; text-shadow:0 1.5px 3px #000; margin:0; }
       .ab-close-x { width:32px; height:32px; border-radius:10px; border:1.5px solid rgba(248,113,113,0.75); background:linear-gradient(180deg, #ef4444, #991b1b); color:#fff; cursor:pointer; font-size:14px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.35); }
@@ -650,9 +650,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
       /* منوی انتخاب شیشه‌ای بدون پرش */
       .ab-sel-dock { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:275; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:auto; animation:abDockIn 0.16s ease-out; }
-      .ab-sel-title { padding:5px 15px; border-radius:13px; background:linear-gradient(180deg, rgba(28,26,34,0.88), rgba(14,13,18,0.92)); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:1.5px solid rgba(250,204,21,0.85); color:#fef08a; font-size:12px; font-weight:900; text-shadow:0 1.5px 3px #000; box-shadow:0 6px 18px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.22); white-space:nowrap; }
+      .ab-sel-title { padding:5px 15px; border-radius:13px; background:linear-gradient(180deg, rgba(28,26,34,0.88), rgba(14,13,18,0.92)); border:1.5px solid rgba(250,204,21,0.85); color:#fef08a; font-size:12px; font-weight:900; text-shadow:0 1.5px 3px #000; box-shadow:0 6px 18px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.22); white-space:nowrap; }
       .ab-sel-row { display:flex; align-items:center; justify-content:center; gap:9px; flex-wrap:wrap; max-width:94vw; }
-      .ab-sq-btn { position:relative; width:68px; height:68px; border-radius:16px; overflow:hidden; background:linear-gradient(180deg, rgba(58,52,46,0.78), rgba(22,20,18,0.88)); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:2px solid rgba(250,204,21,0.8); box-shadow:0 7px 18px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.35), inset 0 -3px 6px rgba(0,0,0,0.45); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:#fff8e7; font-family:inherit; cursor:pointer; padding:4px; transition:transform 0.1s ease; }
+      .ab-sq-btn { position:relative; width:68px; height:68px; border-radius:16px; overflow:hidden; background:linear-gradient(180deg, rgba(58,52,46,0.78), rgba(22,20,18,0.88)); border:2px solid rgba(250,204,21,0.8); box-shadow:0 7px 18px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.35), inset 0 -3px 6px rgba(0,0,0,0.45); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:#fff8e7; font-family:inherit; cursor:pointer; padding:4px; transition:transform 0.1s ease; }
       .ab-sq-btn::after { content:""; position:absolute; top:2px; left:4px; right:4px; height:42%; border-radius:12px 12px 50% 50%; background:linear-gradient(180deg, rgba(255,255,255,0.32), rgba(255,255,255,0.03)); pointer-events:none; }
       .ab-sq-btn:active { transform:scale(0.93); }
       .ab-sq-btn.info-btn { border-color:#38bdf8; background:linear-gradient(180deg, rgba(24,78,108,0.82), rgba(10,34,52,0.9)); }
@@ -953,7 +953,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     let bar = hudRoot.querySelector("#ab-place-bar");
     if (!bar) {
       bar = document.createElement("div"); bar.id = "ab-place-bar"; bar.className = "ab-ptr";
-      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:linear-gradient(180deg,rgba(26,28,38,0.80),rgba(12,13,18,0.88));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1.8px solid rgba(250,204,21,0.82);box-shadow:0 12px 26px rgba(0,0,0,0.72);width:min(360px,94vw);";
+      bar.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:280;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 14px;border-radius:16px;background:linear-gradient(180deg,rgba(26,28,38,0.80),rgba(12,13,18,0.88));border:1.8px solid rgba(250,204,21,0.82);box-shadow:0 12px 26px rgba(0,0,0,0.72);width:min(360px,94vw);";
       hudRoot.appendChild(bar);
     }
 
@@ -1097,7 +1097,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function buildUnifiedStats(fresh, specNow, specNext) {
     const t = fresh.type, stats = [];
-    stats.push({ lbl: "🛡️ استحکام بنا", cur: fmtNum(specNow.hp), delta: specNext && specNext.hp > specNow.hp ? `+${fmtNum(specNext.hp - specNow.hp)}` : "" });
     if (t === "darol_hokomeh") {
       stats.push({ lbl: "🪙 سقف خزانه", cur: fmtNum(specNow.coinsCap), delta: specNext && specNext.coinsCap > specNow.coinsCap ? `+${fmtNum(specNext.coinsCap - specNow.coinsCap)}` : "" });
       stats.push({ lbl: "📦 سقف انبار", cur: fmtNum(specNow.storageCap), delta: specNext && specNext.storageCap > specNow.storageCap ? `+${fmtNum(specNext.storageCap - specNow.storageCap)}` : "" });
@@ -1183,6 +1182,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
     if (fresh.type === "souvenir_workshop") {
       extraRows += `<div class="ab-row-item"><span>🎁 سوغات اختصاصی منطقه</span><strong style="color:#fde047;">${getProvinceSouvenirName(getPlayerProvince())}</strong></div>`;
+    }
+    if (fresh.type === "ab_anbar") {
+      const cap = fresh.level === 3 ? 700 : (fresh.level === 2 ? 350 : 150);
+      const stored = Math.min(cap, Number(fresh.waterStored || 0));
+      extraRows += `<div class="ab-row-item"><span>🏺 ذخیره مخزن آب‌انبار</span><strong style="color:${stored > 0 ? "#38bdf8" : "#fca5a5"};">${fmtNum(stored)} / ${fmtNum(cap)} واحد ${stored > 0 ? "(پُر)" : "(خالی — جوی آب وصل کنید)"}</strong></div>`;
     }
 
     const box = openModal(`${icon} ${fresh.name} — سطح ${toFa(lvl)} از ${toFa(maxLvl)}`, `
