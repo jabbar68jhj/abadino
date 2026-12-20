@@ -16,7 +16,9 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     "woodcutter", "fishery", "brickworks", "stone_quarry", "tileworks",
     "weaving_workshop", "silk_farm", "silk_reeling", "dyehouse",
     "rosewater_workshop", "carpet_workshop", "handicrafts_workshop",
-    "souvenir_workshop", "coppersmith", "pottery"
+    "souvenir_workshop", "coppersmith", "pottery",
+    "city_wall", "city_gate", "watchtower",
+    "decor_tree", "decor_flowerbed", "decor_bench", "decor_fountain", "decor_lamp"
   ]);
 
   let sharedAnimalGeos = null;
@@ -188,6 +190,125 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
         body.add(post);
       });
     });
+
+
+    /* ---------- دیوار بزرگ خشتی، دروازه ۶ خانه‌ای با ۲ برج و نگهبان، برج دیده‌بانی و تزئینات ریز ---------- */
+    else if (type === "city_wall") {
+      // دیوار بزرگ خشتی (۲×۲) با کنگره و راهروی نگهبانی روی دیوار
+      const s = 72, h = 34 + (lvl - 1) * 6;
+      addBox(s, h, s, 0, h * 0.5, 0, mats.kahgel);
+      addBox(s + 2, 4, s + 2, 0, 2, 0, mats.kahgelDark, false);
+      addBox(s, 2.6, s, 0, h + 1.3, 0, mats.kahgelDark, false);
+      // کنگره‌های خشتی دو لبه دیوار
+      [-24, 0, 24].forEach(cx => {
+        addBox(12, 6, 6, cx, h + 4.5, s * 0.5 - 3, mats.kahgel);
+        addBox(12, 6, 6, cx, h + 4.5, -s * 0.5 + 3, mats.kahgel);
+      });
+    }
+
+    else if (type === "watchtower") {
+      // برج دیده‌بانی خشتی بلند (۲×۲) با نگهبان روی برج
+      const h = 64 + (lvl - 1) * 10;
+      addCyl(26, 33, h, 10, 0, h * 0.5, 0, mats.kahgel);
+      addCyl(30, 27, 6, 10, 0, h + 3, 0, mats.kahgelDark);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        addBox(8, 7, 5, Math.cos(ang) * 26, h + 8.5, Math.sin(ang) * 26, mats.kahgel).rotation.y = -ang;
+      }
+      if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
+        const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
+        if (g?.mesh) { g.mesh.position.set(0, h + 6.2, 0); body.add(g.mesh); }
+      }
+    }
+
+    else if (type === "city_gate") {
+      // دروازه بزرگ خشتی (۱۴×۲): ۶ خانه دهانه دروازه (دو لت ۳ خانه‌ای) + ۲ برج ۲×۲ با نگهبان + ۲ خانه دیوار آماده در هر طرف
+      const wallH = 34 + (lvl - 1) * 6;
+      const gateH = wallH + 14;
+      const towerH = gateH + 14;
+      const d = 72; // 2 tiles deep
+
+      // ۱. دو لت دروازه به عرض کل ۶ خانه (۲۱۶ واحد) با سردر خشتی قوسی بلند
+      addBox(216, 18, d, 0, gateH - 9, 0, mats.kahgel);
+      addBox(222, 3.2, d + 4, 0, gateH + 1.6, 0, mats.kahgelDark, false);
+      // کنگره‌های خشتی روی سردر دروازه
+      for (let cx = -96; cx <= 96; cx += 24) {
+        addBox(12, 6.5, 6, cx, gateH + 5.5, d * 0.5 - 3, mats.kahgel);
+        addBox(12, 6.5, 6, cx, gateH + 5.5, -d * 0.5 + 3, mats.kahgel);
+      }
+      // دو لت درِ چوبی نیمه‌باز (هر لت ۳ خانه = ۱۰۸ واحد)
+      addBox(42, gateH - 18, 5, -86, (gateH - 18) * 0.5, 16, mats.wood);
+      addBox(42, gateH - 18, 5, 86, (gateH - 18) * 0.5, 16, mats.wood);
+
+      // ۲. دو برج دیده‌بانی خشتی کمی بلندتر از دروازه در دو طرف (x = ±144) همراه با نگهبان روی هر برج
+      [-144, 144].forEach(tx => {
+        addCyl(30, 36, towerH, 10, tx, towerH * 0.5, 0, mats.kahgel);
+        addCyl(34, 31, 6, 10, tx, towerH + 3, 0, mats.kahgelDark);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          addBox(8.5, 7, 5, tx + Math.cos(ang) * 29, towerH + 8.5, Math.sin(ang) * 29, mats.kahgel).rotation.y = -ang;
+        }
+        if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
+          const g = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "guard");
+          if (g?.mesh) { g.mesh.position.set(tx, towerH + 6.2, 0); body.add(g.mesh); }
+        }
+      });
+
+      // ۳. دو خانه دیوار آماده در هر طرف (x = ±216) برای اتصال بی‌تداخل به ادامه دیوار بزرگ
+      [-216, 216].forEach(wx => {
+        addBox(72, wallH, d, wx, wallH * 0.5, 0, mats.kahgel);
+        addBox(72, 2.6, d, wx, wallH + 1.3, 0, mats.kahgelDark, false);
+        [-22, 0, 22].forEach(cx => {
+          addBox(12, 6, 6, wx + cx, wallH + 4.5, d * 0.5 - 3, mats.kahgel);
+          addBox(12, 6, 6, wx + cx, wallH + 4.5, -d * 0.5 + 3, mats.kahgel);
+        });
+      });
+    }
+
+    else if (type === "decor_tree") {
+      // درخت تزیینی ریزمقیاس با باغچه خشتی
+      addCyl(11, 12, 2.4, 8, 0, 1.2, 0, mats.kahgelDark, false);
+      addCyl(1.6, 2.2, 10, 6, 0, 6, 0, mats.wood);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(8.5, 22, 8), mats.leaf);
+      crown.position.set(0, 18, 0); if (!isPreview) crown.castShadow = true; body.add(crown);
+    }
+
+    else if (type === "decor_flowerbed") {
+      // باغچه گل ریزمقیاس
+      addBox(28, 2.6, 28, 0, 1.3, 0, mats.kahgelDark, false);
+      addBox(23, 1.6, 23, 0, 2.4, 0, mats.leaf, false);
+      [[-6, -6, mats.rose], [6, -6, mats.saffron], [-6, 6, mats.saffron], [6, 6, mats.rose], [0, 0, mats.white]].forEach(([fx, fz, col]) => {
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), col);
+        fl.position.set(fx, 4.4, fz); body.add(fl);
+      });
+    }
+
+    else if (type === "decor_bench") {
+      // سکو و نیمکت استراحت ریزمقیاس
+      addBox(28, 2.2, 24, 0, 1.1, 0, mats.stone, false);
+      addBox(20, 2.4, 6.5, 0, 4.4, 2, mats.woodLight);
+      addBox(20, 5.5, 1.6, 0, 7.6, -1.2, mats.wood);
+      [-8, 8].forEach(lx => addBox(2, 3.2, 6, lx, 2.6, 2, mats.wood, false));
+    }
+
+    else if (type === "decor_fountain") {
+      // حوض و فواره کوچک تزئینی با آب متحرک
+      addCyl(14, 15.5, 3.2, 8, 0, 1.6, 0, mats.stone, false);
+      const watMat = eng()?.getSharedPoolWaterMaterial ? eng().getSharedPoolWaterMaterial(THREE) : mats.water;
+      addCyl(11.8, 11.8, 2.2, 8, 0, 2.4, 0, watMat, false);
+      addCyl(1.8, 2.6, 6.5, 8, 0, 5.5, 0, mats.stone);
+      const jet = new THREE.Mesh(new THREE.ConeGeometry(2.6, 8.5, 7), watMat);
+      jet.position.set(0, 11.5, 0); body.add(jet);
+      root.userData.spinY = jet;
+    }
+
+    else if (type === "decor_lamp") {
+      // چراغ‌پایه و مشعل سنتی برای روشنایی شبانه آبادی
+      addCyl(4.5, 5.8, 3.2, 8, 0, 1.6, 0, mats.stoneDark, false);
+      addCyl(1.2, 1.6, 18, 6, 0, 11.5, 0, mats.iron);
+      addBox(5.2, 6.2, 5.2, 0, 22, 0, mats.glow, false);
+      addBox(6.8, 1.8, 6.8, 0, 25.8, 0, mats.iron, false);
+    }
 
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
