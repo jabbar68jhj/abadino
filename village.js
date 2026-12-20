@@ -91,7 +91,7 @@ window.ABADINO_VILLAGE = (() => {
 
   let targetX = 0, targetZ = 0, desiredTargetX = 0, desiredTargetZ = 0, panVelX = 0, panVelZ = 0;
   let currentLookY = 0, camDist = 180000, targetCamDist = 180000;
-  const MIN_CAM_DIST = 26;
+  const MIN_CAM_DIST = 95;
   let userPitchOffset = 0, targetPitchOffset = 0, lastCamNear = 3;
   let camYaw = 0, targetCamYaw = 0;
 
@@ -812,10 +812,13 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function computeFarmAreaRect(startX, startZ, endX, endZ) {
-    const minX = Math.min(startX, endX), maxX = Math.max(startX, endX), minZ = Math.min(startZ, endZ), maxZ = Math.max(startZ, endZ);
-    const tilesW = Math.max(1, Math.min(24, Math.round((maxX - minX) / GRID_SIZE) + 1));
-    const tilesD = Math.max(1, Math.min(24, Math.round((maxZ - minZ) / GRID_SIZE) + 1));
-    const centerX = snapForTiles((minX + maxX) * 0.5, tilesW), centerZ = snapForTiles((minZ + maxZ) * 0.5, tilesD);
+    const dirX = endX >= startX ? 1 : -1;
+    const dirZ = endZ >= startZ ? 1 : -1;
+    const tilesW = Math.max(1, Math.min(24, Math.round(Math.abs(endX - startX) / GRID_SIZE) + 1));
+    const tilesD = Math.max(1, Math.min(24, Math.round(Math.abs(endZ - startZ) / GRID_SIZE) + 1));
+    // قفل قطعی گوشه اول (startX, startZ) بدون جابه‌جایی
+    const centerX = startX + dirX * ((tilesW - 1) * GRID_SIZE * 0.5);
+    const centerZ = startZ + dirZ * ((tilesD - 1) * GRID_SIZE * 0.5);
     return { centerX, centerZ, tilesW, tilesD, valid: tilesW >= 2 && tilesD >= 2 && isPointBuildableSafe(centerX, centerZ, tilesW, tilesD, null, "farm") };
   }
 
@@ -1013,6 +1016,18 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: "آب جوی تأمین نشده! مسیر باید به رودخانه، مظهر قنات فعال یا جوی آب‌دار وصل باشد" };
     }
 
+    if (isRoadType(def.type)) {
+      const hasWaterTile = evaluated.some(it => isRoadOverRiver(it.x, it.z, tilesD));
+      if (hasWaterTile && evaluated.length > 0) {
+        const firstPt = evaluated[0], lastPt = evaluated[evaluated.length - 1];
+        const firstInWater = isRoadOverRiver(firstPt.x, firstPt.z, tilesD);
+        const lastInWater = isRoadOverRiver(lastPt.x, lastPt.z, tilesD);
+        if (firstInWater || lastInWater) {
+          return { ok: false, reason: "پل روی رودخانه باید حتماً از یک ساحل خشک تا ساحل مقابل کشیده شود!" };
+        }
+      }
+    }
+
     const list = loadSavedPlacedBuildings().slice(); let placedCount = 0; const now = Date.now();
     for (const item of evaluated) {
       if (!item.valid) continue;
@@ -1039,9 +1054,22 @@ window.ABADINO_VILLAGE = (() => {
     let startX = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(targetX, tw);
     let startZ = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(targetZ, td);
 
+    let autoJumpCam = isFixed;
     if (typeof buildingDef.startX === "number" && typeof buildingDef.startZ === "number") { startX = snapForTiles(buildingDef.startX, tw); startZ = snapForTiles(buildingDef.startZ, td); }
-    else if (type === "qanat_mother_well") { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-36500, td); }
-    else if (type === "qanat_channel") {
+    else if (type === "qanat_mother_well") { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-36500, td); autoJumpCam = true; }
+    else if (type === "stone_quarry") {
+      const fMaxZ = getTerrain()?.FOOTHILL_MAX_BUILD_Z || -41500;
+      startX = snapForTiles(targetX, tw); startZ = snapForTiles(fMaxZ + (td * GRID_SIZE) * 0.5 + 8, td);
+      autoJumpCam = true;
+    } else if (type === "woodcutter") {
+      const bks = getRiverBanksSafe(targetX);
+      startX = snapForTiles(targetX, tw); startZ = snapForTiles(bks.southZ + 220, td);
+      autoJumpCam = true;
+    } else if (type === "fishery") {
+      const bks = getRiverBanksSafe(targetX);
+      startX = snapForTiles(targetX, tw); startZ = snapForTiles(bks.northZ - (td * GRID_SIZE) * 0.5 - 24, td);
+      autoJumpCam = true;
+    } else if (type === "qanat_channel") {
       const refQ = loadSavedPlacedBuildings().filter(b => b.type === "qanat_channel" || b.type === "qanat_mother_well").sort((a, b) => b.z - a.z)[0];
       startX = refQ ? snapForTiles(refQ.x, tw) : snapForTiles(targetX, tw);
       startZ = refQ ? snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td) : snapForTiles(-36200, td);
@@ -1051,9 +1079,9 @@ window.ABADINO_VILLAGE = (() => {
       startZ = refQ ? snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td) : snapForTiles(-34200, td);
     }
 
-    if (isFixed) {
+    if (autoJumpCam) {
       desiredTargetX = startX; desiredTargetZ = startZ;
-      targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : 1850);
+      targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : (isFixed ? 1850 : 1200));
     }
     placementState = { def: buildingDef, isFixed, isRoad: isRoadType(type) || type === "farm_road", isDelete: type === "road_delete", isLinear, isArea, roadStart: null, areaRect: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
@@ -1085,6 +1113,10 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: false, reason: "قطعه‌ای برای حذف پیدا نشد" };
     }
 
+    if (isRoadType(def.type) && isRoadOverRiver(x, z, tilesD)) {
+      return { ok: false, reason: "برای ساخت پل روی رودخانه، از «ثبت مبدا» در یک ساحل تا «مقصد» در ساحل مقابل بکشید!" };
+    }
+
     if (!placementState.valid) {
       const t = def.type;
       if (t === "water_channel" && eng()?.canPlaceWaterChannelAt) return { ok: false, reason: eng().canPlaceWaterChannelAt(x, z).reason };
@@ -1113,6 +1145,7 @@ window.ABADINO_VILLAGE = (() => {
 
     const now = Date.now(), isReloc = Boolean(def.isRelocating);
     const newBld = { id: isReloc && def.originalId ? def.originalId : ("bld_" + now + "_" + Math.random().toString(36).slice(2, 5)), type: def.type, name: def.name || "سازه", level: def.level || 1, tilesW, tilesD, rotY: rotY || 0, x, z, serviceRadius: getRadiusForBuilding(def.type, def.level || 1, def.serviceRadius || 0) };
+    if (def.type === "ab_anbar" && !isReloc) newBld.waterStored = 0;
     if (!isReloc && !isLinear && def.type !== "qanat_outlet") { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
     let list = loadSavedPlacedBuildings().slice();
     if (isReloc && def.originalId) list = list.filter(b => b.id !== def.originalId);
@@ -1195,7 +1228,20 @@ window.ABADINO_VILLAGE = (() => {
     return Boolean(pt && Math.abs(pt.x - placementState.x) <= (placementState.tilesW * GRID_SIZE) * 0.5 + 22 && Math.abs(pt.z - placementState.z) <= (placementState.tilesD * GRID_SIZE) * 0.5 + 22);
   }
 
-  function ensureBgmPlaying() { if (isPageHidden) return; try { const s = getCachedSettings(); if (s && s.muted) return; const bgm = document.getElementById("bgm-audio"); if (bgm && bgm.paused) bgm.play().catch(() => {}); } catch (e) {} }
+  function ensureBgmPlaying() {
+    if (isPageHidden) return;
+    try {
+      const s = getCachedSettings();
+      if (s && s.muted) return;
+      const bgm = document.getElementById("bgm-audio");
+      if (bgm) {
+        const m = (s && s.masterVol != null ? Number(s.masterVol) : 85) / 100;
+        const mu = (s && s.musicVol != null ? Number(s.musicVol) : 70) / 100;
+        bgm.volume = Math.max(0, Math.min(1, m * mu * 0.5));
+        if (bgm.paused) bgm.play().catch(() => {});
+      }
+    } catch (e) {}
+  }
 
   function handleVisibilityChange() {
     const hidden = document.hidden; isPageHidden = hidden;
@@ -1316,7 +1362,7 @@ window.ABADINO_VILLAGE = (() => {
     if (isSceneBuilt) return;
     THREE_LIB = THREE; graphicsQuality = readSavedGraphicsQuality();
     const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false, logarithmicDepthBuffer: true });
     renderer.shadowMap.enabled = graphicsQuality !== "low";
     renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
