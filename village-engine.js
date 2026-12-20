@@ -36,6 +36,10 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let sharedRoadCurbMat = null;
   let sharedChannelStoneMat = null;
   let sharedChannelWaterMat = null;
+  let sharedDryChannelMat = null;
+  let cachedPoolWaterTex = null;
+  let sharedPoolWaterMat = null;
+  const animatedFountains = [];
 
   const nightWindowMats = [];
   let isNightNow = false;
@@ -263,29 +267,48 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return false;
   }
 
-  function isChannelNodeDirectlyFed(node, activeOutlets) {
+  function nodeTouchesBuildingBox(node, b, tol = 24) {
+    if (!node || !b) return false;
+    const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5;
+    const bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+    if (node.kind === "road") {
+      return Math.abs(node.x - b.x) <= (node.hw + bw + tol) && Math.abs(node.z - b.z) <= (node.hd + bd + tol);
+    }
+    if (node.kind === "main_block") {
+      return Math.abs(b.z) - bd <= MAIN_ROAD_HALF_W + tol && (b.x + bw) >= (node.minX - tol) && (b.x - bw) <= (node.maxX + tol);
+    }
+    if (node.kind === "plaza_ring") {
+      const rad = Math.max(bw, bd);
+      return Math.hypot(b.x, b.z) - rad <= PLAZA_OUTER_R + tol + 6;
+    }
+    return false;
+  }
+
+  function isChannelNodeDirectlyFed(node, activeOutlets, filledAbAnbars = [], drought = false) {
     if (!node) return false;
+    // ۱. آب‌انبارهای پُر (هم در زمان عادی و هم در خشکسالی جوی متصل را تغذیه می‌کنند)
+    for (const ab of filledAbAnbars) {
+      if (nodeTouchesBuildingBox(node, ab, 26)) return true;
+    }
+    if (drought) return false;
+
+    // ۲. رودخانه و مظهر قنات فعال (در زمان غیرخشکسالی)
     if (node.kind === "road") {
       if (isBoxNearRiver(node.x, node.z, node.hd, 220)) return true;
       for (const out of activeOutlets) {
-        const ow = ((out.tilesW || 1) * GRID_SIZE) * 0.5;
-        const od = ((out.tilesD || 1) * GRID_SIZE) * 0.5;
-        if (Math.abs(node.x - out.x) <= (node.hw + ow + 22) && Math.abs(node.z - out.z) <= (node.hd + od + 22)) return true;
+        if (nodeTouchesBuildingBox(node, out, 22)) return true;
       }
       return false;
     }
     if (node.kind === "main_block") {
       for (const out of activeOutlets) {
-        const ow = ((out.tilesW || 1) * GRID_SIZE) * 0.5;
-        const od = ((out.tilesD || 1) * GRID_SIZE) * 0.5;
-        if (Math.abs(out.z) - od <= MAIN_ROAD_HALF_W + 24 && (out.x + ow) >= (node.minX - 20) && (out.x - ow) <= (node.maxX + 20)) return true;
+        if (nodeTouchesBuildingBox(node, out, 24)) return true;
       }
       return false;
     }
     if (node.kind === "plaza_ring") {
       for (const out of activeOutlets) {
-        const rad = Math.max(((out.tilesW || 1) * GRID_SIZE) * 0.5, ((out.tilesD || 1) * GRID_SIZE) * 0.5);
-        if (Math.hypot(out.x, out.z) - rad <= PLAZA_OUTER_R + 28) return true;
+        if (nodeTouchesBuildingBox(node, out, 28)) return true;
       }
       return false;
     }
@@ -297,7 +320,12 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const mainBlocks = mainBlocksInput || getMainRoadChannels();
     const ringSegs = ringSegsInput || getPlazaRingChannels();
     const hasPlaza = list.some(b => b.type === "central_plaza");
-    const activeOutlets = getActiveQanatOutlets(list);
+    const drought = isDroughtNow();
+    const now = Date.now();
+    const activeOutlets = drought ? [] : getActiveQanatOutlets(list);
+    const wells = drought ? [] : list.filter(b => b.type === "water_well" && !(b.buildEndAt && b.buildEndAt > now));
+    const abAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now));
+    const filledAbAnbars = abAnbars.filter(b => Number(b.waterStored || 0) > 0);
 
     const nodesMap = new Map();
     list.forEach(b => {
@@ -324,13 +352,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const wateredKeys = new Set();
     const queue = [];
 
+    // الف) منابع نامحدود (رودخانه، قنات، آب‌انبار پُر)
     for (const node of allNodes) {
-      if (isChannelNodeDirectlyFed(node, activeOutlets)) {
+      if (isChannelNodeDirectlyFed(node, activeOutlets, filledAbAnbars, drought)) {
         wateredKeys.add(node.key);
         queue.push(node);
       }
     }
-
     while (queue.length > 0) {
       const cur = queue.shift();
       for (const other of allNodes) {
@@ -338,6 +366,49 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
           wateredKeys.add(other.key);
           queue.push(other);
         }
+      }
+    }
+
+    // ب) چاه‌های آب: فقط جوی‌های داخل شعاع پوشش هر چاه را آب‌رسانی می‌کنند
+    for (const w of wells) {
+      const maxR = getWellRadiusCells(w.level || 1) * GRID_SIZE;
+      const wVisited = new Set();
+      const wQueue = [];
+      for (const node of allNodes) {
+        if (nodeTouchesBuildingBox(node, w, 26)) {
+          wVisited.add(node.key);
+          wateredKeys.add(node.key);
+          wQueue.push(node);
+        }
+      }
+      while (wQueue.length > 0) {
+        const cur = wQueue.shift();
+        for (const other of allNodes) {
+          if (wVisited.has(other.key)) continue;
+          const distToWell = Math.hypot((other.x || 0) - w.x, (other.z || 0) - w.z);
+          if (distToWell <= maxR && channelNodesTouch(cur, other)) {
+            wVisited.add(other.key);
+            wateredKeys.add(other.key);
+            wQueue.push(other);
+          }
+        }
+      }
+    }
+
+    // پ) پر شدن خودکار مخزن آب‌انبار وقتی در زمان غیرخشکسالی به جوی آب‌دار یا منبع آب وصل باشد
+    if (!drought && abAnbars.length > 0 && !listInput) {
+      let abChanged = false;
+      for (const ab of abAnbars) {
+        const abCap = (ab.level === 3 ? 700 : (ab.level === 2 ? 350 : 150));
+        const touchesFedChannel = allNodes.some(n => wateredKeys.has(n.key) && nodeTouchesBuildingBox(n, ab, 26));
+        const touchesRiverOrOutlet = isBoxNearRiver(ab.x, ab.z, ((ab.tilesD || 3) * GRID_SIZE) * 0.5, 220) || activeOutlets.some(o => boxesTouch(ab, o, 24));
+        if ((touchesFedChannel || touchesRiverOrOutlet) && Number(ab.waterStored || 0) < abCap) {
+          ab.waterStored = abCap;
+          abChanged = true;
+        }
+      }
+      if (abChanged) {
+        try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
       }
     }
 
@@ -457,24 +528,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     ].includes(target.type) || isRoadType(target.type)) return true;
 
     const now = Date.now();
-    // ۱. آب‌انبارها (هم در زمان عادی و هم در دوران خشکسالی فعال هستند)
-    const abAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now));
-    for (const ab of abAnbars) {
+    // ۱. آب‌انبارها فقط در صورتی که مخزنشان آب ذخیره کرده باشد (waterStored > 0) آب‌رسانی دارند
+    const filledAbAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now) && Number(b.waterStored || 0) > 0);
+    for (const ab of filledAbAnbars) {
       const rUnits = getAbAnbarRadiusCells(ab.level || 1) * GRID_SIZE;
       if (Math.hypot(target.x - ab.x, target.z - ab.z) <= rUnits + ((target.tilesW || 2) * GRID_SIZE * 0.35)) return true;
     }
 
-    // اگر خشکسالی فعال باشد، چاه‌ها و قنات‌ها خشک شده‌اند
-    if (isDroughtNow()) return false;
-
-    // ۲. چاه‌های آب ساخته‌شده
-    const wells = list.filter(b => b.type === "water_well" && !(b.buildEndAt && b.buildEndAt > now));
-    for (const w of wells) {
-      const rUnits = getWellRadiusCells(w.level || 1) * GRID_SIZE;
-      if (Math.hypot(target.x - w.x, target.z - w.z) <= rUnits + ((target.tilesW || 2) * GRID_SIZE * 0.35)) return true;
-    }
-
-    // ۳. شبکه جوی‌های آب که واقعاً از رودخانه یا مظهر قنات فعال تغذیه می‌شوند
+    // ۲. شبکه جوی‌های آب (تغذیه‌شده از رودخانه، قنات، چاه درون شعاع پوشش یا آب‌انبار پُر در زمان خشکسالی)
     const net = computeWateredChannelNetwork(list);
 
     // مظهر قنات فعال مجاور
@@ -605,13 +666,30 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return sharedChannelStoneMat;
   }
 
+  function getSharedDryChannelMaterial(THREE) {
+    if (!sharedDryChannelMat) {
+      sharedDryChannelMat = new THREE.MeshStandardMaterial({
+        color: 0x8c7a5e,
+        roughness: 0.96,
+        metalness: 0.0,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      sharedDryChannelMat.userData = { isShared: true };
+    }
+    return sharedDryChannelMat;
+  }
+
   function getSharedChannelWaterMaterial(THREE) {
     if (!sharedChannelWaterMat) {
       sharedChannelWaterMat = new THREE.MeshStandardMaterial({
         map: getChannelWaterTexture(THREE),
-        color: isDroughtNow() ? 0x8a795d : 0x38bdf8,
-        roughness: 0.18,
-        metalness: 0.15,
+        color: 0x38bdf8,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.22,
+        roughness: 0.15,
+        metalness: 0.18,
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -622,17 +700,44 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return sharedChannelWaterMat;
   }
 
-  function updateWaterChannels(dt, nowSec) {
-    const drought = isDroughtNow();
-    if (sharedChannelWaterMat) {
-      const targetHex = drought ? 0x8a795d : 0x38bdf8;
-      if (sharedChannelWaterMat.color.getHex() !== targetHex) {
-        sharedChannelWaterMat.color.setHex(targetHex);
+  function getSharedPoolWaterMaterial(THREE) {
+    if (!sharedPoolWaterMat) {
+      if (!cachedPoolWaterTex) {
+        const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#0ea5e9"; ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = "rgba(224,242,254,0.45)"; ctx.lineWidth = 2.5;
+        [18, 34, 50].forEach(r => { ctx.beginPath(); ctx.arc(64, 64, r, 0, Math.PI * 2); ctx.stroke(); });
+        cachedPoolWaterTex = applyTexQuality(new THREE.CanvasTexture(c));
+        cachedPoolWaterTex.wrapS = cachedPoolWaterTex.wrapT = THREE.RepeatWrapping;
       }
+      sharedPoolWaterMat = new THREE.MeshStandardMaterial({
+        map: cachedPoolWaterTex,
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.28,
+        roughness: 0.14,
+        metalness: 0.22
+      });
+      sharedPoolWaterMat.userData = { isShared: true };
     }
-    if (cachedChannelWaterTex && !drought) {
-      cachedChannelWaterTex.offset.x -= dt * 0.85;
-      cachedChannelWaterTex.offset.y = Math.sin(nowSec * 2.4) * 0.08;
+    return sharedPoolWaterMat;
+  }
+
+  function updateWaterChannels(dt, nowSec) {
+    if (cachedChannelWaterTex) {
+      cachedChannelWaterTex.offset.x -= dt * 1.15;
+      cachedChannelWaterTex.offset.y = Math.sin(nowSec * 3.0) * 0.10;
+    }
+    if (cachedPoolWaterTex) {
+      cachedPoolWaterTex.offset.x = Math.sin(nowSec * 0.8) * 0.08;
+      cachedPoolWaterTex.offset.y = Math.cos(nowSec * 0.9) * 0.08;
+    }
+    for (let i = animatedFountains.length - 1; i >= 0; i--) {
+      const f = animatedFountains[i];
+      if (!f || !f.parent) { animatedFountains.splice(i, 1); continue; }
+      f.scale.y = 0.85 + Math.sin(nowSec * 7.5 + i) * 0.22;
+      f.rotation.y += dt * 2.4;
     }
   }
 
@@ -848,7 +953,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const curbW = 2.6, curbH = 1.35, chW = 3.2;
     const chStoneMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ color: 0x766e62, roughness: 0.92, transparent: true, opacity: 0.78 }) : getSharedChannelStoneMaterial(THREE)) : null;
-    const chWaterMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: 0x38bdf8, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.78 }) : getSharedChannelWaterMaterial(THREE)) : null;
+    let isThisRoadWatered = true;
+    if (hasChannel && !isPreview && posX !== null && posZ !== null) {
+      const netChk = computeWateredChannelNetwork();
+      const rdObj = getSavedBuildings().find(b => isRoadType(b.type) && Math.abs(b.x - posX) < 4 && Math.abs(b.z - posZ) < 4);
+      isThisRoadWatered = rdObj ? netChk.wateredKeys.has("road:" + rdObj.id) : !isDroughtNow();
+    }
+    const chWaterMat = hasChannel ? (isPreview ? new THREE.MeshStandardMaterial({ map: getChannelWaterTexture(THREE), color: 0x38bdf8, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.78 }) : (isThisRoadWatered ? getSharedChannelWaterMaterial(THREE) : getSharedDryChannelMaterial(THREE))) : null;
 
     const canCheckNeighbors = (!isPreview && posX !== null && posZ !== null);
     const allList = canCheckNeighbors ? getSavedBuildings() : [];
@@ -1429,8 +1540,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const baseCylinder = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 10, 12, 36), matStoneDark); baseCylinder.position.y = 6; baseCylinder.receiveShadow = !isPreview;
     const innerFloor = new THREE.Mesh(new THREE.CylinderGeometry(R - 18, R - 18, 2.5, 36), matKahgel); innerFloor.position.y = 13.5; innerFloor.receiveShadow = !isPreview;
-    const walk1 = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, 1.8, 74), matStone); walk1.position.y = 15.8;
-    const walk2 = new THREE.Mesh(new THREE.BoxGeometry(74, 1.8, R * 1.9), matStone); walk2.position.y = 16.0;
+    const walk1 = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, 2.0, 74), matStone); walk1.position.y = 15.6;
+    const walk2 = new THREE.Mesh(new THREE.BoxGeometry(74, 2.0, R * 1.9), matStone); walk2.position.y = 16.4;
     buildingGroup.add(baseCylinder, innerFloor, walk1, walk2);
 
     const wallH = 14, wallSegCount = 32;
@@ -1455,10 +1566,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const poolR = lvl === 3 ? 136 : (lvl === 2 ? 122 : 108);
     const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(poolR + 12, poolR + 16, 12, 16), lvl >= 2 ? matTurquoise : matStone); poolRim.position.y = 22;
-    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(poolR, poolR, 10, 16), matWater); poolWater.position.y = 24;
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(poolR, poolR, 10, 16), isPreview ? matWater : getSharedPoolWaterMaterial(THREE)); poolWater.position.y = 24;
     const fBase = new THREE.Mesh(new THREE.CylinderGeometry(20, 28, 22, 10), matStone); fBase.position.y = 30;
     buildingGroup.add(poolRim, poolWater, fBase);
-    if (lvl >= 2) { const fTier = new THREE.Mesh(new THREE.CylinderGeometry(36, 16, 10, 12), matTurquoise); fTier.position.y = 44; const fJet = new THREE.Mesh(new THREE.ConeGeometry(12, 34, 8), matWater); fJet.position.y = 64; buildingGroup.add(fTier, fJet); }
+    const fJetMain = new THREE.Mesh(new THREE.ConeGeometry(10, 28, 8), isPreview ? matWater : getSharedPoolWaterMaterial(THREE)); fJetMain.position.y = 52; buildingGroup.add(fJetMain); if (!isPreview) animatedFountains.push(fJetMain);
+    if (lvl >= 2) { const fTier = new THREE.Mesh(new THREE.CylinderGeometry(36, 16, 10, 12), matTurquoise); fTier.position.y = 44; fJetMain.position.y = 64; fJetMain.scale.set(1.2, 1.25, 1.2); buildingGroup.add(fTier); }
     if (lvl >= 3) { const fGold = new THREE.Mesh(new THREE.SphereGeometry(10, 10, 8), matGold); fGold.position.y = 84; buildingGroup.add(fGold); }
 
     [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].forEach(ang => {
@@ -1938,7 +2050,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
             const wOut = isOuter ? (PLAZA_OUTER_R - 4.8) : (PLAZA_INNER_R + 9.2);
             const wGeo = new THREE.RingGeometry(wIn, wOut, segs, 1, thetaStart, thetaLen);
             wGeo.rotateX(-Math.PI * 0.5);
-            const wMesh = new THREE.Mesh(wGeo, chWaterMat);
+            const ringNet = computeWateredChannelNetwork(allBuildings);
+            const wMesh = new THREE.Mesh(wGeo, ringNet.wateredKeys.has("plaza:ring") ? chWaterMat : getSharedDryChannelMaterial(THREE));
             wMesh.position.y = h + 1.05;
             roadGroup.add(bMesh, wMesh);
           }
@@ -1980,7 +2093,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
             const runCenterX = blockStartX + (startT + count * 0.5) * GRID_SIZE;
             const bed = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.8, chW + 1.0), chStoneMat);
             bed.position.set(runCenterX, h + 0.4, chZ);
-            const water = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.45, chW - 0.5), chWaterMat);
+            const mainNet = computeWateredChannelNetwork(allBuildings);
+            const water = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.45, chW - 0.5), mainNet.wateredKeys.has("main:" + blockIdx) ? chWaterMat : getSharedDryChannelMaterial(THREE));
             water.position.set(runCenterX, h + 0.95, chZ);
             roadGroup.add(bed, water);
           };
@@ -2018,7 +2132,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
-    getLatticeWindowTexture, getSharedChannelWaterMaterial,
+    getLatticeWindowTexture, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
     setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
