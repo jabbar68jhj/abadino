@@ -79,7 +79,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
     handicrafts_workshop: "🏺",
     souvenir_workshop: "🎁",
     coppersmith: "⚱️",
-    pottery: "🫖"
+    pottery: "🫖",
+    stone_paving: "🪨",
+    city_wall: "🧱",
+    city_gate: "⛩️",
+    watchtower: "🗼",
+    decor_tree: "🌲",
+    decor_flowerbed: "🌺",
+    decor_bench: "🪑",
+    decor_fountain: "⛲",
+    decor_lamp: "🏮"
   };
 
   // آیکون‌های وکتور اختصاصی (SVG) با سایه و درخشش برای دکمه‌های شیشه‌ای منوی انتخاب
@@ -153,7 +162,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
     handicrafts_workshop: "کارگاه صنایع دستی (میناکاری، خاتم‌کاری و قلم‌زنی) برای ساخت آثار هنری ظریف که هم اعتبار فرهنگی آبادی را بالا می‌برد و هم با قیمت عالی به بازرگانان فروخته می‌شود.",
     souvenir_workshop: "کارگاه تولید سوغات و شیرینی‌های سنتی ویژه اقلیم و استان هر آبادی؛ هر آبادی مطابق منطقه جغرافیایی خود سوغات اصیل همان خطه را تولید و به مسافران و کاروان‌ها عرضه می‌کند.",
     coppersmith: "کارگاه مسگری با کوره و چکش‌کاری سنتی برای ساخت دیگ، سینی، ابریق و ظروف مسی بادوام که در بازارچه و خانه‌های اهالی کاربرد فراوان دارد.",
-    pottery: "کارگاه سفالگری و کوزه‌گری با چرخ سفالگری و کوره لعاب که انواع کوزه، خمره نگهداری آب و ظروف سفالی لعاب‌دار تولید می‌کند."
+    pottery: "کارگاه سفالگری و کوزه‌گری با چرخ سفالگری و کوره لعاب که انواع کوزه، خمره نگهداری آب و ظروف سفالی لعاب‌دار تولید می‌کند.",
+    stone_paving: "سنگ‌فرش سنتی که روی راه‌های خاکی موجود کشیده می‌شود (به‌صورت تکی یا مبدا تا مقصد) و بدون هیچ تداخلی با جوی‌های آب، زیبایی و شکوه کوچه‌ها را دوچندان می‌کند.",
+    city_wall: "دیوار بزرگ و مستحکم خشتی با کنگره‌های دفاعی که مثل راه (مبدا تا مقصد) دور تا دور آبادی کشیده می‌شود و به‌راحتی به دو طرف دروازه بزرگ می‌چسبد.",
+    city_gate: "دروازه بزرگ خشتی شهر با دو لت به عرض کل ۶ خانه (هم‌عرض جاده اصلی)، سردر بلند، دو برج دیده‌بانی همراه با نگهبان و دو خانه دیوار آماده در دو طرف برای اتصال بی‌تداخل دیوارها.",
+    watchtower: "برج دیده‌بانی مرتفع خشتی همراه با نگهبان برای دیدبانی و مراقبت از اطراف آبادی.",
+    decor_tree: "درخت سرو سنتی با باغچه خشتی برای سرسبزی و طراوت کوچه‌ها و محله‌ها.",
+    decor_flowerbed: "باغچه گل‌های رنگارنگ برای زیباسازی حاشیه راه‌ها و میدانچه‌ها.",
+    decor_bench: "سکو و نیمکت استراحت برای آسایش رهگذران و اهالی آبادی.",
+    decor_fountain: "حوضچه و فواره کوچک تزئینی با آب متحرک.",
+    decor_lamp: "چراغ‌پایه و مشعل سنتی ایرانی برای روشنایی گرم کوچه‌ها و محله‌ها در شب."
   };
 
   const PROVINCE_SOUVENIRS = {
@@ -1362,6 +1380,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <button class="ab-tab-btn ${cat === "management" ? "active" : ""}" data-c="management">مدیریتی و بازار</button>
         <button class="ab-tab-btn ${cat === "workshops" ? "active" : ""}" data-c="workshops">کارگاه‌ها و صنایع</button>
         <button class="ab-tab-btn ${cat === "culture" ? "active" : ""}" data-c="culture">فرهنگی و خدماتی</button>
+        <button class="ab-tab-btn ${cat === "decor" ? "active" : ""}" data-c="decor">تزئینات</button>
         <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
       </div>
       <div id="ab-build-body"></div>
@@ -1403,6 +1422,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">جوی آب جاری</div>
             <div style="font-size:10px;color:#7dd3fc;">نیازمند اتصال به رود یا قنات</div>
           </div>
+          <div class="ab-bld-card" id="ab-build-paving">
+            ${thumbOf("stone_paving", "🪨")}
+            <div class="ab-bld-name">سنگ‌فرش راه</div>
+            <div style="font-size:10px;color:#cbd5e1;">بدون تداخل با جوی آب</div>
+          </div>
           <div class="ab-bld-card danger-card" id="ab-build-road-del">
             <div class="ab-bld-thumb" style="color:#fca5a5;">🗑️</div>
             <div class="ab-bld-name" style="color:#fecaca;">حذف راه و جوی</div>
@@ -1433,6 +1457,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "road_big", name: "جاده کاروان‌رو", tilesW: 6, tilesD: 6 });
         showPlacementBar("جاده کاروان‌رو", false, 0, false, true);
+      });
+      body.querySelector("#ab-build-paving")?.addEventListener("click", () => {
+        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "stone_paving", name: "سنگ‌فرش راه", tilesW: 1, tilesD: 1 });
+        showPlacementBar("سنگ‌فرش راه", false, 0, false, true);
       });
       body.querySelector("#ab-build-channel").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1807,6 +1837,26 @@ window.ABADINO_VILLAGE_HUD = (() => {
         });
       });
 
+    } else if (cat === "decor") {
+      const decItems = [
+        ["#ab-dec-tree", "decor_tree", "درخت سرو", "🌲", "سرسبزی و طراوت محله"],
+        ["#ab-dec-flower", "decor_flowerbed", "باغچه گل", "🌺", "زیباسازی حاشیه کوچه‌ها"],
+        ["#ab-dec-bench", "decor_bench", "سکو و نیمکت", "🪑", "محل استراحت اهالی"],
+        ["#ab-dec-fountain", "decor_fountain", "حوض و فواره", "⛲", "حوضچه با آب متحرک"],
+        ["#ab-dec-lamp", "decor_lamp", "چراغ‌پایه شب", "🏮", "روشنایی گرم در شب"]
+      ];
+      body.innerHTML = `<div class="ab-bld-grid">${decItems.map(([id, type, name, em, sub]) => `
+        <div class="ab-bld-card" id="${id.slice(1)}">${thumbOf(type, em)}<div class="ab-bld-name">${name}</div><div style="font-size:10px;color:#cbd5e1;">${sub}</div></div>
+      `).join("")}</div>`;
+      decItems.forEach(([id, type, name]) => {
+        body.querySelector(id)?.addEventListener("click", () => {
+          if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+          closeModal();
+          window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: 1, tilesD: 1, level: 1 });
+          showPlacementBar(name, false, 0);
+        });
+      });
+
     } else {
       body.innerHTML = `
         <div class="ab-bld-grid">
@@ -1819,6 +1869,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
             ${thumbOf("darugheh", "🛡️")}
             <div class="ab-bld-name">داروغه‌خانه</div>
             <div style="font-size:10px;color:#7dd3fc;">🪙 ${fmtNum(DARUGHEH_SPECS[0].reqCoins)} • مأموران انتظامی</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-citywall">
+            ${thumbOf("city_wall", "🧱")}
+            <div class="ab-bld-name">دیوار بزرگ خشتی</div>
+            <div style="font-size:10px;color:#fde68a;">حصارکشی خطی (مبدا تا مقصد)</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-citygate">
+            ${thumbOf("city_gate", "⛩️")}
+            <div class="ab-bld-name">دروازه بزرگ شهر</div>
+            <div style="font-size:10px;color:#fde68a;">۶ خانه دهانه + ۲ برج و نگهبان</div>
+          </div>
+          <div class="ab-bld-card" id="ab-build-watchtower">
+            ${thumbOf("watchtower", "🗼")}
+            <div class="ab-bld-name">برج دیده‌بانی</div>
+            <div style="font-size:10px;color:#fde68a;">مراقبت از اطراف آبادی</div>
           </div>
         </div>
       `;
@@ -1833,6 +1898,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darugheh", name: "داروغه‌خانه", tilesW: 6, tilesD: 6, level: 1 });
         showPlacementBar("داروغه‌خانه", false, DARUGHEH_SPECS[0].buildSec);
+      });
+      body.querySelector("#ab-build-citywall")?.addEventListener("click", () => {
+        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "city_wall", name: "دیوار بزرگ خشتی", tilesW: 2, tilesD: 2, level: 1 });
+        showPlacementBar("دیوار بزرگ خشتی", false, 0, false, true);
+      });
+      body.querySelector("#ab-build-citygate")?.addEventListener("click", () => {
+        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "city_gate", name: "دروازه بزرگ شهر", tilesW: 14, tilesD: 2, level: 1 });
+        showPlacementBar("دروازه بزرگ شهر", false, 35);
+      });
+      body.querySelector("#ab-build-watchtower")?.addEventListener("click", () => {
+        if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        closeModal();
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "watchtower", name: "برج دیده‌بانی", tilesW: 2, tilesD: 2, level: 1 });
+        showPlacementBar("برج دیده‌بانی", false, 20);
       });
     }
 
