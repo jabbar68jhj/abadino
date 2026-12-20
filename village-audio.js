@@ -13,6 +13,7 @@ window.ABADINO_AUDIO = (() => {
     mosque: "quran.mp3",
     chapar: "horse_chapar.mp3",
     sheep_fold: "sheep_fold.mp3",
+    livestock_pen: "sheep_fold.mp3",
     cow_barn: "cow_barn.mp3",
     pigeon_tower: "pigeon_tower.mp3",
     coop: "coop.mp3",
@@ -212,8 +213,8 @@ window.ABADINO_AUDIO = (() => {
       targetZ = 0,
       camDist = 999999,
       caravans = [],
-      maxRange = 520,
-      maxZoom = 1850
+      maxRange = 230,
+      maxZoom = 920
     } = opts;
 
     if (!Array.isArray(caravans) || caravans.length === 0 || camDist > maxZoom) {
