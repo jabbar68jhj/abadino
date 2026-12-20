@@ -144,17 +144,17 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const postMat = mk(0x422510, 0.92);
 
     // عرشه چوبی کاملاً صاف و مسطح هم‌تراز با ساحل
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), plankMat);
-    deck.position.set(0, 2.2, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 2.0, d), plankMat);
+    deck.position.set(0, 2.0, 0);
     if (!isPreview) { deck.receiveShadow = true; deck.castShadow = true; }
     body.add(deck);
 
-    // تخته‌های عرضی چوبی برای ظاهر واقعی پل چوبی
-    const plankCount = Math.max(3, Math.round(d / 10));
+    // تخته‌های عرضی چوبی با فاصله عمودی دقیق برای جلوگیری کامل از پرپر زدن (Z-Fighting)
+    const plankCount = Math.max(3, Math.round(d / 12));
     for (let i = 0; i < plankCount; i++) {
-      const pz = -d * 0.45 + (plankCount > 1 ? (i / (plankCount - 1)) * d * 0.90 : 0);
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(w - 1.5, 0.55, 2.2), beamMat);
-      slat.position.set(0, 3.45, pz);
+      const pz = -d * 0.44 + (plankCount > 1 ? (i / (plankCount - 1)) * d * 0.88 : 0);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(w - 2.0, 0.5, 2.0), beamMat);
+      slat.position.set(0, 3.35, pz);
       body.add(slat);
     }
 
@@ -197,7 +197,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const e = eng();
     const opacity = isPreview ? 0.74 : 1.0, transparent = isPreview;
     const mkMat = (color, opts = {}) => {
-      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05, transparent, opacity }, opts));
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05, transparent, opacity, side: THREE.DoubleSide }, opts));
       if (isPreview) previewMats.push(m);
       return m;
     };
@@ -301,7 +301,18 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       return pot;
     };
 
-    return { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora };
+    const addBasePad = (w, d) => {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), mats.stone);
+      pad.position.set(0, 1.1, 0);
+      if (!isPreview) pad.receiveShadow = true;
+      body.add(pad);
+    };
+    const addShoeRack = (x, z) => {
+      addBox(12, 5.5, 4.5, x, 3.8, z, mats.wood, false);
+      addBox(11, 0.8, 4.2, x, 2.4, z, mats.woodLight, false);
+      addBox(11, 0.8, 4.2, x, 4.6, z, mats.woodLight, false);
+    };
+    return { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack };
   }
 
   function createBuildingMesh(THREE, type, level = 1, isPreview = false) {
@@ -309,7 +320,19 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const root = new THREE.Group(), body = new THREE.Group();
     body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora } = createHelpers(THREE, body, isPreview, previewMats);
+    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack } = createHelpers(THREE, body, isPreview, previewMats);
+    const baseSizes = {
+      bathhouse:[140,140], windmill:[104,104], watermill:[104,104], pigeon_tower:[70,70],
+      livestock_pen:[140,140], stable:[140,104], hay_barn:[104,104], granary:[104,104],
+      bazaar:[212,104], blacksmith:[104,104], bakery:[104,104], zurkhaneh:[140,140],
+      maktab:[104,104], chaykhaneh:[104,104], hosseiniyeh:[176,176], saqakhaneh:[34,34],
+      coop:[70,104], woodcutter:[104,104], fishery:[104,104], brickworks:[104,104],
+      stone_quarry:[140,140], tileworks:[104,104], weaving_workshop:[104,104],
+      silk_farm:[104,104], silk_reeling:[104,104], dyehouse:[104,104],
+      rosewater_workshop:[104,104], carpet_workshop:[140,104], handicrafts_workshop:[104,104],
+      souvenir_workshop:[104,104], coppersmith:[104,104], pottery:[104,104]
+    };
+    if (baseSizes[type]) addBasePad(baseSizes[type][0], baseSizes[type][1]);
 
     const wallLvl = lvl === 1 ? mats.kahgel : (lvl === 2 ? mats.brick : mats.brick);
     const trimLvl = lvl === 1 ? mats.brickDark : (lvl === 2 ? mats.turquoise : mats.gold);
@@ -387,8 +410,13 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const s = 136;
       // حصار محصور چوبی-آجری مرتب (بدون سکوی سفید)
       addBox(s, 11, 5, 0, 5.5, -s * 0.5 + 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
-      addBox(s * 0.35, 11, 5, -s * 0.325, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
-      addBox(s * 0.35, 11, 5, s * 0.325, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(s * 0.34, 11, 5, -s * 0.33, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(s * 0.34, 11, 5, s * 0.33, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      // دروازه چوبی ورودی آغل با سردر سرپوشیده
+      addCyl(2.0, 2.3, 18, 6, -18, 9, s * 0.5 - 2.5, mats.wood);
+      addCyl(2.0, 2.3, 18, 6, 18, 9, s * 0.5 - 2.5, mats.wood);
+      addBox(42, 2.8, 8, 0, 18.5, s * 0.5 - 2.5, mats.woodLight);
+      addBox(30, 10, 2.2, 0, 6.2, s * 0.5 - 2.5, mats.wood, false);
       addBox(5, 11, s, -s * 0.5 + 2.5, 5.5, 0, lvl >= 2 ? mats.brickDark : mats.wood);
       addBox(5, 11, s, s * 0.5 - 2.5, 5.5, 0, lvl >= 2 ? mats.brickDark : mats.wood);
       // آخور و سایبان مسقف دام‌ها
@@ -429,8 +457,13 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
         addCyl(10, 10, 4, 8, px, 16, 14.5, mats.voidArch, false).rotation.x = Math.PI * 0.5;
       });
       // حصار جلوی اصطبل با دروازه
-      addBox(44, 10, 4, -45, 5, 48, mats.wood);
-      addBox(44, 10, 4, 45, 5, 48, mats.wood);
+      addBox(42, 10, 4, -46, 5, 48, mats.wood);
+      addBox(42, 10, 4, 46, 5, 48, mats.wood);
+      // دروازه چوبی سرپوشیده ورودی طویله
+      addCyl(1.8, 2.1, 17, 6, -18, 8.5, 48, mats.wood);
+      addCyl(1.8, 2.1, 17, 6, 18, 8.5, 48, mats.wood);
+      addBox(42, 2.6, 8, 0, 17.5, 48, mats.woodLight);
+      addBox(28, 9.5, 2.0, 0, 5.8, 48, mats.wood, false);
       addBox(4, 10, 36, -65, 5, 32, mats.wood);
       addBox(4, 10, 36, 65, 5, 32, mats.wood);
       addBox(28, 3.4, 10, 0, 1.7, 30, mats.stone, false);
@@ -479,8 +512,14 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
         addBox(24, 15, 4, bx, 7.5, 46.5, mats.voidArch, false);
         addBox(26, 2.4, 12, bx, 17, 50, (Math.abs(bx) === 37) ? mats.turquoise : mats.red, false);
       });
-      addPortal(32, h + 8, 16, -w * 0.5 + 4, 0, mats.brickDark, trimLvl);
-      addPortal(32, h + 8, 16, w * 0.5 - 4, 0, mats.brickDark, trimLvl);
+      // ورودی‌های گنبدی‌شکل در دو بغل بازارچه (شرق و غرب)
+      [-1, 1].forEach(side => {
+        const sx = side * (w * 0.5 - 2);
+        addBox(16, h + 8, 36, sx, (h + 8) * 0.5, 0, mats.brickDark);
+        addBox(19, 18, 20, sx, 9, 0, mats.voidArch, false);
+        addCyl(10, 10, 19, 10, sx, 18, 0, mats.voidArch, false).rotation.z = Math.PI * 0.5;
+        addDome(14, sx, h + 8, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      });
       if (lvl === 3) addFinial(0, h + 19, 0);
     }
 
@@ -517,6 +556,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addDome(44, 0, h + 2, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
       addDome(10, 0, h + 44, 0, mats.glass);
       addPortal(34, 20, 18, 0, 56, mats.brickDark, trimLvl);
+      addShoeRack(22, 62);
       if (lvl === 3) addFinial(0, h + 53, 0);
     }
 
@@ -528,6 +568,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addDome(24, 0, h + 2, -6, lvl >= 2 ? mats.turquoise : mats.kahgel);
       addPortal(30, h + 4, 12, 0, 46, mats.brickDark, trimLvl);
       [-32, 32].forEach(wx => addBox(13, 11, 2.5, wx, 13, 44.5, mats.win, false));
+      addShoeRack(-18, 48); addShoeRack(18, 48);
       if (lvl === 3) { addFinial(0, h + 26, -6); addLantern(-22, 52); addLantern(22, 52); }
     }
 
@@ -562,6 +603,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addPortal(46, 30, 18, 0, s * 0.5 - 6, mats.brickDark, mats.green);
       addBanner(-52, 0, 26, 32, mats.black);
       addBanner(52, 0, 26, 32, mats.green);
+      addShoeRack(-28, s * 0.5 + 4); addShoeRack(28, s * 0.5 + 4);
       if (lvl === 3) addFinial(0, h + 30, -48);
     }
 
@@ -577,13 +619,36 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     }
 
     else if (type === "coop") {
-      // مرغداری بسته ۲×۳ (بدون دیده شدن مرغ‌ها، بدون سکوی سفید)
-      const h = 18 + lvl * 3;
-      addBox(64, h, 96, 0, h * 0.5, 0, wallLvl);
-      addVault(30, 96, 0, h, 0, lvl >= 2 ? mats.brickDark : mats.woodLight, true);
-      addBox(14, 13, 3, 0, 6.5, 48.5, mats.wood, false);
-      [-24, 0, 24].forEach(wz => addBox(2.5, 5, 11, -32.5, 12, wz, mats.win, false));
-      if (lvl >= 2) addBox(68, 2.2, 100, 0, h + 0.5, 0, trimLvl, false);
+      // مرغداری سنتی-مدرن بسته (۲×۳) کاملاً بی‌نقص از هر ۴ طرف با سقف شیروانی، هواکش، سیلو دانه و در و پنجره
+      const h = 19 + lvl * 3;
+      addBox(60, h, 90, 0, 2.2 + h * 0.5, 0, wallLvl);
+      // سقف شیروانی کامل دوطرفه بسته از جلو و عقب (جلوگیری کامل از نامرئی شدن پشت بنا)
+      const roofL = addBox(34, 2.6, 94, -15, 2.2 + h + 6.2, 0, lvl >= 2 ? mats.brickDark : mats.woodLight);
+      roofL.rotation.z = 0.36;
+      const roofR = addBox(34, 2.6, 94, 15, 2.2 + h + 6.2, 0, lvl >= 2 ? mats.brickDark : mats.woodLight);
+      roofR.rotation.z = -0.36;
+      // مثلثی‌های بسته جلو و عقب زیر شیروانی
+      addBox(58, 9, 4, 0, 2.2 + h + 4, 43, wallLvl);
+      addBox(58, 9, 4, 0, 2.2 + h + 4, -43, wallLvl);
+      // هواکش‌های سقفی مرغداری
+      [-24, 0, 24].forEach(vz => {
+        addBox(8, 5, 8, 0, 2.2 + h + 13.5, vz, mats.stoneDark);
+        addBox(10, 1.8, 10, 0, 2.2 + h + 16.5, vz, trimLvl, false);
+      });
+      // در چوبی قاب‌دار جلو + پنجره‌های تهویه دو طرف (شرق و غرب)
+      addBox(18, 15, 3, 0, 2.2 + 7.5, 45.5, mats.brickDark, false);
+      addBox(14, 13, 3.6, 0, 2.2 + 6.8, 45.8, mats.wood, false);
+      [-26, 0, 26].forEach(wz => {
+        addBox(2.5, 6, 12, -30.5, 2.2 + 12, wz, mats.win, false);
+        addBox(2.5, 6, 12, 30.5, 2.2 + 12, wz, mats.win, false);
+      });
+      // سیلو دانه و آبخوری کنار ساختمان در سطح ۲ و ۳
+      if (lvl >= 2) {
+        addCyl(7, 7, 22, 10, 24, 2.2 + 11, -36, mats.stone);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(7.6, 6, 10), trimLvl);
+        cone.position.set(24, 2.2 + 25, -36); body.add(cone);
+      }
+      if (lvl === 3) addLantern(-14, 48);
     }
 
     /* ---------- ۱۵ سازه جدید با معماری اصیل ایرانی و ۳ سطح ظاهری ---------- */
