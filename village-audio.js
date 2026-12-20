@@ -1,10 +1,8 @@
 /* =========================================================
-   آبادینو | ماژول مستقل صداها، افق اذان و زوم اختصاصی بناها و کاروان‌ها (village-audio.js)
-   - مدیریت فایل‌های صوتی محیط، بناها و کاروان‌های در حال حرکت بدون تداخل
-   - حذف پخش صدای کاروان از کاروانسرا و اختصاص آن منحصراً به کاروان‌های در حال حرکت در جاده
-   - پخش صوت نزدیک شدن به کاروان‌های در حال حرکت با کول‌داون برای جلوگیری از تکرار مداوم
-   - محاسبه نجومی اذان صبح، ظهر و مغرب به افق شهر/استان بازیکن
-   - فعال شدن اذان فقط پس از ساخته شدن مسجد در آبادی
+   آبادینو | ماژول مستقل صداها، افق اذان و زوم دقیق مرکز تصویر (village-audio.js)
+   - پخش صدای اختصاصی سازه‌ها فقط وقتی سازه دقیقاً در مرکز تصویر و در حالت زوم باشد
+   - قطع قطعی و فوری صدای کاروان‌های عبوری هنگام دور شدن یا زوم‌اوت دوربین
+   - پشتیبانی صوتی سازه‌های جدید + محاسبه نجومی اذان به افق شهر/استان بازیکن
    ========================================================= */
 
 window.ABADINO_AUDIO = (() => {
@@ -21,6 +19,7 @@ window.ABADINO_AUDIO = (() => {
     maktab: "maktab.mp3",
     chaykhaneh: "chaykhaneh.mp3",
     mine: "mine.mp3",
+    stone_quarry: "mine.mp3",
     naqqareh: "naqqareh.mp3"
   };
 
@@ -64,7 +63,7 @@ window.ABADINO_AUDIO = (() => {
   // وضعیت پخش فضایی کاروان‌های در حال حرکت
   let lastCaravanProximityPlayMs = 0;
   let wasNearMovingCaravan = false;
-  const CARAVAN_PROXIMITY_COOLDOWN_MS = 14000;
+  const CARAVAN_PROXIMITY_COOLDOWN_MS = 12000;
 
   function getSfxScale() {
     const now = performance.now();
@@ -162,7 +161,7 @@ window.ABADINO_AUDIO = (() => {
 
     caravanSoundEl = new Audio("caravan.mp3");
     caravanSoundEl.preload = "auto";
-    caravanSoundEl.volume = 0.78;
+    caravanSoundEl.volume = 0;
 
     for (const [bType, filename] of Object.entries(BUILDING_SOUND_FILES)) {
       const el = new Audio(filename);
@@ -196,15 +195,27 @@ window.ABADINO_AUDIO = (() => {
     }
   }
 
+  function stopCaravanSoundImmediate() {
+    if (!caravanSoundEl) return;
+    if (!caravanSoundEl.paused) {
+      caravanSoundEl.volume = 0;
+      caravanSoundEl.pause();
+      try { caravanSoundEl.currentTime = 0; } catch (e) {}
+    } else {
+      caravanSoundEl.volume = 0;
+    }
+  }
+
   /**
-   * بررسی نزدیکی دوربین به کاروان‌های در حال حرکت (برای فراخوانی از حلقهٔ صحنه/حیات‌وحش)
-   * @param {Object} opts - { targetX, targetZ, camDist, caravans: [{ x, z }], maxRange, maxZoom }
+   * بررسی لحظه‌ای و پیوسته نزدیکی دوربین به کاروان‌های در حال حرکت
+   * با دور شدن دوربین یا زوم‌اوت، صدا سریعاً کم و به‌طور کامل متوقف می‌شود
    */
-  function updateCaravanProximity(opts = {}) {
-    if (!initialized) return false;
+  function updateCaravanProximity(dt = 0.016, opts = {}) {
+    if (!initialized || !caravanSoundEl) return false;
     const sc = getSfxScale();
-    if (sc <= 0.01 || !caravanSoundEl) {
+    if (sc <= 0.01) {
       wasNearMovingCaravan = false;
+      stopCaravanSoundImmediate();
       return false;
     }
 
@@ -213,37 +224,42 @@ window.ABADINO_AUDIO = (() => {
       targetZ = 0,
       camDist = 999999,
       caravans = [],
-      maxRange = 230,
-      maxZoom = 920
+      maxRange = 210,
+      maxZoom = 780
     } = opts;
 
-    if (!Array.isArray(caravans) || caravans.length === 0 || camDist > maxZoom) {
-      wasNearMovingCaravan = false;
-      return false;
-    }
-
     let bestDist = Infinity;
-    for (let i = 0; i < caravans.length; i++) {
-      const c = caravans[i];
-      if (!c || typeof c.x !== "number" || typeof c.z !== "number") continue;
-      const d = Math.hypot(targetX - c.x, targetZ - c.z);
-      if (d < bestDist) bestDist = d;
+    if (Array.isArray(caravans) && caravans.length > 0) {
+      for (let i = 0; i < caravans.length; i++) {
+        const c = caravans[i];
+        if (!c || typeof c.x !== "number" || typeof c.z !== "number") continue;
+        const d = Math.hypot(targetX - c.x, targetZ - c.z);
+        if (d < bestDist) bestDist = d;
+      }
     }
 
-    const isNear = bestDist <= maxRange;
+    const isNear = bestDist <= maxRange && camDist <= maxZoom;
     if (!isNear) {
       wasNearMovingCaravan = false;
+      if (!caravanSoundEl.paused) {
+        caravanSoundEl.volume = Math.max(0, caravanSoundEl.volume - dt * 2.8);
+        if (caravanSoundEl.volume <= 0.015) stopCaravanSoundImmediate();
+      }
       return false;
     }
+
+    const df = Math.max(0, 1 - bestDist / Math.max(1, maxRange));
+    const zf = Math.max(0, 1 - camDist / Math.max(1, maxZoom));
+    const targetVol = Math.min(0.82, Math.pow(df, 0.9) * Math.pow(zf, 1.1) * 0.85 * sc);
 
     const nowMs = Date.now();
     const stillPlaying = !caravanSoundEl.paused && !caravanSoundEl.ended;
     const cooldownPassed = (nowMs - lastCaravanProximityPlayMs) >= CARAVAN_PROXIMITY_COOLDOWN_MS;
 
-    if (!stillPlaying && (!wasNearMovingCaravan || cooldownPassed)) {
-      const df = Math.max(0.25, 1 - bestDist / Math.max(1, maxRange));
-      const zf = Math.max(0.35, 1 - camDist / Math.max(1, maxZoom));
-      caravanSoundEl.volume = Math.min(1, 0.8 * sc * df * zf);
+    if (stillPlaying) {
+      caravanSoundEl.volume += (targetVol - caravanSoundEl.volume) * Math.min(1, dt * 8);
+    } else if (!wasNearMovingCaravan || cooldownPassed) {
+      caravanSoundEl.volume = Math.max(0.05, targetVol);
       caravanSoundEl.currentTime = 0;
       caravanSoundEl.play().catch(() => {});
       lastCaravanProximityPlayMs = nowMs;
@@ -323,53 +339,57 @@ window.ABADINO_AUDIO = (() => {
       }
     }
 
-    // پخش صوت اختصاصی هنگام نزدیک شدن به بناها (داروغه‌خانه، چاپارخانه، مسجد و ...)
+    // پخش صوت اختصاصی فقط وقتی سازه دقیقاً در مرکز تصویر و در حالت زوم باشد
     let activeType = null;
     let activeTargetVol = 0;
-    const MAX_SOUND_ZOOM = 1350;
+    const MAX_SOUND_ZOOM = 640;
+    const GRID_SIZE = 36;
 
     if (sc > 0.01 && camDist < MAX_SOUND_ZOOM && buildings.length > 0) {
       let closest = null;
-      let bestDist = Infinity;
-      let bestMaxRange = 460;
+      let bestNormDist = Infinity;
 
       for (let i = 0; i < buildings.length; i++) {
         const b = buildings[i];
         if (!BUILDING_SOUND_FILES[b.type]) continue;
-        const radiusBonus = Math.max(b.tilesW || 3, b.tilesD || 3) * 18;
-        const range = Math.max(360, 260 + radiusBonus);
-        const d = Math.hypot(targetX - b.x, targetZ - b.z);
-        if (d < range && d < bestDist) {
-          bestDist = d;
-          bestMaxRange = range;
-          closest = b;
+        const hw = ((b.tilesW || 3) * GRID_SIZE) * 0.5 + 16;
+        const hd = ((b.tilesD || 3) * GRID_SIZE) * 0.5 + 16;
+        const dx = Math.abs(targetX - b.x);
+        const dz = Math.abs(targetZ - b.z);
+        // فقط اگر مرکز دید دوربین دقیقاً روی خود محدوده سازه باشد
+        if (dx <= hw && dz <= hd) {
+          const normDist = Math.hypot(dx / Math.max(1, hw), dz / Math.max(1, hd));
+          if (normDist < bestNormDist) {
+            bestNormDist = normDist;
+            closest = b;
+          }
         }
       }
 
       if (closest) {
         if (!(closest.type === "mosque" && isAzanPlaying())) {
           const zf = Math.max(0, 1 - (camDist - minCamDist) / Math.max(1, MAX_SOUND_ZOOM - minCamDist));
-          const hf = Math.max(0, 1 - bestDist / bestMaxRange);
+          const hf = Math.max(0.2, 1 - bestNormDist * 0.75);
           activeType = closest.type;
-          activeTargetVol = Math.min(0.85, Math.pow(zf, 1.15) * Math.pow(hf, 0.85) * 0.85 * sc);
+          activeTargetVol = Math.min(0.85, Math.pow(zf, 1.1) * hf * 0.85 * sc);
         }
       }
     }
 
     for (const [bType, el] of Object.entries(buildingSoundEls)) {
       const targetVol = (bType === activeType) ? activeTargetVol : 0;
-      el.volume += (targetVol - el.volume) * Math.min(1, dt * 6);
-      if (el.volume > 0.01 && el.paused) {
+      const fadeSpeed = targetVol === 0 ? 12 : 7;
+      el.volume += (targetVol - el.volume) * Math.min(1, dt * fadeSpeed);
+      if (el.volume > 0.012 && el.paused) {
         el.play().catch(() => {});
-      } else if (el.volume <= 0.005 && !el.paused) {
+      } else if (el.volume <= 0.008 && !el.paused) {
+        el.volume = 0;
         el.pause();
       }
     }
 
-    // بررسی نزدیکی به کاروان‌های در حال حرکت (اگر در opts ارسال شده باشند)
-    if (Array.isArray(caravans) && caravans.length > 0) {
-      updateCaravanProximity({ targetX, targetZ, camDist, caravans });
-    }
+    // بررسی پیوسته نزدیکی به کاروان‌های در حال حرکت (همیشه فراخوانی می‌شود تا هنگام دور شدن صدا قطع شود)
+    updateCaravanProximity(dt, { targetX, targetZ, camDist, caravans });
   }
 
   function stopAll() {
@@ -377,7 +397,7 @@ window.ABADINO_AUDIO = (() => {
     if (riverSoundEl) { riverSoundEl.volume = 0; riverSoundEl.pause(); }
     if (rainSoundEl) { rainSoundEl.volume = 0; rainSoundEl.pause(); }
     if (azanSoundEl) { azanSoundEl.pause(); }
-    if (caravanSoundEl) { caravanSoundEl.pause(); }
+    stopCaravanSoundImmediate();
     for (const el of Object.values(buildingSoundEls)) {
       el.volume = 0;
       el.pause();
