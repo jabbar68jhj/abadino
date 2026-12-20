@@ -3,6 +3,7 @@
    - ساخت مزرعه با ابعاد دلخواه (مربع/مستطیل) با پیش‌نمایش زنده چهارضلع سبز/قرمز
    - چرخه زنده کشاورزی (۷ مرحله رشد، درو، بافه و خرمن‌کوبی در خرمنگاه) + خودکارسازی با نیروهای استخدام‌شده
    - پشتیبانی کامل از ۵ سازه جدید (سرای بناها، داروغه‌خانه، قلعه آبادی، کاروانسرا و چاپارخانه) + صوت کاروان‌ها
+   - حفظ مکان دوربین هنگام انتخاب سازه (عدم پرش دوربین به نقطه دیگر) + رفع باگ اتصال آب و راه مزرعه
    - فعال‌سازی جوی آبیاری دور مزرعه با یک کلیک + قفل چرخش ۳۶۰ درجه دوربین در دورترین زوم
    ========================================================= */
 
@@ -359,8 +360,20 @@ window.ABADINO_VILLAGE = (() => {
     return true;
   }
 
-  function isBuildingConnectedToRoad(buildingId) { return eng() ? eng().isConnectedToMainRoad(buildingId) : false; }
-  function hasBuildingWaterAccess(buildingId) { return eng() ? eng().hasWaterAccess(buildingId) : false; }
+  function isBuildingConnectedToRoad(buildingId) {
+    if (ext()?.isFarmConnectedToRoad) {
+      const b = loadSavedPlacedBuildings().find(x => x.id === buildingId);
+      if (b && b.type === "farm") return ext().isFarmConnectedToRoad(buildingId);
+    }
+    return eng() ? eng().isConnectedToMainRoad(buildingId) : false;
+  }
+  function hasBuildingWaterAccess(buildingId) {
+    if (ext()?.canIrrigateFarm) {
+      const b = loadSavedPlacedBuildings().find(x => x.id === buildingId);
+      if (b && b.type === "farm") return Boolean(b.hasIrrigation && ext().canIrrigateFarm(b)?.ok);
+    }
+    return eng() ? eng().hasWaterAccess(buildingId) : false;
+  }
 
   function readSavedGraphicsQuality() {
     try { const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null"); if (s && (s.graphicsQuality === "low" || s.graphicsQuality === "balanced" || s.graphicsQuality === "high")) return s.graphicsQuality; } catch (e) {}
@@ -917,8 +930,8 @@ window.ABADINO_VILLAGE = (() => {
     scene.add(mesh);
 
     lastRoadPos = null;
-    let startX = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(Math.abs(targetX) < 4000 ? targetX : 820, tw);
-    let startZ = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(-(MAIN_ROAD_HALF_W + td * GRID_SIZE * 0.5), td);
+    let startX = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_X : (type === "mosque" ? MOSQUE_FIXED_X : DAROL_FIXED_X)) : snapForTiles(targetX, tw);
+    let startZ = isFixed ? (type === "central_plaza" ? PLAZA_FIXED_Z : (type === "mosque" ? MOSQUE_FIXED_Z : DAROL_FIXED_Z)) : snapForTiles(targetZ, td);
 
     if (typeof buildingDef.startX === "number" && typeof buildingDef.startZ === "number") { startX = snapForTiles(buildingDef.startX, tw); startZ = snapForTiles(buildingDef.startZ, td); }
     else if (type === "qanat_mother_well") { startX = snapForTiles(targetX, tw); startZ = snapForTiles(-36500, td); }
@@ -930,12 +943,12 @@ window.ABADINO_VILLAGE = (() => {
       const refQ = loadSavedPlacedBuildings().filter(b => b.type === "qanat_channel").sort((a, b) => b.z - a.z)[0];
       startX = refQ ? snapForTiles(refQ.x, tw) : snapForTiles(targetX, tw);
       startZ = refQ ? snapForTiles(refQ.z + (((refQ.tilesD || 1) + td) * GRID_SIZE * 0.5), td) : snapForTiles(-34200, td);
-    } else if (type === "water_channel" || type === "road_delete" || type === "farm_irrigation" || type === "farm" || type === "farm_road") {
-      startX = snapForTiles(targetX, tw); startZ = snapForTiles(targetZ, td);
     }
 
-    desiredTargetX = startX; desiredTargetZ = startZ;
-    targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : ((type === "darol_hokomeh" || type === "mosque") ? 1850 : 950));
+    if (isFixed) {
+      desiredTargetX = startX; desiredTargetZ = startZ;
+      targetCamDist = Math.min(targetCamDist, type === "central_plaza" ? 2400 : 1850);
+    }
     placementState = { def: buildingDef, isFixed, isRoad: isRoadType(type) || type === "farm_road", isDelete: type === "road_delete", isLinear, isArea, roadStart: null, areaRect: null, tilesW: tw, tilesD: td, rotY: buildingDef.rotY || 0, mesh, x: startX, z: startZ, valid: true, onConfirm, onCancel };
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = placementState.rotY;
     updatePlacementPreviewPos(startX, startZ);
