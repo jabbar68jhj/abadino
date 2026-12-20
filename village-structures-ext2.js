@@ -1,18 +1,197 @@
 /* =========================================================
-   آبادینو | ماژول مکمل ۱۹ سازه جدید اصیل ایرانی (village-structures-ext2.js)
-   - حمام عمومی، آسیاب بادی (آسباد چرخان)، آسیاب آبی (چرخ‌آب چرخان)، کبوترخانه
-   - آغل عمومی (با گاو و گوسفند متحرک)، طویله، مرغداری بسته (۲×۳)، کاه‌انبار و انبار غله
-   - بازارچه مستطیلی، آهنگری، نانوایی عمومی، زورخانه، مکتب‌خانه، چای‌خانه، حسینیه، سقاخانه و پل روی رودخانه
+   آبادینو | ماژول مکمل ۳۲ سازه اصیل ایرانی + پل چوبی خودکار روی رودخانه (village-structures-ext2.js)
+   - حذف کامل سکوی سفید/مربعی زیر بناها و طراحی یکپارچه، غیرمکعبی و پرجزئیات با ۳ سطح ظاهری متمایز
+   - مدل‌های چندتکه و طبیعی (غیرمکعبی) برای گاو و گوسفند آغل عمومی با حرکت آرام
+   - پل چوبی صاف و مسطح خودکار روی رودخانه با پایه‌های عمیق در بستر رود
+   - ۱۷ سازه پیشین بازطراحی‌شده + ۱۵ سازه جدید (هیزم‌شکن، صیادی، خشت‌مالی، معدن سنگ، کاشی‌پزی،
+     کارگاه بافندگی، تولید ابریشم، ابریشم‌کشی، رنگرزخانه، گلاب‌گیری، قالی‌بافی، صنایع دستی، سوغات، مسگری، سفالگری)
    ========================================================= */
 
 window.ABADINO_STRUCTURES_EXT2 = (() => {
+  const GRID_SIZE = 36;
   const TYPES = new Set([
     "bathhouse", "windmill", "watermill", "pigeon_tower", "livestock_pen", "stable",
     "hay_barn", "granary", "bazaar", "blacksmith", "bakery", "zurkhaneh",
-    "maktab", "chaykhaneh", "hosseiniyeh", "saqakhaneh", "coop", "river_bridge"
+    "maktab", "chaykhaneh", "hosseiniyeh", "saqakhaneh", "coop",
+    "woodcutter", "fishery", "brickworks", "stone_quarry", "tileworks",
+    "weaving_workshop", "silk_farm", "silk_reeling", "dyehouse",
+    "rosewater_workshop", "carpet_workshop", "handicrafts_workshop",
+    "souvenir_workshop", "coppersmith", "pottery"
   ]);
 
+  let sharedAnimalGeos = null;
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
+
+  function buildFacetedProfileGeo(THREE, pts, depth, bevelSize, bevelThick) {
+    const shape = new THREE.Shape();
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevelThick, bevelSize, bevelSegments: 1 });
+    geo.translate(0, 0, -depth * 0.5);
+    geo.rotateY(-Math.PI * 0.5);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function getAnimalGeos(THREE) {
+    if (sharedAnimalGeos) return sharedAnimalGeos;
+    sharedAnimalGeos = {
+      cowTorso: buildFacetedProfileGeo(THREE, [[-0.85, 0.10], [-0.50, 0.42], [0.22, 0.40], [0.76, 0.16], [0.64, -0.28], [-0.66, -0.26]], 0.36, 0.08, 0.09),
+      cowNeck: buildFacetedProfileGeo(THREE, [[-0.08, -0.08], [0.26, -0.14], [0.38, 0.36], [0.06, 0.42]], 0.20, 0.05, 0.06),
+      cowHead: buildFacetedProfileGeo(THREE, [[-0.08, 0.16], [0.22, 0.18], [0.42, -0.06], [0.34, -0.24], [-0.06, -0.16]], 0.18, 0.04, 0.05),
+      cowLeg: new THREE.CylinderGeometry(0.11, 0.06, 0.72, 6),
+      cowHorn: new THREE.ConeGeometry(0.04, 0.24, 5),
+      cowTail: new THREE.CylinderGeometry(0.03, 0.02, 0.52, 5),
+
+      sheepBody: buildFacetedProfileGeo(THREE, [[-0.62, 0.06], [-0.36, 0.38], [0.22, 0.36], [0.56, 0.14], [0.48, -0.24], [-0.50, -0.22]], 0.34, 0.10, 0.12),
+      sheepHead: buildFacetedProfileGeo(THREE, [[-0.06, 0.14], [0.20, 0.14], [0.36, -0.04], [0.28, -0.18], [-0.06, -0.12]], 0.14, 0.035, 0.04),
+      sheepLeg: new THREE.CylinderGeometry(0.075, 0.048, 0.56, 5),
+      sheepEar: new THREE.ConeGeometry(0.045, 0.18, 4)
+    };
+    return sharedAnimalGeos;
+  }
+
+  function createOrganicFarmAnimal(THREE, kind, mats) {
+    const g = getAnimalGeos(THREE);
+    const root = new THREE.Group();
+    const isCow = kind === "cow";
+    const scale = isCow ? 6.6 : 5.4;
+    root.scale.setScalar(scale);
+
+    const bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
+
+    if (isCow) {
+      const coat = Math.random() > 0.45 ? mats.white : mats.brickDark;
+      const accent = coat === mats.white ? mats.black : mats.kahgel;
+      const torso = new THREE.Mesh(g.cowTorso, coat);
+      torso.position.set(0, 0.96, 0); torso.castShadow = true; bodyPivot.add(torso);
+
+      // لکه طبیعی روی بدنه گاو
+      const patch = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 6), accent);
+      patch.scale.set(1.05, 0.75, 1.15); patch.position.set(0, 1.02, -0.10); bodyPivot.add(patch);
+
+      const neck = new THREE.Group(); neck.position.set(0, 1.08, 0.54); bodyPivot.add(neck);
+      const nMesh = new THREE.Mesh(g.cowNeck, coat); neck.add(nMesh);
+
+      const head = new THREE.Group(); head.position.set(0, 0.28, 0.28); neck.add(head);
+      const hMesh = new THREE.Mesh(g.cowHead, accent); head.add(hMesh);
+      [-0.12, 0.12].forEach(hx => {
+        const horn = new THREE.Mesh(g.cowHorn, mats.kahgel);
+        horn.position.set(hx, 0.24, 0.02); horn.rotation.z = hx > 0 ? -0.55 : 0.55; head.add(horn);
+      });
+
+      const legs = [];
+      [[0.18, 0.72, 0.42], [-0.18, 0.72, 0.42], [0.18, 0.72, -0.46], [-0.18, 0.72, -0.46]].forEach(([lx, ly, lz], idx) => {
+        const lp = new THREE.Group(); lp.position.set(lx, ly, lz); bodyPivot.add(lp);
+        const lm = new THREE.Mesh(g.cowLeg, accent); lm.position.y = -0.36; lp.add(lm);
+        legs.push({ pivot: lp, phase: (idx === 0 || idx === 3) ? 0 : Math.PI });
+      });
+
+      const tail = new THREE.Mesh(g.cowTail, accent);
+      tail.position.set(0, 0.86, -0.84); tail.rotation.x = 0.25; bodyPivot.add(tail);
+      return { mesh: root, neck, head, tail, legs };
+    } else {
+      const fleece = Math.random() > 0.25 ? mats.white : mats.sack;
+      const dark = mats.stoneDark;
+      const bodyM = new THREE.Mesh(g.sheepBody, fleece);
+      bodyM.position.set(0, 0.78, 0); bodyM.castShadow = true; bodyPivot.add(bodyM);
+
+      const neck = new THREE.Group(); neck.position.set(0, 0.92, 0.48); bodyPivot.add(neck);
+      const head = new THREE.Group(); head.position.set(0, 0.06, 0.14); neck.add(head);
+      const hMesh = new THREE.Mesh(g.sheepHead, dark); head.add(hMesh);
+      [-0.11, 0.11].forEach(ex => {
+        const ear = new THREE.Mesh(g.sheepEar, dark);
+        ear.position.set(ex, 0.08, -0.02); ear.rotation.z = ex > 0 ? -1.1 : 1.1; head.add(ear);
+      });
+
+      const legs = [];
+      [[0.14, 0.56, 0.30], [-0.14, 0.56, 0.30], [0.14, 0.56, -0.34], [-0.14, 0.56, -0.34]].forEach(([lx, ly, lz], idx) => {
+        const lp = new THREE.Group(); lp.position.set(lx, ly, lz); bodyPivot.add(lp);
+        const lm = new THREE.Mesh(g.sheepLeg, dark); lm.position.y = -0.28; lp.add(lm);
+        legs.push({ pivot: lp, phase: (idx === 0 || idx === 3) ? 0 : Math.PI });
+      });
+
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), fleece);
+      tail.position.set(0, 0.76, -0.62); bodyPivot.add(tail);
+      return { mesh: root, neck, head, tail, legs };
+    }
+  }
+
+  /* =========================================================
+     پل چوبی صاف و مسطح خودکار روی رودخانه (پایه‌های عمیق داخل آب)
+     ========================================================= */
+  function createWoodenBridgeSegmentMesh(THREE, tilesW = 1, tilesD = 1, isPreview = false) {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.name = "buildingBody";
+    root.add(body);
+    root.userData.isWaterBridge = true;
+
+    const w = (tilesW || 1) * GRID_SIZE;
+    const d = (tilesD || 1) * GRID_SIZE;
+    const opacity = isPreview ? 0.76 : 1.0, transparent = isPreview;
+    const previewMats = [];
+    const mk = (color, roughness = 0.86) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04, transparent, opacity });
+      if (isPreview) previewMats.push(m);
+      return m;
+    };
+
+    const plankMat = mk(0x8a5a30, 0.88);
+    const beamMat = mk(0x523016, 0.90);
+    const postMat = mk(0x422510, 0.92);
+
+    // عرشه چوبی کاملاً صاف و مسطح هم‌تراز با ساحل
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), plankMat);
+    deck.position.set(0, 2.2, 0);
+    if (!isPreview) { deck.receiveShadow = true; deck.castShadow = true; }
+    body.add(deck);
+
+    // تخته‌های عرضی چوبی برای ظاهر واقعی پل چوبی
+    const plankCount = Math.max(3, Math.round(d / 10));
+    for (let i = 0; i < plankCount; i++) {
+      const pz = -d * 0.45 + (plankCount > 1 ? (i / (plankCount - 1)) * d * 0.90 : 0);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(w - 1.5, 0.55, 2.2), beamMat);
+      slat.position.set(0, 3.45, pz);
+      body.add(slat);
+    }
+
+    // تیرهای حمال طولی زیر عرشه
+    [-w * 0.38, w * 0.38].forEach(bx => {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.4, d), beamMat);
+      girder.position.set(bx, 0.2, 0);
+      body.add(girder);
+    });
+
+    // پایه‌های چوبی کلفت که تا عمق بستر رودخانه فرو رفته‌اند تا پل کاملاً ثابت باشد
+    const pileDepth = 44;
+    const pileXs = tilesW >= 4 ? [-w * 0.42, 0, w * 0.42] : [-w * 0.38, w * 0.38];
+    const pileZs = tilesD >= 4 ? [-d * 0.38, d * 0.38] : [0];
+    pileXs.forEach(px => {
+      pileZs.forEach(pz => {
+        const pile = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, pileDepth, 7), postMat);
+        pile.position.set(px, -pileDepth * 0.5 + 1.5, pz);
+        body.add(pile);
+      });
+    });
+
+    // ستونک و نرده چوبی ظریف در دو لبه پل
+    [-w * 0.46, w * 0.46].forEach(rx => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, d), beamMat);
+      rail.position.set(rx, 8.2, 0);
+      body.add(rail);
+      [-d * 0.35, d * 0.35].forEach(rz => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 7.2, 6), postMat);
+        post.position.set(rx, 6.2, rz);
+        body.add(post);
+      });
+    });
+
+    if (isPreview) root.userData.previewMats = previewMats;
+    return root;
+  }
 
   function createHelpers(THREE, body, isPreview, previewMats) {
     const e = eng();
@@ -33,23 +212,29 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       kahgelDark: mkMat(0xbe955e, kahgelDarkTex ? { map: kahgelDarkTex } : {}),
       brick: mkMat(0xc57d47, brickTex ? { map: brickTex } : {}),
       brickDark: mkMat(0x8c4e27, brickTex ? { map: brickTex } : {}),
-      stone: mkMat(0xb8afa2, stoneTex ? { map: stoneTex } : {}),
-      stoneDark: mkMat(0x6e665c, stoneTex ? { map: stoneTex } : {}),
+      stone: mkMat(0xb0a79a, stoneTex ? { map: stoneTex } : {}),
+      stoneDark: mkMat(0x696158, stoneTex ? { map: stoneTex } : {}),
       wood: mkMat(0x523016, { roughness: 0.84 }),
       woodLight: mkMat(0x8c5a30, { roughness: 0.84 }),
       voidArch: mkMat(0x18100a, { roughness: 0.98 }),
-      turquoise: mkMat(0x0ea5e9, { roughness: 0.24, metalness: 0.22, emissive: 0x0369a1, emissiveIntensity: 0.18 }),
-      water: mkMat(0x38bdf8, { roughness: 0.14, metalness: 0.2, emissive: 0x0284c7, emissiveIntensity: 0.25 }),
-      gold: mkMat(0xfacc15, { roughness: 0.24, metalness: 0.76 }),
-      iron: mkMat(0x27303f, { roughness: 0.42, metalness: 0.72 }),
+      turquoise: mkMat(0x0ea5e9, { roughness: 0.22, metalness: 0.24, emissive: 0x0369a1, emissiveIntensity: 0.20 }),
+      cobalt: mkMat(0x1d4ed8, { roughness: 0.26, metalness: 0.22 }),
+      water: mkMat(0x38bdf8, { roughness: 0.14, metalness: 0.2, emissive: 0x0284c7, emissiveIntensity: 0.26 }),
+      gold: mkMat(0xfacc15, { roughness: 0.22, metalness: 0.78 }),
+      copper: mkMat(0xd97706, { roughness: 0.26, metalness: 0.74 }),
+      iron: mkMat(0x27303f, { roughness: 0.42, metalness: 0.74 }),
       win: mkMat(0xffffff, winTex ? { map: winTex } : { color: 0xb48a3c }),
       glow: mkMat(0xffe082, { emissive: 0xffb300, emissiveIntensity: 0.75 }),
       fire: mkMat(0xf97316, { emissive: 0xea580c, emissiveIntensity: 0.95 }),
       straw: mkMat(0xeab308, { roughness: 0.95 }),
       sack: mkMat(0xd6c29b, { roughness: 0.94 }),
-      glass: mkMat(0xbae6fd, { roughness: 0.15, metalness: 0.25, emissive: 0x38bdf8, emissiveIntensity: 0.2 }),
-      red: mkMat(0xa82525, { roughness: 0.88 }),
-      green: mkMat(0x15803d, { roughness: 0.88 }),
+      glass: mkMat(0xbae6fd, { roughness: 0.14, metalness: 0.25, emissive: 0x38bdf8, emissiveIntensity: 0.25 }),
+      red: mkMat(0xa82525, { roughness: 0.86 }),
+      rose: mkMat(0xf43f5e, { roughness: 0.82 }),
+      saffron: mkMat(0xf59e0b, { roughness: 0.82 }),
+      green: mkMat(0x15803d, { roughness: 0.86 }),
+      leaf: mkMat(0x3f7d32, { roughness: 0.88 }),
+      terracotta: mkMat(0xc25934, { roughness: 0.78 }),
       black: mkMat(0x171717, { roughness: 0.9 }),
       white: mkMat(0xf1f5f9, { roughness: 0.9 })
     };
@@ -70,42 +255,53 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       return m;
     };
     const addDome = (r, x, y, z, mat) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), mat);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.56), mat);
       m.position.set(x, y, z);
       if (!isPreview) m.castShadow = true;
       body.add(m);
       return m;
     };
+    const addVault = (r, len, x, y, z, mat, alongZ = false) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12, 1, false, 0, Math.PI), mat);
+      if (alongZ) { m.rotation.x = Math.PI * 0.5; m.rotation.z = Math.PI * 0.5; }
+      else m.rotation.z = Math.PI * 0.5;
+      m.position.set(x, y, z);
+      if (!isPreview) m.castShadow = true;
+      body.add(m);
+      return m;
+    };
+    const addPortal = (w, h, d, x, z, wallMat, trimMat) => {
+      addBox(w, h, d, x, h * 0.5, z, wallMat);
+      addBox(w * 0.50, h * 0.62, d + 2, x, h * 0.31, z, mats.voidArch, false);
+      addCyl(w * 0.25, w * 0.25, d + 2, 10, x, h * 0.62, z, mats.voidArch, false).rotation.x = Math.PI * 0.5;
+      addBox(w + 3, 2.6, d + 2, x, h + 1.3, z, trimMat, false);
+    };
+    const addFinial = (x, y, z) => {
+      addCyl(0.7, 1.3, 6.5, 6, x, y + 3.2, z, mats.gold, false);
+    };
+    const addLantern = (x, z) => {
+      addCyl(0.65, 0.85, 8.5, 6, x, 4.25, z, mats.stoneDark, false);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 6), mats.glow);
+      b.position.set(x, 9.2, z);
+      body.add(b);
+    };
+    const addBanner = (x, y, z, h, mat) => {
+      addCyl(0.4, 0.5, h, 6, x, y + h * 0.5, z, mats.wood, false);
+      addBox(6.8, 3.6, 0.35, x + 3.4, y + h - 2.0, z, mat, false);
+    };
+    const addAmphora = (x, y, z, mat, sc = 1) => {
+      const pot = new THREE.Mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(0.0, 0), new THREE.Vector2(1.8 * sc, 0.4 * sc),
+        new THREE.Vector2(3.1 * sc, 3.2 * sc), new THREE.Vector2(1.3 * sc, 5.8 * sc),
+        new THREE.Vector2(1.9 * sc, 7.2 * sc)
+      ], 9), mat);
+      pot.position.set(x, y, z);
+      if (!isPreview) pot.castShadow = true;
+      body.add(pot);
+      return pot;
+    };
 
-    return { mats, mkMat, addBox, addCyl, addDome };
-  }
-
-  // مدل‌های کم‌چندضلعی گاو و گوسفند برای آغل عمومی
-  function createFarmAnimal(THREE, kind, mats) {
-    const g = new THREE.Group();
-    const isCow = kind === "cow";
-    const bodyMat = isCow ? (Math.random() > 0.5 ? mats.white : mats.brickDark) : mats.white;
-    const headMat = isCow ? mats.black : mats.stoneDark;
-    const sx = isCow ? 1.35 : 0.85;
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(7.2 * sx, 4.4 * sx, 4.2 * sx), bodyMat);
-    torso.position.y = 4.6 * sx;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(2.8 * sx, 2.5 * sx, 2.4 * sx), headMat);
-    head.position.set(4.4 * sx, 5.6 * sx, 0);
-    g.add(torso, head);
-
-    if (isCow) {
-      const patch = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 4.35 * sx), mats.black);
-      patch.position.set(-0.6, 5.0 * sx, 0);
-      g.add(patch);
-    }
-
-    [[-2.2, -1.2], [2.2, -1.2], [-2.2, 1.2], [2.2, 1.2]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * sx, 0.35 * sx, 3.2 * sx, 5), headMat);
-      leg.position.set(lx * sx, 1.6 * sx, lz * sx);
-      g.add(leg);
-    });
-    return { mesh: g, head };
+    return { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora };
   }
 
   function createBuildingMesh(THREE, type, level = 1, isPreview = false) {
@@ -113,294 +309,521 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const root = new THREE.Group(), body = new THREE.Group();
     body.name = "buildingBody"; root.add(body);
     const previewMats = [];
-    const { mats, addBox, addCyl, addDome } = createHelpers(THREE, body, isPreview, previewMats);
+    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora } = createHelpers(THREE, body, isPreview, previewMats);
 
+    const wallLvl = lvl === 1 ? mats.kahgel : (lvl === 2 ? mats.brick : mats.brick);
+    const trimLvl = lvl === 1 ? mats.brickDark : (lvl === 2 ? mats.turquoise : mats.gold);
+
+    /* ---------- ۱۷ سازه بازطراحی‌شده (بدون سکوی سفید، با ۳ سطح ظاهری متمایز) ---------- */
     if (type === "bathhouse") {
-      // حمام عمومی سنتی ایرانی (گنبدهای متعدد با جام‌خانه شیشه‌ای)
-      const s = 136;
-      addBox(s, 3.0, s, 0, 1.5, 0, mats.stone, false);
-      addBox(s - 12, 18, s - 16, 0, 12, -4, lvl >= 2 ? mats.brick : mats.kahgel);
-      addBox(34, 22, 16, 0, 14, s * 0.5 - 10, mats.brickDark);
-      addBox(16, 15, 18, 0, 10.5, s * 0.5 - 10, mats.voidArch, false);
-      addBox(36, 2.4, 18, 0, 26, s * 0.5 - 10, mats.turquoise);
-      // گنبد اصلی سربینه + ۴ گنبدک گرمخانه با نورگیرهای شیشه‌ای (گلجام)
-      addDome(24, 0, 21, -4, mats.kahgel);
-      addDome(6, 0, 44, -4, mats.glass);
-      [[-32, -32], [32, -32], [-32, 22], [32, 22]].forEach(([dx, dz]) => {
-        addDome(14, dx, 21, dz, mats.kahgelDark);
-        addDome(4, dx, 34, dz, mats.glass);
+      const h = 18 + lvl * 3;
+      addBox(128, h, 124, 0, h * 0.5, -4, wallLvl);
+      addBox(132, 2.4, 128, 0, h + 1.2, -4, trimLvl, false);
+      addPortal(36, h + 8, 16, 0, 62, mats.brickDark, trimLvl);
+      addDome(26 + lvl * 2, 0, h + 1, -4, lvl === 3 ? mats.turquoise : mats.kahgel);
+      addDome(7, 0, h + 26 + lvl * 2, -4, mats.glass);
+      [[-36, -34], [36, -34], [-36, 26], [36, 26]].forEach(([dx, dz]) => {
+        addDome(16, dx, h + 1, dz, lvl >= 2 ? mats.brick : mats.kahgelDark);
+        addDome(4.5, dx, h + 16, dz, mats.glass);
       });
-      if (lvl === 3) addDome(25, 0, 21, -4, mats.turquoise);
+      if (lvl >= 2) { addLantern(-24, 68); addLantern(24, 68); }
+      if (lvl === 3) addFinial(0, h + 34, -4);
     }
 
     else if (type === "windmill") {
-      // آسیاب بادی (آسباد اصیل ایرانی با پره‌های چرخان)
-      addBox(102, 3.2, 102, 0, 1.6, 0, mats.stone, false);
-      addBox(56, 36, 56, 0, 21.2, -10, lvl >= 2 ? mats.brick : mats.kahgel);
-      addBox(14, 15, 4, 0, 10.5, 18.5, mats.voidArch, false);
-      // دیواره بادگیر آسباد
-      addBox(12, 52, 46, -24, 29, -10, mats.kahgelDark);
-      addBox(12, 52, 46, 24, 29, -10, mats.kahgelDark);
+      const h = 34 + lvl * 6;
+      addBox(82, h, 78, 0, h * 0.5, -4, wallLvl);
+      addPortal(26, 20, 12, 0, 38, mats.brickDark, trimLvl);
+      // دیواره‌های بادگیر آسباد نشتیفان
+      addBox(13, h + 22, 64, -34, (h + 22) * 0.5, -4, mats.brickDark);
+      addBox(13, h + 22, 64, 34, (h + 22) * 0.5, -4, mats.brickDark);
+      if (lvl >= 2) addBox(86, 2.6, 82, 0, h + 1.3, -4, mats.turquoise, false);
       const rotor = new THREE.Group();
-      rotor.position.set(0, 42, -10);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 6), mats.wood);
-      rotor.add(shaft);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(14, 24, 1.2), mats.woodLight);
-        blade.position.set(Math.cos(ang) * 9, 0, Math.sin(ang) * 9);
-        blade.rotation.y = -ang;
-        rotor.add(blade);
+      rotor.position.set(0, h + 12, -4);
+      rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 34, 6), mats.wood));
+      const blades = lvl === 3 ? 8 : 6;
+      for (let i = 0; i < blades; i++) {
+        const ang = (i / blades) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(15, 26, 1.3), lvl === 3 ? mats.gold : mats.woodLight);
+        b.position.set(Math.cos(ang) * 10, 0, Math.sin(ang) * 10); b.rotation.y = -ang; rotor.add(b);
       }
-      body.add(rotor);
-      root.userData.spinY = rotor;
+      body.add(rotor); root.userData.spinY = rotor;
     }
 
     else if (type === "watermill") {
-      // آسیاب آبی سنتی با چرخ‌آب چرخان
-      addBox(102, 3.2, 102, 0, 1.6, 0, mats.stoneDark, false);
-      addBox(64, 26, 54, -8, 16.2, 0, mats.stone);
-      addBox(68, 2.4, 58, -8, 30.2, 0, mats.brick);
-      addBox(14, 14, 4, -8, 10.2, 27.5, mats.voidArch, false);
-      // کانال آب و چرخ‌آب چوبی چرخان در ضلع شرقی
-      addBox(14, 2.2, 96, 36, 3.8, 0, mats.water, false);
+      const h = 24 + lvl * 4;
+      addBox(74, h, 88, -12, h * 0.5, 0, lvl === 1 ? mats.stone : mats.brick);
+      addVault(24, 74, -12, h, 0, mats.kahgelDark);
+      addPortal(24, 19, 10, -12, 46, mats.brickDark, trimLvl);
+      addBox(18, 2.2, 100, 36, 1.2, 0, mats.water, false);
       const wheel = new THREE.Group();
-      wheel.position.set(32, 14, 0);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(11, 1.2, 6, 16), mats.wood);
-      rim.rotation.y = Math.PI * 0.5;
-      wheel.add(rim);
+      wheel.position.set(31, 14, 0);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(12, 1.3, 6, 18), mats.wood);
+      rim.rotation.y = Math.PI * 0.5; wheel.add(rim);
       for (let i = 0; i < 8; i++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(3.2, 22, 1.4), mats.woodLight);
-        spoke.rotation.x = (i / 8) * Math.PI;
-        wheel.add(spoke);
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(3.6, 24, 1.4), mats.woodLight);
+        sp.rotation.x = (i / 8) * Math.PI; wheel.add(sp);
       }
-      body.add(wheel);
-      root.userData.spinX = wheel;
+      body.add(wheel); root.userData.spinX = wheel;
+      if (lvl === 3) addDome(14, -12, h + 14, 0, mats.turquoise);
     }
 
     else if (type === "pigeon_tower") {
-      // کبوترخانه اصیل ایرانی (برج استوانه‌ای با برجک‌های لانه‌کبوتر در بالا)
-      addBox(68, 2.8, 68, 0, 1.4, 0, mats.stone, false);
-      addCyl(20, 25, 42, 16, 0, 23.8, 0, mats.kahgel);
-      addCyl(22, 21, 3.2, 16, 0, 45.5, 0, mats.brick);
-      addCyl(14, 16, 16, 12, 0, 54, 0, mats.kahgelDark);
-      addDome(14, 0, 62, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        addCyl(3.5, 4.2, 12, 8, Math.cos(ang) * 17, 51, Math.sin(ang) * 17, mats.kahgel);
+      const h = 42 + lvl * 8;
+      addCyl(24, 30, h, 18, 0, h * 0.5, 0, wallLvl);
+      addCyl(26, 25, 3.2, 18, 0, h + 1.5, 0, trimLvl);
+      addCyl(15, 17, 16, 14, 0, h + 10, 0, mats.kahgelDark);
+      addDome(15, 0, h + 18, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      const turrets = lvl === 1 ? 4 : (lvl === 2 ? 6 : 8);
+      for (let i = 0; i < turrets; i++) {
+        const ang = (i / turrets) * Math.PI * 2;
+        addCyl(4.0, 4.6, 14, 8, Math.cos(ang) * 20, h + 8, Math.sin(ang) * 20, wallLvl);
+        addDome(4.0, Math.cos(ang) * 20, h + 15, Math.sin(ang) * 20, trimLvl);
       }
+      if (lvl === 3) addFinial(0, h + 32, 0);
     }
 
     else if (type === "livestock_pen") {
-      // آغل عمومی با حصار چوبی-خشتی، سایبان و گاو و گوسفندهای متحرک
       const s = 136;
-      addBox(s, 2.4, s, 0, 1.2, 0, mats.kahgelDark, false);
-      addBox(s, 9, 4, 0, 6.5, -s * 0.5 + 2, mats.wood);
-      addBox(s * 0.36, 9, 4, -s * 0.32, 6.5, s * 0.5 - 2, mats.wood);
-      addBox(s * 0.36, 9, 4, s * 0.32, 6.5, s * 0.5 - 2, mats.wood);
-      addBox(4, 9, s, -s * 0.5 + 2, 6.5, 0, mats.wood);
-      addBox(4, 9, s, s * 0.5 - 2, 6.5, 0, mats.wood);
-      // سایبان علوفه
-      addBox(96, 16, 28, 0, 10.4, -s * 0.5 + 18, mats.kahgel);
-      addBox(100, 2.0, 32, 0, 19.2, -s * 0.5 + 18, mats.woodLight);
-      addBox(26, 4.5, 12, -30, 4.6, 20, mats.straw);
-      // گاوها و گوسفندهای قابل مشاهده با حرکت کوچک
+      // حصار محصور چوبی-آجری مرتب (بدون سکوی سفید)
+      addBox(s, 11, 5, 0, 5.5, -s * 0.5 + 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(s * 0.35, 11, 5, -s * 0.325, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(s * 0.35, 11, 5, s * 0.325, 5.5, s * 0.5 - 2.5, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(5, 11, s, -s * 0.5 + 2.5, 5.5, 0, lvl >= 2 ? mats.brickDark : mats.wood);
+      addBox(5, 11, s, s * 0.5 - 2.5, 5.5, 0, lvl >= 2 ? mats.brickDark : mats.wood);
+      // آخور و سایبان مسقف دام‌ها
+      addBox(108, 18, 34, 0, 9, -s * 0.5 + 20, wallLvl);
+      addVault(16, 108, 0, 18, -s * 0.5 + 20, mats.kahgelDark);
+      addBox(28, 4.5, 12, -32, 2.25, 24, mats.straw);
+      addBox(24, 3.2, 10, 32, 1.6, 24, mats.stone, false);
+      addBox(20, 1.4, 6.5, 32, 3.0, 24, mats.water, false);
+      // گاوها و گوسفندهای چندتکه و غیرمکعبی با حرکت آرام
       const animAnimals = [];
       if (!isPreview) {
-        [
-          { kind: "cow", x: -24, z: 6, r: 0.5 },
-          { kind: "cow", x: 24, z: 18, r: -1.2 },
-          { kind: "sheep", x: -8, z: 32, r: 1.8 },
-          { kind: "sheep", x: 14, z: -4, r: -0.4 },
-          { kind: "sheep", x: 34, z: -12, r: 2.3 }
-        ].forEach(cfg => {
-          const a = createFarmAnimal(THREE, cfg.kind, mats);
-          a.mesh.position.set(cfg.x, 2.4, cfg.z);
+        const herd = [
+          { kind: "cow", x: -28, z: 4, r: 0.4 },
+          { kind: "cow", x: 22, z: 12, r: -1.3 },
+          { kind: "sheep", x: -8, z: 34, r: 1.6 },
+          { kind: "sheep", x: 12, z: -4, r: -0.5 },
+          { kind: "sheep", x: 36, z: -10, r: 2.2 }
+        ];
+        if (lvl >= 2) herd.push({ kind: "cow", x: -40, z: 34, r: 1.1 });
+        if (lvl === 3) herd.push({ kind: "sheep", x: 26, z: 42, r: -2.0 });
+        herd.forEach(cfg => {
+          const a = createOrganicFarmAnimal(THREE, cfg.kind, mats);
+          a.mesh.position.set(cfg.x, 0.2, cfg.z);
           a.mesh.rotation.y = cfg.r;
           body.add(a.mesh);
-          animAnimals.push({ mesh: a.mesh, head: a.head, baseX: cfg.x, baseZ: cfg.z, phase: Math.random() * 6.28 });
+          animAnimals.push({ ...a, baseX: cfg.x, baseZ: cfg.z, baseRot: cfg.r, phase: Math.random() * 6.28 });
         });
       }
       root.userData.penAnimals = animAnimals;
     }
 
     else if (type === "stable") {
-      // طویله (۴×۳) برای اسب و چهارپایان
-      addBox(138, 2.6, 102, 0, 1.3, 0, mats.stone, false);
-      addBox(126, 22, 42, 0, 13.6, -24, mats.brick);
-      addBox(132, 2.4, 48, 0, 25.4, -24, mats.woodLight);
-      [-40, -14, 14, 40].forEach(px => addBox(18, 15, 4, px, 10, -2, mats.voidArch, false));
-      addBox(28, 3.6, 10, 0, 4.4, 24, mats.stone, false);
-      addBox(24, 1.6, 6, 0, 5.6, 24, mats.water, false);
-      addBox(16, 6, 12, -48, 5.6, 24, mats.straw);
+      const h = 22 + lvl * 3;
+      addBox(134, h, 64, 0, h * 0.5, -18, wallLvl);
+      addVault(24, 134, 0, h, -18, mats.kahgelDark);
+      [-44, -15, 15, 44].forEach(px => {
+        addBox(20, 16, 4, px, 8, 14.5, mats.voidArch, false);
+        addCyl(10, 10, 4, 8, px, 16, 14.5, mats.voidArch, false).rotation.x = Math.PI * 0.5;
+      });
+      // حصار جلوی اصطبل با دروازه
+      addBox(44, 10, 4, -45, 5, 48, mats.wood);
+      addBox(44, 10, 4, 45, 5, 48, mats.wood);
+      addBox(4, 10, 36, -65, 5, 32, mats.wood);
+      addBox(4, 10, 36, 65, 5, 32, mats.wood);
+      addBox(28, 3.4, 10, 0, 1.7, 30, mats.stone, false);
+      addBox(24, 1.5, 6, 0, 3.0, 30, mats.water, false);
+      if (lvl >= 2) addBox(138, 2.5, 68, 0, h + 1.2, -18, trimLvl, false);
       if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHorseWithRider) {
         const h1 = window.ABADINO_CITIZENS.builders.createDetailedHorseWithRider(THREE, false, false);
-        h1.mesh.position.set(-24, 2.8, 14); h1.mesh.scale.setScalar(0.82); body.add(h1.mesh);
+        h1.mesh.position.set(-28, 0.3, 28); h1.mesh.scale.setScalar(0.84); body.add(h1.mesh);
         const h2 = window.ABADINO_CITIZENS.builders.createDetailedHorseWithRider(THREE, false, false);
-        h2.mesh.position.set(28, 2.8, 18); h2.mesh.rotation.y = -1.2; h2.mesh.scale.setScalar(0.82); body.add(h2.mesh);
+        h2.mesh.position.set(28, 0.3, 30); h2.mesh.rotation.y = -1.1; h2.mesh.scale.setScalar(0.84); body.add(h2.mesh);
       }
     }
 
     else if (type === "hay_barn") {
-      // کاه‌انبار (مشابه انبار ولی با توده‌های کاه زرد و نشانه مشخص کاه)
-      addBox(102, 3.0, 102, 0, 1.5, 0, mats.stone, false);
-      addBox(74, 24, 62, 0, 15, -10, mats.kahgel);
-      addCyl(31, 31, 74, 10, 0, 27, -10, mats.kahgelDark);
-      body.children[body.children.length - 1].rotation.z = Math.PI * 0.5;
-      addBox(18, 16, 4, 0, 11, 21.5, mats.voidArch, false);
-      // نشانه واضح کاه‌انبار: توده‌های بزرگ کاه طلایی جلوی انبار و روی بام
-      addBox(24, 11, 14, -24, 8.5, 32, mats.straw);
-      addBox(18, 8, 12, 26, 7.0, 32, mats.straw);
-      addBox(30, 5, 4, 0, 22, 22, mats.straw, false);
+      // کاه‌انبار یکپارچه بدون سکوی سفید با طاق بلند و نشانه کاه طلایی
+      const h = 22 + lvl * 4;
+      addBox(94, h, 86, 0, h * 0.5, -4, wallLvl);
+      addVault(34, 94, 0, h, -4, mats.kahgelDark);
+      addPortal(30, 20, 12, 0, 42, mats.brickDark, mats.straw);
+      // توده‌های کاه طلایی چیده‌شده دو طرف ورودی به‌عنوان نشانه واضح
+      [-32, 32].forEach(sx => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(11, 12, 8), mats.straw);
+        cone.position.set(sx, 6, 40); body.add(cone);
+      });
+      if (lvl >= 2) addBox(98, 2.4, 90, 0, h + 1.2, -4, trimLvl, false);
     }
 
     else if (type === "granary") {
-      // انبار غله (با کیسه‌های گندم و جو و نشانه خوشه طلایی)
-      addBox(102, 3.0, 102, 0, 1.5, 0, mats.stone, false);
-      addBox(74, 26, 62, 0, 16, -10, mats.brick);
-      addCyl(31, 31, 74, 10, 0, 29, -10, mats.kahgel);
-      body.children[body.children.length - 1].rotation.z = Math.PI * 0.5;
-      addBox(18, 16, 4, 0, 11, 21.5, mats.voidArch, false);
-      // نشانه واضح انبار غله: کیسه‌های گندم چیده‌شده + نوار طلایی گندم
-      [[-26, 32], [-18, 34], [22, 32], [30, 34]].forEach(([sx, sz]) => {
-        const sack = new THREE.Mesh(new THREE.SphereGeometry(5.2, 7, 6), mats.sack);
-        sack.scale.set(1, 0.85, 1); sack.position.set(sx, 6.8, sz); body.add(sack);
+      // انبار غله یکپارچه با ۳ گنبد انبار غله و کیسه‌های گندم
+      const h = 24 + lvl * 4;
+      addBox(94, h, 86, 0, h * 0.5, -4, lvl === 1 ? mats.kahgel : mats.brick);
+      [-26, 0, 26].forEach(dx => addDome(18, dx, h, -4, lvl === 3 ? mats.gold : mats.kahgelDark));
+      addPortal(30, 20, 12, 0, 42, mats.brickDark, mats.gold);
+      [[-32, 42], [-24, 44], [24, 42], [32, 44]].forEach(([sx, sz]) => {
+        const sack = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), mats.sack);
+        sack.scale.set(1, 0.85, 1); sack.position.set(sx, 4.4, sz); body.add(sack);
       });
-      addBox(28, 4.5, 4, 0, 23, 22, mats.gold, false);
     }
 
     else if (type === "bazaar") {
-      // بازارچه مستطیلی (۶×۳) با سقف گنبدی ردیفی و حجره‌های رنگارنگ
-      const w = 210, d = 102;
-      addBox(w, 2.8, d, 0, 1.4, 0, mats.stone, false);
-      addBox(w - 10, 22, 62, 0, 13.8, 0, mats.brick);
-      [-72, -36, 0, 36, 72].forEach(bx => {
-        addDome(17, bx, 24.8, 0, mats.kahgel);
-        addBox(22, 13, 4, bx, 9.5, 31.5, mats.voidArch, false);
-        addBox(24, 2.2, 12, bx, 17.5, 36, (Math.abs(bx) === 36) ? mats.turquoise : mats.red, false);
-        addBox(10, 5, 8, bx - 4, 5.2, 38, mats.sack, false);
+      // بازارچه سرپوشیده ۶×۳ بدون سکوی سفید، با تیمچه و حجره‌های رنگارنگ
+      const w = 208, h = 22 + lvl * 4;
+      addBox(w, h, 92, 0, h * 0.5, 0, wallLvl);
+      [-74, -37, 0, 37, 74].forEach(bx => {
+        addDome(19, bx, h, 0, (lvl === 3 && bx === 0) ? mats.turquoise : mats.kahgel);
+        addBox(24, 15, 4, bx, 7.5, 46.5, mats.voidArch, false);
+        addBox(26, 2.4, 12, bx, 17, 50, (Math.abs(bx) === 37) ? mats.turquoise : mats.red, false);
       });
-      addBox(26, 26, 14, -w * 0.5 + 8, 15.8, 0, mats.brickDark);
-      addBox(26, 26, 14, w * 0.5 - 8, 15.8, 0, mats.brickDark);
+      addPortal(32, h + 8, 16, -w * 0.5 + 4, 0, mats.brickDark, trimLvl);
+      addPortal(32, h + 8, 16, w * 0.5 - 4, 0, mats.brickDark, trimLvl);
+      if (lvl === 3) addFinial(0, h + 19, 0);
     }
 
     else if (type === "blacksmith") {
-      // آهنگری با کوره شعله‌ور، دودکش و سندان
-      addBox(102, 2.8, 102, 0, 1.4, 0, mats.stoneDark, false);
-      addBox(72, 22, 54, -8, 13.8, -14, mats.stone);
-      addBox(76, 2.2, 58, -8, 25.6, -14, mats.brickDark);
-      addCyl(5.5, 7.5, 38, 8, 26, 21.8, -22, mats.brickDark);
-      addBox(18, 14, 4, -12, 9.8, 13.5, mats.voidArch, false);
-      addBox(10, 7, 10, -12, 6.5, 11, mats.fire, false);
-      addBox(12, 7, 7, 18, 6.2, 24, mats.iron);
+      // آهنگری یکپارچه بدون سکوی سفید
+      const h = 22 + lvl * 3;
+      addBox(92, h, 86, 0, h * 0.5, -2, lvl === 1 ? mats.stone : mats.brickDark);
+      addVault(26, 92, 0, h, -2, mats.stoneDark);
+      addCyl(5.5, 8.0, h + 22, 8, 28, (h + 22) * 0.5, -24, mats.brickDark);
+      addPortal(32, 18, 12, -8, 43, mats.stoneDark, mats.iron);
+      addBox(12, 8, 10, -8, 4, 41, mats.fire, false);
+      addBox(12, 6, 7, 26, 3, 44, mats.iron);
+      if (lvl >= 2) addLantern(-28, 46);
+      if (lvl === 3) addBanner(28, h + 22, -24, 12, mats.red);
     }
 
     else if (type === "bakery") {
-      // نانوایی عمومی با تنور گنبدی، دودکش و پیشخوان نان
-      addBox(102, 2.8, 102, 0, 1.4, 0, mats.stone, false);
-      addBox(76, 22, 56, 0, 13.8, -12, mats.kahgel);
-      addDome(18, 0, 24.8, -12, mats.brick);
-      addCyl(4.0, 5.5, 30, 8, 24, 18, -24, mats.brickDark);
-      addBox(24, 13, 4, 0, 9.5, 16.5, mats.voidArch, false);
-      addBox(10, 6, 8, 0, 6.2, 14, mats.fire, false);
-      addBox(34, 6.5, 10, 0, 6.0, 26, mats.woodLight);
-      addBox(26, 2.2, 6, 0, 10.2, 26, mats.straw, false);
+      // نانوایی عمومی یکپارچه بدون سکوی سفید
+      const h = 21 + lvl * 3;
+      addBox(92, h, 84, 0, h * 0.5, -2, wallLvl);
+      addDome(26, 0, h, -4, lvl === 3 ? mats.turquoise : mats.brick);
+      addCyl(4.2, 6.0, h + 16, 8, 28, (h + 16) * 0.5, -24, mats.brickDark);
+      addPortal(34, 19, 10, 0, 42, mats.brickDark, trimLvl);
+      addBox(12, 7, 8, 0, 4.5, 40, mats.fire, false);
+      addBox(36, 6, 10, 0, 3, 48, mats.woodLight);
+      addBox(28, 2.0, 6, 0, 7, 48, mats.straw, false);
     }
 
     else if (type === "zurkhaneh") {
-      // زورخانه اصیل ایرانی (سردر کوتاه، گنبد هشت‌ضلعی نورگیر و نشان پهلوانی)
-      const s = 138;
-      addBox(s, 3.0, s, 0, 1.5, 0, mats.stone, false);
-      addCyl(46, 50, 24, 8, 0, 15, -4, mats.brick);
-      addDome(38, 0, 27, -4, lvl >= 2 ? mats.turquoise : mats.kahgel);
-      addCyl(6, 7, 8, 8, 0, 64, -4, mats.gold, false);
-      addBox(36, 18, 18, 0, 12, 48, mats.brickDark);
-      addBox(14, 11, 20, 0, 8.5, 48, mats.voidArch, false);
-      addBox(38, 2.4, 20, 0, 22, 48, mats.turquoise);
+      // زورخانه اصیل هشت‌ضلعی یکپارچه بدون سکوی سفید
+      const h = 24 + lvl * 4;
+      addCyl(54, 58, h, 8, 0, h * 0.5, 0, wallLvl);
+      addCyl(56, 56, 3.0, 8, 0, h + 1.5, 0, trimLvl);
+      addDome(44, 0, h + 2, 0, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      addDome(10, 0, h + 44, 0, mats.glass);
+      addPortal(34, 20, 18, 0, 56, mats.brickDark, trimLvl);
+      if (lvl === 3) addFinial(0, h + 53, 0);
     }
 
     else if (type === "maktab") {
-      // مکتب‌خانه سنتی
-      addBox(102, 2.8, 102, 0, 1.4, 0, mats.stone, false);
-      addBox(82, 22, 46, 0, 13.8, -18, mats.kahgel);
-      addBox(86, 2.4, 50, 0, 25.6, -18, mats.turquoise);
-      [-28, 0, 28].forEach(wx => addBox(14, 10, 2, wx, 14, 5.5, mats.win, false));
-      addBox(24, 2.2, 16, 0, 4.0, 24, mats.stone, false);
-      addBox(18, 1.2, 10, 0, 5.0, 24, mats.water, false);
+      // مکتب‌خانه یکپارچه بدون سکوی سفید (عمارت آموزشی با گنبد و پنجره‌های ارسی)
+      const h = 22 + lvl * 4;
+      addBox(94, h, 88, 0, h * 0.5, 0, wallLvl);
+      addBox(98, 2.6, 92, 0, h + 1.3, 0, trimLvl, false);
+      addDome(24, 0, h + 2, -6, lvl >= 2 ? mats.turquoise : mats.kahgel);
+      addPortal(30, h + 4, 12, 0, 46, mats.brickDark, trimLvl);
+      [-32, 32].forEach(wx => addBox(13, 11, 2.5, wx, 13, 44.5, mats.win, false));
+      if (lvl === 3) { addFinial(0, h + 26, -6); addLantern(-22, 52); addLantern(22, 52); }
     }
 
     else if (type === "chaykhaneh") {
-      // چای‌خانه سنتی با تخت‌های چوبی، فرش قرمز، سماور و فانوس
-      addBox(102, 2.8, 102, 0, 1.4, 0, mats.stone, false);
-      addBox(76, 20, 42, 0, 12.8, -22, mats.brick);
-      addBox(80, 2.2, 46, 0, 23.6, -22, mats.woodLight);
-      addBox(16, 13, 3, 0, 9.5, -0.5, mats.voidArch, false);
-      // تخت‌های چوبی با فرش قرمز در حیاط
+      // چای‌خانه سنتی یکپارچه با ایوان سرپوشیده جلو (بدون سکوی سفید)
+      const h = 20 + lvl * 3;
+      addBox(94, h, 64, 0, h * 0.5, -16, wallLvl);
+      addVault(24, 94, 0, h, -16, mats.kahgelDark);
+      // ایوان چوبی سرپوشیده جلو برای تخت‌های چای‌خانه
+      [-40, -14, 14, 40].forEach(px => addCyl(1.2, 1.4, 17, 6, px, 8.5, 42, mats.wood));
+      addBox(94, 2.4, 30, 0, 17.5, 30, mats.woodLight);
       [-26, 26].forEach(tx => {
-        addBox(24, 4.5, 18, tx, 5.0, 22, mats.wood);
-        addBox(22, 1.2, 16, tx, 7.6, 22, mats.red, false);
+        addBox(24, 4.2, 18, tx, 2.1, 30, mats.wood);
+        addBox(22, 1.2, 16, tx, 4.6, 30, mats.red, false);
       });
-      // سماور طلایی
-      addCyl(2.4, 3.0, 7.5, 8, 0, 6.8, 12, mats.gold, false);
+      addCyl(2.4, 3.2, 8.5, 8, 0, 4.25, 26, mats.gold, false);
+      if (lvl >= 2) { addLantern(-42, 46); addLantern(42, 46); }
+      if (lvl === 3) addDome(16, 0, h + 12, -16, mats.turquoise);
     }
 
     else if (type === "hosseiniyeh") {
-      // حسینیه (۵×۵) با صحن، گنبد، ایوان و پرچم‌های سبز و مشکی
-      const s = 172;
-      addBox(s, 3.2, s, 0, 1.6, 0, mats.stone, false);
-      addBox(s - 14, 28, 56, 0, 17.2, -42, mats.brick);
-      addBox(s - 10, 3.0, 60, 0, 32.4, -42, mats.green);
-      addDome(24, 0, 33.4, -42, mats.turquoise);
-      addBox(44, 34, 16, 0, 20, s * 0.5 - 12, mats.brickDark);
-      addBox(22, 20, 18, 0, 13, s * 0.5 - 12, mats.voidArch, false);
-      // پرچم‌های مشکی و سبز حسینیه
-      [-48, 48].forEach((fx, idx) => {
-        addCyl(0.5, 0.6, 32, 6, fx, 19, 26, mats.wood, false);
-        addBox(9, 5, 0.5, fx + 4.5, 32, 26, idx === 0 ? mats.black : mats.green, false);
-      });
+      // حسینیه و تکیه یکپارچه با صحن محصور و گنبد سبز/فیروزه‌ای
+      const s = 166, h = 26 + lvl * 4;
+      addBox(s, h, 64, 0, h * 0.5, -48, wallLvl);
+      addBox(s + 4, 3.2, 68, 0, h + 1.6, -48, mats.green, false);
+      addDome(28, 0, h + 2, -48, lvl === 3 ? mats.gold : mats.turquoise);
+      // دیوارهای محصور صحن حسینیه
+      addBox(12, 18, s - 64, -s * 0.5 + 6, 9, 16, wallLvl);
+      addBox(12, 18, s - 64, s * 0.5 - 6, 9, 16, wallLvl);
+      addBox(s * 0.34, 18, 12, -s * 0.33, 9, s * 0.5 - 6, wallLvl);
+      addBox(s * 0.34, 18, 12, s * 0.33, 9, s * 0.5 - 6, wallLvl);
+      addPortal(46, 30, 18, 0, s * 0.5 - 6, mats.brickDark, mats.green);
+      addBanner(-52, 0, 26, 32, mats.black);
+      addBanner(52, 0, 26, 32, mats.green);
+      if (lvl === 3) addFinial(0, h + 30, -48);
     }
 
     else if (type === "saqakhaneh") {
-      // سقاخانه (۱×۱) با کاشی فیروزه‌ای، طاقچه و سنگاب برنجی
-      addBox(34, 2.4, 34, 0, 1.2, 0, mats.stone, false);
-      addBox(22, 24, 18, 0, 14.4, -4, mats.turquoise);
-      addBox(12, 14, 6, 0, 11.4, 4.5, mats.voidArch, false);
-      addCyl(5.5, 6.5, 5.0, 8, 0, 5.0, 8, mats.gold, false);
-      addCyl(4.4, 4.4, 1.5, 8, 0, 7.6, 8, mats.water, false);
-      addDome(10, 0, 26.4, -4, mats.gold);
+      // سقاخانه فیروزه‌ای یکپارچه
+      const h = 24 + lvl * 4;
+      addCyl(14, 16, h, 8, 0, h * 0.5, 0, mats.turquoise);
+      addBox(12, 14, 8, 0, 9, 11, mats.voidArch, false);
+      addCyl(5.5, 6.5, 5.2, 8, 0, 2.6, 13, mats.gold, false);
+      addCyl(4.4, 4.4, 1.5, 8, 0, 5.4, 13, mats.water, false);
+      addDome(14, 0, h, 0, lvl >= 2 ? mats.gold : mats.turquoise);
+      if (lvl === 3) addFinial(0, h + 14, 0);
     }
 
     else if (type === "coop") {
-      // مرغداری بسته (۲×۳) بدون دیده شدن مرغ‌ها
-      addBox(68, 2.6, 102, 0, 1.3, 0, mats.stone, false);
-      addBox(56, 18, 86, 0, 11.6, 0, mats.brick);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 88, 3), mats.woodLight);
-      roof.rotation.x = Math.PI * 0.5;
-      roof.scale.set(1.0, 1.0, 0.48);
-      roof.position.set(0, 26.5, 0);
-      if (!isPreview) roof.castShadow = true;
-      body.add(roof);
-      addBox(14, 12, 3, 0, 8.6, 43.5, mats.wood, false);
-      addBox(12, 5, 2, -28.5, 14, -18, mats.win, false);
-      addBox(12, 5, 2, -28.5, 14, 18, mats.win, false);
+      // مرغداری بسته ۲×۳ (بدون دیده شدن مرغ‌ها، بدون سکوی سفید)
+      const h = 18 + lvl * 3;
+      addBox(64, h, 96, 0, h * 0.5, 0, wallLvl);
+      addVault(30, 96, 0, h, 0, lvl >= 2 ? mats.brickDark : mats.woodLight, true);
+      addBox(14, 13, 3, 0, 6.5, 48.5, mats.wood, false);
+      [-24, 0, 24].forEach(wz => addBox(2.5, 5, 11, -32.5, 12, wz, mats.win, false));
+      if (lvl >= 2) addBox(68, 2.2, 100, 0, h + 0.5, 0, trimLvl, false);
     }
 
-    else if (type === "river_bridge") {
-      // پل تاریخی چنددهانه روی رودخانه (عرض ۴ خانه × طول ۶۶ خانه = ۲۳۷۶ واحد از ساحل شمالی تا جنوبی)
-      const bw = 4 * 36; // 144
-      const bl = 66 * 36; // 2376
-      addBox(bw, 5.5, bl, 0, 16, 0, mats.stone, false);
-      // جان‌پناه‌های آجری دو طرف پل
-      addBox(6, 10, bl, -bw * 0.5 + 3, 23.5, 0, mats.brick, false);
-      addBox(6, 10, bl, bw * 0.5 - 3, 23.5, 0, mats.brick, false);
-      // پایه‌های قوسی سنگی در طول پل (شبیه سی‌وسه‌پل)
-      const pierCount = 13;
-      for (let i = 0; i < pierCount; i++) {
-        const pz = -bl * 0.46 + (i / (pierCount - 1)) * bl * 0.92;
-        addBox(bw + 10, 48, 26, 0, -10, pz, mats.stoneDark, false);
-        addBox(10, 16, 10, -bw * 0.5 + 3, 28, pz, mats.brickDark, false);
-        addBox(10, 16, 10, bw * 0.5 - 3, 28, pz, mats.brickDark, false);
+    /* ---------- ۱۵ سازه جدید با معماری اصیل ایرانی و ۳ سطح ظاهری ---------- */
+    else if (type === "woodcutter") {
+      // کلبه هیزم‌شکن جنگلی (فقط در جنگل جنوب رودخانه)
+      const h = 20 + lvl * 3;
+      addBox(62, h, 56, -12, h * 0.5, -14, mats.wood);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(48, 18, 4), lvl >= 2 ? mats.brickDark : mats.woodLight);
+      roof.rotation.y = Math.PI * 0.25; roof.position.set(-12, h + 9, -14); body.add(roof);
+      addCyl(4, 5, h + 16, 6, 12, (h + 16) * 0.5, -24, mats.stoneDark);
+      addBox(14, 13, 3, -12, 6.5, 14.5, mats.voidArch, false);
+      // الوارهای بریده‌شده و کنده هیزم‌شکنی
+      for (let i = 0; i < 4; i++) {
+        const log = addCyl(3.2, 3.4, 28, 7, 32, 3.2 + (i > 1 ? 5.2 : 0), -10 + (i % 2) * 8, mats.woodLight);
+        log.rotation.z = Math.PI * 0.5;
       }
+      addCyl(5.5, 6.2, 6.5, 8, 26, 3.25, 24, mats.woodLight);
+      addBox(1.2, 9, 4, 26, 8.5, 24, mats.iron);
+      if (lvl === 3) addBanner(-12, h + 17, -14, 14, mats.green);
+    }
+
+    else if (type === "fishery") {
+      // کلبه صیادی ساحلی (فقط روی خشکی کنار رودخانه)
+      const h = 19 + lvl * 3;
+      addBox(66, h, 54, -10, h * 0.5, -16, lvl >= 2 ? mats.brick : mats.woodLight);
+      addVault(24, 68, -10, h, -16, mats.straw);
+      addBox(14, 13, 3, -10, 6.5, 11.5, mats.voidArch, false);
+      // قایق چوبی صیادی روی ساحل + رخت‌آویز خشک کردن ماهی و تور
+      const boat = new THREE.Mesh(new THREE.CylinderGeometry(8, 5, 36, 6, 1, false, 0, Math.PI), mats.wood);
+      boat.rotation.z = Math.PI * 0.5; boat.rotation.x = Math.PI; boat.position.set(14, 5, 30); body.add(boat);
+      [-36, -12].forEach(px => addCyl(0.9, 1.1, 16, 6, px, 8, 30, mats.wood));
+      addBox(28, 1.2, 1.2, -24, 15, 30, mats.woodLight);
+      addBox(24, 7, 0.8, -24, 11, 30, mats.sack, false);
+      if (lvl >= 2) addLantern(34, 16);
+      if (lvl === 3) addBanner(-10, h + 16, -16, 14, mats.turquoise);
+    }
+
+    else if (type === "brickworks") {
+      // کارگاه خشت‌مالی و کوره آجرپزی
+      const h = 22 + lvl * 4;
+      addCyl(26, 32, h, 12, -16, h * 0.5, -16, mats.brickDark);
+      addDome(26, -16, h, -16, mats.brick);
+      addCyl(6, 9, h + 26, 8, 26, (h + 26) * 0.5, -24, mats.brickDark);
+      addBox(14, 12, 8, -16, 6, 12, mats.fire, false);
+      // ردیف‌های خشت خام و آجر پخته
+      for (let r = 0; r < 3; r++) {
+        addBox(24, 4.5, 9, 22, 2.25 + r * 4.5, 22, r % 2 === 0 ? mats.brick : mats.kahgel);
+        addBox(22, 3.0, 10, -24, 1.5, 28 + r * 8, mats.kahgelDark);
+      }
+      if (lvl === 3) addFinial(-16, h + 26, -16);
+    }
+
+    else if (type === "stone_quarry") {
+      // معدن سنگ (۴×۴ — فقط در اولین ردیف چسبیده به کوه)
+      addBox(132, 28, 44, 0, 14, -42, mats.stoneDark);
+      addBox(118, 18, 36, -6, 9, -8, mats.stone);
+      addBox(96, 10, 32, 8, 5, 22, mats.stoneDark);
+      // جرثقیل استخراج سنگ و بلوک‌های برش‌خورده
+      addCyl(2.2, 2.6, 44, 7, 36, 22, 16, mats.wood);
+      const arm = addBox(36, 2.4, 2.4, 22, 41, 16, mats.woodLight); arm.rotation.z = 0.25;
+      addCyl(0.5, 0.5, 20, 5, 6, 32, 16, mats.iron, false);
+      addBox(12, 10, 12, 6, 20, 16, mats.stone);
+      // بلوک‌های سنگ تراش‌خورده آماده حمل
+      [[-42, 44], [-24, 46], [42, 44]].forEach(([bx, bz]) => addBox(14, 9, 12, bx, 4.5, bz, mats.stone));
+      if (lvl >= 2) addBox(38, 16, 26, -42, 8, 22, mats.brickDark);
+      if (lvl === 3) addBanner(36, 44, 16, 16, mats.amberFlag || mats.gold);
+    }
+
+    else if (type === "tileworks") {
+      // کارگاه کاشی‌پزی (کاشی ساده و کاشی فیروزه‌ای ممتاز)
+      const h = 22 + lvl * 4;
+      addBox(88, h, 82, 0, h * 0.5, -4, wallLvl);
+      addDome(24, 0, h, -4, mats.turquoise);
+      addCyl(4.5, 6.5, h + 16, 8, 28, (h + 16) * 0.5, -24, mats.brickDark);
+      addPortal(30, 19, 12, 0, 40, mats.cobalt, mats.turquoise);
+      // میزهای لعاب‌کاری با کاشی‌های ساده و فیروزه‌ای
+      addBox(24, 5, 12, -28, 2.5, 42, mats.wood);
+      addBox(20, 1.4, 9, -28, 5.7, 42, mats.turquoise, false);
+      addBox(24, 5, 12, 28, 2.5, 42, mats.wood);
+      addBox(20, 1.4, 9, 28, 5.7, 42, mats.cobalt, false);
+      if (lvl === 3) addFinial(0, h + 24, -4);
+    }
+
+    else if (type === "weaving_workshop") {
+      // کارگاه بافندگی سنتی
+      const h = 21 + lvl * 4;
+      addBox(92, h, 84, 0, h * 0.5, -4, wallLvl);
+      addVault(24, 92, 0, h, -4, mats.kahgelDark);
+      addPortal(30, 19, 12, 0, 41, mats.brickDark, trimLvl);
+      [-30, 30].forEach(wx => addBox(12, 10, 2.4, wx, 12, 38.5, mats.win, false));
+      // رگال‌های پارچه بافته‌شده رنگارنگ
+      [-32, 32].forEach((rx, idx) => {
+        addBox(20, 13, 2, rx, 6.5, 45, mats.wood);
+        addBox(16, 10, 2.6, rx, 7.2, 45, idx === 0 ? mats.red : mats.turquoise, false);
+      });
+      if (lvl === 3) addDome(15, 0, h + 12, -4, mats.turquoise);
+    }
+
+    else if (type === "silk_farm") {
+      // تلمبار (کارگاه سنتی پرورش کرم ابریشم و تولید پیله)
+      const h = 24 + lvl * 4;
+      // پایه‌های چوبی تلمبار + بدنه چوبی مشبک و سقف شیروانی بلند
+      [[-36, -34], [36, -34], [-36, 34], [36, 34]].forEach(([px, pz]) => addCyl(2.2, 2.6, 12, 6, px, 6, pz, mats.wood));
+      addBox(86, h, 78, 0, 10 + h * 0.5, 0, mats.woodLight);
+      const gable = new THREE.Mesh(new THREE.ConeGeometry(68, 20, 4), lvl >= 2 ? mats.brick : mats.straw);
+      gable.rotation.y = Math.PI * 0.25; gable.position.set(0, 10 + h + 10, 0); body.add(gable);
+      // سبدهای برگ توت سبز و پیله‌های سفید ابریشم
+      addBox(22, 6, 12, -22, 3, 42, mats.leaf);
+      addBox(22, 6, 12, 22, 3, 42, mats.white);
+      if (lvl === 3) addFinial(0, 10 + h + 20, 0);
+    }
+
+    else if (type === "silk_reeling") {
+      // کارگاه ابریشم‌کشی با چرخ‌های چرخان نخ‌ریسی
+      const h = 22 + lvl * 4;
+      addBox(92, h, 82, 0, h * 0.5, -6, wallLvl);
+      addDome(22, -16, h, -6, mats.kahgel);
+      addDome(22, 16, h, -6, lvl >= 2 ? mats.turquoise : mats.kahgelDark);
+      addPortal(28, 19, 10, 0, 38, mats.brickDark, trimLvl);
+      // چرخ ابریشم‌کشی متحرک در جلوی کارگاه
+      const reel = new THREE.Group();
+      reel.position.set(28, 12, 42);
+      const rRing = new THREE.Mesh(new THREE.TorusGeometry(8, 0.9, 6, 14), mats.wood);
+      reel.add(rRing);
+      for (let i = 0; i < 6; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(15, 0.9, 0.9), mats.white);
+        s.rotation.z = (i / 6) * Math.PI; reel.add(s);
+      }
+      body.add(reel); root.userData.spinZ = reel;
+      addCyl(6, 7, 6, 10, -28, 3, 42, mats.copper);
+    }
+
+    else if (type === "dyehouse") {
+      // رنگرزخانه سنتی با خم‌های رنگ و کلاف‌های رنگی آویزان
+      const h = 22 + lvl * 4;
+      addBox(92, h, 72, 0, h * 0.5, -14, wallLvl);
+      addVault(24, 92, 0, h, -14, mats.brickDark);
+      addPortal(26, 18, 10, 0, 26, mats.brickDark, trimLvl);
+      // ۴ خم رنگرزی پررنگ (نیلی، روناس، زعفرانی، فیروزه‌ای)
+      [[-34, mats.cobalt], [-12, mats.red], [12, mats.saffron], [34, mats.turquoise]].forEach(([vx, col]) => {
+        addCyl(7.5, 8.2, 6.5, 10, vx, 3.25, 38, mats.stoneDark);
+        addCyl(6.2, 6.2, 1.5, 10, vx, 6.6, 38, col, false);
+        // کلاف نخ رنگی روی داربست بالا
+        addBox(12, 10, 2.2, vx, 18, 46, col, false);
+      });
+      addBox(86, 1.6, 1.6, 0, 23.5, 46, mats.wood);
+      addCyl(1.1, 1.3, 24, 6, -42, 12, 46, mats.wood);
+      addCyl(1.1, 1.3, 24, 6, 42, 12, 46, mats.wood);
+    }
+
+    else if (type === "rosewater_workshop") {
+      // کارگاه گلاب‌گیری کاشان با دیگ‌های مسی و سبدهای گل محمدی
+      const h = 22 + lvl * 4;
+      addBox(90, h, 82, 0, h * 0.5, -4, wallLvl);
+      addDome(26, 0, h, -4, lvl === 3 ? mats.turquoise : mats.kahgel);
+      addPortal(30, 19, 10, 0, 40, mats.brickDark, mats.rose);
+      // دیگ مسی گلاب‌گیری و سبدهای گل محمدی
+      [-30, 30].forEach(dx => {
+        addCyl(7.5, 8.5, 9, 10, dx, 4.5, 42, mats.copper);
+        addDome(7.2, dx, 9, 42, mats.copper);
+        const roseBasket = new THREE.Mesh(new THREE.SphereGeometry(5.5, 7, 6), mats.rose);
+        roseBasket.scale.set(1.2, 0.65, 1.2); roseBasket.position.set(dx * 0.55, 3.2, 47); body.add(roseBasket);
+      });
+      if (lvl === 3) addFinial(0, h + 26, -4);
+    }
+
+    else if (type === "carpet_workshop") {
+      // کارگاه قالی‌بافی (۴×۳) با ۳ گنبد و قالی‌های دستباف آویزان
+      const h = 23 + lvl * 4;
+      addBox(136, h, 88, 0, h * 0.5, -4, wallLvl);
+      [-40, 0, 40].forEach(dx => addDome(20, dx, h, -4, (lvl === 3 && dx === 0) ? mats.turquoise : mats.kahgel));
+      addPortal(34, h + 4, 12, 0, 44, mats.brickDark, trimLvl);
+      // قالی‌های دستباف نفیس روی داربست نمایش
+      [-44, 44].forEach((cx, idx) => {
+        addBox(26, 17, 2.2, cx, 11, 43, idx === 0 ? mats.red : mats.cobalt, false);
+        addBox(18, 11, 2.6, cx, 11, 43, mats.gold, false);
+      });
+      if (lvl === 3) addFinial(0, h + 20, -4);
+    }
+
+    else if (type === "handicrafts_workshop") {
+      // کارگاه صنایع دستی (میناکاری و خاتم)
+      const h = 22 + lvl * 4;
+      addBox(92, h, 86, 0, h * 0.5, -2, wallLvl);
+      addBox(96, 2.8, 90, 0, h + 1.4, -2, mats.turquoise, false);
+      addDome(24, 0, h + 2, -2, lvl >= 2 ? mats.cobalt : mats.turquoise);
+      addPortal(32, h + 5, 12, 0, 44, mats.cobalt, mats.gold);
+      addAmphora(-30, 0, 45, mats.turquoise, 1.4);
+      addAmphora(30, 0, 45, mats.cobalt, 1.4);
+      if (lvl === 3) addFinial(0, h + 26, -2);
+    }
+
+    else if (type === "souvenir_workshop") {
+      // کارگاه سوغات محلی (سوهان، گز، قطاب و شیرینی‌های سنتی بر اساس استان)
+      const h = 21 + lvl * 4;
+      addBox(92, h, 84, 0, h * 0.5, -4, wallLvl);
+      addDome(23, 0, h, -4, lvl === 3 ? mats.gold : mats.turquoise);
+      addPortal(34, 20, 12, 0, 42, mats.brickDark, mats.gold);
+      // سایه‌بان رنگارنگ قنادی سنتی و سینی‌های مسی شیرینی و سوغات
+      addBox(86, 2.2, 14, 0, 18, 45, mats.red, false);
+      [-28, 28].forEach(sx => {
+        addBox(20, 5.5, 10, sx, 2.75, 45, mats.woodLight);
+        addCyl(5.5, 5.5, 1.4, 10, sx, 6.2, 45, mats.gold, false);
+      });
+      if (lvl >= 2) { addLantern(-40, 48); addLantern(40, 48); }
+    }
+
+    else if (type === "coppersmith") {
+      // کارگاه مسگری با کوره و ظروف مسی درخشان
+      const h = 21 + lvl * 4;
+      addBox(92, h, 84, 0, h * 0.5, -4, wallLvl);
+      addVault(24, 92, 0, h, -4, mats.brickDark);
+      addCyl(4.2, 5.8, h + 16, 8, 28, (h + 16) * 0.5, -24, mats.brickDark);
+      addPortal(32, 19, 10, 0, 41, mats.brickDark, mats.copper);
+      addBox(10, 6, 8, -10, 3.5, 39, mats.fire, false);
+      // دیگ‌ها و ابریق‌های مسی درخشان
+      addAmphora(-30, 0, 44, mats.copper, 1.45);
+      addAmphora(28, 0, 44, mats.copper, 1.35);
+      addCyl(7.0, 6.2, 5.5, 10, 12, 2.75, 46, mats.copper);
+      if (lvl === 3) addDome(16, 0, h + 12, -4, mats.copper);
+    }
+
+    else if (type === "pottery") {
+      // کارگاه سفالگری (سبک لالجین با کوره، چرخ سفالگری چرخان و خمره‌ها)
+      const h = 21 + lvl * 4;
+      addBox(90, h, 82, 0, h * 0.5, -4, wallLvl);
+      addDome(24, 0, h, -4, mats.terracotta);
+      addPortal(30, 18, 10, 0, 40, mats.brickDark, trimLvl);
+      // چرخ سفالگری چرخان
+      const wheel = new THREE.Group();
+      wheel.position.set(28, 6, 44);
+      wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 1.4, 12), mats.stone));
+      const clayPot = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, 5.5, 10), mats.terracotta);
+      clayPot.position.y = 3.4; wheel.add(clayPot);
+      body.add(wheel); root.userData.spinY = wheel;
+      // خمره‌ها و کوزه‌های سفالی و لعاب‌دار
+      addAmphora(-32, 0, 42, mats.terracotta, 1.6);
+      addAmphora(-20, 0, 46, mats.turquoise, 1.25);
+      addAmphora(14, 0, 46, mats.terracotta, 1.3);
+      if (lvl === 3) addFinial(0, h + 24, -4);
     }
 
     if (isPreview) root.userData.previewMats = previewMats;
@@ -413,15 +836,25 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       const m = placedMeshes[i];
       if (!m || !m.userData) continue;
 
-      if (m.userData.spinY) m.userData.spinY.rotation.y += dt * 1.8;
-      if (m.userData.spinX) m.userData.spinX.rotation.x += dt * 1.4;
+      if (m.userData.spinY) m.userData.spinY.rotation.y += dt * 1.9;
+      if (m.userData.spinX) m.userData.spinX.rotation.x += dt * 1.5;
+      if (m.userData.spinZ) m.userData.spinZ.rotation.z += dt * 2.2;
 
       if (Array.isArray(m.userData.penAnimals)) {
         for (const a of m.userData.penAnimals) {
-          const t = nowSec * 1.2 + a.phase;
-          a.mesh.position.x = a.baseX + Math.sin(t * 0.6) * 5.5;
-          a.mesh.position.z = a.baseZ + Math.cos(t * 0.5) * 4.5;
-          if (a.head) a.head.rotation.z = Math.sin(t * 1.8) * 0.16;
+          const t = nowSec * 1.15 + a.phase;
+          const nx = a.baseX + Math.sin(t * 0.55) * 6.0;
+          const nz = a.baseZ + Math.cos(t * 0.45) * 5.0;
+          const dx = nx - a.mesh.position.x, dz = nz - a.mesh.position.z;
+          a.mesh.position.x = nx;
+          a.mesh.position.z = nz;
+          if (Math.hypot(dx, dz) > 0.002) a.mesh.rotation.y = Math.atan2(dx, dz);
+          if (a.neck) a.neck.rotation.x = Math.sin(t * 0.9) * 0.16;
+          if (a.head) a.head.rotation.y = Math.cos(t * 0.7) * 0.18;
+          if (a.tail) a.tail.rotation.z = Math.sin(t * 1.8) * 0.22;
+          if (Array.isArray(a.legs)) {
+            for (const lg of a.legs) lg.pivot.rotation.x = Math.sin(t * 3.4 + lg.phase) * 0.26;
+          }
         }
       }
     }
@@ -429,6 +862,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
 
   return {
     hasType: (t) => TYPES.has(t),
+    createWoodenBridgeSegmentMesh,
     createBuildingMesh,
     updateAnimations
   };
