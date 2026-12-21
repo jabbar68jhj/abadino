@@ -196,7 +196,8 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     return root;
   }
 
-  function createHelpers(THREE, body, isPreview, previewMats) {
+  function createHelpers(THREE, body, isPreview, previewMats, lodDetail = null) {
+    const lodTarget = lodDetail || body;
     const e = eng();
     const opacity = isPreview ? 0.74 : 1.0, transparent = isPreview;
     const mkMat = (color, opts = {}) => {
@@ -315,15 +316,16 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       addBox(11, 0.8, 4.2, x, 2.4, z, mats.woodLight, false);
       addBox(11, 0.8, 4.2, x, 4.6, z, mats.woodLight, false);
     };
+    const addLodBox = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); lodTarget.add(m); return m; };
     const addAdobeParapet = (w, d, yTop, zOff = 0) => {
       const step = 14;
       for (let x = -w * 0.5 + 6; x <= w * 0.5 - 6; x += step) {
-        addBox(7, 3.8, 3.2, x, yTop + 1.9, zOff + d * 0.5 - 1.6, mats.kahgelDark, false);
-        addBox(7, 3.8, 3.2, x, yTop + 1.9, zOff - d * 0.5 + 1.6, mats.kahgelDark, false);
+        addLodBox(7, 3.8, 3.2, x, yTop + 1.9, zOff + d * 0.5 - 1.6, mats.kahgelDark);
+        addLodBox(7, 3.8, 3.2, x, yTop + 1.9, zOff - d * 0.5 + 1.6, mats.kahgelDark);
       }
       for (let z = -d * 0.5 + 10; z <= d * 0.5 - 10; z += step) {
-        addBox(3.2, 3.8, 7, -w * 0.5 + 1.6, yTop + 1.9, zOff + z, mats.kahgelDark, false);
-        addBox(3.2, 3.8, 7, w * 0.5 - 1.6, yTop + 1.9, zOff + z, mats.kahgelDark, false);
+        addLodBox(3.2, 3.8, 7, -w * 0.5 + 1.6, yTop + 1.9, zOff + z, mats.kahgelDark);
+        addLodBox(3.2, 3.8, 7, w * 0.5 - 1.6, yTop + 1.9, zOff + z, mats.kahgelDark);
       }
     };
     const addWindowRow = (xs, y, z, w = 9, h = 9) => {
@@ -344,10 +346,11 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
 
   function createBuildingMesh(THREE, type, level = 1, isPreview = false) {
     const lvl = Math.max(1, Math.min(3, Number(level) || 1));
-    const root = new THREE.Group(), body = new THREE.Group();
-    body.name = "buildingBody"; root.add(body);
+    const root = new THREE.Group(), body = new THREE.Group(), lodDetail = new THREE.Group();
+    body.name = "buildingBody"; lodDetail.name = "lodDetail";
+    body.add(lodDetail); root.add(body);
     const previewMats = [];
-    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack, addAdobeParapet, addWindowRow, addButtresses } = createHelpers(THREE, body, isPreview, previewMats);
+    const { mats, addBox, addCyl, addDome, addVault, addPortal, addFinial, addLantern, addBanner, addAmphora, addBasePad, addShoeRack, addAdobeParapet, addWindowRow, addButtresses } = createHelpers(THREE, body, isPreview, previewMats, lodDetail);
     const baseSizes = {
       bathhouse:[140,140], windmill:[104,104], watermill:[104,104], pigeon_tower:[70,70],
       livestock_pen:[140,140], stable:[140,104], hay_barn:[104,104], granary:[104,104],
@@ -1033,62 +1036,102 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     }
 
     else if (type === "decor_tree") {
-      // درخت تزیینی ریزمقیاس با باغچه خشتی
-      addCyl(11, 12, 2.4, 8, 0, 1.2, 0, mats.kahgelDark, false);
-      addCyl(1.6, 2.2, 10, 6, 0, 6, 0, mats.wood);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(8.5, 22, 8), mats.leaf);
-      crown.position.set(0, 18, 0); if (!isPreview) crown.castShadow = true; body.add(crown);
+      // درخت سرو و چنار ایرانی واقع‌گرایانه سه‌بعدی داخل باغچه سنگی هشت‌ضلعی
+      addCyl(13.5, 14.8, 3.4, 8, 0, 1.7, 0, mats.stone, false);
+      addCyl(11.2, 11.2, 3.6, 8, 0, 1.9, 0, mats.kahgelDark, false);
+      // تنه طبیعی با ریشه‌های برجسته
+      addCyl(1.5, 2.8, 12, 7, 0, 7.2, 0, mats.wood);
+      [0, 2.1, 4.2].forEach(ang => {
+        const b = addCyl(0.5, 0.9, 6.5, 5, Math.cos(ang) * 2.2, 12.2, Math.sin(ang) * 2.2, mats.wood);
+        b.rotation.z = Math.cos(ang) * 0.55; b.rotation.x = Math.sin(ang) * 0.55;
+      });
+      // تاج چندلایه طبیعی (غیرمخروطی و غیرکودکانه)
+      [
+        [0, 17.5, 0, 7.2, 6.4, 7.2, mats.green],
+        [-4.2, 15.8, 2.6, 4.8, 4.4, 4.8, mats.leaf],
+        [4.0, 16.2, -2.4, 5.0, 4.6, 5.0, mats.leaf],
+        [1.4, 21.2, 1.2, 4.6, 4.8, 4.6, mats.green],
+        [-2.2, 19.8, -2.5, 4.2, 4.0, 4.2, mats.leaf]
+      ].forEach(([cx, cy, cz, sx, sy, sz, col]) => {
+        const f = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), col);
+        f.scale.set(sx, sy, sz); f.position.set(cx, cy, cz);
+        if (!isPreview) f.castShadow = true;
+        body.add(f);
+      });
     }
 
     else if (type === "decor_flowerbed") {
-      // باغچه گل ریزمقیاس
-      addBox(28, 2.6, 28, 0, 1.3, 0, mats.kahgelDark, false);
-      addBox(23, 1.6, 23, 0, 2.4, 0, mats.leaf, false);
-      [[-6, -6, mats.rose], [6, -6, mats.saffron], [-6, 6, mats.saffron], [6, 6, mats.rose], [0, 0, mats.white]].forEach(([fx, fz, col]) => {
-        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), col);
-        fl.position.set(fx, 4.4, fz); body.add(fl);
+      // باغچه سنگی-آجری پلکانی با بوته‌های چندلایه و گل‌های ظریف ایرانی
+      addBox(30, 3.2, 30, 0, 1.6, 0, mats.stone, false);
+      addBox(26, 2.4, 26, 0, 3.6, 0, mats.kahgelDark, false);
+      addBox(22, 1.6, 22, 0, 4.6, 0, mats.green, false);
+      // بوته‌های شمشاد طبیعی در گوشه‌ها
+      [[-7.5, -7.5], [7.5, -7.5], [-7.5, 7.5], [7.5, 7.5]].forEach(([bx, bz]) => {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(3.8, 1), mats.leaf);
+        bush.scale.set(1.1, 0.72, 1.1); bush.position.set(bx, 6.2, bz);
+        if (!isPreview) bush.castShadow = true;
+        body.add(bush);
+      });
+      // گل‌های رز و زعفرانی ظریف روی بوته‌ها (LOD)
+      [[-7, -7, mats.rose], [7, -7, mats.saffron], [-7, 7, mats.saffron], [7, 7, mats.rose], [0, 0, mats.rose], [-3, 2, mats.white], [3, -2, mats.white]].forEach(([fx, fz, col]) => {
+        const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), col);
+        fl.position.set(fx, 8.2, fz); lodDetail.add(fl);
       });
     }
 
     else if (type === "decor_bench") {
-      // سکو و نیمکت استراحت ریزمقیاس
-      addBox(28, 2.2, 24, 0, 1.1, 0, mats.stone, false);
-      addBox(20, 2.4, 6.5, 0, 4.4, 2, mats.woodLight);
-      addBox(20, 5.5, 1.6, 0, 7.6, -1.2, mats.wood);
-      [-8, 8].forEach(lx => addBox(2, 3.2, 6, lx, 2.6, 2, mats.wood, false));
+      // نیمکت سنتی چوب گردو و سنگ تراش‌خورده با دسته‌ها و تکیه‌گاه مشبک
+      addBox(30, 2.0, 24, 0, 1.0, 0, mats.stone, false);
+      // پایه‌های سنگی تراش‌خورده
+      [-9.5, 9.5].forEach(lx => {
+        addBox(2.6, 4.8, 7.5, lx, 4.2, 1.5, mats.stoneDark);
+        addBox(2.0, 4.2, 7.8, lx, 8.4, 1.5, mats.wood); // دسته نیمکت
+      });
+      // تخته‌های نشیمن و تکیه‌گاه چوبی با فاصله طبیعی
+      [-1.4, 1.4, 4.2].forEach(sz => addBox(23, 0.9, 2.2, 0, 6.6, sz, mats.woodLight));
+      [9.4, 11.8].forEach(sy => addBox(23, 1.6, 1.1, 0, sy, -2.2, mats.wood));
+      [-7, 0, 7].forEach(px => addBox(1.2, 6.2, 1.2, px, 9.6, -2.3, mats.wood, false));
     }
 
     else if (type === "decor_fountain") {
-      // حوض و فواره کوچک تزئینی با آب متحرک
-      addCyl(14, 15.5, 3.2, 8, 0, 1.6, 0, mats.stone, false);
+      // حوض هشت‌ضلعی سنگی دوطبقه با کاسه فواره تراش‌خورده و آب متحرک
+      addCyl(15.2, 16.4, 3.8, 8, 0, 1.9, 0, mats.stone, false);
       const watMat = eng()?.getSharedPoolWaterMaterial ? eng().getSharedPoolWaterMaterial(THREE) : mats.water;
-      addCyl(11.8, 11.8, 2.2, 8, 0, 2.4, 0, watMat, false);
-      addCyl(1.8, 2.6, 6.5, 8, 0, 5.5, 0, mats.stone);
-      const jet = new THREE.Mesh(new THREE.ConeGeometry(2.6, 8.5, 7), watMat);
-      jet.position.set(0, 11.5, 0); body.add(jet);
+      addCyl(13.0, 13.0, 2.4, 8, 0, 2.8, 0, watMat, false);
+      // پایه سنگی مرکزی و کاسه بالایی
+      addCyl(2.4, 3.6, 7.2, 8, 0, 5.8, 0, mats.stoneDark);
+      addCyl(6.2, 2.8, 2.4, 8, 0, 9.8, 0, mats.stone);
+      addCyl(5.2, 5.2, 1.2, 8, 0, 10.6, 0, watMat, false);
+      const jet = new THREE.Mesh(new THREE.ConeGeometry(2.2, 8.5, 8), watMat);
+      jet.position.set(0, 15.2, 0); lodDetail.add(jet);
       root.userData.spinY = jet;
     }
 
     else if (type === "decor_lamp") {
-      // چراغ‌پایه و مشعل سنتی برای روشنایی شبانه آبادی
-      addCyl(4.5, 5.8, 3.2, 8, 0, 1.6, 0, mats.stoneDark, false);
-      addCyl(1.2, 1.6, 18, 6, 0, 11.5, 0, mats.iron);
-      addBox(5.2, 6.2, 5.2, 0, 22, 0, mats.glow, false);
-      addBox(6.8, 1.8, 6.8, 0, 25.8, 0, mats.iron, false);
+      // چراغ‌پایه فلزی و برنجی اصیل ایرانی روی سکو و پایه سنگی
+      addCyl(5.2, 6.4, 3.6, 8, 0, 1.8, 0, mats.stone, false);
+      addCyl(3.0, 4.2, 4.5, 8, 0, 5.6, 0, mats.stoneDark);
+      addCyl(1.1, 1.6, 17, 8, 0, 16.0, 0, mats.iron);
+      // سرچراغ شش‌ضلعی با قاب فلزی، شیشه نورانی و کلاهک برنجی
+      addCyl(4.4, 3.0, 6.4, 6, 0, 27.2, 0, mats.glow, false);
+      addCyl(0.8, 5.4, 3.4, 6, 0, 32.0, 0, mats.iron);
+      addCyl(0.5, 0.7, 2.4, 6, 0, 34.4, 0, mats.gold, false);
     }
 
 
-    // جزئیات خشتی پیشرفته در ارتقا برای تمام سازه‌های کارگاهی، کشاورزی، فرهنگی و خدماتی
+    // جزئیات خشتی پیشرفته در ارتقا (سبک Stylized Realism تمام‌خشتی + LOD)
     if (baseSizes[type] && !["livestock_pen", "saqakhaneh", "stone_quarry"].includes(type)) {
       const [bw, bd] = baseSizes[type];
       const topH = 22 + lvl * 4;
       addButtresses(bw * 0.86, bd * 0.80, topH * 0.85, -2);
+      // پله ورودی سنگی و تیرک‌های چوبی مهار خشت
+      addBox(28, 2.2, 8, 0, 2.4, bd * 0.48, mats.stoneDark, false);
       if (lvl >= 2) {
         addAdobeParapet(bw * 0.84, bd * 0.78, topH + 1.5, -2);
         addWindowRow([-bw * 0.28, bw * 0.28], 13, bd * 0.40, 8, 8);
       }
       if (lvl === 3) {
-        // طبقه دوم / بادگیرک خشتی اصیل در سطح ۳
+        // طبقه دوم / بادگیرک خشتی اصیل با کنگره در سطح ۳
         addBox(bw * 0.36, 12, bd * 0.32, 0, topH + 7, -4, mats.kahgel);
         addAdobeParapet(bw * 0.36, bd * 0.32, topH + 13, -4);
         addWindowRow([0], topH + 7, -4 + bd * 0.16, 10, 7);
