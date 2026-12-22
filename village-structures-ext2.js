@@ -22,6 +22,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
   ]);
 
   let sharedAnimalGeos = null;
+  let cachedMats = null;
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
 
   function buildFacetedProfileGeo(THREE, pts, depth, bevelSize, bevelThick) {
@@ -205,13 +206,15 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       if (isPreview) previewMats.push(m);
       return m;
     };
+    let mats = (!isPreview && cachedMats) ? cachedMats : null;
+    if (!mats) {
     const kahgelTex = e?.getKahgelTexture ? e.getKahgelTexture(THREE) : null;
     const kahgelDarkTex = e?.getKahgelDarkTexture ? e.getKahgelDarkTexture(THREE) : null;
     const brickTex = e?.getFiredBrickTexture ? e.getFiredBrickTexture(THREE) : null;
     const stoneTex = e?.getDressedStoneTexture ? e.getDressedStoneTexture(THREE) : null;
     const winTex = e?.getLatticeWindowTexture ? e.getLatticeWindowTexture(THREE) : null;
 
-    const mats = {
+    mats = {
       kahgel: mkMat(0xe0bc86, kahgelTex ? { map: kahgelTex } : {}),
       kahgelDark: mkMat(0xbe955e, kahgelDarkTex ? { map: kahgelDarkTex } : {}),
       brick: mkMat(0xc57d47, brickTex ? { map: brickTex } : {}),
@@ -242,6 +245,11 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       black: mkMat(0x171717, { roughness: 0.9 }),
       white: mkMat(0xf1f5f9, { roughness: 0.9 })
     };
+    if (!isPreview) {
+      Object.values(mats).forEach(m => { if (m) m.userData = { isShared: true }; });
+      cachedMats = mats;
+    }
+    }
 
     const addBox = (w, h, d, x, y, z, mat, cast = true) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -924,24 +932,24 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
 
     /* ---------- دیوار بزرگ خشتی (ارتفاع ۴ مربع)، برج دیده‌بانی (ارتفاع ۷ مربع) و دروازه گنبدی با سردر باز (ارتفاع ۶ مربع) ---------- */
     else if (type === "city_wall") {
-      // دیوار بزرگ خشتی (۲×۲، ارتفاع دقیق ۴ مربع = ۱۴۴ واحد) با پی پهن، تیرهای مهار چوبی و کنگره‌های دفاعی
-      const s = 72, h = 4 * GRID_SIZE; // 144
-      addBox(s, h, s, 0, h * 0.5, 0, mats.kahgel);
-      addBox(s + 4, 18, s + 6, 0, 9, 0, mats.kahgelDark, false);
-      addBox(s + 2, 4, s + 4, 0, h - 2, 0, mats.kahgelDark, false);
-      // تیرهای چوبی مهاربند خشت (اصالت معماری دفاعی ایران)
+      // دیوار بزرگ خشتی (۲×۲، ارتفاع ۴ مربع = ۱۴۴) — بدون هیچ هم‌پوشانی لبه‌ای (رفع کامل پرپر زدن / Z-Fighting)
+      const s = 71.8, h = 4 * GRID_SIZE; // 144
+      addBox(s, h - 20, s - 6, 0, 18 + (h - 20) * 0.5, 0, mats.kahgel);
+      addBox(s, 18, s - 2, 0, 9, 0, mats.kahgelDark, false);
+      addBox(s, 4, s - 4, 0, h - 2, 0, mats.kahgelDark, false);
+      // تیرهای چوبی مهاربند خشت بدون هم‌پوشانی با دیوار کناری
       [h * 0.35, h * 0.68].forEach(ty => {
-        addBox(s + 1, 2.6, s + 8, 0, ty, 0, mats.wood, false);
+        addBox(s - 0.6, 2.6, s - 1, 0, ty, 0, mats.wood, false);
       });
-      // طاق‌نماهای فرورفته روی بدنه دیوار
+      // طاق‌نماهای برجسته روی نمای جلو و عقب
       [-18, 18].forEach(nx => {
-        addBox(14, 34, 3.5, nx, h * 0.48, s * 0.5 + 0.5, mats.kahgelDark, false);
-        addBox(14, 34, 3.5, nx, h * 0.48, -s * 0.5 - 0.5, mats.kahgelDark, false);
+        addBox(14, 34, 2.4, nx, h * 0.48, (s - 6) * 0.5 + 1.25, mats.kahgelDark, false);
+        addBox(14, 34, 2.4, nx, h * 0.48, -(s - 6) * 0.5 - 1.25, mats.kahgelDark, false);
       });
       // کنگره‌های خشتی دو لبه دیوار
       [-24, 0, 24].forEach(cx => {
-        addBox(14, 12, 7, cx, h + 6, s * 0.5 - 3.5, mats.kahgel);
-        addBox(14, 12, 7, cx, h + 6, -s * 0.5 + 3.5, mats.kahgel);
+        addBox(14, 12, 6.5, cx, h + 6.1, (s - 6) * 0.5 - 3.2, mats.kahgel);
+        addBox(14, 12, 6.5, cx, h + 6.1, -(s - 6) * 0.5 + 3.2, mats.kahgel);
       });
     }
 
