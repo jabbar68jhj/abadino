@@ -1356,6 +1356,11 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     addLantern(38, 4.2, s * 0.5 + 12);
     if (lvl === 3) addFlag(0, 4.0 + iwanH + 3.6, s * 0.5 - wingDepth * 0.5 + 4, 22, mats.amberFlag);
 
+    if (!isPreview) {
+      // شترها و مسافران کاروانسرا فقط زمانی که واقعاً کاروانی در آبادی حضور دارد نمایش داده می‌شوند
+      animList.forEach(a => { if (a.obj && a.obj.mesh) a.obj.mesh.visible = false; });
+      root.userData.caravanGuests = true;
+    }
     root.userData.animActors = animList;
     if (isPreview) root.userData.previewMats = previewMats;
     return root;
@@ -1505,7 +1510,7 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     return null;
   }
 
-  function updateAnimations(dt, nowSec, placedMeshes) {
+  function updateAnimations(dt, nowSec, placedMeshes, hasCaravanInVillage) {
     if (!Array.isArray(placedMeshes)) return;
     for (let i = 0; i < placedMeshes.length; i++) {
       const m = placedMeshes[i];
@@ -1540,6 +1545,12 @@ window.ABADINO_STRUCTURES_EXT = (() => {
 
       // انیمیشن حرکت سر، گردن و دم حیوانات و دست آدم‌های داخل سازه‌ها (کاروانسرا، چاپارخانه، داروغه‌خانه و ...)
       const actors = m.userData.animActors;
+      if (m.userData.caravanGuests && typeof hasCaravanInVillage === "boolean" && Array.isArray(actors)) {
+        for (let a = 0; a < actors.length; a++) {
+          if (actors[a].obj && actors[a].obj.mesh) actors[a].obj.mesh.visible = hasCaravanInVillage;
+        }
+        if (!hasCaravanInVillage) continue;
+      }
       if (Array.isArray(actors) && actors.length) {
         for (let a = 0; a < actors.length; a++) {
           const item = actors[a];
