@@ -400,8 +400,12 @@ window.ABADINO_WILDLIFE = (() => {
     rootGroup = new THREE.Group();
     if (opts.scene) opts.scene.add(rootGroup);
 
-    for (let i = 0; i < 85; i++) {
-      const isEagle = i % 6 === 0, isNearCenter = i < 45;
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    const birdCount = isMobile ? 35 : 85;
+    const fishCount = isMobile ? 20 : 55;
+
+    for (let i = 0; i < birdCount; i++) {
+      const isEagle = i % 6 === 0, isNearCenter = i < Math.ceil(birdCount * 0.52);
       const b = createLowPolyBird(THREE, isEagle);
       rootGroup.add(b.mesh);
       birds.push({
@@ -417,27 +421,10 @@ window.ABADINO_WILDLIFE = (() => {
       });
     }
 
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < fishCount; i++) {
       const f = createLowPolyFish(THREE);
       rootGroup.add(f.mesh);
       fishes.push({ ...f, x: (Math.random() - 0.5) * 68000, laneRatio: (Math.random() - 0.5) * 1.1, dir: Math.random() > 0.5 ? 1 : -1, speed: 16 + Math.random() * 14, phase: Math.random() * Math.PI * 2 });
-    }
-
-    for (let i = 0; i < 60; i++) {
-      const isNearVillage = i < 28, mod = i % 3;
-      let animalObj, homeX, homeZ;
-      if (isNearVillage) {
-        homeX = (Math.random() - 0.5) * 11000;
-        homeZ = (i % 2 === 0 ? 1 : -1) * (900 + Math.random() * 4800);
-        animalObj = mod === 0 ? createWildLowPolyHorse(THREE) : createLowPolyWildAnimal(THREE, mod === 1 ? "deer" : "goat");
-      } else {
-        homeX = (Math.random() - 0.5) * 44000;
-        if (mod === 0) { animalObj = createWildLowPolyHorse(THREE); homeZ = i % 6 === 0 ? (-6500 - Math.random() * 14000) : (8000 + Math.random() * 22000); }
-        else if (mod === 1) { animalObj = createLowPolyWildAnimal(THREE, "goat"); homeZ = -22000 - Math.random() * 15000; }
-        else { animalObj = createLowPolyWildAnimal(THREE, "deer"); homeZ = riverCenterZFn(homeX) + riverHalfWidthFn(homeX) + 600 + Math.random() * 6500; }
-      }
-      rootGroup.add(animalObj.mesh);
-      landAnimals.push({ ...animalObj, x: homeX, z: homeZ, homeX, homeZ, heading: Math.random() * Math.PI * 2, speed: 9 + Math.random() * 3.5, time: Math.random() * 20 });
     }
   }
 
@@ -468,30 +455,7 @@ window.ABADINO_WILDLIFE = (() => {
       f.tailPivot.rotation.y = Math.sin(nowSec * 8.5 + f.phase) * 0.45;
     }
 
-    for (let i = 0; i < landAnimals.length; i++) {
-      const a = landAnimals[i]; a.mesh.visible = showDetails; if (!showDetails) continue;
-      a.time += dt;
-      const grazing = Math.sin(a.time * 0.25) > 0.25, walkAmount = grazing ? 0.05 : 1;
-      if (!grazing) {
-        const dx = a.homeX - a.x, dz = a.homeZ - a.z;
-        if (Math.hypot(dx, dz) > 2200) a.heading += (Math.atan2(dx, dz) - a.heading) * Math.min(1, dt * 1.5);
-        else a.heading += Math.sin(a.time * 0.4) * dt * 0.35;
-        const nextX = a.x + Math.sin(a.heading) * a.speed * dt, nextZ = a.z + Math.cos(a.heading) * a.speed * dt;
-        if (Math.abs(nextZ) > 500) { a.x = nextX; a.z = nextZ; } else a.heading += Math.PI * 0.75;
-      }
-      for (let l = 0; l < a.legs.length; l++) {
-        const item = a.legs[l];
-        item.hipPivot.rotation.x = Math.sin(a.time * 3 + item.phase) * 0.32 * walkAmount;
-        item.kneePivot.rotation.x = Math.max(0, Math.sin(a.time * 3 + item.phase)) * 0.40 * walkAmount;
-        if (item.anklePivot) item.anklePivot.rotation.x = -Math.max(0, Math.sin(a.time * 3 + item.phase + 0.5)) * 0.22 * walkAmount;
-      }
-      if (a.neck) a.neck.rotation.x += ((grazing ? 0.85 : 0) - a.neck.rotation.x) * Math.min(dt * 2, 1);
-      if (a.head) a.head.rotation.x = grazing ? -0.15 + Math.sin(a.time * 2) * 0.08 : 0;
-      if (a.tail) a.tail.rotation.z = Math.sin(a.time * 2) * 0.15;
-      if (a.tailTip) a.tailTip.rotation.x = Math.sin(a.time * 2.4) * 0.14;
-      a.mesh.position.set(a.x, getHeightFn(a.x, a.z) + Math.abs(Math.sin(a.time * 3)) * 0.18 * walkAmount + 0.55, a.z);
-      a.mesh.rotation.y = a.heading;
-    }
+
   }
 
   return { buildAll, update };
