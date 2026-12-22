@@ -276,6 +276,9 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const e = eng();
     const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined) && e?.getSharedMat) {
+        return e.getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -480,6 +483,9 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const e = eng();
     const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined) && e?.getSharedMat) {
+        return e.getSharedMat(THREE, color, Object.assign({ roughness: 0.9, metalness: 0.03 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -653,6 +659,9 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const farmMod = window.ABADINO_FARMING || null;
     const opacity = isPreview ? 0.7 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined) && e?.getSharedMat) {
+        return e.getSharedMat(THREE, color, Object.assign({ roughness: 0.92, metalness: 0.02 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0.02, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -950,6 +959,9 @@ window.ABADINO_STRUCTURES_EXT = (() => {
     const e = eng();
     const opacity = isPreview ? 0.74 : 1.0, transparent = isPreview;
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined) && e?.getSharedMat) {
+        return e.getSharedMat(THREE, color, Object.assign({ roughness: 0.86, metalness: 0.05 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
