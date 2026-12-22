@@ -1471,9 +1471,9 @@ window.ABADINO_VILLAGE = (() => {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false, logarithmicDepthBuffer: false });
     renderer.shadowMap.enabled = graphicsQuality !== "low";
     renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+    renderer.toneMapping = isMobileDevice ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = isMobileDevice ? 1.0 : 1.1;
 
-    scene = new THREE.Scene(); scene.background = new THREE.Color(0xc8a96e); scene.fog = new THREE.FogExp2(0xc8a96e, 0.0000012);
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0xc8a96e); scene.fog = new THREE.Fog(0xc8a96e, 18000, 65000);
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 950000);
     hemiLight = new THREE.HemisphereLight(0xf6e3bc, 0x8a6a3d, 0.58); scene.add(hemiLight);
     sunLight = new THREE.DirectionalLight(0xf9dda0, 0.76);
@@ -1532,7 +1532,8 @@ window.ABADINO_VILLAGE = (() => {
     const panSmooth = 1 - Math.exp(-(isDragging ? 24 : 13.5) * dt);
     targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
     const desiredNear = Math.max(4, Math.min(4000, camDist * 0.025));
-    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(45000, Math.min(950000, camDist * 6.5)); camera.updateProjectionMatrix(); }
+    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(12000, Math.min(950000, camDist * 2.8)); camera.updateProjectionMatrix(); }
+    if (scene && scene.fog && scene.fog.isFog) { scene.fog.near = camDist * 1.15; scene.fog.far = Math.max(16000, camDist * 3.2); }
     currentLookY += (Math.max(0, getTerrainHeightSafe(targetX, targetZ)) - currentLookY) * zoomSmooth;
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
     const basePitch = 0.60 + zoomRatio * 0.68, pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
