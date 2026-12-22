@@ -320,18 +320,24 @@ window.ABADINO_CITIZENS = (() => {
     addShared(geos.neck, skin, bodyGroup, 0, 4.25, 0);
     const headPivot = new THREE.Group(); headPivot.position.set(0, 4.86, 0.015); bodyGroup.add(headPivot);
     addEllipsoid(THREE, headPivot, 0, 0, 0, 0.43, 0.53, 0.39, skinLight, true);
-    [-1, 1].forEach(side => {
-      addEllipsoid(THREE, headPivot, side * 0.17, 0.085, 0.333, 0.095, 0.078, 0.035, mats.eyeWhiteMat);
-      addEllipsoid(THREE, headPivot, side * 0.17, 0.083, 0.365, 0.040, 0.052, 0.022, mats.eyeMat);
-    });
+    if (!isMobileDevice) {
+      [-1, 1].forEach(side => {
+        addEllipsoid(THREE, headPivot, side * 0.17, 0.085, 0.333, 0.095, 0.078, 0.035, mats.eyeWhiteMat);
+        addEllipsoid(THREE, headPivot, side * 0.17, 0.083, 0.365, 0.040, 0.052, 0.022, mats.eyeMat);
+      });
+    }
     addEllipsoid(THREE, headPivot, 0, -0.39, 0.20, 0.30, 0.26, 0.25, mats.hairMat);
 
-    if (role === "guard") {
-      addEllipsoid(THREE, headPivot, 0, 0.32, 0, 0.48, 0.36, 0.44, mats.steelMat, true);
-      addShared(geos.helmetSpike, mats.goldTrimMat, headPivot, 0, 0.80, 0);
+    if (!isMobileDevice) {
+      if (role === "guard") {
+        addEllipsoid(THREE, headPivot, 0, 0.32, 0, 0.48, 0.36, 0.44, mats.steelMat, true);
+        addShared(geos.helmetSpike, mats.goldTrimMat, headPivot, 0, 0.80, 0);
+      } else {
+        addEllipsoid(THREE, headPivot, 0, 0.48, -0.015, 0.49, 0.25, 0.43, turbanMat, true);
+        addShared(geos.turbanBand, trimMat, headPivot, 0, 0.49, 0, Math.PI / 2, 0, 0);
+      }
     } else {
-      addEllipsoid(THREE, headPivot, 0, 0.48, -0.015, 0.49, 0.25, 0.43, turbanMat, true);
-      addShared(geos.turbanBand, trimMat, headPivot, 0, 0.49, 0, Math.PI / 2, 0, 0);
+      addEllipsoid(THREE, headPivot, 0, 0.46, -0.015, 0.47, 0.24, 0.42, role === "guard" ? mats.steelMat : turbanMat, true);
     }
 
     const [leftArm, rightArm] = armPivots, [leftLeg, rightLeg] = legPivots;
@@ -879,7 +885,7 @@ window.ABADINO_CITIZENS = (() => {
 
   function updateVillageResidents(dt, nowSec, camDist) {
     if (!residentsGroup || !threeRef) return;
-    if (camDist > 11000) {
+    if (camDist > 3500) {
       if (residentsGroup.visible) residentsGroup.visible = false;
       return;
     }
