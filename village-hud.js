@@ -1436,27 +1436,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     const box = openModal(`🔨 ارتقای ${fresh.name} (سطح ${toFa(lvl)} ← ${toFa(nextLvl)})`, `
       <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
-      <div class="ab-split-grid">
-        <div class="ab-preview-stage">
-          <span class="ab-preview-tag">سطح فعلی (${toFa(lvl)})</span>
-          <div id="ab-up-cur-thumb" data-cls="ab-preview-img sm">${curImg ? `<img src="${curImg}" class="ab-preview-img sm">` : `<span style="font-size:34px;">${icon}</span>`}</div>
-          <div style="font-size:15px;color:#facc15;font-weight:900;">⬇</div>
-          <span class="ab-preview-tag next">نمای سطح ${toFa(nextLvl)}</span>
-          <div id="ab-up-nxt-thumb" data-cls="ab-preview-img sm">${nxtImg ? `<img src="${nxtImg}" class="ab-preview-img sm">` : `<span style="font-size:34px;">✨</span>`}</div>
+      <div>
+        <div class="ab-stat-cards">
+          ${stats.map(s => `<div class="ab-stat-card"><div class="sc-lbl">${s.lbl}</div><div class="sc-val">${s.cur} ${s.delta ? `<span class="sc-delta">(${s.delta})</span>` : ""}</div></div>`).join("")}
         </div>
-        <div>
-          <div class="ab-stat-cards">
-            ${stats.map(s => `<div class="ab-stat-card"><div class="sc-lbl">${s.lbl}</div><div class="sc-val">${s.cur} ${s.delta ? `<span class="sc-delta">(${s.delta})</span>` : ""}</div></div>`).join("")}
-          </div>
-          <div class="ab-pop-note" style="margin-top:0;margin-bottom:7px;">
-            <strong style="color:#fde047;">✨ تغییرات ظاهری سطح ${toFa(nextLvl)}:</strong><br>${specNext.visual}<br>
-            <strong style="color:#7dd3fc;">⚡ امکانات جدید:</strong> ${specNext.feature}
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:5px;">
-            <span class="ab-res-chip ${lackCoins ? "lack" : ""}">🪙 ${fmtNum(needCoins)}${lackCoins ? ` (کمبود ${fmtNum(needCoins - curCoins)})` : ""}</span>
-            <span class="ab-res-chip ${lackWood ? "lack" : ""}">🪵 ${fmtNum(needWood)}${lackWood ? ` (کمبود ${fmtNum(needWood - curWood)})` : ""}</span>
-            <span class="ab-res-chip ${lackBrick ? "lack" : ""}">🧱 ${fmtNum(needBrick)}${lackBrick ? ` (کمبود ${fmtNum(needBrick - curBrick)})` : ""}</span>
-          </div>
+        <div class="ab-pop-note" style="margin-top:0;margin-bottom:7px;">
+          <strong style="color:#fde047;">✨ تغییرات ظاهری سطح ${toFa(nextLvl)}:</strong><br>${specNext.visual}<br>
+          <strong style="color:#7dd3fc;">⚡ امکانات جدید:</strong> ${specNext.feature}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          <span class="ab-res-chip ${lackCoins ? "lack" : ""}">🪙 ${fmtNum(needCoins)}${lackCoins ? ` (کمبود ${fmtNum(needCoins - curCoins)})` : ""}</span>
+          <span class="ab-res-chip ${lackWood ? "lack" : ""}">🪵 ${fmtNum(needWood)}${lackWood ? ` (کمبود ${fmtNum(needWood - curWood)})` : ""}</span>
+          <span class="ab-res-chip ${lackBrick ? "lack" : ""}">🧱 ${fmtNum(needBrick)}${lackBrick ? ` (کمبود ${fmtNum(needBrick - curBrick)})` : ""}</span>
         </div>
       </div>
       <div class="ab-up-footer">
@@ -1469,8 +1460,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     `);
 
     if (!box) return;
-    if (!curImg) hydrateSinglePreview(box.querySelector("#ab-up-cur-thumb"), fresh.type, lvl);
-    if (!nxtImg) hydrateSinglePreview(box.querySelector("#ab-up-nxt-thumb"), fresh.type, nextLvl);
+
 
     box.querySelector("#ab-up-do-btn")?.addEventListener("click", () => {
       if (!hasAllRes) {
