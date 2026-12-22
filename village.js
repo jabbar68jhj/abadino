@@ -1598,7 +1598,8 @@ window.ABADINO_VILLAGE = (() => {
       try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
       const activeCvs = (frameCounter % 10 === 0) ? getMovingCaravanPositions() : null;
       const hasCaravanInVillage = activeCvs ? activeCvs.some(c => Math.abs(c.x) < 12000) : undefined;
-      if (!isMobileDevice || frameCounter % 2 === 0) {
+      const shouldAnimateStructures = camDist < (isMobileDevice ? 5000 : 8500);
+      if (shouldAnimateStructures && (!isMobileDevice || frameCounter % 2 === 0)) {
         const effDt = isMobileDevice ? dt * 2 : dt;
         try { ext()?.updateAnimations?.(effDt, nowSec, placedMeshes, hasCaravanInVillage); } catch (e) {}
         try { ext2()?.updateAnimations?.(effDt, nowSec, placedMeshes); } catch (e) {}
@@ -1617,7 +1618,7 @@ window.ABADINO_VILLAGE = (() => {
         eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
       }
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
-      for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22;
+      if (shouldAnimateStructures) { for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22; }
       let completedIds = [];
       for (const site of activeWorkSites) {
         const b = site.building, total = Math.max(1000, (b.buildEndAt || 0) - (b.buildStartAt || 0)), pct = Math.min(1, Math.max(0, (nowMs - (b.buildStartAt || 0)) / total));
