@@ -99,7 +99,7 @@ window.ABADINO_VILLAGE = (() => {
     observatory: [4, 4],
     dokan: [2, 2],
     timcheh: [5, 5],
-    mint: [4, 4],
+    mint: [6, 5],
     treasury_house: [4, 4],
     divan_house: [4, 4],
     court_house: [4, 4],
@@ -428,12 +428,14 @@ window.ABADINO_VILLAGE = (() => {
     if (forType === "watermill") {
       const banksWm = getRiverBanksSafe(x);
       const nearRiver = Math.abs(z - banksWm.northZ) < 260 || Math.abs(z - banksWm.southZ) < 260;
+      const nearMainCh = Math.abs(z) <= MAIN_ROAD_HALF_W + ((tilesD * GRID_SIZE) * 0.5) + 48 &&
+        Boolean(eng()?.getMainRoadBlockIndex && eng()?.getMainRoadChannels?.().includes(eng().getMainRoadBlockIndex(x)));
       const nearWaterStruct = list.some(b => {
         if (b.type === "qanat_outlet") return boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 72);
-        if ((b.type === "road_small" || b.type === "road_big") && b.hasChannel) return boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 56);
+        if ((b.type === "road_small" || b.type === "road_big") && b.hasChannel) return boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 84);
         return false;
       });
-      if (!nearRiver && !nearWaterStruct) return false;
+      if (!nearRiver && !nearWaterStruct && !nearMainCh) return false;
     }
 
     if (forType === "farm_road") {
@@ -484,6 +486,7 @@ window.ABADINO_VILLAGE = (() => {
     for (const b of list) {
       if (ignoreId && b.id === ignoreId) continue;
       if (b.type === "central_plaza") continue;
+      if (forType === "small_plaza" && isRoadType(b.type)) continue;
       const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
       if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
     }
@@ -513,7 +516,7 @@ window.ABADINO_VILLAGE = (() => {
   function applyGraphicsQuality(quality) {
     graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
     const dpr = window.devicePixelRatio || 1;
-    currentPixelRatio = graphicsQuality === "low" ? Math.min(dpr, isMobileDevice ? 0.85 : 1.0) : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.2 : 1.75) : Math.min(dpr, isMobileDevice ? 1.0 : 1.45));
+    currentPixelRatio = graphicsQuality === "low" ? Math.min(dpr, isMobileDevice ? 0.75 : 1.0) : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.0 : 1.5) : Math.min(dpr, isMobileDevice ? 0.9 : 1.3));
     if (renderer) { renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); renderer.shadowMap.enabled = graphicsQuality !== "low"; }
     if (sunLight) sunLight.castShadow = graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 9000 : 6200);
   }
@@ -567,7 +570,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function createMesh(type, level, isPreview, tilesW, tilesD, skipFlagAnim = false, posX = null, posZ = null, hasChannel = false, buildingData = null) {
     if (type === "road_delete") return createCursorBoxMesh(0xef4444, 3.0);
-    if (type === "farm_irrigation" && isPreview) return createCursorBoxMesh(0x38bdf8, 8.5);
+    if ((type === "farm_irrigation" || type === "water_channel") && isPreview) return createCursorBoxMesh(0x38bdf8, 9.5);
     if (type === "farm" && isPreview && tilesW === 1 && tilesD === 1) return createCursorBoxMesh(0x22c55e, 4.5);
     if (isRoadType(type) && typeof posX === "number" && typeof posZ === "number" && isRoadOverRiver(posX, posZ, tilesD)) {
       const br = ext2()?.createWoodenBridgeSegmentMesh?.(THREE_LIB, tilesW || 1, tilesD || 1, isPreview);
@@ -850,7 +853,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function computeLinearPathPoints(startX, startZ, endX, endZ, tilesW, tilesD, step) {
-    const pts = [], seen = new Set(), MAX_TILES = 220;
+    const pts = [], seen = new Set(), MAX_TILES = 1200;
     const pushPt = (px, pz) => {
       if (pts.length >= MAX_TILES) return;
       const sx = snapForTiles(px, tilesW), sz = snapForTiles(pz, tilesD), k = `${sx}_${sz}`;
@@ -987,8 +990,13 @@ window.ABADINO_VILLAGE = (() => {
 
   function nudgePlacement(dxCells, dzCells) {
     if (!placementState || placementState.isFixed) return;
-    if (placementState.isLinear && (dxCells !== 0 || dzCells !== 0)) { lastRoadDirX = Math.sign(dxCells); lastRoadDirZ = Math.sign(dzCells); }
-    updatePlacementPreviewPos(placementState.x + dxCells * GRID_SIZE, placementState.z + dzCells * GRID_SIZE);
+    // هماهنگی کامل جهت فلش‌های جابه‌جایی با زاویه فعلی دوربین (شمال، جنوب، شرق، غرب)
+    const snapYaw = Math.round(camYaw / (Math.PI * 0.5)) * (Math.PI * 0.5);
+    const cosY = Math.round(Math.cos(snapYaw)), sinY = Math.round(Math.sin(snapYaw));
+    const worldDx = dxCells * cosY + dzCells * sinY;
+    const worldDz = -dxCells * sinY + dzCells * cosY;
+    if (placementState.isLinear && (worldDx !== 0 || worldDz !== 0)) { lastRoadDirX = Math.sign(worldDx); lastRoadDirZ = Math.sign(worldDz); }
+    updatePlacementPreviewPos(placementState.x + worldDx * GRID_SIZE, placementState.z + worldDz * GRID_SIZE);
     desiredTargetX = placementState.x; desiredTargetZ = placementState.z;
   }
 
@@ -1222,7 +1230,32 @@ window.ABADINO_VILLAGE = (() => {
     if (!isReloc && !isLinear && def.type !== "qanat_outlet") { newBld.targetLevel = 1; newBld.workMode = "build"; newBld.buildStartAt = now; newBld.buildEndAt = now + durationSec * 1000; }
     let list = loadSavedPlacedBuildings().slice();
     if (isReloc && def.originalId) list = list.filter(b => b.id !== def.originalId);
-    list.push(newBld); savePlacedBuildingsList(list); restorePlacedBuildings();
+    if (def.type === "small_plaza") {
+      // حذف راه‌های زیر میدان کوچک و ایجاد خودکار ۱ مربع راه دور تا دور آن
+      const hwP = (tilesW * GRID_SIZE) * 0.5, hdP = (tilesD * GRID_SIZE) * 0.5;
+      list = list.filter(b => !(isRoadType(b.type) && Math.abs(b.x - x) < hwP + ((b.tilesW || 1) * GRID_SIZE) * 0.5 - 1 && Math.abs(b.z - z) < hdP + ((b.tilesD || 1) * GRID_SIZE) * 0.5 - 1));
+      list.push(newBld);
+      const minX = x - hwP - GRID_SIZE * 0.5, maxX = x + hwP + GRID_SIZE * 0.5;
+      const minZ = z - hdP - GRID_SIZE * 0.5, maxZ = z + hdP + GRID_SIZE * 0.5;
+      const ringPts = [];
+      for (let rx = minX; rx <= maxX + 1; rx += GRID_SIZE) { ringPts.push([rx, minZ], [rx, maxZ]); }
+      for (let rz = minZ + GRID_SIZE; rz <= maxZ - GRID_SIZE + 1; rz += GRID_SIZE) { ringPts.push([minX, rz], [maxX, rz]); }
+      ringPts.forEach(([rx, rz], ri) => {
+        const sx = snapForTiles(rx, 1), sz = snapForTiles(rz, 1);
+        const blocked = list.some(b => {
+          const bw = ((b.tilesW || 1) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 1) * GRID_SIZE) * 0.5;
+          return Math.abs(sx - b.x) < (GRID_SIZE * 0.5 + bw - 2) && Math.abs(sz - b.z) < (GRID_SIZE * 0.5 + bd - 2);
+        });
+        if (!blocked && Math.abs(sz) >= MAIN_ROAD_HALF_W + GRID_SIZE * 0.5) {
+          list.push({ id: "sprd_" + now + "_" + ri, type: "road_small", name: "راه خاکی کوچه", level: 1, tilesW: 1, tilesD: 1, rotY: 0, x: sx, z: sz });
+        }
+      });
+      savePlacedBuildingsList(list); restorePlacedBuildings();
+    } else {
+      list.push(newBld); savePlacedBuildingsList(list);
+      if (isReloc || def.type === "central_plaza") restorePlacedBuildings();
+      else { villageBuildings = list.slice(); spawnBuildingInScene(newBld); try { window.ABADINO_CITIZENS?.refreshNetwork?.(); } catch (e) {} }
+    }
 
     if (isLinear) {
       if (lastRoadPos) {
@@ -1298,7 +1331,7 @@ window.ABADINO_VILLAGE = (() => {
   function isPointerOverPreviewBody(clientX, clientY) {
     if (!placementState || placementState.isFixed || !placementState.mesh || !camera || !canvas || !ensureRayHelpers()) return false;
     const pt = raycastGroundPoint(clientX, clientY);
-    return Boolean(pt && Math.abs(pt.x - placementState.x) <= (placementState.tilesW * GRID_SIZE) * 0.5 + 22 && Math.abs(pt.z - placementState.z) <= (placementState.tilesD * GRID_SIZE) * 0.5 + 22);
+    return Boolean(pt && Math.abs(pt.x - placementState.x) <= Math.max(10, (placementState.tilesW * GRID_SIZE) * 0.5 - 4) && Math.abs(pt.z - placementState.z) <= Math.max(10, (placementState.tilesD * GRID_SIZE) * 0.5 - 4));
   }
 
   function ensureBgmPlaying() {
@@ -1516,9 +1549,14 @@ window.ABADINO_VILLAGE = (() => {
     if (renderer && scene && camera) {
       updateCamera(dt); updateShadowFrustum(); updateAmbientAudio(dt);
       try { eng()?.updateWaterChannels?.(dt, nowSec); } catch (e) {}
-      try { ext()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
-      try { ext2()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
-      try { ext3()?.updateAnimations?.(dt, nowSec, placedMeshes); } catch (e) {}
+      const activeCvs = (frameCounter % 10 === 0) ? getMovingCaravanPositions() : null;
+      const hasCaravanInVillage = activeCvs ? activeCvs.some(c => Math.abs(c.x) < 12000) : undefined;
+      if (!isMobileDevice || frameCounter % 2 === 0) {
+        const effDt = isMobileDevice ? dt * 2 : dt;
+        try { ext()?.updateAnimations?.(effDt, nowSec, placedMeshes, hasCaravanInVillage); } catch (e) {}
+        try { ext2()?.updateAnimations?.(effDt, nowSec, placedMeshes); } catch (e) {}
+        try { ext3()?.updateAnimations?.(effDt, nowSec, placedMeshes, hasCaravanInVillage); } catch (e) {}
+      }
       try { updateFarmingAndThreshing(dt); } catch (e) {}
       if (frameCounter % 15 === 0) {
         const showLodDetail = camDist < 7200;
