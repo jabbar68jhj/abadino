@@ -177,10 +177,14 @@ window.ABADINO_AUDIO = (() => {
   function playThunder() {
     init();
     const sc = getSfxScale();
-    if (thunderSoundEl && sc > 0.01) {
-      thunderSoundEl.volume = Math.min(1, 0.85 * sc);
-      thunderSoundEl.currentTime = 0;
-      thunderSoundEl.play().catch(() => {});
+    if (sc <= 0.005) return;
+    if (thunderSoundEl) {
+      try {
+        const el = thunderSoundEl.paused ? thunderSoundEl : thunderSoundEl.cloneNode();
+        el.volume = Math.min(1, 0.92 * sc);
+        el.currentTime = 0;
+        el.play().catch(() => {});
+      } catch (e) {}
     }
   }
 
@@ -329,9 +333,13 @@ window.ABADINO_AUDIO = (() => {
       }
     }
 
+    if (!rainSoundEl && rainIntensity > 0.02) init();
     if (rainSoundEl) {
-      const targetRainVol = Math.min(0.75, rainIntensity * 0.65 * sc);
-      rainSoundEl.volume += (targetRainVol - rainSoundEl.volume) * Math.min(1, dt * 3);
+      // صدای باران در هر دو حالت زوم نزدیک و کوچک‌نمایی کامل شنیده می‌شود
+      const targetRainVol = (rainIntensity > 0.02 && sc > 0.005)
+        ? Math.min(0.82, Math.max(0.18 * sc, rainIntensity * 0.72 * sc))
+        : 0;
+      rainSoundEl.volume += (targetRainVol - rainSoundEl.volume) * Math.min(1, dt * 3.5);
       if (rainSoundEl.volume > 0.01 && rainSoundEl.paused) {
         rainSoundEl.play().catch(() => {});
       } else if (rainSoundEl.volume <= 0.005 && !rainSoundEl.paused) {
