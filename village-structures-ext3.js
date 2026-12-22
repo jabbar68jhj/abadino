@@ -21,7 +21,7 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
   const BASE_SIZES = {
     kababi: [104, 104], yakhchal: [176, 176], small_mosque: [176, 176],
     darolshafa: [176, 176], pharmacy: [140, 104], library: [176, 104], observatory: [140, 140],
-    dokan: [70, 70], timcheh: [176, 176], mint: [140, 140], treasury_house: [140, 140],
+    dokan: [70, 70], timcheh: [176, 176], mint: [212, 176], treasury_house: [140, 140],
     divan_house: [140, 140], court_house: [140, 140], tax_office: [104, 104],
     post_office: [104, 104], gov_guesthouse: [176, 140], cemetery: [500, 500], ghassalkhaneh: [104, 104],
     felt_workshop: [104, 104], woodturning: [104, 104], saddlery: [104, 104], basketry: [104, 104],
@@ -31,6 +31,7 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
     wrestling_arena: [176, 176], horse_racing: [356, 212], naqqalkhaneh: [140, 140]
   };
 
+  let cachedMats = null;
   function eng() { return window.ABADINO_VILLAGE_ENGINE || null; }
 
   function createWildAnimal(THREE, kind, mats) {
@@ -82,12 +83,14 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
       if (isPreview) previewMats.push(m);
       return m;
     };
+    let mats = (!isPreview && cachedMats) ? cachedMats : null;
+    if (!mats) {
     const kahgelTex = e?.getKahgelTexture ? e.getKahgelTexture(THREE) : null;
     const kahgelDarkTex = e?.getKahgelDarkTexture ? e.getKahgelDarkTexture(THREE) : null;
     const stoneTex = e?.getDressedStoneTexture ? e.getDressedStoneTexture(THREE) : null;
     const winTex = e?.getLatticeWindowTexture ? e.getLatticeWindowTexture(THREE) : null;
 
-    const mats = {
+    mats = {
       kahgel: mkMat(0xe0bc86, kahgelTex ? { map: kahgelTex } : {}),
       kahgelDark: mkMat(0xbc935c, kahgelDarkTex ? { map: kahgelDarkTex } : {}),
       stone: mkMat(0xc5bdb0, stoneTex ? { map: stoneTex } : {}),
@@ -113,6 +116,11 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
       sand: mkMat(0xd6b47c),
       leather: mkMat(0x6b3e26)
     };
+    if (!isPreview) {
+      Object.values(mats).forEach(m => { if (m) m.userData = { isShared: true }; });
+      cachedMats = mats;
+    }
+    }
 
     const addBox = (w, h, d, x, y, z, mat, cast = true, toLod = false) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -469,29 +477,77 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
 
     /* ---------- ۱۶ تا ۳۳: سازه‌های حکومتی، تجاری و ۹ کارگاه — هرکدام با فرم و نشانه اختصاصی ---------- */
     else if (type === "dokan") {
-      addBox(56, 18 + lvl * 2, 46, 0, 2.2 + (18 + lvl * 2) * 0.5, -8, mats.kahgel);
-      addBox(58, 2.4, 18, 0, 16, 22, mats.woodLight);
-      addBox(22, 5, 10, -14, 4.7, 24, mats.wood, false, true);
-      addBox(22, 5, 10, 14, 4.7, 24, mats.saffron, false, true);
+      // دکان سنتی پرجزئیات (۲×۲): سقف طاق‌دار خشتی، ایوانچه ورودی قوسی، سایه‌بان چوبی با تیرک مایل، پیشخوان، سبدهای ادویه، خمره سفالی و فانوس آویزان
+      const dh = 19 + lvl * 2;
+      addBox(58, dh, 42, 0, 2.2 + dh * 0.5, -10, mats.kahgel);
+      addVault(17, 58, 0, 2.2 + dh, -10, mats.kahgelDark);
+      addPortal(34, 16, 8, 0, 12);
+      // سایه‌بان چوبی شیب‌دار با دو تیرک چوبی نگه‌دارنده
+      const awning = addBox(60, 1.8, 22, 0, 18.2, 20, mats.woodLight);
+      awning.rotation.x = 0.22;
+      [-26, 26].forEach(px => {
+        addCyl(1.1, 1.3, 15.5, 6, px, 10.0, 28, mats.wood);
+      });
+      // پیشخوان چوبی فروشنده + سبدهای رنگارنگ ادویه و غلات + کوزه و فانوس
+      addBox(38, 6.2, 9, -6, 5.3, 22, mats.wood);
+      [[-18, mats.saffron], [-8, mats.red], [2, mats.leaf]].forEach(([bx, col]) => {
+        addCyl(3.8, 3.0, 3.2, 8, bx, 9.8, 22, mats.woodLight, false, true);
+        const mound = new THREE.Mesh(new THREE.SphereGeometry(3.2, 7, 5), col);
+        mound.scale.set(1, 0.5, 1); mound.position.set(bx, 11.4, 22); lodDetail.add(mound);
+      });
+      addCyl(3.4, 4.2, 8.5, 8, 20, 6.4, 22, mats.copper, false, true);
+      addBox(3.4, 4.4, 3.4, 22, 14.5, 28, mats.glow, false, true);
+      if (lvl >= 2) addParapet(58, 42, 2.2 + dh, -10);
     }
 
     else if (type === "timcheh") {
-      // تیمچه سرپوشیده با ۳ گنبد بلند و حوض میانی
+      // تیمچه سرپوشیده باشکوه با ۳ گنبد بلند، کنگره و مسافران/تاجران واقعی فقط هنگام حضور کاروان
       addBox(160, h + 6, 146, 0, 2.2 + (h + 6) * 0.5, 0, mats.kahgel);
       addDome(36, 0, 2.2 + h + 6, 0, mats.kahgel);
       [-48, 48].forEach(dx => addDome(20, dx, 2.2 + h + 6, 0, mats.kahgelDark));
       addPortal(44, 26, 16, 0, 74);
       addParapet(160, 146, 2.2 + h + 6, 0);
+      if (!isPreview && window.ABADINO_CITIZENS?.builders?.createDetailedHuman) {
+        const guestGrp = new THREE.Group();
+        guestGrp.visible = false;
+        const m1 = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "merchant");
+        const m2 = window.ABADINO_CITIZENS.builders.createDetailedHuman(THREE, "merchant");
+        if (m1?.mesh) { m1.mesh.position.set(-28, 2.4, 82); m1.mesh.rotation.y = 0.5; guestGrp.add(m1.mesh); }
+        if (m2?.mesh) { m2.mesh.position.set(28, 2.4, 82); m2.mesh.rotation.y = -0.5; guestGrp.add(m2.mesh); }
+        body.add(guestGrp);
+        root.userData.caravanGuestGroup = guestGrp;
+      }
     }
 
     else if (type === "mint") {
-      // ضرابخانه با کوره ذوب، دودکش بلند و توده‌های سکه طلا
-      addBox(118, h + 2, 92, 0, 2.2 + (h + 2) * 0.5, -14, mats.kahgel);
-      addVault(28, 118, 0, 2.2 + h + 2, -14, mats.kahgelDark);
-      addCyl(5.5, 8.5, h + 28, 8, 42, 2.2 + (h + 28) * 0.5, -36, mats.kahgelDark);
-      addPortal(34, 22, 12, 0, 36);
-      addBox(16, 7, 10, -34, 5.7, 46, mats.fire, false);
-      addCyl(8, 11, 5.5, 8, 34, 5.0, 46, mats.gold, false, true);
+      // ضرابخانه بزرگ و مستحکم حکومتی (۶×۵ = ۲۱۲×۱۷۶): تالار مرکزی گنبددار، دو بال ذوب فلز، دودکش بلند با دود متحرک، کوره گداخته، سندان و صندوق‌های سکه طلا
+      const mh = 26 + lvl * 5;
+      addBox(186, mh, 108, 0, 2.2 + mh * 0.5, -24, mats.kahgel);
+      addDome(36, 0, 2.2 + mh, -24, mats.kahgel);
+      // دو بال کناری مستحکم و ۴ برجک نگهبانی خزانه ضرابخانه
+      [[-92, -76], [92, -76], [-92, 28], [92, 28]].forEach(([tx, tz]) => {
+        addCyl(11, 13, mh + 12, 8, tx, 2.2 + (mh + 12) * 0.5, tz, mats.kahgelDark);
+      });
+      // دودکش بلند کوره ذوب طلا + دود متحرک
+      addCyl(6.5, 10, mh + 36, 8, 56, 2.2 + (mh + 36) * 0.5, -52, mats.kahgelDark);
+      const smokes = [];
+      for (let s = 0; s < 4; s++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(3.2 + s * 0.9, 7, 6), mats.smoke);
+        puff.position.set(56, mh + 38 + s * 6, -52);
+        lodDetail.add(puff); smokes.push({ mesh: puff, phase: s * 1.4, baseY: mh + 38 });
+      }
+      root.userData.smokes = smokes;
+      // سردر بزرگ و محوطه ضرب سکه در جلو
+      addPortal(46, 26, 16, 0, 34);
+      addBox(26, 9, 14, -54, 6.7, 56, mats.stoneDark);
+      addBox(20, 2.0, 10, -54, 11.6, 56, mats.fire, false);
+      // میز ضرب سکه و صندوق‌های سکه طلا
+      addBox(26, 7, 12, 0, 5.7, 60, mats.iron, false, true);
+      [42, 62].forEach(gx => {
+        addBox(14, 7, 10, gx, 5.7, 58, mats.wood, false, true);
+        addCyl(5.5, 6.5, 2.5, 8, gx, 10.2, 58, mats.gold, false, true);
+      });
+      addParapet(186, 108, 2.2 + mh, -24);
     }
 
     else if (type === "treasury_house") {
@@ -594,11 +650,14 @@ window.ABADINO_STRUCTURES_EXT3 = (() => {
     return root;
   }
 
-  function updateAnimations(dt, nowSec, placedMeshes) {
+  function updateAnimations(dt, nowSec, placedMeshes, hasCaravanInVillage) {
     if (!Array.isArray(placedMeshes)) return;
     for (let i = 0; i < placedMeshes.length; i++) {
       const m = placedMeshes[i];
       if (!m || !m.userData) continue;
+      if (m.userData.caravanGuestGroup && typeof hasCaravanInVillage === "boolean") {
+        m.userData.caravanGuestGroup.visible = hasCaravanInVillage;
+      }
 
       if (m.userData.spinY) m.userData.spinY.rotation.y += dt * 1.4;
       if (m.userData.spinX) m.userData.spinX.rotation.x += dt * 2.2;
