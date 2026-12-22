@@ -32,10 +32,8 @@ window.ABADINO_TERRAIN = (() => {
   let snowPoints = null;
   let dustPoints = null;
   let forestMeshes = [];
-  let forestBaseMatrices = [];
+  let forestVisibleState = true;
   let forestVisTimer = 0;
-  let lastForestCamX = 1e9, lastForestCamZ = 1e9;
-  let zeroMatrix = null;
 
   let weatherState = 0;
   let weatherTimer = 270;
@@ -369,13 +367,7 @@ window.ABADINO_TERRAIN = (() => {
       dummy.position.set(tx, ty + 56 * sc, tz); dummy.scale.set(sc * 1.2, sc * 0.94, sc * 1.14); dummy.updateMatrix(); oakC1.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 45 * sc, tz + Math.sin(rot) * 18 * sc); dummy.scale.set(sc * 0.86, sc * 0.76, sc * 0.86); dummy.updateMatrix(); oakC2.setMatrixAt(i, dummy.matrix);
     }
-    [oakTrunks, oakC1, oakC2].forEach(m => {
-      m.instanceMatrix.needsUpdate = true;
-      freezeStatic(m);
-      scene.add(m);
-      forestMeshes.push(m);
-      forestBaseMatrices.push(new Float32Array(m.instanceMatrix.array));
-    });
+    [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); forestMeshes.push(m); });
 
     const cypressCount = isMobileDevice ? 400 : 3000;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#204d1b", "#387330", "#102b0d"), roughness: 0.84, flatShading: true });
@@ -388,13 +380,7 @@ window.ABADINO_TERRAIN = (() => {
       dummy.position.set(tx, ty + 54 * sc, tz); dummy.scale.set(sc * 1.14, sc * 1.44, sc * 1.14); dummy.updateMatrix(); cyT1.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tx, ty + 88 * sc, tz); dummy.scale.set(sc * 0.74, sc * 1.38, sc * 0.74); dummy.updateMatrix(); cyT2.setMatrixAt(i, dummy.matrix);
     }
-    [cyTrunks, cyT1, cyT2].forEach(m => {
-      m.instanceMatrix.needsUpdate = true;
-      freezeStatic(m);
-      scene.add(m);
-      forestMeshes.push(m);
-      forestBaseMatrices.push(new Float32Array(m.instanceMatrix.array));
-    });
+    [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); forestMeshes.push(m); });
 
     const undergrowthCount = isMobileDevice ? 300 : 2200;
     const undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c1e", "#468531", "#14330e"), roughness: 0.88, flatShading: true }), undergrowthCount);
@@ -402,11 +388,7 @@ window.ABADINO_TERRAIN = (() => {
       const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getRenderedTerrainHeight(ux, uz), sc = (0.85 + Math.random() * 1.6) * sizeBoost;
       dummy.position.set(ux, uy + 7.5 * sc, uz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3); dummy.updateMatrix(); undergrowth.setMatrixAt(i, dummy.matrix);
     }
-    undergrowth.instanceMatrix.needsUpdate = true;
-    freezeStatic(undergrowth);
-    scene.add(undergrowth);
-    forestMeshes.push(undergrowth);
-    forestBaseMatrices.push(new Float32Array(undergrowth.instanceMatrix.array));
+    undergrowth.instanceMatrix.needsUpdate = true; freezeStatic(undergrowth); scene.add(undergrowth); forestMeshes.push(undergrowth);
   }
 
   function buildWeatherEffects(THREE, scene) {
@@ -431,11 +413,8 @@ window.ABADINO_TERRAIN = (() => {
 
   function buildScene(THREE, scene, renderer, habitableHalfSize) {
     forestMeshes = [];
-    forestBaseMatrices = [];
+    forestVisibleState = true;
     forestVisTimer = 0;
-    lastForestCamX = 1e9;
-    lastForestCamZ = 1e9;
-    zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
     const maxAniso = Math.min(isMobileDevice ? 2 : 6, renderer.capabilities.getMaxAnisotropy() || 2);
     const { mapTex, infiniteMapTex } = createKarizCheckerTextures(THREE, maxAniso);
 
@@ -594,6 +573,19 @@ window.ABADINO_TERRAIN = (() => {
     buildWeatherEffects(THREE, scene);
   }
 
+  function updateForestVisibility(targetZ, camera, camDist) {
+    if (!forestMeshes.length) return;
+    const camZ = camera ? camera.position.z : targetZ;
+    const refZ = Math.max(targetZ || 0, camZ || 0);
+    // جنگل جنوب از حدود z=47000 شروع می‌شود؛ وقتی بازیکن در آبادی یا شمال است، رندر کل جنگل را خاموش کن
+    const shouldShow = camDist <= 72000 && (refZ >= 28000 || camDist >= 22000);
+    if (shouldShow === forestVisibleState) return;
+    forestVisibleState = shouldShow;
+    for (let m = 0; m < forestMeshes.length; m++) {
+      forestMeshes[m].visible = shouldShow;
+    }
+  }
+
   function update(dt, nowSec, opts) {
     const { THREE, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist, onLightning, onWeatherRainChange, onDroughtChange } = opts;
 
@@ -701,60 +693,14 @@ window.ABADINO_TERRAIN = (() => {
         dustPoints.material.opacity = 0.28 + droughtFactor * 0.28;
         const pos = dustPoints.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) { let x = pos.getX(i) + dt * 45; if (x > 1400) x = -1400; pos.setX(i, x); }
-  function updateForestVisibility(camX, camZ, camDist) {
-    if (!forestMeshes.length || !zeroMatrix) return;
-    if (camDist > 72000) {
-      for (let m = 0; m < forestMeshes.length; m++) {
-        if (forestMeshes[m].visible) forestMeshes[m].visible = false;
-      }
-      return;
-    }
-    const maxDist = isMobileDevice ? 8000 : 18000;
-    const maxDistSq = maxDist * maxDist;
-
-    for (let m = 0; m < forestMeshes.length; m++) {
-      const mesh = forestMeshes[m];
-      const baseArr = forestBaseMatrices[m];
-      if (!mesh || !baseArr) continue;
-      if (!mesh.visible) mesh.visible = true;
-
-      const count = mesh.count;
-      const arr = mesh.instanceMatrix.array;
-      let changed = false;
-      for (let i = 0; i < count; i++) {
-        const off = i * 16;
-        const x = baseArr[off + 12];
-        const z = baseArr[off + 14];
-        const dx = x - camX;
-        const dz = z - camZ;
-        const hide = (dx * dx + dz * dz) > maxDistSq;
-        const isCurrentlyZero = arr[off] === 0 && arr[off + 5] === 0 && arr[off + 10] === 0;
-        if (hide && !isCurrentlyZero) {
-          for (let k = 0; k < 16; k++) arr[off + k] = 0;
-          changed = true;
-        } else if (!hide && isCurrentlyZero) {
-          for (let k = 0; k < 16; k++) arr[off + k] = baseArr[off + k];
-          changed = true;
-        }
-      }
-      if (changed) mesh.instanceMatrix.needsUpdate = true;
-    }
-  }
-
         pos.needsUpdate = true;
       }
     }
 
     forestVisTimer += dt;
-    if (forestVisTimer >= 2.0) {
+    if (forestVisTimer >= 0.5) {
       forestVisTimer = 0;
-      const refX = camera ? camera.position.x : targetX;
-      const refZ = camera ? camera.position.z : targetZ;
-      if (Math.hypot(refX - lastForestCamX, refZ - lastForestCamZ) > 350 || lastForestCamX > 1e8) {
-        lastForestCamX = refX;
-        lastForestCamZ = refZ;
-        updateForestVisibility(refX, refZ, camDist);
-      }
+      updateForestVisibility(targetZ, camera, camDist);
     }
   }
 
