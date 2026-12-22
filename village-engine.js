@@ -106,8 +106,21 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function isWalkablePathType(type) { return isRoadType(type) || type === "farm_road" || type === "qanat_channel" || type === "qanat_outlet"; }
   function isDroughtNow() { return Boolean(window.ABADINO_TERRAIN?.isDroughtActive?.()); }
 
+  let _engSavedCache = null, _engSavedCacheMs = 0;
+  let _engWaterNetCache = null, _engWaterNetCacheMs = 0;
+  function invalidateCache() {
+    _engSavedCache = null; _engSavedCacheMs = 0;
+    _engWaterNetCache = null; _engWaterNetCacheMs = 0;
+  }
   function getSavedBuildings() {
-    try { const raw = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]"); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+    const now = performance.now();
+    if (_engSavedCache !== null && (now - _engSavedCacheMs) < 250) return _engSavedCache;
+    try {
+      const raw = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
+      _engSavedCache = Array.isArray(raw) ? raw : [];
+    } catch (e) { _engSavedCache = []; }
+    _engSavedCacheMs = now;
+    return _engSavedCache;
   }
 
   function getPlazaRingChannels() {
@@ -344,6 +357,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   }
 
   function computeWateredChannelNetwork(listInput = null, mainBlocksInput = null, ringSegsInput = null, extraNodes = []) {
+    const canUseCache = !listInput && !mainBlocksInput && !ringSegsInput && (!extraNodes || extraNodes.length === 0);
+    const nowPerf = performance.now();
+    if (canUseCache && _engWaterNetCache && (nowPerf - _engWaterNetCacheMs) < 250) return _engWaterNetCache;
     const list = listInput || getSavedBuildings();
     const mainBlocks = mainBlocksInput || getMainRoadChannels();
     const ringSegs = ringSegsInput || getPlazaRingChannels();
@@ -440,7 +456,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       }
     }
 
-    return { wateredKeys, activeOutlets, nodesMap };
+    const resNet = { wateredKeys, activeOutlets, nodesMap };
+    if (canUseCache) { _engWaterNetCache = resNet; _engWaterNetCacheMs = performance.now(); }
+    return resNet;
   }
 
   // ساخت کاندیدای جوی آب در نقطه (x, z) برای بررسی مجاز بودن و اتصال به منبع آب (رود یا قنات)
@@ -2181,7 +2199,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
     PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
-    disposeObject3D, snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings,
+    disposeObject3D, invalidateCache, snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings,
     getPlazaRingChannels, savePlazaRingChannels, activateFullPlazaRingChannels,
     getMainRoadChannels, saveMainRoadChannels, getMainRoadBlockIndex, addMainRoadChannelBlock,
     getRiverBanksAt, isBoxNearRiver, getActiveQanatOutlets, computeWateredChannelNetwork,
