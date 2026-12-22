@@ -1468,7 +1468,7 @@ window.ABADINO_VILLAGE = (() => {
     if (isSceneBuilt) return;
     THREE_LIB = THREE; graphicsQuality = readSavedGraphicsQuality();
     const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false, logarithmicDepthBuffer: true });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false, logarithmicDepthBuffer: false });
     renderer.shadowMap.enabled = graphicsQuality !== "low";
     renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
@@ -1532,7 +1532,7 @@ window.ABADINO_VILLAGE = (() => {
     const panSmooth = 1 - Math.exp(-(isDragging ? 24 : 13.5) * dt);
     targetX += (desiredTargetX - targetX) * panSmooth; targetZ += (desiredTargetZ - targetZ) * panSmooth;
     const desiredNear = Math.max(4, Math.min(4000, camDist * 0.025));
-    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(380000, camDist * 6.0); camera.updateProjectionMatrix(); }
+    if (Math.abs(desiredNear - lastCamNear) > lastCamNear * 0.25) { lastCamNear = desiredNear; camera.near = desiredNear; camera.far = Math.max(45000, Math.min(950000, camDist * 6.5)); camera.updateProjectionMatrix(); }
     currentLookY += (Math.max(0, getTerrainHeightSafe(targetX, targetZ)) - currentLookY) * zoomSmooth;
     const zoomRatio = Math.min(1, Math.max(0, (camDist - 1200) / Math.max(10000, maxDist - 1200)));
     const basePitch = 0.60 + zoomRatio * 0.68, pitch = Math.max(0.14, Math.min(basePitch, basePitch + userPitchOffset));
