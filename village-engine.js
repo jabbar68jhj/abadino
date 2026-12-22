@@ -34,6 +34,33 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   let cachedWarnWaterTex = null;
   let cachedWarnRoadTex = null;
 
+  const sharedMaterials = new Map();
+  function getSharedMat(THREE, color, opts = {}) {
+    if (opts && opts.emissive !== undefined) {
+      return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05 }, opts));
+    }
+    const mapId = opts && opts.map ? (opts.map.uuid || "m") : "0";
+    const rough = opts && opts.roughness !== undefined ? opts.roughness : 0.86;
+    const metal = opts && opts.metalness !== undefined ? opts.metalness : 0.05;
+    const transp = Boolean(opts && opts.transparent);
+    const opac = opts && opts.opacity !== undefined ? opts.opacity : 1;
+    const side = opts && opts.side !== undefined ? opts.side : THREE.FrontSide;
+    const key = `${color}_${mapId}_${rough}_${metal}_${transp ? 1 : 0}_${opac}_${side}`;
+    if (sharedMaterials.has(key)) return sharedMaterials.get(key);
+    const mat = new THREE.MeshStandardMaterial(Object.assign({
+      color,
+      roughness: rough,
+      metalness: metal,
+      map: (opts && opts.map) || null,
+      transparent: transp,
+      opacity: opac,
+      side
+    }, opts));
+    mat.userData = { isShared: true };
+    sharedMaterials.set(key, mat);
+    return mat;
+  }
+
   let sharedRoadCurbMat = null;
   let sharedChannelStoneMat = null;
   let sharedChannelWaterMat = null;
@@ -1063,6 +1090,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined)) {
+        return getSharedMat(THREE, color, Object.assign({ roughness: 0.9, metalness: 0.04 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.04, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -1218,6 +1248,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined)) {
+        return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -1407,6 +1440,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
     const mkMat = (color, opts = {}) => {
+      if (!isPreview && (!opts || opts.emissive === undefined)) {
+        return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts));
+      }
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
       if (isPreview) previewMats.push(m);
       return m;
@@ -1549,7 +1585,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
     const R = PLAZA_INNER_R;
     const matStone = mkMat(lvl === 3 ? 0xd9d2c5 : 0xb5aba0, { roughness: 0.84 }), matStoneDark = mkMat(0x8d8478, { roughness: 0.88 });
@@ -1613,7 +1649,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
     const R = 4 * GRID_SIZE;
     const matStone = mkMat(lvl === 3 ? 0xd9d2c5 : 0xb8afa2), matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
@@ -1658,7 +1694,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
     const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matStone = mkMat(lvl >= 2 ? 0xb4aba0 : 0x9a9286);
     const matKahgel = mkMat(0xdcb984, { map: getKahgelTexture(THREE) }), matWood = mkMat(0x5c381c);
@@ -1690,7 +1726,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const root = new THREE.Group(), buildingGroup = new THREE.Group();
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.9, metalness: 0.03 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.03, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
 
     const matBase = mkMat(0xc4a274, { map: getKahgelDarkTexture(THREE) }), matCourtyard = mkMat(lvl >= 3 ? 0xedd7ae : 0xe2c79a, { map: getKahgelTexture(THREE) });
     const matKahgel = mkMat(lvl >= 3 ? 0xe8c996 : 0xe0be88, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc29760, { map: getKahgelDarkTexture(THREE) });
@@ -1757,7 +1793,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const inner = new THREE.Group(); inner.scale.set(scaleFactor, 1 + (scaleFactor - 1) * 0.5, scaleFactor); buildingGroup.add(inner);
 
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.9, metalness: 0.02 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
     const kahgelTex = getKahgelTexture(THREE), kahgelDarkTex = getKahgelDarkTexture(THREE), doorTex = getWoodDoorTexture(THREE), winTex = getLatticeWindowTexture(THREE);
     const matBase = mkMat(lvl >= 15 ? 0xe3cca6 : 0xc4a274, { map: kahgelDarkTex }), matCourtyard = mkMat(lvl >= 12 ? 0xeed9b4 : 0xe0c496, { map: kahgelTex }), matPath = mkMat(0xd0b284, { map: kahgelDarkTex });
     const matKahgel = mkMat(lvl >= 13 ? 0xf2dbb0 : 0xdcb984, { map: kahgelTex }), matKahgelDark = mkMat(0xc59a64, { map: kahgelDarkTex }), matDoorWood = mkMat(0xffffff, { map: doorTex, roughness: 0.72 });
@@ -1848,7 +1884,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const inner = new THREE.Group(); inner.scale.set(((tilesW || 3) * GRID_SIZE) / 72, 1.15, ((tilesD || 3) * GRID_SIZE) / 72); buildingGroup.add(inner);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.92, metalness: 0.02 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0.02, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
     const matBase = mkMat(0xbfa072, { map: getKahgelDarkTexture(THREE) }), matKahgel = mkMat(0xdcb87e, { map: getKahgelTexture(THREE) }), matKahgelDark = mkMat(0xc0955e, { map: getKahgelDarkTexture(THREE) });
     const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 }), matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
     const matWater = mkMat(0x0ea5e9, { roughness: 0.3 }), matGarden = mkMat(0x4b7f36);
@@ -1872,7 +1908,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     buildingGroup.name = "buildingBody"; root.add(buildingGroup);
     const inner = new THREE.Group(); inner.scale.set((tilesW * GRID_SIZE) / 144, 1.18, (tilesD * GRID_SIZE) / 72); buildingGroup.add(inner);
     const opacity = isPreview ? 0.68 : 1.0, transparent = isPreview, previewMats = [];
-    const mkMat = (color, opts = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.08, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
+    const mkMat = (color, opts = {}) => { if (!isPreview && (!opts || opts.emissive === undefined)) return getSharedMat(THREE, color, Object.assign({ roughness: 0.78, metalness: 0.08 }, opts)); const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.08, transparent, opacity }, opts)); if (isPreview) previewMats.push(m); return m; };
     const matStone = mkMat(0xd6cfc2, { map: getDressedStoneTexture(THREE) }), matBrick = mkMat(0xc47b46, { map: getFiredBrickTexture(THREE) });
     const matDoor = mkMat(0xffffff, { map: getWoodDoorTexture(THREE), roughness: 0.72 }), matWin = registerWindowMat(mkMat(0xffffff, { map: getLatticeWindowTexture(THREE), emissive: 0xf59e0b }), isPreview);
     const matTurquoise = mkMat(0x0ea5e9, { roughness: 0.25, metalness: 0.25 }), matGold = mkMat(0xfacc15, { metalness: 0.72, roughness: 0.26 }), matGarden = mkMat(0x3f7d32), matCypress = mkMat(0x1f5c2e);
@@ -2154,7 +2190,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isConnectedToMainRoad, hasWaterAccess, getRoadNeighbors,
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
-    getLatticeWindowTexture, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
+    getLatticeWindowTexture, getSharedMat, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
     setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
   };
 })();
