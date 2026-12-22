@@ -164,6 +164,7 @@ window.ABADINO_VILLAGE = (() => {
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
   let sharedUnitBoxGeo = null, sharedGhostGreenMat = null, sharedGhostRedMat = null, sharedGhostGrayMat = null;
+  let sharedBlobShadowGeo = null, sharedBlobShadowMat = null;
 
   const previewImageCache = new Map();
   const previewPendingQueue = [];
@@ -517,8 +518,8 @@ window.ABADINO_VILLAGE = (() => {
     graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
     const dpr = window.devicePixelRatio || 1;
     currentPixelRatio = graphicsQuality === "low" ? Math.min(dpr, isMobileDevice ? 0.75 : 1.0) : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.0 : 1.5) : Math.min(dpr, isMobileDevice ? 0.9 : 1.3));
-    if (renderer) { renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); renderer.shadowMap.enabled = graphicsQuality !== "low"; }
-    if (sunLight) sunLight.castShadow = graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 9000 : 6200);
+    if (renderer) { renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); renderer.shadowMap.enabled = !isMobileDevice && graphicsQuality !== "low"; }
+    if (sunLight) sunLight.castShadow = !isMobileDevice && graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 9000 : 6200);
   }
 
   function getDynamicMaxCamDist() {
@@ -683,6 +684,21 @@ window.ABADINO_VILLAGE = (() => {
         const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
         mesh.add(eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, isLarge ? 215 : (b.type === "farm" ? 48 : 82), isLarge ? 68 : 30));
       }
+    }
+    if (isMobileDevice && !isRoadType(b.type) && !["farm", "farm_road", "qanat_channel", "qanat_outlet", "cemetery", "persian_garden", "pleasure_garden", "horse_racing", "stone_paving"].includes(b.type)) {
+      if (!sharedBlobShadowGeo) sharedBlobShadowGeo = new THREE_LIB.CircleGeometry(1, 14);
+      if (!sharedBlobShadowMat) {
+        sharedBlobShadowMat = new THREE_LIB.MeshBasicMaterial({
+          color: 0x000000, transparent: true, opacity: 0.30,
+          depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        });
+        sharedBlobShadowMat.userData = { isShared: true };
+      }
+      const blob = new THREE_LIB.Mesh(sharedBlobShadowGeo, sharedBlobShadowMat);
+      blob.rotation.x = -Math.PI * 0.5;
+      blob.position.y = 0.55;
+      blob.scale.set(((b.tilesW || 2) * GRID_SIZE) * 0.54, ((b.tilesD || 2) * GRID_SIZE) * 0.54, 1);
+      mesh.add(blob);
     }
     scene.add(mesh); placedMeshes.push(mesh);
     if (!isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel") nonRoadMeshes.push(mesh);
@@ -1451,7 +1467,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateShadowFrustum() {
     if (!sunLight || isDragging) return;
-    if (graphicsQuality === "low") { if (sunLight.castShadow) sunLight.castShadow = false; return; }
+    if (isMobileDevice || graphicsQuality === "low") { if (sunLight.castShadow) sunLight.castShadow = false; return; }
     const shouldCastShadow = camDist < (graphicsQuality === "high" ? 9000 : 6200);
     if (sunLight.castShadow !== shouldCastShadow) sunLight.castShadow = shouldCastShadow;
     if (shouldCastShadow) {
@@ -1469,7 +1485,7 @@ window.ABADINO_VILLAGE = (() => {
     THREE_LIB = THREE; graphicsQuality = readSavedGraphicsQuality();
     const t = getTerrain(), centerX = t ? t.VALLEY_CENTER_X : 0, centerZ = t ? t.VALLEY_CENTER_Z : 0, half = t ? t.VALLEY_HALF : 50000;
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: "high-performance", alpha: false, logarithmicDepthBuffer: false });
-    renderer.shadowMap.enabled = graphicsQuality !== "low";
+    renderer.shadowMap.enabled = !isMobileDevice && graphicsQuality !== "low";
     renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = isMobileDevice ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = isMobileDevice ? 1.0 : 1.1;
 
@@ -1478,7 +1494,7 @@ window.ABADINO_VILLAGE = (() => {
     hemiLight = new THREE.HemisphereLight(0xf6e3bc, 0x8a6a3d, 0.58); scene.add(hemiLight);
     sunLight = new THREE.DirectionalLight(0xf9dda0, 0.76);
     sunLight.position.set(4200, 6500, centerZ + 3500); sunLight.target.position.set(centerX, 0, centerZ);
-    scene.add(sunLight.target); sunLight.castShadow = graphicsQuality !== "low";
+    scene.add(sunLight.target); sunLight.castShadow = !isMobileDevice && graphicsQuality !== "low";
     const shadowRes = isMobileDevice ? 512 : 1024;
     sunLight.shadow.mapSize.width = shadowRes; sunLight.shadow.mapSize.height = shadowRes; sunLight.shadow.camera.near = 100; sunLight.shadow.camera.far = 65000; sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
