@@ -353,7 +353,7 @@ window.ABADINO_TERRAIN = (() => {
     const dummy = new THREE.Object3D(), forestSpanX = TERRAIN_SIZE * 0.94;
     const sizeBoost = isMobileDevice ? 1.28 : 1.0;
 
-    const oakCount = isMobileDevice ? 1600 : 3800;
+    const oakCount = isMobileDevice ? 600 : 3800;
     const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2f661e", "#4e8f30", "#18380e"), roughness: 0.82, flatShading: true });
     const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
     const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
@@ -366,7 +366,7 @@ window.ABADINO_TERRAIN = (() => {
     }
     [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const cypressCount = isMobileDevice ? 1300 : 3000;
+    const cypressCount = isMobileDevice ? 400 : 3000;
     const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#204d1b", "#387330", "#102b0d"), roughness: 0.84, flatShading: true });
     const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
     const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
@@ -379,7 +379,7 @@ window.ABADINO_TERRAIN = (() => {
     }
     [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); });
 
-    const undergrowthCount = isMobileDevice ? 900 : 2200;
+    const undergrowthCount = isMobileDevice ? 300 : 2200;
     const undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c1e", "#468531", "#14330e"), roughness: 0.88, flatShading: true }), undergrowthCount);
     for (let i = 0; i < undergrowthCount; i++) {
       const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getRenderedTerrainHeight(ux, uz), sc = (0.85 + Math.random() * 1.6) * sizeBoost;
@@ -632,7 +632,7 @@ window.ABADINO_TERRAIN = (() => {
     if (droughtFactor > 0.05 && !isNight) tmpSkyCol.lerp(tmpDroughtCol, droughtFactor * 0.35);
     if (lightningFlash > 0.05) tmpSkyCol.lerp(tmpLightningCol, lightningFlash * 0.45);
     scene.background.copy(tmpSkyCol);
-    if (scene.fog) { scene.fog.color.copy(tmpSkyCol); scene.fog.density = 0.0000012; }
+    if (scene.fog) { scene.fog.color.copy(tmpSkyCol); if (scene.fog.isFogExp2) scene.fog.density = 0.0000012; }
 
     const overcastDim = 1 - overcastFactor * 0.25, sunOffsetDist = Math.min(32000, Math.max(4500, camDist * 1.8));
     if (isNight) {
