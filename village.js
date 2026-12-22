@@ -652,7 +652,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
-  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} }
+  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); }
 
   function clearAllPlacedMeshes() {
     if (scene) placedMeshes.forEach(m => { scene.remove(m); eng()?.disposeObject3D?.(m); });
@@ -704,13 +704,40 @@ window.ABADINO_VILLAGE = (() => {
     if (!isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel") nonRoadMeshes.push(mesh);
   }
 
+  let _citizensRefreshTimer = null;
+  function scheduleCitizensRefresh() {
+    if (_citizensRefreshTimer) clearTimeout(_citizensRefreshTimer);
+    _citizensRefreshTimer = setTimeout(() => {
+      _citizensRefreshTimer = null;
+      try { window.ABADINO_CITIZENS?.refreshNetwork?.(); } catch (e) {}
+    }, 180);
+  }
+
+  function replaceSingleBuildingMesh(buildingId, updatedObj = null) {
+    if (!scene) return;
+    for (let i = placedMeshes.length - 1; i >= 0; i--) {
+      if (placedMeshes[i]?.userData?.buildingId === buildingId) {
+        scene.remove(placedMeshes[i]);
+        eng()?.disposeObject3D?.(placedMeshes[i]);
+        placedMeshes.splice(i, 1);
+      }
+    }
+    nonRoadMeshes = nonRoadMeshes.filter(m => m?.userData?.buildingId !== buildingId);
+    activeWorkSites = activeWorkSites.filter(s => s.buildingId !== buildingId);
+    villageBuildings = loadSavedPlacedBuildings().slice();
+    if (updatedObj) {
+      try { spawnBuildingInScene(updatedObj); } catch (e) {}
+    }
+    scheduleCitizensRefresh();
+  }
+
   function restorePlacedBuildings() {
     clearAllPlacedMeshes();
     const list = loadSavedPlacedBuildings();
     villageBuildings = list.slice();
     for (const b of list) { try { spawnBuildingInScene(b); } catch (e) {} }
     try { rebuildMainRoad(); } catch (e) {}
-    try { window.ABADINO_CITIZENS?.refreshNetwork?.(); } catch (e) {}
+    scheduleCitizensRefresh();
   }
 
   function plantCropOnFarm(farmId, cropId) {
@@ -831,7 +858,7 @@ window.ABADINO_VILLAGE = (() => {
     const list = loadSavedPlacedBuildings().slice(), idx = list.findIndex(b => b.id === buildingId);
     if (idx < 0) return null;
     const now = Date.now(); list[idx].workMode = "upgrade"; list[idx].targetLevel = targetLevel; list[idx].buildStartAt = now; list[idx].buildEndAt = now + durationSec * 1000;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); return list[idx];
+    savePlacedBuildingsList(list); replaceSingleBuildingMesh(buildingId, list[idx]); return list[idx];
   }
 
   function finishBuildingWorkNow(buildingId) {
@@ -844,14 +871,17 @@ window.ABADINO_VILLAGE = (() => {
     if (b.type === "windcatcher" && eng()?.getWindcatcherRadiusCells) b.serviceRadius = eng().getWindcatcherRadiusCells(b.level);
     if (b.type === "darugheh") b.serviceRadius = getRadiusForBuilding("darugheh", b.level);
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
-    savePlacedBuildingsList(list); restorePlacedBuildings();
+    savePlacedBuildingsList(list); replaceSingleBuildingMesh(buildingId, b);
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
   }
 
   function removeBuildingById(buildingId) {
     hideServiceRadiusOverlay();
+    const removedObj = loadSavedPlacedBuildings().find(b => b.id === buildingId);
     savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId));
-    restorePlacedBuildings(); return true;
+    if (removedObj && (isRoadType(removedObj.type) || removedObj.type === "central_plaza")) restorePlacedBuildings();
+    else replaceSingleBuildingMesh(buildingId, null);
+    return true;
   }
 
   function startMovingExistingBuilding(bld) {
@@ -1270,7 +1300,7 @@ window.ABADINO_VILLAGE = (() => {
     } else {
       list.push(newBld); savePlacedBuildingsList(list);
       if (isReloc || def.type === "central_plaza") restorePlacedBuildings();
-      else { villageBuildings = list.slice(); spawnBuildingInScene(newBld); try { window.ABADINO_CITIZENS?.refreshNetwork?.(); } catch (e) {} }
+      else { villageBuildings = list.slice(); spawnBuildingInScene(newBld); scheduleCitizensRefresh(); }
     }
 
     if (isLinear) {
