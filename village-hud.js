@@ -439,7 +439,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     return `${toFa(r)} ثانیه`;
   }
 
-  function getIranianDateInfo() { return { formatted: `${toFa(25)} آذر ${toFa(1405)}`, occasion: { title: "شب یلدا و بلندترین شب سال" } }; }
+  function getIranianDateInfo() {
+    const eco = window.ABADINO_ECONOMY;
+    const dateStr = eco?.getDateString ? toFa(eco.getDateString()) : "۱ فروردین ۱۲۸۰";
+    const season = eco?.getCurrentSeason ? eco.getCurrentSeason() : { icon: "🌸", name: "بهار", bonusLabel: "+۲۰٪" };
+    return { formatted: dateStr, season, occasion: { title: `فصل ${season.icon || ""} ${season.name} (بونوس کشاورزی: ${season.bonusLabel || "۱.۰"})` } };
+  }
 
   const SVG_ICONS = {
     starLevel: `<svg viewBox="0 0 44 44" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,0.75));"><defs><linearGradient id="abStar3D" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="38%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><polygon points="22,4 28,15.5 41,17.5 31.5,26.8 33.8,39.8 22,33.5 10.2,39.8 12.5,26.8 3,17.5 16,15.5" fill="#075985" transform="translate(0,2.2)"/><polygon points="22,2 28,13.5 41,15.5 31.5,24.8 33.8,37.8 22,31.5 10.2,37.8 12.5,24.8 3,15.5 16,13.5" fill="url(#abStar3D)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><polygon points="22,6 25.5,14 18.5,14" fill="rgba(255,255,255,0.68)"/></svg>`,
@@ -637,6 +642,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function onDroughtChange(active) {
     if (active) toast("☀️ خشکسالی آغاز شد! چاه‌ها و رودخانه خشک می‌شوند؛ آب‌انبارها آبادی را نجات می‌دهند.", true);
     else toast("🌧️ خشکسالی به پایان رسید و آب به چاه‌ها، مزارع و رودخانه بازگشت!");
+  }
+
+  function onSeasonChange(season) {
+    if (!season) return;
+    const isWinter = season.id === "winter";
+    toast(`${season.icon || "🗓️"} فصل ${season.name} آغاز شد! (تأثیر بر کشاورزی: ${season.bonusLabel || "۱.۰"})`, isWinter);
   }
 
   function injectStyles() {
@@ -2478,6 +2489,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population || 0)}/${toFa(st.populationCap || 0)}`;
     hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(st.buildersTotal || 1)}`;
     hudRoot.querySelector("#ab-st-sat").textContent = `${toFa(metrics.satisfaction)}٪`;
+    const dateEl = hudRoot.querySelector("#ab-st-date");
+    if (dateEl) {
+      const ir = getIranianDateInfo();
+      dateEl.textContent = `${ir.season.icon || ""} ${ir.season.name} • ${ir.formatted}`;
+    }
   }
 
   function attachEconomyListener() {
@@ -2782,7 +2798,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
