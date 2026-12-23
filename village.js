@@ -829,7 +829,8 @@ window.ABADINO_VILLAGE = (() => {
           const suit = fm.getCropSuitability(crop.id, prov);
           const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
           const workerSpeed = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(b.id) : 1.0;
-          b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * waterFactor * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed);
+          const seasonBonus = window.ABADINO_ECONOMY?.getCurrentSeason?.()?.farmBonus ?? 1.0;
+          b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * waterFactor * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed * seasonBonus);
           needsSave = true;
           const liveMesh = placedMeshes.find(m => m.userData && m.userData.buildingId === b.id);
           if (liveMesh && liveMesh.userData.cropGrowGroup) {
