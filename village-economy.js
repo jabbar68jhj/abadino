@@ -203,6 +203,9 @@ window.ABADINO_ECONOMY = (() => {
       buildersTotal: 1,
       buildersBusy: 0,
       guards: 0,
+      workersPausedUnpaid: false,
+      totalDailyWage: 0,
+      payrollSecAccum: 0,
       population: 0,
       populationCap: 0,
       satisfaction: 75,
@@ -238,7 +241,20 @@ window.ABADINO_ECONOMY = (() => {
     return Math.round((state.storage.wood || 0) + (state.storage.brick || 0) + (state.storage.food || 0));
   }
 
+  const HOUSE_POP_BY_LVL = [6, 12, 20];
+  const NOBLE_POP_BY_LVL = [14, 26, 42];
+
+  function getPlacedBuildingsSafe() {
+    try {
+      const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
+      return Array.isArray(l) ? l : [];
+    } catch (e) { return []; }
+  }
+
   function getDarolLevel() {
+    const placed = getPlacedBuildingsSafe();
+    const dPlaced = placed.find(b => b.type === "darol_hokomeh");
+    if (dPlaced) return Math.max(1, Number(dPlaced.level) || 1);
     const d = state.buildings.find(b => b.type === "darolhokoumeh");
     return d ? d.level : 0;
   }
@@ -261,14 +277,25 @@ window.ABADINO_ECONOMY = (() => {
     let coinsCap = 5000 + Math.max(0, darolLvl - 1) * 1500;
     let satBonus = 0;
 
+    const placed = getPlacedBuildingsSafe();
+    const nowMs = Date.now();
+    placed.forEach(b => {
+      const isInitialBuild = b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs;
+      if (isInitialBuild) return;
+      const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
+      if (b.type === "house") popCap += HOUSE_POP_BY_LVL[lvlIdx];
+      else if (b.type === "noble_house") popCap += NOBLE_POP_BY_LVL[lvlIdx];
+      else if (b.type === "mosque") satBonus += 12;
+      else if (b.type === "darugheh") satBonus += 8;
+      else if (b.type === "windcatcher") satBonus += 5;
+    });
+
     state.buildings.forEach(b => {
       const def = BUILDING_CATALOG[b.type];
       if (!def) return;
-      if (def.popPerLevel) popCap += def.popPerLevel * b.level;
       if (def.storageBonus) storeCap += def.storageBonus * b.level;
       if (b.type === "well") waterCap += 120 * b.level;
       if (b.type === "oil_well") fuelCap += 100 * b.level;
-      if (def.satisfactionBonus) satBonus += def.satisfactionBonus;
     });
 
     state.populationCap = popCap;
@@ -508,10 +535,31 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   let ecoAccum = 0;
+  const PAYROLL_INTERVAL_SEC = 600; // پرداخت خودکار دستمزد هر ۱۰ دقیقه واقعی
+
   function tick(dt) {
     ecoAccum += dt;
     saveCooldown += dt;
     state.daySecAccum += dt;
+    state.payrollSecAccum = (Number(state.payrollSecAccum) || 0) + dt;
+
+    if (state.payrollSecAccum >= PAYROLL_INTERVAL_SEC) {
+      state.payrollSecAccum -= PAYROLL_INTERVAL_SEC;
+      if (window.ABADINO_WORKFORCE?.processTenMinutePayroll) {
+        const res = window.ABADINO_WORKFORCE.processTenMinutePayroll(state);
+        state.totalDailyWage = res.totalWage || 0;
+        state.workersPausedUnpaid = !res.paid && res.totalWage > 0;
+        if (!res.paid) {
+          if (res.quitCount > 0) {
+            try { window.ABADINO_VILLAGE_HUD?.onWorkersQuitUnpaid?.(res.quitCount); } catch (e) {}
+          } else if (res.maxStrikes > 0) {
+            try { window.ABADINO_VILLAGE_HUD?.onPayrollWarning?.(res.maxStrikes, res.totalWage); } catch (e) {}
+          }
+        }
+        save();
+        emit();
+      }
+    }
 
     if (state.daySecAccum >= REAL_SECONDS_PER_GAME_DAY) {
       state.daySecAccum -= REAL_SECONDS_PER_GAME_DAY;
@@ -530,6 +578,19 @@ window.ABADINO_ECONOMY = (() => {
       if (state.seasonIndex !== prevSeasonIdx) {
         try { window.ABADINO_VILLAGE_HUD?.onSeasonChange?.(SEASONS[state.seasonIndex]); } catch (e) {}
       }
+
+      // تغییر قطعی جمعیت (بدون شانس) بر اساس رضایت مردم
+      recalcCaps();
+      if (state.satisfaction >= 60 && state.population < state.populationCap && state.water > 10 && state.storage.food > 5) {
+        state.population = Math.min(state.populationCap, state.population + 1);
+      } else if (state.satisfaction < 40 && state.population > 0) {
+        state.population = Math.max(0, state.population - 1);
+        try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction); } catch (e) {}
+      }
+
+      // همگام‌سازی مجموع دستمزد ۱۰ دقیقه‌ای کارگران
+      state.totalDailyWage = window.ABADINO_WORKFORCE?.getTotalWagePer10Min ? window.ABADINO_WORKFORCE.getTotalWagePer10Min() : 0;
+
       emit();
     }
 
@@ -547,9 +608,7 @@ window.ABADINO_ECONOMY = (() => {
     if (foodDelta > 0) state.storage.food += Math.min(freeStore, foodDelta);
     else if (foodDelta < 0) state.storage.food = Math.max(0, state.storage.food + foodDelta);
 
-    if (state.population < state.populationCap && state.water > 10 && state.storage.food > 5) {
-      if (Math.random() < 0.45) state.population = Math.min(state.populationCap, state.population + 1);
-    }
+    // ورود و خروج جمعیت به‌صورت قطعی در تیک روزانه انجام می‌شود
 
     recalcCaps();
     emit();
