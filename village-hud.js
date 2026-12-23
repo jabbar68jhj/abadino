@@ -676,7 +676,15 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function onWorkersUnpaid(totalWage) {
-    toast(`⚠️ سکه برای پرداخت دستمزد روزانه کارگران (${fmtNum(totalWage)} سکه) کافی نیست؛ کار کارگران موقتاً متوقف شد.`, true);
+    toast(`⚠️ سکه برای پرداخت دستمزد ۱۰ دقیقه‌ای کارگران (${fmtNum(totalWage)} سکه) کافی نیست!`, true);
+  }
+
+  function onPayrollWarning(strike, totalWage) {
+    toast(`⚠️ هشدار پرداخت (${toFa(strike)} از ۳): خزانه برای دستمزد ${fmtNum(totalWage)} سکه کافی نیست! پس از ۳ هشدار کارگران ترک کار می‌کنند.`, true);
+  }
+
+  function onWorkersQuitUnpaid(count) {
+    toast(`🚪 به دلیل عدم پرداخت دستمزد پس از ۳ هشدار، ${toFa(count)} کارگر آبادی را ترک کردند!`, true);
   }
 
   function injectStyles() {
@@ -843,7 +851,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const totalWage = hiredList.reduce((acc, w) => acc + Math.max(0, Number(w.dailyWage) || 0), 0);
       const wageStatus = st.workersPausedUnpaid ? `<span style="color:#fca5a5;">متوقف (کمبود سکه)</span>` : `<span style="color:#4ade80;">فعال</span>`;
       title = "👥 جمعیت و کارگران (تفکیک‌شده)";
-      body = `<div class="ab-pop-row"><span>جمعیت ساکن (مالیات‌دهنده)</span><strong>${toFa(st.population)} / ${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>کارگران استخدام‌شده (مستقل)</span><strong>${toFa(hiredTotal)} نفر (${wageStatus})</strong></div><div class="ab-pop-row"><span>مجموع دستمزد روزانه کارگران</span><strong>🪙 ${fmtNum(totalWage)} سکه</strong></div><div class="ab-pop-note">جمعیت فقط از خانه‌ها می‌آید و مالیات می‌دهد (رضایت زیر ۴۰٪ باعث خروج می‌شود). کارگران از پنجره استخدام جذب می‌شوند و به ظرفیت خانه وابسته نیستند.</div>`;
+      body = `<div class="ab-pop-row"><span>جمعیت ساکن (مالیات‌دهنده)</span><strong>${toFa(st.population)} / ${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>کارگران استخدام‌شده (مستقل)</span><strong>${toFa(hiredTotal)} نفر (${wageStatus})</strong></div><div class="ab-pop-row"><span>دستمزد کارگران (هر ۱۰ دقیقه)</span><strong>🪙 ${fmtNum(totalWage)} سکه</strong></div><div class="ab-pop-note">جمعیت فقط از خانه‌ها می‌آید و مالیات می‌دهد (رضایت زیر ۴۰٪ باعث خروج می‌شود). کارگران از پنجره استخدام جذب می‌شوند و به ظرفیت خانه وابسته نیستند.</div>`;
     }
     else if (kind === "worker") { title = "🔨 وضعیت بناهای ساخت‌وساز"; body = `<div class="ab-pop-row"><span>بناهای آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل بناهای ساخت‌وساز</span><strong>${toFa(st.buildersTotal)} / ۶ نفر</strong></div><div class="ab-pop-note">منبع بناها: میدان مرکزی (+۱)، سرای بناها سطح ۱ تا ۳ (+۱ در هر سطح)، دارالحکومه سطح ۱۰ (+۱) و سطح ۱۵ (+۱).</div>`; }
     else { title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`; body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`; }
@@ -2386,16 +2394,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
     Object.keys(extDefs).forEach(k => { if (!defs[k]) defs[k] = extDefs[k]; });
   }
 
-  function openWorkforceModal(tab = "requests", filterBldId = null) {
+  function openWorkforceModal(tab = "workplaces", filterBldId = null) {
     syncExtendedWorkforceDefs();
     const wf = window.ABADINO_WORKFORCE;
     const st = getSafeEconomyState();
     const started = hasVillageStarted(st);
     const box = openModal("👷 استخدام و نیروی کار", `
       <div class="ab-tabs">
+        <button class="ab-tab-btn ${tab === "workplaces" ? "active" : ""}" data-t="workplaces">محل‌های کار</button>
         <button class="ab-tab-btn ${tab === "requests" ? "active" : ""}" data-t="requests">درخواست‌های کدخدا</button>
         <button class="ab-tab-btn ${tab === "applicants" ? "active" : ""}" data-t="applicants">متقاضیان</button>
-        <button class="ab-tab-btn ${tab === "hired" ? "active" : ""}" data-t="hired">نیروهای استخدام‌شده</button>
+        <button class="ab-tab-btn ${tab === "hired" ? "active" : ""}" data-t="hired">استخدام‌شده‌ها</button>
       </div>
       <div id="ab-wf-body"></div>
     `);
@@ -2403,11 +2412,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const body = box.querySelector("#ab-wf-body");
 
     if (!started || !wf) {
-      body.innerHTML = renderNotStartedBox("👷", "ابتدا سازه‌های آبادی را بنا کنید", "پس از ساخت مزرعه، خرمنگاه، انبار یا سایر سازه‌ها می‌توانید نیروی کار استخدام کنید.");
-    } else if (tab === "requests") {
+      body.innerHTML = renderNotStartedBox("👷", "ابتدا سازه‌های آبادی را بنا کنید", "پس از ساخت سازه‌های آبادی می‌توانید برای هر محل کار نیرو استخدام کنید.");
+    } else if (tab === "workplaces") {
       const places = wf.getWorkplacesSummary();
       if (!places.length) {
-        body.innerHTML = renderNotStartedBox("🏗️", "سازه‌ای برای استخدام آماده نیست", "مزرعه، خرمنگاه، انبار، آب‌انبار، بادگیر یا دارالحکومه بسازید تا فراخوان استخدام صادر کنید.");
+        body.innerHTML = renderNotStartedBox("🏗️", "محل کاری برای استخدام آماده نیست", "مزرعه، خرمنگاه، انبار، کارگاه یا سازه‌های خدماتی بسازید تا اینجا نمایش داده شوند.");
       } else {
         body.innerHTML = places.map(p => `
           <div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
@@ -2417,10 +2426,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
             </div>
             <div style="font-size:10px;color:#cbd5e1;">${p.def.desc}</div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;">
-              <span style="font-size:10px;color:${p.applicantsCount ? "#86efac" : "#94a3b8"};">${p.applicantsCount ? `📢 ${toFa(p.applicantsCount)} نفر اعلام آمادگی کرده‌اند` : (p.openSlots > 0 ? "آماده ثبت درخواست استخدام" : "✅ ظرفیت تکمیل است")}</span>
+              <span style="font-size:10px;color:${p.applicantsCount ? "#86efac" : "#94a3b8"};">${p.applicantsCount ? `📢 ${toFa(p.applicantsCount)} متقاضی آماده بررسی` : (p.openSlots > 0 ? "ظرفیت خالی دارد" : "✅ ظرفیت تکمیل است")}</span>
               <div style="display:flex;gap:5px;">
-                ${p.applicantsCount ? `<button class="ab-btn-gold" data-view-apps="${p.building.id}">مشاهده متقاضیان</button>` : ""}
-                ${p.openSlots > 0 ? `<button class="ab-btn-dark" data-req-bld="${p.building.id}">${p.hasRequest ? "🔄 فراخوان جدید" : "📢 ثبت درخواست"}</button>` : ""}
+                ${p.applicantsCount ? `<button class="ab-btn-gold" data-view-apps="${p.building.id}">متقاضیان</button>` : ""}
+                ${p.openSlots > 0 ? `<button class="ab-btn-dark" data-req-bld="${p.building.id}">${p.hasRequest ? "🔄 فراخوان مجدد" : "📢 ثبت درخواست"}</button>` : ""}
               </div>
             </div>
           </div>
@@ -2429,7 +2438,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         body.querySelectorAll("button[data-req-bld]").forEach(btn => btn.addEventListener("click", () => {
           const res = wf.issueRecruitmentRequest(btn.dataset.reqBld);
           if (res && res.ok) {
-            toast(`📢 فراخوان کدخدا ثبت شد! ${toFa(res.count)} نفر برای همکاری اعلام آمادگی کردند.`);
+            toast(`📢 فراخوان کدخدا ثبت شد! ${toFa(res.count)} متقاضی از ۵ رده اعلام آمادگی کردند.`);
             openWorkforceModal("applicants", btn.dataset.reqBld);
           } else toast(res?.reason || "خطا در ثبت درخواست", true);
         }));
@@ -2437,23 +2446,69 @@ window.ABADINO_VILLAGE_HUD = (() => {
           openWorkforceModal("applicants", btn.dataset.viewApps);
         }));
       }
-    } else if (tab === "applicants") {
-      const apps = wf.getApplicants(filterBldId);
-      if (!apps.length) {
-        body.innerHTML = renderNotStartedBox("📋", "فعلاً متقاضی ثبت نشده است", "از تب «درخواست‌های کدخدا» برای سازه موردنظرتان درخواست استخدام صادر کنید.");
+    } else if (tab === "requests") {
+      const activePlaces = wf.getWorkplacesSummary().filter(p => p.hasRequest);
+      if (!activePlaces.length) {
+        body.innerHTML = renderNotStartedBox("📢", "درخواست استخدام فعالی ندارید", "از تب «محل‌های کار» برای سازه موردنظرتان درخواست استخدام ثبت کنید.");
       } else {
-        body.innerHTML = apps.map(a => `
+        body.innerHTML = activePlaces.map(p => `
+          <div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:#fde68a;">${p.def.icon} ${p.building.name} (${p.def.roleTitle})</strong>
+              <span style="font-size:10.5px;color:#86efac;">${toFa(p.applicantsCount)} متقاضی</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;">
+              <button class="ab-btn-gold" data-view-apps="${p.building.id}" style="flex:1;">📋 مشاهده متقاضیان</button>
+              <button class="ab-btn-dark" data-req-bld="${p.building.id}">🔄 تجدید</button>
+              <button class="ab-btn-danger" data-cancel-req="${p.building.id}">لغو</button>
+            </div>
+          </div>
+        `).join("");
+
+        body.querySelectorAll("button[data-view-apps]").forEach(btn => btn.addEventListener("click", () => openWorkforceModal("applicants", btn.dataset.viewApps)));
+        body.querySelectorAll("button[data-req-bld]").forEach(btn => btn.addEventListener("click", () => {
+          const res = wf.issueRecruitmentRequest(btn.dataset.reqBld);
+          if (res && res.ok) { toast("🔄 لیست متقاضیان جدید دریافت شد."); openWorkforceModal("applicants", btn.dataset.reqBld); }
+        }));
+        body.querySelectorAll("button[data-cancel-req]").forEach(btn => btn.addEventListener("click", () => {
+          wf.cancelRecruitmentRequest?.(btn.dataset.cancelReq);
+          toast("درخواست استخدام لغو شد.");
+          openWorkforceModal("requests");
+        }));
+      }
+    } else if (tab === "applicants") {
+      const allApps = wf.getApplicants(null);
+      const uniqueTargets = [];
+      const seenT = new Set();
+      allApps.forEach(a => {
+        if (!seenT.has(a.targetBuildingId)) {
+          seenT.add(a.targetBuildingId);
+          uniqueTargets.push({ id: a.targetBuildingId, name: a.targetBuildingName });
+        }
+      });
+      const apps = filterBldId ? allApps.filter(a => a.targetBuildingId === filterBldId) : allApps;
+      const filterHtml = uniqueTargets.length ? `
+        <select class="ab-select" id="ab-wf-filter" style="margin-bottom:8px;">
+          <option value="">همه محل‌های کار (${toFa(allApps.length)} متقاضی)</option>
+          ${uniqueTargets.map(t => `<option value="${t.id}" ${filterBldId === t.id ? "selected" : ""}>${t.name}</option>`).join("")}
+        </select>
+      ` : "";
+
+      if (!apps.length) {
+        body.innerHTML = filterHtml + renderNotStartedBox("📋", "متقاضی ثبت نشده است", "از تب «محل‌های کار» برای سازه موردنظرتان درخواست استخدام ثبت کنید.");
+      } else {
+        body.innerHTML = filterHtml + apps.map(a => `
           <div class="ab-crop-card ${a.isSpecialtyMatch ? "excellent" : ""}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
               <strong style="color:#fde68a;font-size:12px;">👤 ${a.name} (${toFa(a.age)} ساله)</strong>
-              <span class="ab-badge" style="background:rgba(0,0,0,0.4);color:${a.isSpecialtyMatch ? "#facc15" : "#cbd5e1"};border:1px solid ${a.isSpecialtyMatch ? "#facc15" : "rgba(255,255,255,0.2)"};">${a.specialty} • ${a.skillTier}</span>
+              <span class="ab-badge" style="background:rgba(0,0,0,0.4);color:${a.isSpecialtyMatch ? "#facc15" : "#cbd5e1"};border:1px solid ${a.isSpecialtyMatch ? "#facc15" : "rgba(255,255,255,0.2)"};">${a.skillTier} • ${a.specialty}</span>
             </div>
             <div style="font-size:10px;color:#7dd3fc;margin-bottom:5px;">متقاضی برای: ${a.targetBuildingName} (${a.targetRoleTitle})</div>
             <div class="ab-cost-pills" style="margin-bottom:7px;">
               <span class="ab-cost-pill">💪 قدرت: ${toFa(a.strength)}٪</span>
-              <span class="ab-cost-pill">⚡ توانایی: ${toFa(a.workAbility)}٪</span>
-              <span class="ab-cost-pill">🪙 دستمزد استخدام: ${fmtNum(a.hireCost)}</span>
-              <span class="ab-cost-pill">📅 مزد روزانه: ${fmtNum(a.dailyWage)}</span>
+              <span class="ab-cost-pill">⚡ مهارت: ${toFa(a.workAbility)}٪</span>
+              <span class="ab-cost-pill">🪙 استخدام: ${fmtNum(a.hireCost)}</span>
+              <span class="ab-cost-pill">⏱️ دستمزد/۱۰د: ${fmtNum(a.wagePer10Min ?? a.dailyWage)}</span>
             </div>
             <button class="ab-btn-gold" data-hire-id="${a.id}" style="width:100%;">✅ استخدام در ${a.targetBuildingName}</button>
           </div>
@@ -2468,24 +2523,38 @@ window.ABADINO_VILLAGE_HUD = (() => {
           } else toast(res?.reason || "امکان استخدام نیست", true);
         }));
       }
+      body.querySelector("#ab-wf-filter")?.addEventListener("change", (e) => {
+        openWorkforceModal("applicants", e.target.value || null);
+      });
     } else {
       const hired = wf.getAllHired();
       if (!hired.length) {
-        body.innerHTML = renderNotStartedBox("👥", "هنوز نیرویی استخدام نکرده‌اید", "با استخدام کشاورز و کارگر خرمن‌کوب، برداشت مزارع و خرمن‌کوبی به‌صورت خودکار انجام می‌شود.");
+        body.innerHTML = renderNotStartedBox("👥", "هنوز نیرویی استخدام نکرده‌اید", "کارگران استخدام‌شده به‌صورت خودکار در محل کار خود تولید، نگهبانی یا مدیریت می‌کنند.");
       } else {
-        body.innerHTML = hired.map(w => `
-          <div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="color:#fde68a;">👤 ${w.name} (${toFa(w.age)} ساله)</strong>
-              <span style="font-size:10px;color:#4ade80;">● ${w.status}</span>
+        const groups = new Map();
+        hired.forEach(w => {
+          const k = w.buildingId;
+          if (!groups.has(k)) groups.set(k, { name: w.buildingName, role: w.roleTitle, items: [] });
+          groups.get(k).items.push(w);
+        });
+        const totalWage = wf.getTotalWagePer10Min ? wf.getTotalWagePer10Min() : 0;
+        let html = `<div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;text-align:center;">مجموع دستمزد هر ۱۰ دقیقه: <strong style="color:#fde047;">🪙 ${fmtNum(totalWage)} سکه</strong> (${toFa(hired.length)} کارگر)</div>`;
+        groups.forEach(g => {
+          html += `<div class="ab-sec-label">🏛️ ${g.name} — ${g.role} (${toFa(g.items.length)} نفر)</div>`;
+          html += g.items.map(w => `
+            <div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="color:#fde68a;">👤 ${w.name} (${toFa(w.age)} ساله • ${w.skillTier || ""})</strong>
+                <span style="font-size:10px;color:${w.unpaidStrikes ? "#fca5a5" : "#4ade80"};">● ${w.status}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+                <span style="font-size:10px;color:#cbd5e1;">💪 ${toFa(w.strength)}٪ • ⚡ ${toFa(w.workAbility)}٪ • 🪙 ${fmtNum(w.wagePer10Min ?? w.dailyWage)}/۱۰د</span>
+                <button class="ab-btn-danger" data-dismiss-id="${w.id}" style="padding:4px 9px;font-size:10px;">مرخص کردن</button>
+              </div>
             </div>
-            <div style="font-size:10.5px;color:#cbd5e1;">محل خدمت: <strong>${w.buildingName}</strong> (${w.roleTitle}) • تخصص: ${w.specialty}</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-              <span style="font-size:10px;color:#fde68a;">💪 قدرت ${toFa(w.strength)}٪ • ⚡ توانایی ${toFa(w.workAbility)}٪</span>
-              <button class="ab-btn-danger" data-dismiss-id="${w.id}" style="padding:4px 9px;font-size:10px;">مرخص کردن</button>
-            </div>
-          </div>
-        `).join("");
+          `).join("");
+        });
+        body.innerHTML = html;
 
         body.querySelectorAll("button[data-dismiss-id]").forEach(btn => btn.addEventListener("click", () => {
           wf.dismissWorker(btn.dataset.dismissId);
@@ -2598,7 +2667,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelectorAll(".ab-drawer-item").forEach(btn => btn.addEventListener("click", () => {
       isDrawerOpen = false; syncDrawer();
       const act = btn.dataset.act;
-      if (act === "workforce") openWorkforceModal("requests");
+      if (act === "workforce") openWorkforceModal("workplaces");
       else if (act === "settings") openQuickMenu();
       else if (act === "divan") openDivanModal("petitions");
       else if (act === "caravan") openCaravanModal("bazaar");
@@ -2834,7 +2903,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
