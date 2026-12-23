@@ -333,20 +333,108 @@ window.ABADINO_FARMING = (() => {
 
 /* =========================================================
    سیستم مدیریت و استخدام نیروی انسانی آبادی (ABADINO_WORKFORCE)
+   - ۵۵+ محل کار با ظرفیت‌های دقیق L1/L2/L3
+   - ۵ رده متقاضی (جوان، معمولی، ماهر، استادکار، پیر دانا)
+   - پرداخت خودکار هر ۱۰ دقیقه با ۳ هشدار و سپس ترک کارگر
    ========================================================= */
 window.ABADINO_WORKFORCE = (() => {
   const WORKFORCE_KEY = "abadino_workforce_v1";
 
   const WORKPLACE_DEFS = {
-    farm:              { roleTitle: "کشاورز و دروگر",       specialty: "کشاورزی",       icon: "🌾", maxSlotsByLevel: [1, 2, 3], desc: "برداشت خودکار مزارع، تسریع رشد و انتقال بافه‌ها" },
-    threshing_floor:   { roleTitle: "کارگر خرمن‌کوب",       specialty: "خرمن‌کوبی",     icon: "⚙️", maxSlotsByLevel: [1, 2, 3], desc: "انتقال خودکار بافه‌ها از مزرعه و جداسازی دانه از خوشه" },
-    warehouse:         { roleTitle: "انباردار و باربر",     specialty: "انبارداری",     icon: "📦", maxSlotsByLevel: [1, 2, 2], desc: "سامان‌دهی انبار و نگهداری بهتر آذوقه و محصولات" },
-    ab_anbar:          { roleTitle: "میراب آب‌انبار",       specialty: "آبیاری",        icon: "🏺", maxSlotsByLevel: [1, 1, 2], desc: "پایش سطح آب و تأمین پایدار در روزهای خشکسالی" },
-    qanat_mother_well: { roleTitle: "مقنی قنات",            specialty: "آبیاری",        icon: "⛏️", maxSlotsByLevel: [1, 2, 2], desc: "لایروبی مجرا و تقویت جریان آب قنات" },
-    windcatcher:       { roleTitle: "معمار تهویه",          specialty: "معماری و اقلیم", icon: "🌬️", maxSlotsByLevel: [1, 1, 2], desc: "تنظیم دریچه‌های بادگیر و افزایش خنکای محله" },
-    darol_hokomeh:     { roleTitle: "منشی و نگهبان دیوان",   specialty: "مدیریت و دیوان", icon: "🏰", maxSlotsByLevel: [1, 2, 3], desc: "مدیریت امور کدخدایی و جمع‌آوری منظم مالیات" },
-    mosque:            { roleTitle: "خادم و مؤذن",          specialty: "خدمات فرهنگی",  icon: "🕌", maxSlotsByLevel: [1, 1, 2], desc: "نگهداری مسجد و بالا بردن آرامش و رضایت مردم" }
+    // کشاورزی، آب و انبار
+    farm:                 { roleTitle: "کشاورز و دروگر",      specialty: "کشاورزی",       icon: "🌾", maxSlotsByLevel: [1, 2, 3], desc: "برداشت خودکار مزارع، تسریع رشد و انتقال بافه‌ها" },
+    threshing_floor:      { roleTitle: "کارگر خرمن‌کوب",      specialty: "خرمن‌کوبی",     icon: "⚙️", maxSlotsByLevel: [1, 2, 3], desc: "انتقال خودکار بافه‌ها و جداسازی دانه از خوشه" },
+    warehouse:            { roleTitle: "انباردار و باربر",    specialty: "انبارداری",     icon: "📦", maxSlotsByLevel: [1, 2, 2], desc: "سامان‌دهی انبار و نگهداری آذوقه و مصالح" },
+    granary:              { roleTitle: "انباردار غله",        specialty: "انبارداری",     icon: "🧺", maxSlotsByLevel: [1, 2, 3], desc: "نگهداری امن گندم، جو و غلات" },
+    hay_barn:             { roleTitle: "مسئول علوفه",         specialty: "کشاورزی",       icon: "🌾", maxSlotsByLevel: [1, 2, 3], desc: "ذخیره و توزیع کاه و علوفه دام‌ها" },
+    ab_anbar:             { roleTitle: "میراب آب‌انبار",      specialty: "آبیاری",        icon: "🏺", maxSlotsByLevel: [1, 1, 2], desc: "پایش سطح آب و تأمین پایدار در خشکسالی" },
+    qanat_mother_well:    { roleTitle: "مقنی قنات",           specialty: "آبیاری",        icon: "⛏️", maxSlotsByLevel: [1, 2, 2], desc: "لایروبی مجرا و تقویت جریان آب قنات" },
+    windcatcher:          { roleTitle: "معمار تهویه",         specialty: "معماری و اقلیم", icon: "🌬️", maxSlotsByLevel: [1, 1, 2], desc: "تنظیم دریچه‌های بادگیر و خنک‌سازی محله" },
+    yakhchal:             { roleTitle: "یخچال‌دار",           specialty: "معماری و اقلیم", icon: "❄️", maxSlotsByLevel: [1, 2, 3], desc: "ذخیره و نگهداری یخ برای فصل گرم" },
+    windmill:             { roleTitle: "آسیابان بادی",       specialty: "آسیابانی",      icon: "🌀", maxSlotsByLevel: [1, 2, 3], desc: "آرد کردن گندم و جو با نیروی باد" },
+    watermill:            { roleTitle: "آسیابان آبی",        specialty: "آسیابانی",      icon: "🌊", maxSlotsByLevel: [1, 2, 3], desc: "آرد کردن غلات با جریان آب" },
+    pigeon_tower:         { roleTitle: "کبوتربان",            specialty: "کشاورزی",       icon: "🕊️", maxSlotsByLevel: [1, 2, 3], desc: "جمع‌آوری کود غنی برای تقویت مزارع" },
+    coop:                 { roleTitle: "مرغدار",              specialty: "دامپروری",      icon: "🐔", maxSlotsByLevel: [1, 2, 3], desc: "پرورش طیور و تولید تخم‌مرغ" },
+    livestock_pen:        { roleTitle: "دامدار",              specialty: "دامپروری",      icon: "🐄", maxSlotsByLevel: [1, 2, 3], desc: "پرورش گاو و گوسفند برای گوشت و لبنیات" },
+    stable:               { roleTitle: "مهتر طویله",          specialty: "دامپروری",      icon: "🐎", maxSlotsByLevel: [1, 2, 3], desc: "نگهداری اسب‌ها و چهارپایان بارکش" },
+
+    // حکومتی، دفاعی و تجاری
+    darol_hokomeh:        { roleTitle: "منشی و نگهبان دیوان",  specialty: "مدیریت و دیوان", icon: "🏰", maxSlotsByLevel: [1, 2, 3], desc: "مدیریت امور کدخدایی و جمع‌آوری مالیات" },
+    mosque:               { roleTitle: "خادم و مؤذن",         specialty: "خدمات فرهنگی",  icon: "🕌", maxSlotsByLevel: [1, 1, 2], desc: "نگهداری مسجد جامع و افزایش رضایت مردم" },
+    small_mosque:         { roleTitle: "خادم مسجد محله",      specialty: "خدمات فرهنگی",  icon: "🕌", maxSlotsByLevel: [1, 2, 3], desc: "اداره مسجد محله و آرامش ساکنان" },
+    darugheh:             { roleTitle: "گزمه و نگهبان",       specialty: "نگهبانی",       icon: "🛡️", maxSlotsByLevel: [2, 3, 5], desc: "حفظ امنیت محله‌ها و مقابله با ناآرامی" },
+    fortress:             { roleTitle: "سرباز قلعه",          specialty: "نگهبانی",       icon: "🏯", maxSlotsByLevel: [1, 2, 3], desc: "دفاع از قلعه و محافظت از اهالی" },
+    caravanserai:         { roleTitle: "کاروانسرادار",        specialty: "تجارت",         icon: "🐫", maxSlotsByLevel: [2, 3, 5], desc: "پذیرایی از کاروان‌ها و افزایش سود تجارت" },
+    chapar:               { roleTitle: "چاپار و پیک",         specialty: "تجارت",         icon: "🐎", maxSlotsByLevel: [1, 2, 3], desc: "تسریع ارسال پیام و تردد کاروان‌ها" },
+    bazaar:               { roleTitle: "بازاری",              specialty: "تجارت",         icon: "🏪", maxSlotsByLevel: [1, 2, 3], desc: "اداره حجره‌های بازارچه و فروش کالا" },
+    dokan:                { roleTitle: "دکان‌دار",            specialty: "تجارت",         icon: "🏪", maxSlotsByLevel: [1, 2, 2], desc: "فروش مایحتاج روزانه ساکنان محله" },
+    timcheh:              { roleTitle: "حجره‌دار تیمچه",      specialty: "تجارت",         icon: "🏛️", maxSlotsByLevel: [1, 2, 3], desc: "مدیریت تجارت فرش و کالاهای نفیس" },
+    mint:                 { roleTitle: "استاد ضراب",          specialty: "مدیریت و دیوان", icon: "🪙", maxSlotsByLevel: [1, 2, 3], desc: "ضرب سکه رسمی و افزایش درآمد خزانه" },
+    treasury_house:       { roleTitle: "خزانه‌دار",           specialty: "مدیریت و دیوان", icon: "💰", maxSlotsByLevel: [1, 2, 3], desc: "نگهداری و حسابداری دارایی‌های آبادی" },
+    divan_house:          { roleTitle: "منشی دیوان",          specialty: "مدیریت و دیوان", icon: "📜", maxSlotsByLevel: [1, 2, 3], desc: "ثبت اسناد و مکاتبات حکومتی" },
+    court_house:          { roleTitle: "قاضی و دبیر",         specialty: "مدیریت و دیوان", icon: "⚖️", maxSlotsByLevel: [1, 2, 3], desc: "رسیدگی به دعاوی و عدالت در آبادی" },
+    tax_office:           { roleTitle: "مأمور مالیات",        specialty: "مدیریت و دیوان", icon: "🧾", maxSlotsByLevel: [1, 2, 3], desc: "ثبت و وصول منظم مالیات و عوارض" },
+    post_office:          { roleTitle: "پیک و نامه‌رسان",     specialty: "مدیریت و دیوان", icon: "✉️", maxSlotsByLevel: [1, 2, 3], desc: "دریافت و توزیع نامه‌ها و بسته‌ها" },
+    gov_guesthouse:       { roleTitle: "مهماندار حکومتی",     specialty: "مدیریت و دیوان", icon: "🏨", maxSlotsByLevel: [1, 2, 3], desc: "پذیرایی از مأموران و مهمانان ویژه" },
+
+    // کارگاه‌ها و صنایع
+    woodcutter:           { roleTitle: "هیزم‌شکن",            specialty: "صنعت و کارگاه", icon: "🪓", maxSlotsByLevel: [1, 2, 3], desc: "تأمین چوب و الوار از جنگل" },
+    fishery:              { roleTitle: "صیاد",                specialty: "کشاورزی",       icon: "🎣", maxSlotsByLevel: [1, 2, 3], desc: "صید ماهی تازه از رودخانه" },
+    brickworks:           { roleTitle: "خشت‌مال",             specialty: "صنعت و کارگاه", icon: "🧱", maxSlotsByLevel: [1, 2, 3], desc: "تولید خشت خام و آجر پخته" },
+    stone_quarry:         { roleTitle: "معدن‌چی سنگ",         specialty: "صنعت و کارگاه", icon: "⛏️", maxSlotsByLevel: [1, 2, 3], desc: "استخراج سنگ تراش‌خورده از کوهستان" },
+    tileworks:            { roleTitle: "کاشی‌پز",             specialty: "صنعت و کارگاه", icon: "💠", maxSlotsByLevel: [1, 2, 3], desc: "تولید کاشی ساده و فیروزه‌ای ممتاز" },
+    weaving_workshop:     { roleTitle: "بافنده",              specialty: "صنعت و کارگاه", icon: "🧵", maxSlotsByLevel: [1, 2, 3], desc: "تولید پارچه و پوشاک سنتی" },
+    silk_farm:            { roleTitle: "نوغان‌دار",           specialty: "صنعت و کارگاه", icon: "🐛", maxSlotsByLevel: [1, 2, 3], desc: "پرورش کرم ابریشم و تولید پیله" },
+    silk_reeling:         { roleTitle: "ابریشم‌کش",           specialty: "صنعت و کارگاه", icon: "🕸️", maxSlotsByLevel: [1, 2, 3], desc: "تبدیل پیله به نخ ابریشم خام" },
+    dyehouse:             { roleTitle: "رنگرز",               specialty: "صنعت و کارگاه", icon: "🎨", maxSlotsByLevel: [1, 2, 3], desc: "رنگرزی طبیعی نخ و پارچه" },
+    rosewater_workshop:   { roleTitle: "گلاب‌گیر",            specialty: "صنعت و کارگاه", icon: "🌹", maxSlotsByLevel: [1, 2, 3], desc: "تقطیر گلاب ناب و عرقیات" },
+    carpet_workshop:      { roleTitle: "قالی‌باف",            specialty: "صنعت و کارگاه", icon: "🧶", maxSlotsByLevel: [1, 2, 3], desc: "بافت قالی دستباف صادراتی" },
+    handicrafts_workshop: { roleTitle: "هنرمند صنایع دستی",   specialty: "صنعت و کارگاه", icon: "🏺", maxSlotsByLevel: [1, 2, 3], desc: "ساخت آثار میناکاری و خاتم" },
+    souvenir_workshop:    { roleTitle: "قناد سوغات",          specialty: "صنعت و کارگاه", icon: "🎁", maxSlotsByLevel: [1, 2, 3], desc: "تولید سوغات سنتی استان" },
+    coppersmith:          { roleTitle: "مسگر",                specialty: "صنعت و کارگاه", icon: "⚱️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت ظروف مسی بادوام" },
+    pottery:              { roleTitle: "سفالگر",              specialty: "صنعت و کارگاه", icon: "🫖", maxSlotsByLevel: [1, 2, 3], desc: "ساخت کوزه و ظروف سفالی" },
+    felt_workshop:        { roleTitle: "نمدمال",              specialty: "صنعت و کارگاه", icon: "🧶", maxSlotsByLevel: [1, 2, 3], desc: "تولید زیرانداز و محصولات نمدی" },
+    woodturning:          { roleTitle: "خراط",                specialty: "صنعت و کارگاه", icon: "🪵", maxSlotsByLevel: [1, 2, 3], desc: "ساخت وسایل چوبی تراشیده" },
+    saddlery:             { roleTitle: "زین‌ساز",             specialty: "صنعت و کارگاه", icon: "🐎", maxSlotsByLevel: [1, 2, 3], desc: "ساخت زین و تجهیزات چرمی اسب" },
+    basketry:             { roleTitle: "سبدباف",              specialty: "صنعت و کارگاه", icon: "🧺", maxSlotsByLevel: [1, 2, 3], desc: "بافت سبد با شاخه و الیاف گیاهی" },
+    tannery:              { roleTitle: "دباغ",                specialty: "صنعت و کارگاه", icon: "🧥", maxSlotsByLevel: [1, 2, 3], desc: "دباغی پوست و تولید چرم" },
+    soap_workshop:        { roleTitle: "صابون‌پز",            specialty: "صنعت و کارگاه", icon: "🧼", maxSlotsByLevel: [1, 2, 3], desc: "تولید صابون سنتی و بهداشتی" },
+    candle_workshop:      { roleTitle: "شمع‌ساز",             specialty: "صنعت و کارگاه", icon: "🕯️", maxSlotsByLevel: [1, 2, 3], desc: "تولید شمع برای روشنایی" },
+    lime_kiln:            { roleTitle: "کوره‌دار آهک",        specialty: "صنعت و کارگاه", icon: "🔥", maxSlotsByLevel: [1, 2, 3], desc: "تولید آهک و ساروج ساختمانی" },
+    harness_workshop:     { roleTitle: "یراق‌ساز",            specialty: "صنعت و کارگاه", icon: "⛓️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت یراق‌آلات فلزی" },
+    blacksmith:           { roleTitle: "آهنگر",               specialty: "صنعت و کارگاه", icon: "⚒️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت ابزار فلزی و کشاورزی" },
+    bakery:               { roleTitle: "نانوا",               specialty: "صنعت و کارگاه", icon: "🥖", maxSlotsByLevel: [1, 2, 3], desc: "پخت نان تازه برای اهالی" },
+    oil_refinery:         { roleTitle: "استاد تصفیه‌خانه",    specialty: "صنعت و کارگاه", icon: "🛢️", maxSlotsByLevel: [1, 2, 3], desc: "تصفیه نفت و تولید سوخت" },
+    clockmaker:           { roleTitle: "ساعت‌ساز",            specialty: "صنعت و کارگاه", icon: "🕰️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت و تعمیر ساعت‌های دقیق" },
+
+    // فرهنگی، خدماتی و تفریحی
+    bathhouse:            { roleTitle: "حمامی",               specialty: "خدمات فرهنگی",  icon: "🛁", maxSlotsByLevel: [1, 2, 3], desc: "اداره حمام عمومی و بهداشت محله" },
+    zurkhaneh:            { roleTitle: "مرشد زورخانه",        specialty: "خدمات فرهنگی",  icon: "💪", maxSlotsByLevel: [1, 2, 3], desc: "اداره ورزش پهلوانی و نشاط عمومی" },
+    maktab:               { roleTitle: "مکتب‌دار",            specialty: "خدمات فرهنگی",  icon: "📖", maxSlotsByLevel: [1, 2, 3], desc: "آموزش خواندن و نوشتن به کودکان" },
+    chaykhaneh:           { roleTitle: "قهوه‌چی",             specialty: "خدمات فرهنگی",  icon: "☕", maxSlotsByLevel: [1, 2, 3], desc: "پذیرایی و همبستگی اهالی" },
+    kababi:               { roleTitle: "آشپز کبابی",          specialty: "خدمات فرهنگی",  icon: "🍢", maxSlotsByLevel: [1, 2, 3], desc: "پخت کباب و پذیرایی از اهالی" },
+    darolshafa:           { roleTitle: "حکیم و طبیب",         specialty: "خدمات فرهنگی",  icon: "🏥", maxSlotsByLevel: [1, 2, 3], desc: "درمان بیماران و حفظ سلامت آبادی" },
+    pharmacy:             { roleTitle: "عطار و داروساز",      specialty: "خدمات فرهنگی",  icon: "🌿", maxSlotsByLevel: [1, 2, 3], desc: "تهیه و عرضه داروهای گیاهی" },
+    library:              { roleTitle: "کتابدار و کاتب",      specialty: "خدمات فرهنگی",  icon: "📚", maxSlotsByLevel: [1, 2, 3], desc: "نگهداری نسخ خطی و آموزش" },
+    observatory:          { roleTitle: "منجم",                specialty: "خدمات فرهنگی",  icon: "🔭", maxSlotsByLevel: [1, 2, 3], desc: "رصد ستارگان و تقویم‌نگاری" },
+    cemetery:             { roleTitle: "نگهبان آرامستان",     specialty: "خدمات فرهنگی",  icon: "🪦", maxSlotsByLevel: [1, 1, 1], desc: "نگهداری و آراستگی آرامستان آبادی" },
+    ghassalkhaneh:        { roleTitle: "غسال",                specialty: "خدمات فرهنگی",  icon: "🚿", maxSlotsByLevel: [1, 2, 3], desc: "انجام آیین شست‌وشوی اموات" },
+    naqqalkhaneh:         { roleTitle: "نقال و شاهنامه‌خوان", specialty: "خدمات فرهنگی",  icon: "🎭", maxSlotsByLevel: [1, 2, 3], desc: "اجرای داستان‌های حماسی و فرهنگی" },
+    wrestling_arena:      { roleTitle: "پهلوان و داور",       specialty: "خدمات فرهنگی",  icon: "🤼", maxSlotsByLevel: [1, 2, 3], desc: "برگزاری مسابقات کشتی پهلوانی" },
+    horse_racing:         { roleTitle: "سوارکار و مربی",      specialty: "خدمات فرهنگی",  icon: "🏇", maxSlotsByLevel: [1, 2, 3], desc: "برگزاری مسابقات اسب‌دوانی" },
+    persian_garden:       { roleTitle: "باغبان باغ ایرانی",   specialty: "کشاورزی",       icon: "🌳", maxSlotsByLevel: [1, 2, 3], desc: "رسیدگی به باغ ایرانی و حوضچه‌ها" },
+    pleasure_garden:      { roleTitle: "باغبان باغ تفرج",     specialty: "کشاورزی",       icon: "🌺", maxSlotsByLevel: [1, 2, 3], desc: "رسیدگی به فضای سبز گردشگاه" },
+    royal_menagerie:      { roleTitle: "نگهبان وحش سلطنتی",   specialty: "دامپروری",      icon: "🦁", maxSlotsByLevel: [1, 2, 3], desc: "مراقبت از حیوانات وحشی سلطنتی" }
   };
+
+  // ۵ رده متقاضی دقیق مطابق جدول بخش ۷
+  const APPLICANT_TIERS = [
+    { id: "young",  icon: "🟢", name: "جوان",     ageMin: 18, ageMax: 25, strMin: 60, strMax: 80, sklMin: 40, sklMax: 60, wageMin: 3,  wageMax: 5,  hireMin: 100, hireMax: 150, specChance: 0.30 },
+    { id: "normal", icon: "🔵", name: "معمولی",   ageMin: 25, ageMax: 40, strMin: 60, strMax: 80, sklMin: 60, sklMax: 80, wageMin: 4,  wageMax: 7,  hireMin: 150, hireMax: 250, specChance: 0.60 },
+    { id: "skill",  icon: "🟡", name: "ماهر",     ageMin: 30, ageMax: 45, strMin: 70, strMax: 90, sklMin: 75, sklMax: 90, wageMin: 6,  wageMax: 10, hireMin: 250, hireMax: 400, specChance: 0.80 },
+    { id: "master", icon: "🟠", name: "استادکار", ageMin: 40, ageMax: 60, strMin: 70, strMax: 90, sklMin: 85, sklMax: 95, wageMin: 10, wageMax: 15, hireMin: 400, hireMax: 600, specChance: 1.00 },
+    { id: "elder",  icon: "🔴", name: "پیر دانا", ageMin: 55, ageMax: 75, strMin: 40, strMax: 60, sklMin: 80, sklMax: 95, wageMin: 7,  wageMax: 12, hireMin: 350, hireMax: 500, specChance: 0.90 }
+  ];
 
   const FIRST_NAMES = [
     "حسین", "حسن", "اکبر", "اصغر", "رضا", "قاسم", "باقر", "جعفر", "یونس", "مهدی",
@@ -354,15 +442,18 @@ window.ABADINO_WORKFORCE = (() => {
     "بهمن", "فرهاد", "کاظم", "صادق", "داوود", "موسی", "نصرالله", "عبدالله", "مرتضی", "مصطفی"
   ];
 
-  const TITLES_YOUNG = ["جوانمرد", "پهلوان", "استادکار", "کوشا", "چابک"];
+  const TITLES_YOUNG = ["جوانمرد", "پهلوان", "کوشا", "چابک"];
   const TITLES_MID = ["استاد", "مشهدی", "کربلایی", "اوستا", "حاج"];
   const TITLES_ELDER = ["بابا", "عمو", "کربلایی", "پیرمردِ", "حاج"];
 
   const SPECIALTIES = [
-    "کشاورزی", "خرمن‌کوبی", "آبیاری", "انبارداری", "معماری و اقلیم", "مدیریت و دیوان", "خدمات فرهنگی", "کارگر عمومی"
+    "کشاورزی", "خرمن‌کوبی", "آبیاری", "انبارداری", "معماری و اقلیم", "مدیریت و دیوان",
+    "خدمات فرهنگی", "نگهبانی", "تجارت", "صنعت و کارگاه", "دامپروری", "آسیابانی", "کارگر عمومی"
   ];
 
   let _stateCache = null;
+
+  const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 
   function loadState() {
     if (_stateCache) return _stateCache;
@@ -399,9 +490,8 @@ window.ABADINO_WORKFORCE = (() => {
     if (!b || !WORKPLACE_DEFS[b.type]) return 0;
     const rawLvl = Math.max(1, Number(b.level) || 1);
     if (b.type === "darol_hokomeh") {
-      if (rawLvl >= 11) return 4;
-      if (rawLvl >= 7) return 3;
-      if (rawLvl >= 3) return 2;
+      if (rawLvl >= 10) return 3;
+      if (rawLvl >= 5) return 2;
       return 1;
     }
     const def = WORKPLACE_DEFS[b.type];
@@ -431,6 +521,10 @@ window.ABADINO_WORKFORCE = (() => {
     return loadState().hired.slice();
   }
 
+  function getTotalWagePer10Min() {
+    return getAllHired().reduce((acc, w) => acc + Math.max(0, Number(w.wagePer10Min ?? w.dailyWage) || 0), 0);
+  }
+
   function getBuildingEfficiencyBonus(buildingId) {
     const workers = getHiredForBuilding(buildingId);
     if (!workers.length) return 1.0;
@@ -458,43 +552,21 @@ window.ABADINO_WORKFORCE = (() => {
     const def = WORKPLACE_DEFS[targetBld.type] || { roleTitle: "کارگر", specialty: "کارگر عمومی" };
     const id = "app_" + Date.now() + "_" + (st.nextId++);
 
-    const archetypeRoll = (idxHint % 4);
-    let age, strength, workAbility, specialty, skillTier;
+    const tier = APPLICANT_TIERS[idxHint % APPLICANT_TIERS.length];
+    const age = randInt(tier.ageMin, tier.ageMax);
+    const strength = randInt(tier.strMin, tier.strMax);
+    const workAbility = randInt(tier.sklMin, tier.sklMax);
 
-    if (archetypeRoll === 0) {
-      age = 19 + Math.floor(Math.random() * 13);
-      strength = 72 + Math.floor(Math.random() * 26);
-      workAbility = 58 + Math.floor(Math.random() * 34);
-      specialty = Math.random() < 0.6 ? def.specialty : "کارگر عمومی";
-      skillTier = workAbility >= 80 ? "ماهر" : "پرانرژی";
-    } else if (archetypeRoll === 1) {
-      age = 32 + Math.floor(Math.random() * 22);
-      strength = 56 + Math.floor(Math.random() * 30);
-      workAbility = 80 + Math.floor(Math.random() * 19);
-      specialty = def.specialty;
-      skillTier = "استادکار";
-    } else if (archetypeRoll === 2) {
-      age = 55 + Math.floor(Math.random() * 14);
-      strength = 32 + Math.floor(Math.random() * 28);
-      workAbility = 46 + Math.floor(Math.random() * 40);
-      specialty = Math.random() < 0.45 ? def.specialty : "کارگر عمومی";
-      skillTier = workAbility >= 75 ? "پرتجربه" : "کم‌هزینه";
-    } else {
-      age = 24 + Math.floor(Math.random() * 26);
-      strength = 48 + Math.floor(Math.random() * 42);
-      workAbility = 52 + Math.floor(Math.random() * 40);
-      specialty = Math.random() < 0.55 ? def.specialty : SPECIALTIES[Math.floor(Math.random() * SPECIALTIES.length)];
-      skillTier = workAbility >= 78 ? "ماهر" : "متعادل";
-    }
+    const isMatch = Math.random() < tier.specChance;
+    const specialty = isMatch ? def.specialty : SPECIALTIES[Math.floor(Math.random() * SPECIALTIES.length)];
+
+    const ratio = ((strength - tier.strMin) + (workAbility - tier.sklMin)) / Math.max(1, (tier.strMax - tier.strMin) + (tier.sklMax - tier.sklMin));
+    const wagePer10Min = Math.round(tier.wageMin + ratio * (tier.wageMax - tier.wageMin));
+    const hireCost = Math.round((tier.hireMin + ratio * (tier.hireMax - tier.hireMin)) / 5) * 5;
 
     const fName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-    const titlePool = age >= 55 ? TITLES_ELDER : (age >= 34 ? TITLES_MID : TITLES_YOUNG);
+    const titlePool = age >= 55 ? TITLES_ELDER : (age >= 32 ? TITLES_MID : TITLES_YOUNG);
     const title = titlePool[Math.floor(Math.random() * titlePool.length)];
-    const isMatch = specialty === def.specialty;
-
-    const powerScore = strength * 0.42 + workAbility * 0.58 + (isMatch ? 18 : 0);
-    const hireCost = Math.max(20, Math.round((powerScore * 1.15) / 5) * 5);
-    const dailyWage = Math.max(4, Math.round(powerScore * 0.16));
 
     return {
       id,
@@ -503,10 +575,13 @@ window.ABADINO_WORKFORCE = (() => {
       strength,
       workAbility,
       specialty,
-      skillTier,
-      isSpecialtyMatch: isMatch,
+      tierId: tier.id,
+      tierIcon: tier.icon,
+      skillTier: `${tier.icon} ${tier.name}`,
+      isSpecialtyMatch: specialty === def.specialty,
       hireCost,
-      dailyWage,
+      wagePer10Min,
+      dailyWage: wagePer10Min,
       targetBuildingId: targetBld.id,
       targetBuildingName: targetBld.name,
       targetRoleTitle: def.roleTitle,
@@ -553,9 +628,9 @@ window.ABADINO_WORKFORCE = (() => {
     st.requests = st.requests.filter(r => r.buildingId !== buildingId);
     st.applicants = st.applicants.filter(a => a.targetBuildingId !== buildingId);
 
-    const count = 3 + Math.floor(Math.random() * 3);
+    // تولید ۵ متقاضی از ۵ رده مختلف (جوان، معمولی، ماهر، استادکار، پیر دانا)
     const newApps = [];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < 5; i++) {
       newApps.push(generateApplicant(b, i));
     }
 
@@ -565,12 +640,20 @@ window.ABADINO_WORKFORCE = (() => {
       buildingName: b.name,
       roleTitle: WORKPLACE_DEFS[b.type].roleTitle,
       createdAt: Date.now(),
-      applicantsCount: count
+      applicantsCount: newApps.length
     });
     st.applicants.push(...newApps);
     saveState();
 
-    return { ok: true, count, applicants: newApps };
+    return { ok: true, count: newApps.length, applicants: newApps };
+  }
+
+  function cancelRecruitmentRequest(buildingId) {
+    const st = loadState();
+    st.requests = st.requests.filter(r => r.buildingId !== buildingId);
+    st.applicants = st.applicants.filter(a => a.targetBuildingId !== buildingId);
+    saveState();
+    return true;
   }
 
   function getApplicants(buildingId = null) {
@@ -594,13 +677,15 @@ window.ABADINO_WORKFORCE = (() => {
 
     const eco = window.ABADINO_ECONOMY?.getState?.();
     const coins = Number(eco?.coins || 0);
-    if (eco && coins >= app.hireCost) {
+    if (eco) {
+      if (coins < app.hireCost) {
+        return { ok: false, reason: `سکه کافی ندارید! هزینه استخدام ${app.hireCost} سکه است.` };
+      }
       eco.coins = Math.max(0, coins - app.hireCost);
       window.ABADINO_ECONOMY?.save?.();
-    } else if (eco && coins > 0 && coins < app.hireCost) {
-      return { ok: false, reason: `سکه کافی ندارید! دستمزد استخدام ${app.hireCost} سکه است.` };
     }
 
+    const wage = Number(app.wagePer10Min ?? app.dailyWage) || 4;
     const worker = {
       id: "wrk_" + Date.now() + "_" + (st.nextId++),
       name: app.name,
@@ -608,9 +693,13 @@ window.ABADINO_WORKFORCE = (() => {
       strength: app.strength,
       workAbility: app.workAbility,
       specialty: app.specialty,
+      tierId: app.tierId || "normal",
+      tierIcon: app.tierIcon || "🔵",
       skillTier: app.skillTier,
       isSpecialtyMatch: app.isSpecialtyMatch,
-      dailyWage: app.dailyWage,
+      wagePer10Min: wage,
+      dailyWage: wage,
+      unpaidStrikes: 0,
       buildingId: b.id,
       buildingName: b.name,
       buildingType: b.type,
@@ -629,6 +718,40 @@ window.ABADINO_WORKFORCE = (() => {
 
     saveState();
     return { ok: true, worker };
+  }
+
+  function processTenMinutePayroll(ecoState) {
+    cleanupOrphanedRecords();
+    const st = loadState();
+    if (!st.hired.length) return { paid: true, totalWage: 0, quitCount: 0, maxStrikes: 0 };
+
+    const totalWage = st.hired.reduce((acc, w) => acc + Math.max(0, Number(w.wagePer10Min ?? w.dailyWage) || 0), 0);
+    if (ecoState && Number(ecoState.coins || 0) >= totalWage) {
+      ecoState.coins -= totalWage;
+      st.hired.forEach(w => {
+        w.unpaidStrikes = 0;
+        w.status = "مشغول به کار";
+      });
+      saveState();
+      return { paid: true, totalWage, quitCount: 0, maxStrikes: 0 };
+    }
+
+    let maxStrikes = 0;
+    const remaining = [];
+    let quitCount = 0;
+    for (const w of st.hired) {
+      w.unpaidStrikes = (Number(w.unpaidStrikes) || 0) + 1;
+      if (w.unpaidStrikes > 3) {
+        quitCount++;
+      } else {
+        w.status = `⚠️ هشدار پرداخت (${w.unpaidStrikes}/۳)`;
+        if (w.unpaidStrikes > maxStrikes) maxStrikes = w.unpaidStrikes;
+        remaining.push(w);
+      }
+    }
+    st.hired = remaining;
+    saveState();
+    return { paid: false, totalWage, quitCount, maxStrikes };
   }
 
   function dismissWorker(workerId) {
@@ -659,9 +782,10 @@ window.ABADINO_WORKFORCE = (() => {
 
   return {
     WORKPLACE_DEFS,
-    getWorkplacesSummary, issueRecruitmentRequest, getRequests, getApplicants,
-    hireApplicant, dismissWorker, getHiredForBuilding, getAllHired,
-    getBuildingEfficiencyBonus, getBuildingSpeedMultiplier, getMaxSlotsForBuilding,
+    APPLICANT_TIERS,
+    getWorkplacesSummary, issueRecruitmentRequest, cancelRecruitmentRequest, getRequests, getApplicants,
+    hireApplicant, dismissWorker, getHiredForBuilding, getAllHired, getTotalWagePer10Min,
+    processTenMinutePayroll, getBuildingEfficiencyBonus, getBuildingSpeedMultiplier, getMaxSlotsForBuilding,
     resetAll, reloadFromStorage
   };
 })();
