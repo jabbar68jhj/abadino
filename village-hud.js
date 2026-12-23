@@ -671,6 +671,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
     toast(`${season.icon || "🗓️"} فصل ${season.name} آغاز شد! (تأثیر بر کشاورزی: ${season.bonusLabel || "۱.۰"})`, isWinter);
   }
 
+  function onPopulationLeave(remainingPop, sat) {
+    toast(`⚠️ به دلیل رضایت پایین (${toFa(sat)}٪)، یک نفر آبادی را ترک کرد! (جمعیت فعلی: ${toFa(remainingPop)})`, true);
+  }
+
+  function onWorkersUnpaid(totalWage) {
+    toast(`⚠️ سکه برای پرداخت دستمزد روزانه کارگران (${fmtNum(totalWage)} سکه) کافی نیست؛ کار کارگران موقتاً متوقف شد.`, true);
+  }
+
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style"); styleEl.id = "abadino-hud-styles";
@@ -830,7 +838,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const hiredTotal = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
     const spdPct = Math.round((getBuildSpeedMultiplier() - 1) * 100);
     let title = "", body = "";
-    if (kind === "pop") { title = "👥 وضعیت جمعیت آبادی"; body = `<div class="ab-pop-row"><span>جمعیت فعلی</span><strong>${toFa(st.population)} نفر</strong></div><div class="ab-pop-row"><span>ظرفیت کل سکونت</span><strong>${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>نیروهای استخدام‌شده</span><strong>${toFa(hiredTotal)} نفر</strong></div>`; }
+    if (kind === "pop") {
+      const hiredList = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired() : [];
+      const totalWage = hiredList.reduce((acc, w) => acc + Math.max(0, Number(w.dailyWage) || 0), 0);
+      const wageStatus = st.workersPausedUnpaid ? `<span style="color:#fca5a5;">متوقف (کمبود سکه)</span>` : `<span style="color:#4ade80;">فعال</span>`;
+      title = "👥 جمعیت و کارگران (تفکیک‌شده)";
+      body = `<div class="ab-pop-row"><span>جمعیت ساکن (مالیات‌دهنده)</span><strong>${toFa(st.population)} / ${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>کارگران استخدام‌شده (مستقل)</span><strong>${toFa(hiredTotal)} نفر (${wageStatus})</strong></div><div class="ab-pop-row"><span>مجموع دستمزد روزانه کارگران</span><strong>🪙 ${fmtNum(totalWage)} سکه</strong></div><div class="ab-pop-note">جمعیت فقط از خانه‌ها می‌آید و مالیات می‌دهد (رضایت زیر ۴۰٪ باعث خروج می‌شود). کارگران از پنجره استخدام جذب می‌شوند و به ظرفیت خانه وابسته نیستند.</div>`;
+    }
     else if (kind === "worker") { title = "🔨 وضعیت بناهای ساخت‌وساز"; body = `<div class="ab-pop-row"><span>بناهای آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل بناهای ساخت‌وساز</span><strong>${toFa(st.buildersTotal)} / ۶ نفر</strong></div><div class="ab-pop-note">منبع بناها: میدان مرکزی (+۱)، سرای بناها سطح ۱ تا ۳ (+۱ در هر سطح)، دارالحکومه سطح ۱۰ (+۱) و سطح ۱۵ (+۱).</div>`; }
     else { title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`; body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`; }
     popoverEl.innerHTML = `<div class="ab-pop-head"><span class="ab-pop-title">${title}</span><button class="ab-pop-close" id="ab-pop-x">✕</button></div><div>${body}</div>`;
@@ -2820,7 +2834,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
