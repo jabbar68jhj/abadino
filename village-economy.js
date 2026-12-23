@@ -192,19 +192,20 @@ window.ABADINO_ECONOMY = (() => {
   function createDefaultState() {
     return {
       coins: 1500,
-      coinsCap: 3000,
+      coinsCap: 5000,
       turquoise: 25,
-      water: 200,
-      waterCap: 500,
-      fuel: 100,
-      fuelCap: 300,
-      storage: { wood: 150, brick: 150, food: 80 },
+      water: 50,
+      waterCap: 100,
+      fuel: 0,
+      fuelCap: 200,
+      storage: { wood: 200, brick: 200, food: 50 },
       storageCap: 500,
-      buildersTotal: 2,
+      buildersTotal: 1,
       buildersBusy: 0,
+      guards: 0,
       population: 0,
       populationCap: 0,
-      satisfaction: 78,
+      satisfaction: 75,
       level: 1,
       xp: 0,
       xpNext: 200,
@@ -250,10 +251,10 @@ window.ABADINO_ECONOMY = (() => {
   function recalcCaps() {
     const darolLvl = getDarolLevel();
     let popCap = 0;
-    let storeCap = 500 + darolLvl * 150;
-    let waterCap = 500 + darolLvl * 120;
-    let fuelCap = 300 + darolLvl * 80;
-    let coinsCap = 3000 + darolLvl * 1500;
+    let storeCap = 500 + Math.max(0, darolLvl - 1) * 150;
+    let waterCap = 100 + Math.max(0, darolLvl - 1) * 100;
+    let fuelCap = 200 + Math.max(0, darolLvl - 1) * 80;
+    let coinsCap = 5000 + Math.max(0, darolLvl - 1) * 1500;
     let satBonus = 0;
 
     state.buildings.forEach(b => {
@@ -272,7 +273,7 @@ window.ABADINO_ECONOMY = (() => {
     state.waterCap = waterCap;
     state.fuelCap = fuelCap;
     state.coinsCap = coinsCap;
-    state.buildersTotal = 2 + Math.floor(darolLvl / 3);
+    state.buildersTotal = Math.min(6, 1 + Math.floor(darolLvl / 3));
     state.seasonIndex = Math.floor(((state.month || 1) - 1) / 3);
 
     const taxPenalty = Math.max(0, (state.taxRate - 10) * 1.6);
@@ -466,7 +467,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function setTaxRate(rate) {
-    state.taxRate = Math.max(0, Math.min(25, Math.round(rate)));
+    state.taxRate = Math.max(0, Math.min(30, Math.round(rate)));
     recalcCaps();
     save();
     emit();
