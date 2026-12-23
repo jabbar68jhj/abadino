@@ -285,21 +285,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   const DAROL_LEVEL_SPECS = [
-    { lvl: 1,  buildSec: 15,   coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 1, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار کاه‌گلی، سردر قوسی، ۴ دروازه با نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا، کاروان‌سرا و ۱ بنای پایه" },
-    { lvl: 2,  buildSec: 30,   coinsCap: 15000,    storageCap: 1200,   hp: 3200,  builders: 1, reqCoins: 2500,    reqWood: 80,    reqBrick: 100,   visual: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه", feature: "افزایش سقف خزانه و انبار برای شروع ساخت خانه‌ها" },
-    { lvl: 3,  buildSec: 60,   coinsCap: 35000,    storageCap: 2500,   hp: 4800,  builders: 1, reqCoins: 8000,    reqWood: 200,   reqBrick: 260,   visual: "تقویت دیوارهای حصار ارگ", feature: "تقویت استحکام دفاعی و باز شدن ظرفیت نیروی دوم دیوان" },
-    { lvl: 4,  buildSec: 120,  coinsCap: 75000,    storageCap: 5000,   hp: 6800,  builders: 2, reqCoins: 20000,   reqWood: 450,   reqBrick: 600,   visual: "کاشی‌کاری فیروزه‌ای بر سردر قوسی دروازه‌ها و ساخت طبقه دوم عمارت", feature: "افزایش بناهای پایه به ۲ نفر" },
-    { lvl: 5,  buildSec: 240,  coinsCap: 150000,   storageCap: 10000,  hp: 9500,  builders: 2, reqCoins: 45000,   reqWood: 900,   reqBrick: 1200,  visual: "تکمیل تالار طبقه دوم با پنجره‌های ارسی", feature: "افزایش درآمد مالیاتی و اعتبار آبادی در تجارت" },
-    { lvl: 6,  buildSec: 420,  coinsCap: 300000,   storageCap: 20000,  hp: 13000, builders: 2, reqCoins: 90000,   reqWood: 1800,  reqBrick: 2400,  visual: "افزایش ارتفاع حصار و شکوه بنا", feature: "افزایش رضایت عمومی و ظرفیت ذخیره‌سازی انبار" },
-    { lvl: 7,  buildSec: 600,  coinsCap: 550000,   storageCap: 35000,  hp: 17500, builders: 2, reqCoins: 180000,  reqWood: 3200,  reqBrick: 4500,  visual: "افروختن مشعل‌های نگهبانی روی ۴ برج گوشه و افزایش ارتفاع برج‌ها", feature: "افزایش شکوه و امنیت مرکز حکومت" },
-    { lvl: 8,  buildSec: 900,  coinsCap: 950000,   storageCap: 55000,  hp: 23000, builders: 2, reqCoins: 350000,  reqWood: 5500,  reqBrick: 7500,  visual: "برافراشتن گنبد فیروزه‌ای بر فراز عمارت", feature: "افزایش چشمگیر شکوه و جذب کاروان‌های راه دور" },
-    { lvl: 9,  buildSec: 1200, coinsCap: 1600000,  storageCap: 85000,  hp: 29000, builders: 2, reqCoins: 650000,  reqWood: 9000,  reqBrick: 12000, visual: "گسترش تالار شاه‌نشین بالا", feature: "گسترش ظرفیت تجارت کلان و بازارچه محلی" },
-    { lvl: 10, buildSec: 1800, coinsCap: 2600000,  storageCap: 130000, hp: 36000, builders: 3, reqCoins: 1100000, reqWood: 15000, reqBrick: 20000, visual: "تاج طلایی برج‌ها، قاب طلایی سردر و افزایش ارتفاع حصار", feature: "افزایش بناهای پایه به ۳ نفر" },
-    { lvl: 11, buildSec: 2400, coinsCap: 4000000,  storageCap: 185000, hp: 43000, builders: 3, reqCoins: 1800000, reqWood: 22000, reqBrick: 30000, visual: "تزئینات حوض هشت‌ضلعی وسط حیاط چهارباغ", feature: "افزایش پایدار رضایت اهالی و رونق محله‌ها" },
-    { lvl: 12, buildSec: 3600, coinsCap: 6000000,  storageCap: 250000, hp: 50000, builders: 3, reqCoins: 2800000, reqWood: 32000, reqBrick: 44000, visual: "زرین شدن ۶ ستون ایوان و سنگ‌فرش روشن حیاط", feature: "کاهش هزینه‌های تجارت و افزایش ظرفیت خزانه" },
-    { lvl: 13, buildSec: 5400, coinsCap: 8500000,  storageCap: 330000, hp: 56000, builders: 3, reqCoins: 4200000, reqWood: 46000, reqBrick: 62000, visual: "تبدیل گنبد به گنبد زرین", feature: "بالاترین سطح شکوه حکومتی" },
-    { lvl: 14, buildSec: 7200, coinsCap: 11500000, storageCap: 410000, hp: 61000, builders: 3, reqCoins: 6500000, reqWood: 65000, reqBrick: 88000, visual: "تزئینات زرین حصار و عمارت", feature: "بالاترین سطح امنیت و اعتبار در میان آبادی‌ها" },
-    { lvl: 15, buildSec: 9600, coinsCap: 15000000, storageCap: 500000, hp: 65000, builders: 3, reqCoins: 9500000, reqWood: 90000, reqBrick: 120000, visual: "شکوه نهایی ارگ دارالحکومه با سنگ‌فرش روشن", feature: "تکمیل نهایی ارگ با حداکثر ظرفیت‌های بازی" }
+    { lvl: 1,  buildSec: 0,      coinsCap: 5000,     storageCap: 500,    hp: 2000,  builders: 0, reqCoins: 0,       reqWood: 0,     reqBrick: 0,     visual: "بنای اولیه ارگ با حصار کاه‌گلی، سردر قوسی، ۴ دروازه با نگهبان و ۴ برج پرچم‌دار", feature: "باز شدن دیوان کدخدا و کاروان‌سرا" },
+    { lvl: 2,  buildSec: 120,    coinsCap: 15000,    storageCap: 1200,   hp: 3200,  builders: 0, reqCoins: 2500,    reqWood: 80,    reqBrick: 100,   visual: "آبادانی چهارباغ حیاط و کاشت سروهای کهن در چهار باغچه", feature: "افزایش سقف خزانه و انبار برای شروع ساخت خانه‌ها" },
+    { lvl: 3,  buildSec: 300,    coinsCap: 35000,    storageCap: 2500,   hp: 4800,  builders: 0, reqCoins: 8000,    reqWood: 200,   reqBrick: 260,   visual: "تقویت دیوارهای حصار ارگ", feature: "تقویت استحکام دفاعی و باز شدن ظرفیت نیروی دوم دیوان" },
+    { lvl: 4,  buildSec: 900,    coinsCap: 75000,    storageCap: 5000,   hp: 6800,  builders: 0, reqCoins: 20000,   reqWood: 450,   reqBrick: 600,   visual: "کاشی‌کاری فیروزه‌ای بر سردر قوسی دروازه‌ها و ساخت طبقه دوم عمارت", feature: "افزایش ظرفیت خزانه، انبار و شکوه ارگ" },
+    { lvl: 5,  buildSec: 1800,   coinsCap: 150000,   storageCap: 10000,  hp: 9500,  builders: 0, reqCoins: 45000,   reqWood: 900,   reqBrick: 1200,  visual: "تکمیل تالار طبقه دوم با پنجره‌های ارسی", feature: "افزایش درآمد مالیاتی و اعتبار آبادی در تجارت" },
+    { lvl: 6,  buildSec: 3600,   coinsCap: 300000,   storageCap: 20000,  hp: 13000, builders: 0, reqCoins: 90000,   reqWood: 1800,  reqBrick: 2400,  visual: "افزایش ارتفاع حصار و شکوه بنا", feature: "افزایش رضایت عمومی و ظرفیت ذخیره‌سازی انبار" },
+    { lvl: 7,  buildSec: 7200,   coinsCap: 550000,   storageCap: 35000,  hp: 17500, builders: 0, reqCoins: 180000,  reqWood: 3200,  reqBrick: 4500,  visual: "افروختن مشعل‌های نگهبانی روی ۴ برج گوشه و افزایش ارتفاع برج‌ها", feature: "افزایش شکوه و امنیت مرکز حکومت" },
+    { lvl: 8,  buildSec: 14400,  coinsCap: 950000,   storageCap: 55000,  hp: 23000, builders: 0, reqCoins: 350000,  reqWood: 5500,  reqBrick: 7500,  visual: "برافراشتن گنبد فیروزه‌ای بر فراز عمارت", feature: "افزایش چشمگیر شکوه و جذب کاروان‌های راه دور" },
+    { lvl: 9,  buildSec: 28800,  coinsCap: 1600000,  storageCap: 85000,  hp: 29000, builders: 0, reqCoins: 650000,  reqWood: 9000,  reqBrick: 12000, visual: "گسترش تالار شاه‌نشین بالا", feature: "گسترش ظرفیت تجارت کلان و بازارچه محلی" },
+    { lvl: 10, buildSec: 43200,  coinsCap: 2600000,  storageCap: 130000, hp: 36000, builders: 1, reqCoins: 1100000, reqWood: 15000, reqBrick: 20000, visual: "تاج طلایی برج‌ها، قاب طلایی سردر و افزایش ارتفاع حصار", feature: "+۱ بنای جدید برای ساخت‌وساز هم‌زمان" },
+    { lvl: 11, buildSec: 64800,  coinsCap: 4000000,  storageCap: 185000, hp: 43000, builders: 1, reqCoins: 1800000, reqWood: 22000, reqBrick: 30000, visual: "تزئینات حوض هشت‌ضلعی وسط حیاط چهارباغ", feature: "افزایش پایدار رضایت اهالی و رونق محله‌ها" },
+    { lvl: 12, buildSec: 86400,  coinsCap: 6000000,  storageCap: 250000, hp: 50000, builders: 1, reqCoins: 2800000, reqWood: 32000, reqBrick: 44000, visual: "زرین شدن ۶ ستون ایوان و سنگ‌فرش روشن حیاط", feature: "کاهش هزینه‌های تجارت و افزایش ظرفیت خزانه" },
+    { lvl: 13, buildSec: 129600, coinsCap: 8500000,  storageCap: 330000, hp: 56000, builders: 1, reqCoins: 4200000, reqWood: 46000, reqBrick: 62000, visual: "تبدیل گنبد به گنبد زرین", feature: "بالاترین سطح شکوه حکومتی" },
+    { lvl: 14, buildSec: 172800, coinsCap: 11500000, storageCap: 410000, hp: 61000, builders: 1, reqCoins: 6500000, reqWood: 65000, reqBrick: 88000, visual: "تزئینات زرین حصار و عمارت", feature: "بالاترین سطح امنیت و اعتبار در میان آبادی‌ها" },
+    { lvl: 15, buildSec: 259200, coinsCap: 15000000, storageCap: 500000, hp: 65000, builders: 2, reqCoins: 9500000, reqWood: 90000, reqBrick: 120000, visual: "شکوه نهایی ارگ دارالحکومه با سنگ‌فرش روشن", feature: "+۱ بنای نهایی (سقف ۶ بنا) و تکمیل ارگ" }
   ];
 
   const PLAZA_LEVEL_SPECS = [
@@ -309,37 +309,37 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const SMALL_PLAZA_SPECS = [
-    { lvl: 1, buildSec: 15, hp: 700,  reqCoins: 250,  reqWood: 30,  reqBrick: 50,  visual: "میدان کوچک دایره‌ای با حوضچه وسط، باغچه و نیمکت", feature: "زیباسازی محله‌ها و افزایش رضایت خانه‌های اطراف" },
+    { lvl: 1, buildSec: 35, hp: 700,  reqCoins: 250,  reqWood: 30,  reqBrick: 50,  visual: "میدان کوچک دایره‌ای با حوضچه وسط، باغچه و نیمکت", feature: "زیباسازی محله‌ها و افزایش رضایت خانه‌های اطراف" },
     { lvl: 2, buildSec: 35, hp: 1200, reqCoins: 800,  reqWood: 80,  reqBrick: 120, visual: "حوضچه فیروزه‌ای با فواره مرکزی و سروهای بلندتر", feature: "رونق بیشتر محله" },
     { lvl: 3, buildSec: 65, hp: 1800, reqCoins: 1900, reqWood: 160, reqBrick: 240, visual: "سنگ‌فرش روشن، تاج زرین فواره و چراغ‌های شبانه", feature: "حداکثر رضایت محیطی در محله" }
   ];
 
   const MOSQUE_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 35,  hp: 2400, reqCoins: 1200, reqWood: 180, reqBrick: 280, visual: "مسجد جامع کاه‌گلی با سردر قوسی، صحن، حوض وضو، شبستان و دو مناره بلند", feature: "افزایش چشمگیر رضایت مردم و پخش اذان در آبادی" },
-    { lvl: 2, buildSec: 80,  hp: 3800, reqCoins: 3500, reqWood: 380, reqBrick: 550, visual: "کاشی‌کاری فیروزه‌ای گنبد، سردر ورودی و افزودن باغچه‌های صحن", feature: "افزایش شکوه معنوی و اعتبار آبادی" },
-    { lvl: 3, buildSec: 160, hp: 5600, reqCoins: 7500, reqWood: 720, reqBrick: 980, visual: "تاج زرین گنبد، فانوس‌های شبانه دور حوض و فواره صحن", feature: "بالاترین سطح آرامش و رضایت عمومی" }
+    { lvl: 1, buildSec: 480, hp: 2400, reqCoins: 1200, reqWood: 180, reqBrick: 280, visual: "مسجد جامع کاه‌گلی با سردر قوسی، صحن، حوض وضو، شبستان و دو مناره بلند", feature: "افزایش چشمگیر رضایت مردم و پخش اذان در آبادی" },
+    { lvl: 2, buildSec: 1800, hp: 3800, reqCoins: 3500, reqWood: 380, reqBrick: 550, visual: "کاشی‌کاری فیروزه‌ای گنبد، سردر ورودی و افزودن باغچه‌های صحن", feature: "افزایش شکوه معنوی و اعتبار آبادی" },
+    { lvl: 3, buildSec: 5400, hp: 5600, reqCoins: 7500, reqWood: 720, reqBrick: 980, visual: "تاج زرین گنبد، فانوس‌های شبانه دور حوض و فواره صحن", feature: "بالاترین سطح آرامش و رضایت عمومی" }
   ];
 
   const WELL_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 12, hp: 450,  radiusLabel: "محله کوچک",   reqCoins: 120,  reqWood: 25,  reqBrick: 30,  visual: "چاه آب سنتی سنگی با چرخ‌چاه و سطل چوبی", feature: "تأمین آب برای خانه‌های مجاور در شعاع پوشش" },
+    { lvl: 1, buildSec: 25, hp: 450,  radiusLabel: "محله کوچک",   reqCoins: 120,  reqWood: 25,  reqBrick: 30,  visual: "چاه آب سنتی سنگی با چرخ‌چاه و سطل چوبی", feature: "تأمین آب برای خانه‌های مجاور در شعاع پوشش" },
     { lvl: 2, buildSec: 30, hp: 800,  radiusLabel: "محله متوسط",  reqCoins: 450,  reqWood: 60,  reqBrick: 80,  visual: "افزودن سایه‌بان کاه‌گلی و کوزه‌های سفالی کنار چاه", feature: "دو برابر شدن شعاع پوشش آب‌رسانی در محله" },
     { lvl: 3, buildSec: 60, hp: 1200, radiusLabel: "محله گسترده", reqCoins: 1100, reqWood: 120, reqBrick: 160, visual: "دورچینی فیروزه‌ای، تاج طلایی و فانوس شبانه", feature: "حداکثر شعاع پوشش آب‌رسانی برای کل محله" }
   ];
 
   const AB_ANBAR_SPECS = [
-    { lvl: 1, buildSec: 25,  hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
+    { lvl: 1, buildSec: 120, hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
     { lvl: 2, buildSec: 60,  hp: 2100, waterCapAdd: 350, radiusLabel: "چند محله (فعال در خشکسالی)",  reqCoins: 1400, reqWood: 160, reqBrick: 280, visual: "افزودن ۴ بادگیر بلند با کتیبه فیروزه‌ای و طوقه کاشی‌کاری", feature: "گسترش چشمگیر شعاع آب‌رسانی و ظرفیت ذخیره آب" },
     { lvl: 3, buildSec: 120, hp: 3200, waterCapAdd: 700, radiusLabel: "بخش وسیعی از آبادی",         reqCoins: 3400, reqWood: 320, reqBrick: 560, visual: "گنبد آجری فاخر، تاج زرین بادگیرها و سردر طلایی پاشیر", feature: "حداکثر ظرفیت ذخیره آب و مصونیت محله‌ها در برابر خشکسالی" }
   ];
 
   const WINDCATCHER_SPECS = [
-    { lvl: 1, buildSec: 18, hp: 650,  radiusLabel: "محله کوچک",   reqCoins: 280,  reqWood: 40,  reqBrick: 65,  visual: "بادگیر چهارطرفه کاه‌گلی اصیل با چوب‌بست‌های سنتی، دهانه‌های عمودی و حوضچه سرداب", feature: "تهویه طبیعی و خنک کردن فضای خانه‌های اطراف" },
+    { lvl: 1, buildSec: 90, hp: 650,  radiusLabel: "محله کوچک",   reqCoins: 280,  reqWood: 40,  reqBrick: 65,  visual: "بادگیر چهارطرفه کاه‌گلی اصیل با چوب‌بست‌های سنتی، دهانه‌های عمودی و حوضچه سرداب", feature: "تهویه طبیعی و خنک کردن فضای خانه‌های اطراف" },
     { lvl: 2, buildSec: 45, hp: 1150, radiusLabel: "محله متوسط",  reqCoins: 950,  reqWood: 105, reqBrick: 170, visual: "برج بلند آجری سبک کاشان با تالار پنجره ارسی، کاشی فیروزه‌ای و دهانه‌های متعدد", feature: "گسترش چشمگیر شعاع خنک‌سازی و افزایش رضایت محله" },
     { lvl: 3, buildSec: 95, hp: 1850, radiusLabel: "محله گسترده", reqCoins: 2400, reqWood: 220, reqBrick: 360, visual: "بادگیر باشکوه هشت‌وجهی دوطبقه (الهام‌گرفته از باغ دولت‌آباد یزد) با گنبدک فیروزه‌ای و فانوس‌ها", feature: "بالاترین قدرت تهویه و شکوه معماری ایرانی در آبادی" }
   ];
 
   const THRESHING_FLOOR_SPECS = [
-    { lvl: 1, buildSec: 18, hp: 700,  speedLabel: "سرعت پایه (۱ کارگر)",      reqCoins: 240,  reqWood: 45,  reqBrick: 40,  visual: "کف دایره‌ای کوبیده و صاف با دیوارک خشتی و چوم چرخان خرمن‌کوب", feature: "جداسازی دانه از خوشه برای غلات و پنبه" },
+    { lvl: 1, buildSec: 75, hp: 700,  speedLabel: "سرعت پایه (۱ کارگر)",      reqCoins: 240,  reqWood: 45,  reqBrick: 40,  visual: "کف دایره‌ای کوبیده و صاف با دیوارک خشتی و چوم چرخان خرمن‌کوب", feature: "جداسازی دانه از خوشه برای غلات و پنبه" },
     { lvl: 2, buildSec: 45, hp: 1250, speedLabel: "۳۵٪ سریع‌تر (تا ۲ کارگر)", reqCoins: 820,  reqWood: 115, reqBrick: 110, visual: "افزودن سایه‌بان کاه‌گلی، دورچینی سنگی و انبار غله", feature: "افزایش سرعت خرمن‌کوبی و ظرفیت استخدام کارگر دوم" },
     { lvl: 3, buildSec: 90, hp: 2000, speedLabel: "۸۰٪ سریع‌تر (تا ۳ کارگر)", reqCoins: 2100, reqWood: 240, reqBrick: 260, visual: "چوم دوطرفه، انبارک طاق‌دار آجری با تزئین فیروزه‌ای و تاج طلایی", feature: "حداکثر سرعت جداسازی دانه و ظرفیت ۳ کارگر خرمن‌کوب" }
   ];
@@ -351,13 +351,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const WAREHOUSE_SPECS = [
-    { lvl: 1, buildSec: 22,  hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
+    { lvl: 1, buildSec: 90,  hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
     { lvl: 2, buildSec: 55,  hp: 1900, storageAdd: 1000, reqCoins: 1200, reqWood: 210, reqBrick: 240, visual: "افزایش ارتفاع تالار، نورگیرهای فیروزه‌ای و اتاقک سرانباردار روی بام", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۱٬۰۰۰ واحد" },
     { lvl: 3, buildSec: 110, hp: 2900, storageAdd: 2200, reqCoins: 3000, reqWood: 420, reqBrick: 480, visual: "سردر طلایی، تاج‌های زرین و بیشترین ظرفیت بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۲٬۲۰۰ واحد" }
   ];
 
   const QANAT_MOTHER_WELL_SPECS = [
-    { lvl: 1, buildSec: 20, hp: 800,  reqCoins: 300,  reqWood: 50,  reqBrick: 60,  visual: "مادرچاه سنگی-کاه‌گلی در کوهپایه با چرخ‌چاه بزرگ مقنی‌ها و دلو", feature: "آغاز حفر رشته قنات از سفره‌های زیرزمینی کوهپایه" },
+    { lvl: 1, buildSec: 120, hp: 800,  reqCoins: 300,  reqWood: 50,  reqBrick: 60,  visual: "مادرچاه سنگی-کاه‌گلی در کوهپایه با چرخ‌چاه بزرگ مقنی‌ها و دلو", feature: "آغاز حفر رشته قنات از سفره‌های زیرزمینی کوهپایه" },
     { lvl: 2, buildSec: 45, hp: 1300, reqCoins: 900,  reqWood: 120, reqBrick: 150, visual: "طوقه آجری تقویت‌شده و سایه‌بان کاه‌گلی روی چرخ‌چاه", feature: "افزایش دبی و پایداری آب قنات" },
     { lvl: 3, buildSec: 90, hp: 2000, reqCoins: 2200, reqWood: 240, reqBrick: 300, visual: "مادرچاه عمیق و مستحکم با فانوس نگهبانی شبانه", feature: "حداکثر آبدهی سفره زیرزمینی" }
   ];
@@ -369,46 +369,46 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const HOUSE_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 20, popCap: 6,  hp: 400,  reqCoins: 150,  reqWood: 25,  reqBrick: 35,  visual: "خانه خشتی یک‌طبقه کاه‌گلی با حیاط، در چوبی و گنبد گلی", feature: "افزایش ظرفیت سکونت آبادی به میزان ۶ نفر" },
+    { lvl: 1, buildSec: 30, popCap: 6,  hp: 400,  reqCoins: 150,  reqWood: 25,  reqBrick: 35,  visual: "خانه خشتی یک‌طبقه کاه‌گلی با حیاط، در چوبی و گنبد گلی", feature: "افزایش ظرفیت سکونت آبادی به میزان ۶ نفر" },
     { lvl: 2, buildSec: 45, popCap: 12, hp: 750,  reqCoins: 650,  reqWood: 80,  reqBrick: 110, visual: "افزودن ایوان کاه‌گلی، حوضچه فیروزه‌ای و دو باغچه در حیاط", feature: "افزایش ظرفیت سکونت به ۱۲ نفر و بالا رفتن رضایت محله" },
     { lvl: 3, buildSec: 90, popCap: 20, hp: 1200, reqCoins: 1800, reqWood: 190, reqBrick: 260, visual: "ساخت بالاخانه (طبقه دوم) و بادگیر سنتی روی پشت‌بام", feature: "حداکثر ظرفیت سکونت (۲۰ نفر) و افزایش درآمد مالیاتی" }
   ];
 
   const NOBLE_HOUSE_SPECS = [
-    { lvl: 1, buildSec: 40,  popCap: 14, hp: 900,  reqCoins: 600,  reqWood: 80,  reqBrick: 120, visual: "عمارت اعیانی سنگی و آجری با سردر فیروزه‌ای، ایوان ستون‌دار و حوض", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
-    { lvl: 2, buildSec: 90,  popCap: 26, hp: 1600, reqCoins: 2200, reqWood: 240, reqBrick: 340, visual: "ستون‌های زرین ایوان و سروهای بلند حیاط", feature: "افزایش ظرفیت سکونت به ۲۶ نفر و رونق محله" },
-    { lvl: 3, buildSec: 180, popCap: 42, hp: 2600, reqCoins: 5500, reqWood: 520, reqBrick: 720, visual: "ساخت طبقه دوم شاه‌نشین با گنبد فیروزه‌ای", feature: "حداکثر ظرفیت سکونت (۴۲ نفر) و بالاترین درآمد مالیاتی" }
+    { lvl: 1, buildSec: 1800, popCap: 14, hp: 900,  reqCoins: 600,  reqWood: 80,  reqBrick: 120, visual: "عمارت اعیانی سنگی و آجری با سردر فیروزه‌ای، ایوان ستون‌دار و حوض", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
+    { lvl: 2, buildSec: 2700, popCap: 26, hp: 1600, reqCoins: 2200, reqWood: 240, reqBrick: 340, visual: "ستون‌های زرین ایوان و سروهای بلند حیاط", feature: "افزایش ظرفیت سکونت به ۲۶ نفر و رونق محله" },
+    { lvl: 3, buildSec: 3600, popCap: 42, hp: 2600, reqCoins: 5500, reqWood: 520, reqBrick: 720, visual: "ساخت طبقه دوم شاه‌نشین با گنبد فیروزه‌ای", feature: "حداکثر ظرفیت سکونت (۴۲ نفر) و بالاترین درآمد مالیاتی" }
   ];
 
   // ۵ سازه جدید
   const BUILDERS_HALL_SPECS = [
-    { lvl: 1, buildSec: 18, hp: 850,  buildersAdd: 1, speedBoostPct: 10, speedLabel: "+۱۰٪ سرعت ساخت", reqCoins: 350,  reqWood: 60,  reqBrick: 70,  visual: "کارگاه چوبی-خشتی استادکاران با داربست، الوار و ابزار بنایی", feature: "+۱ بنای هم‌زمان برای ساخت‌وساز و ۱۰٪ افزایش سرعت ساخت" },
-    { lvl: 2, buildSec: 45, hp: 1450, buildersAdd: 1, speedBoostPct: 25, speedLabel: "+۲۵٪ سرعت ساخت", reqCoins: 1200, reqWood: 160, reqBrick: 190, visual: "سقف کاشی فیروزه‌ای، انبار ابزار و داربست‌های تقویت‌شده", feature: "۲۵٪ افزایش سرعت ساخت و ارتقای تمام سازه‌های آبادی" },
-    { lvl: 3, buildSec: 90, hp: 2300, buildersAdd: 1, speedBoostPct: 45, speedLabel: "+۴۵٪ سرعت ساخت", reqCoins: 2900, reqWood: 340, reqBrick: 410, visual: "کارگاه سنگی-آجری باشکوه با سردر طلایی و پرچم استادکاران", feature: "۴۵٪ افزایش سرعت ساخت‌وساز و ارتقا در کل آبادی" }
+    { lvl: 1, buildSec: 90,   hp: 850,  buildersAdd: 1, reqCoins: 350,  reqWood: 60,  reqBrick: 70,  visual: "کارگاه چوبی-خشتی استادکاران با داربست، الوار و ابزار بنایی", feature: "+۱ بنای هم‌زمان برای ساخت‌وساز" },
+    { lvl: 2, buildSec: 300,  hp: 1450, buildersAdd: 2, reqCoins: 1200, reqWood: 160, reqBrick: 190, visual: "سقف کاشی فیروزه‌ای، انبار ابزار و داربست‌های تقویت‌شده", feature: "+۲ بنای هم‌زمان (۱ بنای جدید)" },
+    { lvl: 3, buildSec: 900,  hp: 2300, buildersAdd: 3, reqCoins: 2900, reqWood: 340, reqBrick: 410, visual: "کارگاه سنگی-آجری باشکوه با سردر طلایی و پرچم استادکاران", feature: "+۳ بنای هم‌زمان (حداکثر ظرفیت سرای بناها)" }
   ];
 
   const DARUGHEH_SPECS = [
-    { lvl: 1, buildSec: 30,  hp: 2200, securityLabel: "امنیت محله (+۸٪ رضایت)",   reqCoins: 850,  reqWood: 110, reqBrick: 160, visual: "حیاط انتظامی، سردر مستحکم، ۲ برج دیده‌بانی و پرچم داروغه", feature: "برقراری نظم محله‌ها و افزایش امنیت و رضایت اهالی" },
-    { lvl: 2, buildSec: 70,  hp: 3600, securityLabel: "امنیت گسترده (+۱۴٪ رضایت)", reqCoins: 2400, reqWood: 260, reqBrick: 380, visual: "دیوارهای کنگره‌دار، سردر فیروزه‌ای و برجک‌های تقویت‌شده", feature: "پوشش امنیتی چند محله و جلوگیری از ناآرامی" },
-    { lvl: 3, buildSec: 140, hp: 5400, securityLabel: "امنیت کامل (+۲۰٪ رضایت)",   reqCoins: 5600, reqWood: 540, reqBrick: 760, visual: "تاج‌های زرین برج‌ها و حصار بلند انتظامی", feature: "بالاترین سطح نظم، امنیت و آرامش در آبادی" }
+    { lvl: 1, buildSec: 300,  hp: 2200, securityLabel: "امنیت محله (+۸٪ رضایت)",   reqCoins: 850,  reqWood: 110, reqBrick: 160, visual: "حیاط انتظامی، سردر مستحکم، ۲ برج دیده‌بانی و پرچم داروغه", feature: "برقراری نظم محله‌ها و افزایش امنیت و رضایت اهالی" },
+    { lvl: 2, buildSec: 1200, hp: 3600, securityLabel: "امنیت گسترده (+۱۴٪ رضایت)", reqCoins: 2400, reqWood: 260, reqBrick: 380, visual: "دیوارهای کنگره‌دار، سردر فیروزه‌ای و برجک‌های تقویت‌شده", feature: "پوشش امنیتی چند محله و جلوگیری از ناآرامی" },
+    { lvl: 3, buildSec: 3600, hp: 5400, securityLabel: "امنیت کامل (+۲۰٪ رضایت)",   reqCoins: 5600, reqWood: 540, reqBrick: 760, visual: "تاج‌های زرین برج‌ها و حصار بلند انتظامی", feature: "بالاترین سطح نظم، امنیت و آرامش در آبادی" }
   ];
 
   const FORTRESS_SPECS = [
-    { lvl: 1, buildSec: 45,  hp: 5500, defenseLabel: "پناهگاه ۸۰ نفر",  reqCoins: 1800, reqWood: 240, reqBrick: 380, visual: "دژ سنگی مستحکم با ۴ برج گوشه، دیوار کنگره‌دار و ارگ مرکزی", feature: "پناهگاه امن مردم هنگام خطر و دفاع پایه آبادی" },
-    { lvl: 2, buildSec: 100, hp: 9200, defenseLabel: "پناهگاه ۱۸۰ نفر", reqCoins: 4800, reqWood: 520, reqBrick: 820, visual: "افزایش ارتفاع باروها، برج‌های بلندتر و تقویت دروازه", feature: "افزایش چشمگیر استحکام دفاعی و ظرفیت پناهگاه" },
-    { lvl: 3, buildSec: 200, hp: 14500, defenseLabel: "پناهگاه ۳۵۰ نفر", reqCoins: 11000, reqWood: 1100, reqBrick: 1650, visual: "قلعه باشکوه با کلاهک‌های زرین برج‌ها و ارگ بلند پرچم‌دار", feature: "بالاترین استحکام دفاعی و مصونیت کامل اهالی آبادی" }
+    { lvl: 1, buildSec: 1200, hp: 5500, defenseLabel: "پناهگاه ۸۰ نفر",  reqCoins: 1800, reqWood: 240, reqBrick: 380, visual: "دژ سنگی مستحکم با ۴ برج گوشه، دیوار کنگره‌دار و ارگ مرکزی", feature: "پناهگاه امن مردم هنگام خطر و دفاع پایه آبادی" },
+    { lvl: 2, buildSec: 2700, hp: 9200, defenseLabel: "پناهگاه ۱۸۰ نفر", reqCoins: 4800, reqWood: 520, reqBrick: 820, visual: "افزایش ارتفاع باروها، برج‌های بلندتر و تقویت دروازه", feature: "افزایش چشمگیر استحکام دفاعی و ظرفیت پناهگاه" },
+    { lvl: 3, buildSec: 7200, hp: 14500, defenseLabel: "پناهگاه ۳۵۰ نفر", reqCoins: 11000, reqWood: 1100, reqBrick: 1650, visual: "قلعه باشکوه با کلاهک‌های زرین برج‌ها و ارگ بلند پرچم‌دار", feature: "بالاترین استحکام دفاعی و مصونیت کامل اهالی آبادی" }
   ];
 
   const CARAVANSERAI_SPECS = [
-    { lvl: 1, buildSec: 40,  hp: 2600, tradeLabel: "+۱۵٪ سود تجارت", reqCoins: 1500, reqWood: 220, reqBrick: 320, visual: "کاروانسرای چهارایوانی با حجره‌های دور صحن و شترهای کاروان", feature: "اسکان کاروان‌های عبوری و افزایش درآمد سکه از تجارت" },
-    { lvl: 2, buildSec: 90,  hp: 4200, tradeLabel: "+۳۰٪ سود تجارت", reqCoins: 4200, reqWood: 480, reqBrick: 680, visual: "افزودن حوض فیروزه‌ای وسط صحن، سردر کاشی‌کاری و کاروان‌های بیشتر", feature: "جذب کاروان‌های راه دور و رونق بازارچه آبادی" },
-    { lvl: 3, buildSec: 180, hp: 6400, tradeLabel: "+۵۰٪ سود تجارت", reqCoins: 9200, reqWood: 950, reqBrick: 1350, visual: "کاروانسرای شاهی با سردر بلند، پرچم طلایی و ظرفیت کامل حجره‌ها", feature: "بالاترین سود تجاری و اعتبار آبادی در مسیر جاده ابریشم" }
+    { lvl: 1, buildSec: 360,  hp: 2600, tradeLabel: "+۱۵٪ سود تجارت", reqCoins: 1500, reqWood: 220, reqBrick: 320, visual: "کاروانسرای چهارایوانی با حجره‌های دور صحن و شترهای کاروان", feature: "اسکان کاروان‌های عبوری و افزایش درآمد سکه از تجارت" },
+    { lvl: 2, buildSec: 1800, hp: 4200, tradeLabel: "+۳۰٪ سود تجارت", reqCoins: 4200, reqWood: 480, reqBrick: 680, visual: "افزودن حوض فیروزه‌ای وسط صحن، سردر کاشی‌کاری و کاروان‌های بیشتر", feature: "جذب کاروان‌های راه دور و رونق بازارچه آبادی" },
+    { lvl: 3, buildSec: 5400, hp: 6400, tradeLabel: "+۵۰٪ سود تجارت", reqCoins: 9200, reqWood: 950, reqBrick: 1350, visual: "کاروانسرای شاهی با سردر بلند، پرچم طلایی و ظرفیت کامل حجره‌ها", feature: "بالاترین سود تجاری و اعتبار آبادی در مسیر جاده ابریشم" }
   ];
 
   const CHAPAR_SPECS = [
-    { lvl: 1, buildSec: 25,  hp: 1400, speedLabel: "+۲۰٪ سرعت پیک و کاروان", reqCoins: 750,  reqWood: 110, reqBrick: 130, visual: "ساختمان چاپارخانه با اصطبل مسقف، اسب‌های تازه‌نفس و شتر چاپار", feature: "تعویض اسب پیک‌های حکومتی و تسریع ارتباط با همسایگان" },
-    { lvl: 2, buildSec: 60,  hp: 2300, speedLabel: "+۴۰٪ سرعت پیک و کاروان", reqCoins: 2100, reqWood: 240, reqBrick: 310, visual: "گسترش اصطبل و تقویت ساختمان اصلی چاپارخانه", feature: "سرعت بالاتر اعزام کاروان‌ها و دریافت اخبار" },
-    { lvl: 3, buildSec: 120, hp: 3500, speedLabel: "+۶۵٪ سرعت پیک و کاروان", reqCoins: 4900, reqWood: 480, reqBrick: 620, visual: "چاپارخانه شاهی با تزئینات طلایی و پرچم پیک حکومتی", feature: "سریع‌ترین شبکه پستی و تجاری در منطقه" }
+    { lvl: 1, buildSec: 240,  hp: 1400, speedLabel: "+۲۰٪ سرعت پیک و کاروان", reqCoins: 750,  reqWood: 110, reqBrick: 130, visual: "ساختمان چاپارخانه با اصطبل مسقف، اسب‌های تازه‌نفس و شتر چاپار", feature: "تعویض اسب پیک‌های حکومتی و تسریع ارتباط با همسایگان" },
+    { lvl: 2, buildSec: 900,  hp: 2300, speedLabel: "+۴۰٪ سرعت پیک و کاروان", reqCoins: 2100, reqWood: 240, reqBrick: 310, visual: "گسترش اصطبل و تقویت ساختمان اصلی چاپارخانه", feature: "سرعت بالاتر اعزام کاروان‌ها و دریافت اخبار" },
+    { lvl: 3, buildSec: 2700, hp: 3500, speedLabel: "+۶۵٪ سرعت پیک و کاروان", reqCoins: 4900, reqWood: 480, reqBrick: 620, visual: "چاپارخانه شاهی با تزئینات طلایی و پرچم پیک حکومتی", feature: "سریع‌ترین شبکه پستی و تجاری در منطقه" }
   ];
 
   const REGIONAL_TRADE_CITIES = [
@@ -432,10 +432,38 @@ window.ABADINO_VILLAGE_HUD = (() => {
     { author: "🔨 استاد مرتضی (معمار سرای بناها)", text: "«با ساخت سرای بناها و ارتقای آن، می‌توانیم چند سازه را هم‌زمان و بسیار سریع‌تر بسازیم!»" }
   ];
 
+  const BUILD_TIME_BY_TYPE = {
+    // T1 (20-45s)
+    saqakhaneh: 25, dokan: 30,
+    // T2 (1-2m)
+    pigeon_tower: 60, coop: 60, hay_barn: 75, granary: 90, watchtower: 90,
+    // T3 (3-8m)
+    bakery: 180, chaykhaneh: 180, kababi: 180, ghassalkhaneh: 180,
+    bathhouse: 240, blacksmith: 240, windmill: 240, watermill: 240, livestock_pen: 240, stable: 240, maktab: 240, pharmacy: 240, cemetery: 240,
+    bazaar: 300, zurkhaneh: 300, small_mosque: 300, yakhchal: 300, library: 300,
+    hosseiniyeh: 360, darolshafa: 360,
+    // T4 (10-30m)
+    woodcutter: 600, fishery: 600, brickworks: 600, stone_quarry: 600, tileworks: 600,
+    weaving_workshop: 600, silk_farm: 600, silk_reeling: 600, dyehouse: 600, rosewater_workshop: 600,
+    handicrafts_workshop: 600, souvenir_workshop: 600, coppersmith: 600, pottery: 600,
+    felt_workshop: 600, woodturning: 600, saddlery: 600, basketry: 600, tannery: 600,
+    soap_workshop: 600, candle_workshop: 600, lime_kiln: 600, harness_workshop: 600,
+    tax_office: 600, post_office: 600, divan_house: 720, court_house: 720,
+    timcheh: 900, treasury_house: 900, gov_guesthouse: 900, pleasure_garden: 900, wrestling_arena: 900, naqqalkhaneh: 900,
+    carpet_workshop: 1200, observatory: 1200, persian_garden: 1200, royal_menagerie: 1200, horse_racing: 1200,
+    mint: 1500
+  };
+
+  function getTierBuildSec(type, fallback = 60) {
+    return Object.prototype.hasOwnProperty.call(BUILD_TIME_BY_TYPE, type) ? BUILD_TIME_BY_TYPE[type] : fallback;
+  }
+
   function formatDuration(sec) {
-    const s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-    if (h > 0) return `${toFa(h)} ساعت و ${toFa(m)} دقیقه`;
-    if (m > 0) return `${toFa(m)} دقیقه و ${toFa(r)} ثانیه`;
+    const s = Math.max(0, Math.ceil(sec));
+    if (s === 0) return "آنی";
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h > 0) return m > 0 ? `${toFa(h)} ساعت و ${toFa(m)} دقیقه` : `${toFa(h)} ساعت`;
+    if (m > 0) return r > 0 ? `${toFa(m)} دقیقه و ${toFa(r)} ثانیه` : `${toFa(m)} دقیقه`;
     return `${toFa(r)} ثانیه`;
   }
 
@@ -477,38 +505,31 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function hasVillageStarted(stInput = null) { const st = stInput || getSafeEconomyState(); return !zeroStartLocked && Array.isArray(st.buildings) && st.buildings.length > 0; }
   function getPlayerProvince() { return callbacks?.playerData?.province || ""; }
 
-  function getBuildSpeedMultiplier(placedInput = null) {
-    const placed = placedInput || getPlacedBuildings();
-    const now = Date.now();
-    let totalBonusPct = 0;
-    placed.forEach(b => {
-      if (b.type !== "builders_hall") return;
-      const isBuildingInitial = b.workMode === "build" && b.buildEndAt && b.buildEndAt > now;
-      if (isBuildingInitial) return;
-      const spec = BUILDERS_HALL_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))];
-      totalBonusPct += spec.speedBoostPct || 0;
-    });
-    return 1 + Math.min(1.5, totalBonusPct / 100);
+  function getBuildSpeedMultiplier() {
+    return 1;
   }
 
   function getEffectiveBuildSec(baseSec) {
     const s = Number(baseSec || 0);
-    if (s <= 0) return 0;
-    return Math.max(3, Math.round(s / getBuildSpeedMultiplier()));
+    return s <= 0 ? 0 : Math.round(s);
   }
 
   function recalcCapsFromBuildings(placed) {
-    let popCap = 0, coinsCap = 5000, storageCap = 500, waterCap = 100, fuelCap = 200, baseBuilders = 1, hallBuilders = 0;
+    let popCap = 0, coinsCap = 5000, storageCap = 500, waterCap = 100, fuelCap = 200;
+    let plazaBuilders = 1, darolBuilders = 0, hallBuilders = 0;
     const now = Date.now();
     placed.forEach(b => {
       const isBuildingInitial = b.workMode === "build" && b.buildEndAt && b.buildEndAt > now;
       if (b.type === "darol_hokomeh") {
-        const spec = DAROL_LEVEL_SPECS[Math.max(0, Math.min(14, (b.level || 1) - 1))];
-        coinsCap = spec.coinsCap; storageCap += spec.storageCap - 500; baseBuilders = Math.max(baseBuilders, spec.builders);
+        const lvl = Math.max(1, Math.min(15, Number(b.level) || 1));
+        const spec = DAROL_LEVEL_SPECS[lvl - 1];
+        coinsCap = spec.coinsCap; storageCap += spec.storageCap - 500;
+        darolBuilders = lvl >= 15 ? 2 : (lvl >= 10 ? 1 : 0);
       } else if (b.type === "central_plaza") {
-        baseBuilders = Math.max(baseBuilders, 1);
+        plazaBuilders = 1;
       } else if (b.type === "builders_hall" && !isBuildingInitial) {
-        hallBuilders += 1;
+        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+        hallBuilders = Math.max(hallBuilders, lvl);
       } else if (b.type === "house" && !isBuildingInitial) {
         popCap += HOUSE_LEVEL_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].popCap;
       } else if (b.type === "noble_house" && !isBuildingInitial) {
@@ -519,7 +540,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         waterCap += AB_ANBAR_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].waterCapAdd;
       }
     });
-    return { popCap, coinsCap, storageCap, waterCap, fuelCap, buildersTotal: Math.min(6, baseBuilders + hallBuilders) };
+    return { popCap, coinsCap, storageCap, waterCap, fuelCap, buildersTotal: Math.min(6, plazaBuilders + hallBuilders + darolBuilders) };
   }
 
   function computeNeighborhoodMetrics(st) {
@@ -810,7 +831,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const spdPct = Math.round((getBuildSpeedMultiplier() - 1) * 100);
     let title = "", body = "";
     if (kind === "pop") { title = "👥 وضعیت جمعیت آبادی"; body = `<div class="ab-pop-row"><span>جمعیت فعلی</span><strong>${toFa(st.population)} نفر</strong></div><div class="ab-pop-row"><span>ظرفیت کل سکونت</span><strong>${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>نیروهای استخدام‌شده</span><strong>${toFa(hiredTotal)} نفر</strong></div>`; }
-    else if (kind === "worker") { title = "🔨 وضعیت بناهای ساخت‌وساز"; body = `<div class="ab-pop-row"><span>بناهای آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل بناهای ساخت‌وساز</span><strong>${toFa(st.buildersTotal)} نفر</strong></div><div class="ab-pop-row"><span>افزایش سرعت (سرای بناها)</span><strong style="color:#4ade80;">+${toFa(spdPct)}٪</strong></div><div class="ab-pop-note">برای داشتن بناهای هم‌زمان بیشتر و سرعت ساخت بالاتر، «سرای بناها» بسازید و ارتقا دهید.</div>`; }
+    else if (kind === "worker") { title = "🔨 وضعیت بناهای ساخت‌وساز"; body = `<div class="ab-pop-row"><span>بناهای آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل بناهای ساخت‌وساز</span><strong>${toFa(st.buildersTotal)} / ۶ نفر</strong></div><div class="ab-pop-note">منبع بناها: میدان مرکزی (+۱)، سرای بناها سطح ۱ تا ۳ (+۱ در هر سطح)، دارالحکومه سطح ۱۰ (+۱) و سطح ۱۵ (+۱).</div>`; }
     else { title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`; body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`; }
     popoverEl.innerHTML = `<div class="ab-pop-head"><span class="ab-pop-title">${title}</span><button class="ab-pop-close" id="ab-pop-x">✕</button></div><div>${body}</div>`;
     popoverEl.querySelector("#ab-pop-x").addEventListener("click", closePopover);
@@ -927,10 +948,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
     };
     if (CUSTOM_UPGRADE_MAP[type]) {
       const [v1, v2, v3] = CUSTOM_UPGRADE_MAP[type];
+      const t1 = getTierBuildSec(type, 240);
       return [
-        { lvl: 1, buildSec: 20, hp: 900,  reqCoins: 320,  reqWood: 55,  reqBrick: 75,  visual: v1, feature: v1 },
-        { lvl: 2, buildSec: 45, hp: 1650, reqCoins: 980,  reqWood: 130, reqBrick: 190, visual: v2, feature: v2 },
-        { lvl: 3, buildSec: 90, hp: 2700, reqCoins: 2450, reqWood: 270, reqBrick: 400, visual: v3, feature: v3 }
+        { lvl: 1, buildSec: t1,                hp: 900,  reqCoins: 320,  reqWood: 55,  reqBrick: 75,  visual: v1, feature: v1 },
+        { lvl: 2, buildSec: Math.round(t1 * 2), hp: 1650, reqCoins: 980,  reqWood: 130, reqBrick: 190, visual: v2, feature: v2 },
+        { lvl: 3, buildSec: Math.round(t1 * 4), hp: 2700, reqCoins: 2450, reqWood: 270, reqBrick: 400, visual: v3, feature: v3 }
       ];
     }
     if (type === "house") return HOUSE_LEVEL_SPECS;
@@ -944,15 +966,15 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (type === "city_wall") {
       return [
         { lvl: 1, buildSec: 0,  hp: 2000, reqCoins: 120,  reqWood: 15,  reqBrick: 65,  visual: "دیوار بزرگ خشتی به ارتفاع ۴ مربع با راهروی نگهبانی و کنگره", feature: "محصور کردن و حفاظت از پیرامون آبادی" },
-        { lvl: 2, buildSec: 25, hp: 3400, reqCoins: 420,  reqWood: 40,  reqBrick: 160, visual: "دیوار خشتی تقویت‌شده با پشت‌بند و کنگره‌های بلندتر", feature: "افزایش مقاومت دیوار دفاعی" },
-        { lvl: 3, buildSec: 50, hp: 5200, reqCoins: 980,  reqWood: 90,  reqBrick: 340, visual: "باروی مستحکم خشتی با تیرهای چوبی مهاربند و کنگره دوبل", feature: "بالاترین سطح استحکام حصار شهر" }
+        { lvl: 2, buildSec: 0,  hp: 3400, reqCoins: 420,  reqWood: 40,  reqBrick: 160, visual: "دیوار خشتی تقویت‌شده با پشت‌بند و کنگره‌های بلندتر", feature: "افزایش مقاومت دیوار دفاعی" },
+        { lvl: 3, buildSec: 0,  hp: 5200, reqCoins: 980,  reqWood: 90,  reqBrick: 340, visual: "باروی مستحکم خشتی با تیرهای چوبی مهاربند و کنگره دوبل", feature: "بالاترین سطح استحکام حصار شهر" }
       ];
     }
     if (type === "city_gate") {
       return [
-        { lvl: 1, buildSec: 35, hp: 4800, reqCoins: 1600, reqWood: 220, reqBrick: 480, visual: "دروازه گنبدی خشتی با سردر باز (ارتفاع ۶ مربع)، دو لت در ۴ مربعی و ۲ برج ۷ مربعی با نگهبان", feature: "ورودی باشکوه و امن آبادی متصل به دیوارهای شهر" },
-        { lvl: 2, buildSec: 75, hp: 7400, reqCoins: 3800, reqWood: 460, reqBrick: 980, visual: "افزودن طاق‌نماهای خشتی، تقویت برج‌ها و کوبه‌های آهنین دروازه", feature: "افزایش امنیت و شکوه ورودی شهر" },
-        { lvl: 3, buildSec: 140, hp: 11000, reqCoins: 8200, reqWood: 920, reqBrick: 1900, visual: "دروازه شاهی با گنبد خشتی مرتفع، مشعل‌های برج‌ها و کنگره‌های کامل", feature: "بالاترین شکوه و امنیت دروازه اصلی آبادی" }
+        { lvl: 1, buildSec: 900,  hp: 4800, reqCoins: 1600, reqWood: 220, reqBrick: 480, visual: "دروازه گنبدی خشتی با سردر باز (ارتفاع ۶ مربع)، دو لت در ۴ مربعی و ۲ برج ۷ مربعی با نگهبان", feature: "ورودی باشکوه و امن آبادی متصل به دیوارهای شهر" },
+        { lvl: 2, buildSec: 1800, hp: 7400, reqCoins: 3800, reqWood: 460, reqBrick: 980, visual: "افزودن طاق‌نماهای خشتی، تقویت برج‌ها و کوبه‌های آهنین دروازه", feature: "افزایش امنیت و شکوه ورودی شهر" },
+        { lvl: 3, buildSec: 3600, hp: 11000, reqCoins: 8200, reqWood: 920, reqBrick: 1900, visual: "دروازه شاهی با گنبد خشتی مرتفع، مشعل‌های برج‌ها و کنگره‌های کامل", feature: "بالاترین شکوه و امنیت دروازه اصلی آبادی" }
       ];
     }
     return [
@@ -1305,8 +1327,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       stats.push({ lbl: "📦 سقف انبار", cur: fmtNum(specNow.storageCap), delta: specNext && specNext.storageCap > specNow.storageCap ? `+${fmtNum(specNext.storageCap - specNow.storageCap)}` : "" });
       stats.push({ lbl: "🔨 بناهای پایه", cur: `${toFa(specNow.builders)} نفر`, delta: specNext && specNext.builders > specNow.builders ? `+${toFa(specNext.builders - specNow.builders)}` : "" });
     } else if (t === "builders_hall") {
-      stats.push({ lbl: "🔨 ظرفیت ساخت هم‌زمان", cur: `+${toFa(specNow.buildersAdd || 1)} بنا`, delta: "" });
-      stats.push({ lbl: "⚡ سرعت ساخت‌وساز", cur: specNow.speedLabel || "+۱۰٪", delta: specNext ? specNext.speedLabel : "" });
+      stats.push({ lbl: "🔨 بناهای اضافه‌شده", cur: `+${toFa(specNow.buildersAdd || 1)} بنا`, delta: specNext ? "+۱ بنا" : "" });
     } else if (t === "darugheh") {
       stats.push({ lbl: "🛡️ نظم و امنیت", cur: specNow.securityLabel || "محله", delta: specNext ? specNext.securityLabel : "" });
     } else if (t === "fortress") {
@@ -1841,7 +1862,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "yakhchal", name: "یخچال خشتی", tilesW: 5, tilesD: 5, level: 1 });
-        showPlacementBar("یخچال خشتی", false, 25);
+        showPlacementBar("یخچال خشتی", false, getTierBuildSec("yakhchal", 300));
       });
       body.querySelector("#ab-build-qanat-out").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1944,7 +1965,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
-          showPlacementBar(name, false, 20);
+          showPlacementBar(name, false, getTierBuildSec(type, 60));
         });
       };
       bindNewFarmCard("#ab-build-granary", "granary", "انبار غله", 3, 3);
@@ -2001,10 +2022,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
             <div class="ab-bld-name">مسجد جامع</div>
             <div style="font-size:10px;color:#fde68a;">${hasMosque ? "✅ ساخته‌شده" : (hasDarol ? "سومین سازه ضروری" : "🔒 پس از دارالحکومه")}</div>
           </div>
-          <div class="ab-bld-card" id="ab-build-builders-hall">
+          <div class="ab-bld-card" id="ab-build-builders-hall" style="${blds.some(b => b.type === "builders_hall") ? "opacity:0.55;" : ""}">
             ${thumbOf("builders_hall", "🔨")}
             <div class="ab-bld-name">سرای بناها</div>
-            <div style="font-size:10px;color:#86efac;">🪙 ${fmtNum(BUILDERS_HALL_SPECS[0].reqCoins)} • +۱ بنا و سرعت ساخت</div>
+            <div style="font-size:10px;color:#86efac;">${blds.some(b => b.type === "builders_hall") ? "✅ ساخته‌شده (برای بنای بیشتر ارتقا دهید)" : `🪙 ${fmtNum(BUILDERS_HALL_SPECS[0].reqCoins)} • +۱ بنا در هر سطح`}</div>
           </div>
           <div class="ab-bld-card" id="ab-build-caravanserai">
             ${thumbOf("caravanserai", "🐫")}
@@ -2059,6 +2080,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       });
       body.querySelector("#ab-build-builders-hall").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
+        if (blds.some(b => b.type === "builders_hall")) { toast("سرای بناها فقط یک بار قابل ساخت است؛ برای دریافت بنای جدید آن را ارتقا دهید.", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "builders_hall", name: "سرای بناها", tilesW: 3, tilesD: 3, level: 1 });
         showPlacementBar("سرای بناها", false, BUILDERS_HALL_SPECS[0].buildSec);
@@ -2094,7 +2116,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
-          showPlacementBar(name, false, 20);
+          showPlacementBar(name, false, getTierBuildSec(type, 60));
         });
       });
 
@@ -2138,7 +2160,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
-          showPlacementBar(name, false, 20);
+          showPlacementBar(name, false, getTierBuildSec(type, 60));
         });
       });
 
@@ -2179,7 +2201,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
-          showPlacementBar(name, false, 20);
+          showPlacementBar(name, false, getTierBuildSec(type, 60));
         });
       });
 
@@ -2200,7 +2222,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
           closeModal();
           window.ABADINO_VILLAGE?.startBuildingPlacement({ type, name, tilesW: w, tilesD: d, level: 1 });
-          showPlacementBar(name, false, 25);
+          showPlacementBar(name, false, getTierBuildSec(type, 900));
         });
       });
 
@@ -2276,13 +2298,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "city_gate", name: "دروازه بزرگ شهر", tilesW: 14, tilesD: 2, level: 1 });
-        showPlacementBar("دروازه بزرگ شهر", false, 35);
+        showPlacementBar("دروازه بزرگ شهر", false, 900);
       });
       body.querySelector("#ab-build-watchtower")?.addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "watchtower", name: "برج دیده‌بانی", tilesW: 2, tilesD: 2, level: 1 });
-        showPlacementBar("برج دیده‌بانی", false, 20);
+        showPlacementBar("برج دیده‌بانی", false, getTierBuildSec("watchtower", 90));
       });
     }
 
