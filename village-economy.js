@@ -17,14 +17,14 @@ window.ABADINO_ECONOMY = (() => {
   ];
 
   const SEASONS = [
-    { id: "spring", name: "بهار", farmBonus: 1.2 },
-    { id: "summer", name: "تابستان", farmBonus: 1.0 },
-    { id: "autumn", name: "پاییز", farmBonus: 0.9 },
-    { id: "winter", name: "زمستان", farmBonus: 0.45 }
+    { id: "spring", name: "بهار", icon: "🌸", farmBonus: 1.2, bonusLabel: "+۲۰٪" },
+    { id: "summer", name: "تابستان", icon: "☀️", farmBonus: 1.0, bonusLabel: "۱.۰" },
+    { id: "autumn", name: "پاییز", icon: "🍂", farmBonus: 0.9, bonusLabel: "−۱۰٪" },
+    { id: "winter", name: "زمستان", icon: "❄️", farmBonus: 0.45, bonusLabel: "−۵۵٪" }
   ];
 
-  // هر فصل (۹۰ روز بازی) = ۱۲ ساعت واقعی => هر روز بازی = ۴۸۰ ثانیه (۸ دقیقه واقعی)
-  const REAL_SECONDS_PER_GAME_DAY = 480;
+  // ۱ روز بازی = ۳۰ ثانیه واقعی (۱ هفته = ۳.۵ دقیقه | ۱ ماه = ۱۵ دقیقه | ۱ فصل = ۴۵ دقیقه | ۱ سال = ۳ ساعت)
+  const REAL_SECONDS_PER_GAME_DAY = 30;
 
   const BUILDING_CATALOG = {
     darolhokoumeh: {
@@ -246,6 +246,10 @@ window.ABADINO_ECONOMY = (() => {
   function getDateString() {
     const mName = PERSIAN_MONTHS[(state.month - 1) % 12] || "فروردین";
     return `${state.day} ${mName} ${state.year}`;
+  }
+
+  function getCurrentSeason() {
+    return SEASONS[state.seasonIndex] || SEASONS[0];
   }
 
   function recalcCaps() {
@@ -520,7 +524,11 @@ window.ABADINO_ECONOMY = (() => {
           state.year += 1;
         }
       }
+      const prevSeasonIdx = state.seasonIndex;
       state.seasonIndex = Math.floor((state.month - 1) / 3);
+      if (state.seasonIndex !== prevSeasonIdx) {
+        try { window.ABADINO_VILLAGE_HUD?.onSeasonChange?.(SEASONS[state.seasonIndex]); } catch (e) {}
+      }
       emit();
     }
 
@@ -575,6 +583,7 @@ window.ABADINO_ECONOMY = (() => {
     getStorageUsed,
     getDarolLevel,
     getDateString,
+    getCurrentSeason,
     getUpgradeCost,
     getProductionRates,
     getPeopleVoices,
