@@ -277,7 +277,8 @@ window.ABADINO_ECONOMY = (() => {
     state.waterCap = waterCap;
     state.fuelCap = fuelCap;
     state.coinsCap = coinsCap;
-    state.buildersTotal = Math.min(6, 1 + Math.floor(darolLvl / 3));
+    const darolExtraBuilders = (darolLvl >= 15 ? 2 : (darolLvl >= 10 ? 1 : 0));
+    state.buildersTotal = Math.min(6, 1 + darolExtraBuilders);
     state.seasonIndex = Math.floor(((state.month || 1) - 1) / 3);
 
     const taxPenalty = Math.max(0, (state.taxRate - 10) * 1.6);
