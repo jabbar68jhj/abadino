@@ -25,7 +25,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     "abadino_village_save", "abadino_zero_lock_v1", "abadino_divan_v1",
     "abadino_placed_buildings_v1", "abadino_rocks_v1",
     "abadino_plaza_ring_channels_v1", "abadino_main_road_channels_v1",
-    "abadino_village_active_session_v1", "abadino_farm_crops_v1", "abadino_workforce_v1"
+    "abadino_village_active_session_v1", "abadino_farm_crops_v1", "abadino_workforce_v1",
+    "abadino_tutorial_v2"
   ];
 
   const ICON_BY_TYPE = {
@@ -461,7 +462,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   };
 
   function getZeroStartState() {
-    return { level: 1, xp: 0, xpNext: 100, coins: 0, coinsCap: 5000, water: 0, waterCap: 100, fuel: 0, fuelCap: 100, storage: { wood: 0, brick: 0, food: 0 }, storageCap: 500, population: 0, populationCap: 0, buildersTotal: 0, buildersBusy: 0, satisfaction: 0, taxRate: 0, seasonIndex: 0, buildings: [] };
+    return { level: 1, xp: 0, xpNext: 200, coins: 1500, coinsCap: 5000, water: 50, waterCap: 100, fuel: 0, fuelCap: 200, storage: { wood: 200, brick: 200, food: 50 }, storageCap: 500, population: 0, populationCap: 0, buildersTotal: 1, buildersBusy: 0, guards: 0, satisfaction: 75, taxRate: 10, seasonIndex: 0, buildings: [] };
   }
 
   function loadZeroLockFlag() { try { zeroStartLocked = localStorage.getItem("abadino_zero_lock_v1") !== "0"; } catch (e) { zeroStartLocked = true; } }
@@ -492,7 +493,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function recalcCapsFromBuildings(placed) {
-    let popCap = 0, coinsCap = 5000, storageCap = 500, waterCap = 100, baseBuilders = 0, hallBuilders = 0;
+    let popCap = 0, coinsCap = 5000, storageCap = 500, waterCap = 100, fuelCap = 200, baseBuilders = 1, hallBuilders = 0;
     const now = Date.now();
     placed.forEach(b => {
       const isBuildingInitial = b.workMode === "build" && b.buildEndAt && b.buildEndAt > now;
@@ -513,7 +514,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         waterCap += AB_ANBAR_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].waterCapAdd;
       }
     });
-    return { popCap, coinsCap, storageCap, waterCap, buildersTotal: baseBuilders + hallBuilders };
+    return { popCap, coinsCap, storageCap, waterCap, fuelCap, buildersTotal: Math.min(6, baseBuilders + hallBuilders) };
   }
 
   function computeNeighborhoodMetrics(st) {
@@ -576,7 +577,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hideBuildingActionBar();
     hudRoot?.querySelector("#ab-place-bar")?.classList.add("ab-hidden");
     hudRoot?.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
-    updateActiveWorkBanner(); renderHUD(getZeroStartState());
+    updateActiveWorkBanner(); renderHUD(getZeroStartState()); setTimeout(syncTutorialFlow, 220);
     if (!opts || !opts.skipCloudClear) {
       window.ABADINO_CLOUD?.clearCloudVillage?.(false);
     }
@@ -769,6 +770,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-res-chip.lack { border-color:rgba(248,113,113,0.75); color:#fca5a5; background:rgba(127,29,29,0.35); }
       .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.96); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; max-width:92vw; text-align:center; }
       .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
+      @keyframes abTutPulse { 0%,100% { box-shadow:0 0 0 3px #facc15, 0 0 18px rgba(250,204,21,0.85); } 50% { box-shadow:0 0 0 6px #fef08a, 0 0 28px rgba(250,204,21,1); } }
+      .ab-tut-backdrop { position:fixed; inset:0; background:rgba(6,8,14,0.62); z-index:285; pointer-events:auto; }
+      .ab-tut-banner { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:298; width:min(360px,92vw); padding:10px 14px; border-radius:16px; background:linear-gradient(180deg, rgba(38,32,20,0.94), rgba(18,15,10,0.96)); border:2px solid #facc15; color:#fffbeb; font-size:12px; font-weight:800; text-align:center; line-height:1.65; box-shadow:0 12px 28px rgba(0,0,0,0.75); pointer-events:none; }
+      .ab-tut-lift { z-index:295 !important; }
+      .ab-tut-target { position:relative; z-index:296 !important; pointer-events:auto !important; animation:abTutPulse 1.3s ease-in-out infinite !important; }
+      .ab-tut-dim { opacity:0.32 !important; filter:grayscale(0.85) !important; pointer-events:none !important; }
     `;
     document.head.appendChild(styleEl);
   }
@@ -1261,6 +1268,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         }
         bar.classList.add("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden"); updateActiveWorkBanner();
         toast(res.isRelocating ? `📍 ${title} جابه‌جا شد.` : (effBuildSec > 0 ? `🔨 بناها مشغول ساخت ${title} شدند (${formatDuration(effBuildSec)})` : `✅ ${title} ساخته شد!`));
+        if (isTutorialActive()) setTimeout(syncTutorialFlow, 220);
       });
 
       bar.querySelector("#ab-plc-cancel").onclick = () => {
@@ -1270,6 +1278,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     };
 
     bar.classList.remove("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden"); renderBar();
+    const tutReqNow = getTutorialRequiredBuilding();
+    if (tutReqNow && tutReqNow.type !== "complete") {
+      const cancelBtn = bar.querySelector("#ab-plc-cancel");
+      if (cancelBtn) cancelBtn.style.display = "none";
+      const okBtn = bar.querySelector("#ab-plc-ok");
+      showTutorialGuide(tutReqNow.confirmHint, bar, okBtn, true);
+    }
   }
 
   function buildUnifiedStats(fresh, specNow, specNext) {
@@ -1507,8 +1522,117 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
+
+  /* =========================================================
+     سیستم آموزش اجباری (Tutorial) — ۶ مرحله ساخت ۳ سازه اصلی
+     ========================================================= */
+  const TUTORIAL_KEY = "abadino_tutorial_v2";
+
+  function getTutorialState() {
+    try { return localStorage.getItem(TUTORIAL_KEY) || "0"; } catch (e) { return "0"; }
+  }
+  function setTutorialState(v) {
+    try { localStorage.setItem(TUTORIAL_KEY, String(v)); } catch (e) {}
+  }
+  function isTutorialActive() {
+    return getTutorialState() !== "done";
+  }
+
+  function getTutorialRequiredBuilding() {
+    if (!isTutorialActive()) return null;
+    const placed = getPlacedBuildings();
+    if (!placed.some(b => b.type === "central_plaza")) return { type: "central_plaza", cat: "public", cardId: "#ab-build-plaza", stepHint: "روی این دکمه بزن تا منوی ساخت باز شود.", cardHint: "میدان مرکزی قلب آبادی است. روی آن بزن.", confirmHint: "میدان در مرکز ثابت است. تأیید کن." };
+    if (!placed.some(b => b.type === "darol_hokomeh")) return { type: "darol_hokomeh", cat: "management", cardId: "#ab-build-darol", stepHint: "حالا دارالحکومه را بساز؛ مرکز فرماندهی آبادی است.", cardHint: "روی کارت «دارالحکومه» بزن.", confirmHint: "دارالحکومه در جای ثابت خود قرار دارد. تأیید کن." };
+    if (!placed.some(b => b.type === "mosque")) return { type: "mosque", cat: "management", cardId: "#ab-build-mosque", stepHint: "مسجد جامع مرکز معنوی آبادی است. آن را بنا کن.", cardHint: "روی کارت «مسجد جامع» بزن.", confirmHint: "مسجد جامع در جای ثابت خود قرار دارد. تأیید کن." };
+    return { type: "complete" };
+  }
+
+  function clearTutorialOverlay() {
+    if (!hudRoot) return;
+    hudRoot.querySelector("#ab-tut-backdrop")?.remove();
+    hudRoot.querySelector("#ab-tut-banner")?.remove();
+    hudRoot.querySelectorAll(".ab-tut-lift").forEach(el => el.classList.remove("ab-tut-lift"));
+    hudRoot.querySelectorAll(".ab-tut-target").forEach(el => el.classList.remove("ab-tut-target"));
+  }
+
+  function showTutorialGuide(text, liftEl = null, targetEl = null, useBackdrop = true) {
+    clearTutorialOverlay();
+    if (!hudRoot) return;
+    if (useBackdrop) {
+      const bd = document.createElement("div");
+      bd.id = "ab-tut-backdrop";
+      bd.className = "ab-tut-backdrop";
+      hudRoot.appendChild(bd);
+    }
+    if (text) {
+      const bn = document.createElement("div");
+      bn.id = "ab-tut-banner";
+      bn.className = "ab-tut-banner";
+      bn.innerHTML = `✨ ${text}`;
+      hudRoot.appendChild(bn);
+    }
+    if (liftEl) liftEl.classList.add("ab-tut-lift");
+    if (targetEl) targetEl.classList.add("ab-tut-target");
+  }
+
+  function syncTutorialFlow() {
+    if (!hudRoot || !isTutorialActive()) { clearTutorialOverlay(); return; }
+    const req = getTutorialRequiredBuilding();
+    if (!req) { clearTutorialOverlay(); return; }
+
+    if (req.type === "complete") {
+      clearTutorialOverlay();
+      const box = openModal("🎉 تبریک کدخدا!", `
+        <div class="ab-pop-note" style="margin-top:0;margin-bottom:12px;text-align:center;font-size:12.5px;color:#fef08a;">
+          آفرین کدخدا! حالا آبادی‌ات را اداره کن.
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="ab-btn-dark" id="ab-tut-video" style="width:100%;padding:10px;border-color:#38bdf8;color:#7dd3fc;">🎬 تماشای ویدیوی آموزشی</button>
+          <button class="ab-btn-gold" id="ab-tut-finish" style="width:100%;padding:11px;font-size:13px;">🏡 شروع بازی</button>
+        </div>
+      `, true);
+      if (box) {
+        box.querySelector("#ab-tut-video")?.addEventListener("click", () => {
+          toast("🎬 ویدیوی آموزشی به‌زودی اضافه می‌شود!");
+        });
+        box.querySelector("#ab-tut-finish")?.addEventListener("click", () => {
+          setTutorialState("done");
+          clearTutorialOverlay();
+          closeModal();
+          performFullSave();
+          toast("🏡 خوش آمدی کدخدا! آبادی در دستان توست.");
+        });
+      }
+      return;
+    }
+
+    if (req.type === "central_plaza" && getTutorialState() === "0") {
+      clearTutorialOverlay();
+      const box = openModal("🏡 خوش آمدی کدخدا!", `
+        <div class="ab-pop-note" style="margin-top:0;margin-bottom:12px;text-align:center;font-size:12.5px;color:#fef08a;">
+          درود کدخدا! بیا اولین آبادی‌ات را بسازیم.
+        </div>
+        <button class="ab-btn-gold" id="ab-tut-start-btn" style="width:100%;padding:11px;font-size:13px;">✨ شروع آموزش</button>
+      `, true);
+      box?.querySelector("#ab-tut-start-btn")?.addEventListener("click", () => {
+        setTutorialState("1");
+        closeModal();
+        syncTutorialFlow();
+      });
+      return;
+    }
+
+    const dock = hudRoot.querySelector("#ab-build-dock");
+    const btn = hudRoot.querySelector("#ab-btn-build");
+    showTutorialGuide(req.stepHint, dock, btn, true);
+  }
+
   function openBuildModal(cat = null) {
-    if (cat) {
+    const tutReq = getTutorialRequiredBuilding();
+    const isTutBuild = Boolean(tutReq && tutReq.type !== "complete");
+    if (isTutBuild) {
+      cat = tutReq.cat;
+    } else if (cat) {
       lastBuildCat = cat;
       try { localStorage.setItem("abadino_last_build_cat_v1", cat); } catch (e) {}
     } else {
@@ -1541,7 +1665,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <button class="ab-tab-btn ${cat === "defense" ? "active" : ""}" data-c="defense">دفاعی</button>
       </div>
       <div id="ab-build-body"></div>
-    `);
+    `, isTutBuild);
 
     if (!box) return;
     const body = box.querySelector("#ab-build-body");
@@ -1595,7 +1719,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (pCard && !hasPlaza) pCard.addEventListener("click", () => {
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "central_plaza", name: "میدان مرکزی", tilesW: 32, tilesD: 32, fixedPosition: true });
-        showPlacementBar("میدان مرکزی", true, PLAZA_LEVEL_SPECS[0].buildSec);
+        showPlacementBar("میدان مرکزی", true, isTutBuild ? 0 : PLAZA_LEVEL_SPECS[0].buildSec);
       });
       body.querySelector("#ab-build-small-plaza").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -1913,14 +2037,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!hasPlaza) { toast("ابتدا میدان مرکزی را از تب «راه‌ها و عمومی» بنا کنید.", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
-        showPlacementBar("دارالحکومه", true, DAROL_LEVEL_SPECS[0].buildSec);
+        showPlacementBar("دارالحکومه", true, isTutBuild ? 0 : DAROL_LEVEL_SPECS[0].buildSec);
       });
       const mCard = body.querySelector("#ab-build-mosque");
       if (mCard && !hasMosque) mCard.addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
         closeModal();
         window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "mosque", name: "مسجد جامع", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 34 });
-        showPlacementBar("مسجد جامع", true, MOSQUE_LEVEL_SPECS[0].buildSec);
+        showPlacementBar("مسجد جامع", true, isTutBuild ? 0 : MOSQUE_LEVEL_SPECS[0].buildSec);
       });
       body.querySelector("#ab-build-builders-hall").addEventListener("click", () => {
         if (!hasDarol || !hasMosque) { toast("ابتدا میدان مرکزی، دارالحکومه و مسجد جامع را به ترتیب بنا کنید", true); return; }
@@ -2153,6 +2277,16 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
     hydratePreviewThumbs(body);
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openBuildModal(b.dataset.c)));
+    if (isTutBuild) {
+      box.querySelectorAll(".ab-tab-btn").forEach(tb => tb.classList.add("ab-tut-dim"));
+      box.querySelectorAll(".ab-bld-card").forEach(cd => cd.classList.add("ab-tut-dim"));
+      const targetCard = body.querySelector(tutReq.cardId);
+      if (targetCard) {
+        targetCard.classList.remove("ab-tut-dim");
+        targetCard.classList.add("ab-tut-target");
+      }
+      showTutorialGuide(tutReq.cardHint, null, null, false);
+    }
   }
 
   function syncExtendedWorkforceDefs() {
@@ -2325,24 +2459,24 @@ window.ABADINO_VILLAGE_HUD = (() => {
     raw.buildings = getPlacedBuildings();
     const started = hasVillageStarted(raw), st = started ? raw : getZeroStartState(), metrics = computeNeighborhoodMetrics(st);
 
-    hudRoot.querySelector("#ab-bar-lvl").style.width = `${!started ? 0 : Math.min(100, Math.round((st.xp / Math.max(1, st.xpNext)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(started ? (st.level || 1) : 1)}`;
-    hudRoot.querySelector("#ab-bar-coin").style.width = `${!started ? 0 : Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-coin").textContent = fmtNum(started ? (st.coins || 0) : 0);
-    hudRoot.querySelector("#ab-bar-water").style.width = `${!started ? 0 : Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-water").textContent = fmtNum(started ? (st.water || 0) : 0);
-    hudRoot.querySelector("#ab-bar-oil").style.width = `${!started ? 0 : Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100))}%`;
-    hudRoot.querySelector("#ab-val-oil").textContent = fmtNum(started ? (st.fuel || 0) : 0);
+    hudRoot.querySelector("#ab-bar-lvl").style.width = `${Math.min(100, Math.round((st.xp / Math.max(1, st.xpNext)) * 100))}%`;
+    hudRoot.querySelector("#ab-val-lvl").textContent = `سطح ${toFa(st.level || 1)}`;
+    hudRoot.querySelector("#ab-bar-coin").style.width = `${Math.min(100, Math.round((st.coins / Math.max(1, st.coinsCap)) * 100))}%`;
+    hudRoot.querySelector("#ab-val-coin").textContent = fmtNum(st.coins || 0);
+    hudRoot.querySelector("#ab-bar-water").style.width = `${Math.min(100, Math.round((st.water / Math.max(1, st.waterCap)) * 100))}%`;
+    hudRoot.querySelector("#ab-val-water").textContent = fmtNum(st.water || 0);
+    hudRoot.querySelector("#ab-bar-oil").style.width = `${Math.min(100, Math.round((st.fuel / Math.max(1, st.fuelCap)) * 100))}%`;
+    hudRoot.querySelector("#ab-val-oil").textContent = fmtNum(st.fuel || 0);
 
     const storedCrops = window.ABADINO_FARMING?.getTotalStoredCropsCount ? window.ABADINO_FARMING.getTotalStoredCropsCount() : 0;
-    const used = !started ? 0 : (st.storage.wood + st.storage.brick + st.storage.food + storedCrops);
+    const used = (st.storage.wood + st.storage.brick + st.storage.food + storedCrops);
     const storagePct = Math.min(100, Math.round((used / Math.max(1, st.storageCap)) * 100));
     hudRoot.querySelector("#ab-bar-storage").style.width = `${storagePct}%`;
     hudRoot.querySelector("#ab-val-storage").textContent = `انبار ${toFa(storagePct)}٪`;
 
-    const freeBuilders = !started ? 0 : Math.max(0, (st.buildersTotal || 0) - (st.buildersBusy || 0));
+    const freeBuilders = Math.max(0, (st.buildersTotal || 1) - (st.buildersBusy || 0));
     hudRoot.querySelector("#ab-st-pop").textContent = `${toFa(st.population || 0)}/${toFa(st.populationCap || 0)}`;
-    hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(started ? (st.buildersTotal || 0) : 0)}`;
+    hudRoot.querySelector("#ab-st-wrk").textContent = `${toFa(freeBuilders)}/${toFa(st.buildersTotal || 1)}`;
     hudRoot.querySelector("#ab-st-sat").textContent = `${toFa(metrics.satisfaction)}٪`;
   }
 
@@ -2425,6 +2559,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     clearInterval(workTimerInterval); workTimerInterval = setInterval(updateActiveWorkBanner, 1000); updateActiveWorkBanner();
     renderHUD(getSafeEconomyState());
     if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 400); }
+    setTimeout(syncTutorialFlow, 260);
   }
 
   function confirmTestReset() {
