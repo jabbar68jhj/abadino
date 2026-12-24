@@ -649,6 +649,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
         storageCap += WAREHOUSE_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].storageAdd;
       } else if (b.type === "ab_anbar" && !isBuildingInitial) {
         waterCap += AB_ANBAR_SPECS[Math.max(0, Math.min(2, (b.level || 1) - 1))].waterCapAdd;
+      } else if (b.type === "granary" && !isBuildingInitial) {
+        storageCap += 200 * Math.max(1, Math.min(3, Number(b.level) || 1));
+      } else if (b.type === "mint" && !isBuildingInitial) {
+        coinsCap += 500 * Math.max(1, Math.min(3, Number(b.level) || 1));
+      } else if (b.type === "treasury_house" && !isBuildingInitial) {
+        coinsCap += 1000 * Math.max(1, Math.min(3, Number(b.level) || 1));
+      } else if (b.type === "oil_storage" && !isBuildingInitial) {
+        fuelCap += 200 * Math.max(1, Math.min(3, Number(b.level) || 1));
       }
     });
     return { popCap, coinsCap, storageCap, waterCap, fuelCap, buildersTotal: Math.min(6, plazaBuilders + hallBuilders + darolBuilders) };
@@ -672,7 +680,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function unlockProgressAndApplyDelta(delta = {}, forceUnlock = false) {
     const eco = window.ABADINO_ECONOMY, raw = (eco && typeof eco.getState === "function" && eco.getState()) || getZeroStartState();
     const placed = getPlacedBuildings(), caps = recalcCapsFromBuildings(placed);
-    const st = Object.assign(getZeroStartState(), raw, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal });
+    const st = Object.assign(getZeroStartState(), raw, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, fuelCap: caps.fuelCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal });
     if (!forceUnlock && !hasVillageStarted(st)) return st;
     saveZeroLockFlag(false);
     if (typeof delta.coins === "number") st.coins = Math.max(0, (Number(st.coins) || 0) + delta.coins);
@@ -692,7 +700,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const placed = getPlacedBuildings();
     if (placed.length === 0) return getZeroStartState();
     const caps = recalcCapsFromBuildings(placed), now = Date.now();
-    const merged = Object.assign(getZeroStartState(), st, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, st.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal, buildersBusy: placed.filter(b => b.buildEndAt && b.buildEndAt > now).length });
+    const merged = Object.assign(getZeroStartState(), st, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, st.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, fuelCap: caps.fuelCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal, buildersBusy: placed.filter(b => b.buildEndAt && b.buildEndAt > now).length });
     merged.satisfaction = computeNeighborhoodMetrics(merged).satisfaction;
     return merged;
   }
@@ -1029,6 +1037,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
+  function onLeaguePromoted(league, score = 0) {
+    if (!league) return;
+    notify({
+      type: "league_promoted",
+      level: "high",
+      icon: league.icon || "👑",
+      title: `ارتقا به لیگ ${league.name}!`,
+      details: `امتیاز کل شما به ${fmtNum(score)} رسید و بونوس ${league.bonusLabel} تولید و درآمد فعال شد!`,
+      actionLabel: "مشاهده لیگ‌ها",
+      onAction: () => openResourceModal("level")
+    });
+  }
+
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement("style"); styleEl.id = "abadino-hud-styles";
@@ -1347,10 +1368,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
     }
 
-    // Cooldown هر نوع: ۵ ثانیه
+    // Cooldown هر نوع: ۵ ثانیه (برای اعلان‌های رویدادی، نه فیدبک مستقیم کلیک کاربر)
     const lastAt = notifCooldownMap.get(typeKey) || 0;
-    if (!opts.mergeKey && (now - lastAt) < NOTIF_COOLDOWN_MS) return;
-    notifCooldownMap.set(typeKey, now);
+    if (!opts.mergeKey && !opts.skipCooldown && (now - lastAt) < NOTIF_COOLDOWN_MS) return;
+    if (!opts.skipCooldown) notifCooldownMap.set(typeKey, now);
 
     const entry = {
       type: typeKey,
@@ -1398,7 +1419,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       level: isError ? "high" : "low",
       icon: isError ? "⚠️" : "✅",
       title: isError ? "توجه کدخدا" : "انجام شد",
-      details: String(msg || "")
+      details: String(msg || ""),
+      skipCooldown: true
     });
   }
 
@@ -1431,6 +1453,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <div class="ab-pop-row"><span>بونوس سازه‌ها (سقف ۴۰)</span><strong style="color:#4ade80;">+${toFa(bd.buildings)}</strong></div>
         <div class="ab-pop-row"><span>اثر آب و غذا</span><strong style="color:${bd.resources >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.resources)}</strong></div>
         <div class="ab-pop-row"><span>اثر مالیات (${toFa(st.taxRate ?? 10)}٪)</span><strong style="color:${bd.tax >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.tax)}</strong></div>
+        ${(bd.crisis || 0) < 0 ? `<div class="ab-pop-row"><span>جریمه بحران (قحطی/حمله)</span><strong style="color:#fca5a5;">${toFa(bd.crisis)}</strong></div>` : ""}
         <div class="ab-pop-note">بالای ۸۰٪: رشد سریع جمعیت (+۲/روز) • ۶۰ تا ۸۰٪: رشد عادی (+۱/روز) • زیر ۳۰٪: ترک آبادی (−۱/روز).</div>
       `;
     }
@@ -1442,7 +1465,44 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function openResourceModal(resKey) {
     const st = getSafeEconomyState();
     if (resKey === "storage") { openTreasury(); return; }
-    if (resKey === "level") openModal(`⭐ سطح آبادی (${toFa(st.level)})`, `<div class="ab-row-item"><span>تجربه</span><strong>${fmtNum(st.xp)} / ${fmtNum(st.xpNext)}</strong></div>`);
+    if (resKey === "level") {
+      const eco = window.ABADINO_ECONOMY;
+      const lInfo = eco?.getLeagueInfo ? eco.getLeagueInfo() : { current: { icon: "🥉", name: "برنز", bonusLabel: "پایه", minScore: 0 }, next: { icon: "🥈", name: "نقره", minScore: 1000 }, score: 0, progressPct: 0, breakdown: { darolScore: 0, popScore: 0, wealthScore: 0, buildingsScore: 0, badgesScore: 0, workersScore: 0, total: 0 } };
+      const bd = lInfo.breakdown;
+      const leagues = eco?.LEAGUES || [];
+      const leaguesHtml = leagues.map(lg => {
+        const isCur = lg.id === lInfo.current.id;
+        const unlocked = lInfo.score >= lg.minScore;
+        return `<div class="ab-row-item" style="${isCur ? "border-color:#facc15;background:rgba(250,204,21,0.14);" : (unlocked ? "" : "opacity:0.55;")}">
+          <span>${lg.icon} <strong>${lg.name}</strong> ${isCur ? '<span style="color:#4ade80;font-size:10px;">(فعلی)</span>' : ""}</span>
+          <span style="font-size:10.5px;color:#cbd5e1;">${fmtNum(lg.minScore)} امتیاز</span>
+          <strong style="color:#fde047;">${lg.bonusLabel}</strong>
+        </div>`;
+      }).join("");
+
+      openModal(`${lInfo.current.icon} پیشرفت و لیگ (${lInfo.current.name})`, `
+        <div class="ab-row-item"><span>⭐ سطح آبادی</span><strong>سطح ${toFa(st.level)} (${fmtNum(st.xp)} / ${fmtNum(st.xpNext)} تجربه)</strong></div>
+        <div class="ab-row-item" style="border-color:#facc15;background:rgba(250,204,21,0.12);">
+          <span>🏆 امتیاز کل آبادی</span>
+          <strong style="color:#fde047;font-size:13.5px;">${fmtNum(lInfo.score)} امتیاز</strong>
+        </div>
+        <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${lInfo.progressPct}%;"></div></div>
+        <div style="font-size:10.5px;color:#cbd5e1;text-align:center;margin-bottom:9px;">
+          ${lInfo.next ? `تا لیگ بعدی (${lInfo.next.icon} ${lInfo.next.name}): <strong>${fmtNum(Math.max(0, lInfo.next.minScore - lInfo.score))}</strong> امتیاز باقی مانده` : "👑 به بالاترین لیگ بازی رسیده‌اید!"}
+        </div>
+        <div class="ab-sec-label">📊 ریز محاسبه امتیاز کل</div>
+        <div class="ab-stat-cards">
+          <div class="ab-stat-card"><div class="sc-lbl">🏰 دارالحکومه (×۱۰۰)</div><div class="sc-val">${fmtNum(bd.darolScore)}</div></div>
+          <div class="ab-stat-card"><div class="sc-lbl">👥 جمعیت (×۵)</div><div class="sc-val">${fmtNum(bd.popScore)}</div></div>
+          <div class="ab-stat-card"><div class="sc-lbl">🪙 ثروت (÷۱۰)</div><div class="sc-val">${fmtNum(bd.wealthScore)}</div></div>
+          <div class="ab-stat-card"><div class="sc-lbl">🏗️ سازه‌ها (×۱۰)</div><div class="sc-val">${fmtNum(bd.buildingsScore)}</div></div>
+          <div class="ab-stat-card"><div class="sc-lbl">🏅 نشان‌ها (×۲۰)</div><div class="sc-val">${fmtNum(bd.badgesScore)}</div></div>
+          <div class="ab-stat-card"><div class="sc-lbl">👷 کارگران (×۵)</div><div class="sc-val">${fmtNum(bd.workersScore)}</div></div>
+        </div>
+        <div class="ab-sec-label">🏆 لیگ‌های ۶گانه و بونوس تولید</div>
+        ${leaguesHtml}
+      `);
+    }
     else if (resKey === "coins") openModal("🪙 خزانه سکه", `<div class="ab-row-item"><span>موجودی</span><strong>${fmtNum(st.coins)} / ${fmtNum(st.coinsCap)} سکه</strong></div>`);
     else if (resKey === "water") openModal("💧 ذخایر آب", `<div class="ab-row-item"><span>ذخیره</span><strong>${fmtNum(st.water)} / ${fmtNum(st.waterCap)}</strong></div>`);
     else openModal("🛢️ ذخایر نفت", `<div class="ab-row-item"><span>ذخیره</span><strong>${fmtNum(st.fuel)} / ${fmtNum(st.fuelCap)}</strong></div>`);
@@ -3667,7 +3727,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, notify, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
