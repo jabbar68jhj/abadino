@@ -19,7 +19,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   const fmtNum = n => toFa(Number(n || 0).toLocaleString("en-US"));
 
   const STORAGE_KEYS_TO_RESET = [
-    "abadino_full_save_v1", "abadino_caravans_v1", "abadino_caravan_perm_v1",
+    "abadino_full_save_v1", "abadino_caravans_v1", "abadino_incoming_caravans_v1", "abadino_caravan_perm_v1",
     "abadino_neighbors_v1", "abadino_tutorial_seen_v1", "abadino_bug_reports",
     "abadino_economy_v1", "abadino_economy_v2", "abadino_economy_state",
     "abadino_village_save", "abadino_zero_lock_v1", "abadino_divan_v1",
@@ -803,6 +803,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function onCaravanReturned(caravan) {
     if (!caravan) return;
     toast(`🐫 کاروان «${caravan.destName}» بازگشت! +${fmtNum(caravan.expectedReturn)} سکه به خزانه واریز شد.`);
+  }
+
+  function onIncomingCaravanArrived(cv) {
+    if (!cv) return;
+    const goodsList = (cv.goods || []).map(g => g.name).join("، ");
+    toast(`🐫 کاروان از ${cv.province} رسید! محموله: ${goodsList}. برای خرید برو به بازارچه.`);
   }
 
   function injectStyles() {
@@ -2912,26 +2918,41 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openCaravanModal(tab = "bazaar") {
     const st = getSafeEconomyState(), started = hasVillageStarted(st), perms = getCaravanPermissions();
-    const tradeBonusPct = Math.round((window.ABADINO_ECONOMY?.getTradeBonusRate?.() || 0) * 100);
-    const box = openModal("🐫 کاروان‌سرا و تجارت", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "bazaar" ? "active" : ""}" data-t="bazaar">بازارچه و محصولات</button><button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام کاروان</button><button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">در راه</button><button class="ab-tab-btn ${tab === "permissions" ? "active" : ""}" data-t="permissions">تنظیمات فروش</button></div><div id="ab-cv-body"></div>`);
+    const eco = window.ABADINO_ECONOMY;
+    const tradeBonusPct = Math.round((eco?.getTradeBonusRate?.() || 0) * 100);
+    const box = openModal("🐫 کاروان‌سرا و تجارت", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "bazaar" ? "active" : ""}" data-t="bazaar">بازارچه و خرید</button><button class="ab-tab-btn ${tab === "send" ? "active" : ""}" data-t="send">اعزام کاروان</button><button class="ab-tab-btn ${tab === "incoming" ? "active" : ""}" data-t="incoming">در راه</button><button class="ab-tab-btn ${tab === "permissions" ? "active" : ""}" data-t="permissions">فروش خودکار</button></div><div id="ab-cv-body"></div>`);
     if (!box) return;
     const body = box.querySelector("#ab-cv-body");
     if (!started) body.innerHTML = renderNotStartedBox("🐫", "کاروان‌سرا غیرفعال است", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید.");
     else if (tab === "incoming") {
-      const list = window.ABADINO_ECONOMY?.getActiveCaravans ? window.ABADINO_ECONOMY.getActiveCaravans() : [];
-      if (!list.length) {
-        body.innerHTML = `<div class="ab-pop-note" style="text-align:center;">فعلاً کاروانی در راه نیست. از تب «اعزام کاروان» محموله بفرستید (سود پایه ۱.۳× + بونوس کاروانسرا).</div>`;
-      } else {
-        const now = Date.now();
-        body.innerHTML = list.map(c => {
-          const rem = Math.max(0, Math.ceil((c.returnAt - now) / 1000));
+      const now = Date.now();
+      const outList = eco?.getActiveCaravans ? eco.getActiveCaravans() : [];
+      const inList = (eco?.getIncomingCaravans ? eco.getIncomingCaravans() : []).filter(c => now < c.arriveAt);
+      let html = "";
+      if (inList.length) {
+        html += `<div class="ab-sec-label">🐫 کاروان‌های ورودی استان‌ها (در راه)</div>` + inList.map(c => {
+          const rem = Math.max(0, Math.ceil((c.arriveAt - now) / 1000));
+          const listStr = (c.goods || []).map(g => g.name).join("، ");
           return `<div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
-            <div style="display:flex;justify-content:space-between;"><strong style="color:#fde68a;">🐫 به مقصد ${c.destName}</strong><span style="color:#7dd3fc;">⏱️ ${formatDuration(rem)}</span></div>
-            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#cbd5e1;margin-top:3px;"><span>محموله: ${c.itemLabel} (${toFa(c.qty)})</span><strong style="color:#4ade80;">بازگشت: +🪙 ${fmtNum(c.expectedReturn)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#7dd3fc;">🐫 از استان ${c.province} (${fmtNum(c.distKm)} کیلومتر)</strong><span style="color:#fde68a;">⏱️ ${formatDuration(rem)}</span></div>
+            <div style="font-size:10.5px;color:#cbd5e1;margin-top:3px;">محموله: ${listStr}</div>
           </div>`;
         }).join("");
       }
+      if (outList.length) {
+        html += `<div class="ab-sec-label">📦 کاروان‌های اعزامی شما (رفت و برگشت)</div>` + outList.map(c => {
+          const rem = Math.max(0, Math.ceil((c.returnAt - now) / 1000));
+          return `<div class="ab-row-item" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#fde68a;">🐫 به مقصد ${c.destName}</strong><span style="color:#7dd3fc;">⏱️ ${formatDuration(rem)}</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#cbd5e1;margin-top:3px;"><span>${c.itemLabel} • 🛡️ ${toFa(c.guardsCount || 0)} نگهبان</span><strong style="color:#4ade80;">بازگشت: +🪙 ${fmtNum(c.expectedReturn)}</strong></div>
+          </div>`;
+        }).join("");
+      }
+      body.innerHTML = html || `<div class="ab-pop-note" style="text-align:center;">فعلاً کاروانی در راه نیست. از تب «اعزام کاروان» محموله بفرستید یا منتظر ورود کاروان استان‌ها باشید.</div>`;
     } else if (tab === "send") {
+      const provinces = eco?.IRAN_PROVINCES_TRADE || [{ name: "خراسان رضوی" }];
+      const myProv = getPlayerProvince();
+      const destList = provinces.filter(p => p.name !== myProv);
       const cargoOptions = [
         { key: "wood",  label: "🪵 ۵۰ واحد چوب", qty: 50, baseVal: 150, have: Number(st.storage?.wood || 0) },
         { key: "brick", label: "🧱 ۵۰ واحد خشت", qty: 50, baseVal: 150, have: Number(st.storage?.brick || 0) },
@@ -2944,38 +2965,79 @@ window.ABADINO_VILLAGE_HUD = (() => {
         const c = fm?.CROPS?.[cid];
         if (n >= 10 && c) {
           const qty = Math.min(30, n);
-          cargoOptions.push({ key: "crop:" + cid, label: `${c.icon} ${toFa(qty)} واحد ${c.name}`, qty, baseVal: qty * (c.basePrice || 12), have: n });
+          cargoOptions.push({ key: "crop:" + cid, label: `${c.icon} ${toFa(qty)} واحد ${c.name}`, qty, baseVal: qty * (c.basePrice || 5), have: n });
         }
       });
       body.innerHTML = `
         <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">
-          فرمول درآمد کاروان: <strong>ارزش محموله × ۱.۳ × (۱ + بونوس تجارت)</strong><br>
-          بونوس کاروانسرای فعلی شما: <strong style="color:#4ade80;">+${toFa(tradeBonusPct)}٪</strong>
+          زمان رفت و برگشت: <strong>(فاصله ÷ ۸۰) × ۲ دقیقه</strong> • سود: <strong>ارزش × ۱.۳ × (۱ + ${toFa(tradeBonusPct)}٪)</strong>
         </div>
-        <select class="ab-select" id="ab-cv-dest">${REGIONAL_TRADE_CITIES.map(c => `<option value="${c.name}">${c.name} — ${c.specialty}</option>`).join("")}</select>
-        <select class="ab-select" id="ab-cv-cargo">${cargoOptions.map((o, idx) => `<option value="${idx}">${o.label} (ارزش ${fmtNum(o.baseVal)} ← بازگشت 🪙 ${fmtNum(window.ABADINO_ECONOMY?.calculateCaravanReturn?.(o.baseVal) || Math.round(o.baseVal * 1.3))})</option>`).join("")}</select>
-        <button class="ab-btn-gold" id="ab-cv-send-btn" style="width:100%;">🐫 اعزام کاروان تجاری (۶۰ ثانیه)</button>
+        <div class="ab-sec-label">۱. استان مقصد (۳۱ استان)</div>
+        <select class="ab-select" id="ab-cv-dest">${destList.map(p => {
+          const km = eco?.calcDistanceKm ? eco.calcDistanceKm(myProv, p.name) : 320;
+          const rtSec = eco?.calcRoundTripSeconds ? eco.calcRoundTripSeconds(p.name) : 480;
+          return `<option value="${p.name}">${p.name} (${fmtNum(km)} کم • رفت‌وبرگشت: ${formatDuration(rtSec)})</option>`;
+        }).join("")}</select>
+        <div class="ab-sec-label">۲. محموله تجاری</div>
+        <select class="ab-select" id="ab-cv-cargo">${cargoOptions.map((o, idx) => `<option value="${idx}">${o.label} (ارزش ${fmtNum(o.baseVal)} ← بازگشت 🪙 ${fmtNum(eco?.calculateCaravanReturn?.(o.baseVal) || Math.round(o.baseVal * 1.3))})</option>`).join("")}</select>
+        <div class="ab-sec-label">۳. تعداد نگهبان کاروان (هر نگهبان ۱۰ سکه)</div>
+        <select class="ab-select" id="ab-cv-guards">
+          <option value="0">۰ نگهبان (رایگان)</option>
+          <option value="1">۱ نگهبان (🪙 ۱۰ سکه)</option>
+          <option value="2" selected>۲ نگهبان (🪙 ۲۰ سکه)</option>
+          <option value="3">۳ نگهبان (🪙 ۳۰ سکه)</option>
+          <option value="5">۵ نگهبان (🪙 ۵۰ سکه)</option>
+        </select>
+        <button class="ab-btn-gold" id="ab-cv-send-btn" style="width:100%;">🐫 اعزام کاروان تجاری</button>
       `;
       body.querySelector("#ab-cv-send-btn")?.addEventListener("click", () => {
-        const destName = body.querySelector("#ab-cv-dest")?.value || "نیشابور";
+        const destName = body.querySelector("#ab-cv-dest")?.value || "خراسان رضوی";
         const idx = Number(body.querySelector("#ab-cv-cargo")?.value || 0);
+        const guardsCount = Number(body.querySelector("#ab-cv-guards")?.value || 0);
+        const guardCost = guardsCount * 10;
         const opt = cargoOptions[idx];
         if (!opt) return;
         if (opt.have < opt.qty) { toast(`موجودی کافی برای ${opt.label} ندارید!`, true); return; }
+        const ecoSt = eco?.getState?.();
+        if (guardCost > 0 && (!ecoSt || Number(ecoSt.coins || 0) < guardCost)) { toast(`سکه کافی برای دستمزد نگهبانان (${fmtNum(guardCost)} سکه) ندارید!`, true); return; }
         if (opt.key.startsWith("crop:")) {
           const cid = opt.key.slice(5);
           if (!fm?.consumeCropFromInventory(cid, opt.qty)) { toast("موجودی محصول کافی نیست!", true); return; }
         } else {
-          const eco = window.ABADINO_ECONOMY?.getState?.();
-          if (!eco || Number(eco.storage?.[opt.key] || 0) < opt.qty) { toast("موجودی انبار کافی نیست!", true); return; }
-          eco.storage[opt.key] -= opt.qty;
+          if (!ecoSt || Number(ecoSt.storage?.[opt.key] || 0) < opt.qty) { toast("موجودی انبار کافی نیست!", true); return; }
+          ecoSt.storage[opt.key] -= opt.qty;
         }
-        const cv = window.ABADINO_ECONOMY?.dispatchTradeCaravan?.({ destName, itemKey: opt.key, itemLabel: opt.label, qty: opt.qty, cargoValue: opt.baseVal, durationSec: 60 });
+        if (guardCost > 0 && ecoSt) ecoSt.coins -= guardCost;
+        const cv = eco?.dispatchTradeCaravan?.({ destName, itemKey: opt.key, itemLabel: opt.label, qty: opt.qty, cargoValue: opt.baseVal, guardsCount });
         performFullSave(); renderHUD(getSafeEconomyState());
-        toast(`🐫 کاروان به مقصد ${destName} اعزام شد! بازگشت: +${fmtNum(cv?.expectedReturn || 0)} سکه`);
+        toast(`🐫 کاروان با ${toFa(guardsCount)} نگهبان به مقصد ${destName} اعزام شد! بازگشت: +${fmtNum(cv?.expectedReturn || 0)} سکه`);
         openCaravanModal("incoming");
       });
     } else if (tab === "bazaar") {
+      const now = Date.now();
+      const arrivedList = (eco?.getIncomingCaravans ? eco.getIncomingCaravans() : []).filter(c => now >= c.arriveAt && now < c.leaveAt);
+      let arrivedHtml = "";
+      if (arrivedList.length) {
+        arrivedHtml = `<div class="ab-sec-label">🐫 کاروان‌های حاضر در بازارچه (تیک بزن و خرید کن)</div>` + arrivedList.map(cv => {
+          const remStay = Math.max(0, Math.ceil((cv.leaveAt - now) / 1000));
+          const availGoods = (cv.goods || []).filter(g => !g.bought);
+          if (!availGoods.length) return `<div class="ab-row-item"><span>🐫 کاروان ${cv.province}</span><span style="color:#86efac;">✅ تمام محموله خریداری شد</span></div>`;
+          return `<div class="ab-crop-card excellent" data-cv-box="${cv.id}">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+              <strong style="color:#fde68a;">🐫 کاروان استان ${cv.province}</strong>
+              <span style="font-size:10px;color:#7dd3fc;">توقف: ${formatDuration(remStay)}</span>
+            </div>
+            ${availGoods.map(g => `
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:4px 2px;font-size:11px;cursor:pointer;">
+                <span><input type="checkbox" data-cv-chk="${cv.id}" value="${g.id}" checked style="margin-left:6px;accent-color:#facc15;" /> ${g.name} (${toFa(g.qty)} واحد)</span>
+                <strong style="color:#fde047;">🪙 ${fmtNum(g.price * g.qty)}</strong>
+              </label>
+            `).join("")}
+            <button class="ab-btn-gold" data-cv-buy="${cv.id}" style="width:100%;margin-top:6px;">🛒 خرید موارد انتخاب‌شده</button>
+          </div>`;
+        }).join("");
+      }
+
       const fm = window.ABADINO_FARMING;
       const prov = getPlayerProvince();
       const inv = fm?.getCropInventory ? fm.getCropInventory() : {};
@@ -2993,11 +3055,23 @@ window.ABADINO_VILLAGE_HUD = (() => {
         { key: "food", label: "🍞 خرید ۲۰ واحد نان", cost: 45, amount: 20 }
       ];
       body.innerHTML = `
-        <div class="ab-sec-label">🌾 فروش محصولات کشاورزی (دستی یا خودکار)</div>
-        ${sellCropsHtml || `<div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">محصول کشاورزی در انبار ندارید. پس از برداشت مزارع و خرمن‌کوبی می‌توانید اینجا به کاروان‌ها بفروشید.</div>`}
-        <div class="ab-sec-label">🧱 خرید مصالح و آذوقه</div>
+        ${arrivedHtml}
+        <div class="ab-sec-label">🌾 فروش دستی محصولات کشاورزی</div>
+        ${sellCropsHtml || `<div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">محصول کشاورزی در انبار ندارید.</div>`}
+        <div class="ab-sec-label">🧱 خرید مصالح و آذوقه پایه</div>
         ${items.map(it => `<div class="ab-row-item"><span>${it.label}</span><button class="ab-btn-gold" data-bkey="${it.key}" data-bcost="${it.cost}" data-bamt="${it.amount}">🪙 ${fmtNum(it.cost)}</button></div>`).join("")}
       `;
+
+      body.querySelectorAll("button[data-cv-buy]").forEach(btn => btn.addEventListener("click", () => {
+        const cvId = btn.dataset.cvBuy;
+        const checkedIds = Array.from(body.querySelectorAll(`input[data-cv-chk="${cvId}"]:checked`)).map(el => el.value);
+        const res = eco?.buyFromIncomingCaravan?.(cvId, checkedIds);
+        if (res && res.ok) {
+          performFullSave(); renderHUD(getSafeEconomyState());
+          toast(`🛒 ${toFa(res.count)} قلم کالا از کاروان خریداری شد (−${fmtNum(res.totalCost)} سکه)!`);
+          openCaravanModal("bazaar");
+        } else toast(res?.reason || "خطا در خرید از کاروان", true);
+      }));
 
       body.querySelectorAll("button[data-sell-crop]").forEach(btn => btn.addEventListener("click", () => {
         const cid = btn.dataset.sellCrop, amt = Number(btn.dataset.sellAmt), val = Number(btn.dataset.sellVal);
@@ -3009,19 +3083,32 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }));
 
       body.querySelectorAll("button[data-bkey]").forEach(btn => btn.addEventListener("click", () => {
-        const eco = window.ABADINO_ECONOMY?.getState?.(), cur = getSafeEconomyState(), cost = Number(btn.dataset.bcost), amt = Number(btn.dataset.bamt), key = btn.dataset.bkey;
+        const ecoSt = eco?.getState?.(), cur = getSafeEconomyState(), cost = Number(btn.dataset.bcost), amt = Number(btn.dataset.bamt), key = btn.dataset.bkey;
         if (cur.coins < cost) { toast("سکه کافی ندارید!", true); return; }
-        if (eco) { eco.coins = Math.max(0, Number(eco.coins || 0) - cost); eco.storage = eco.storage || { wood: 0, brick: 0, food: 0 }; eco.storage[key] = Number(eco.storage[key] || 0) + amt; }
+        if (ecoSt) { ecoSt.coins = Math.max(0, Number(ecoSt.coins || 0) - cost); ecoSt.storage = ecoSt.storage || { wood: 0, brick: 0, food: 0 }; ecoSt.storage[key] = Number(ecoSt.storage[key] || 0) + amt; }
         performFullSave(); renderHUD(getSafeEconomyState()); toast(`خرید انجام شد (+${fmtNum(amt)} واحد به انبار اضافه شد).`);
       }));
     } else {
+      const fm = window.ABADINO_FARMING;
+      const autoMap = (perms.autoSellMap && typeof perms.autoSellMap === "object") ? perms.autoSellMap : {};
+      const cropRows = (fm?.CROP_LIST || []).map(c => {
+        const active = Boolean(autoMap[c.id]);
+        const netP = Math.max(1, Math.round(c.basePrice * 0.85 * 10) / 10);
+        return `<div class="ab-row-item"><span>${c.icon} ${c.name} <span style="font-size:10px;color:#cbd5e1;">(خودکار: ${toFa(netP)} سکه)</span></span><button class="${active ? "ab-btn-gold" : "ab-btn-dark"}" data-auto-cid="${c.id}">${active ? "فعال" : "غیرفعال"}</button></div>`;
+      }).join("");
       body.innerHTML = `
         <div class="ab-row-item"><strong>🏕️ اسکان کاروان‌های عبوری</strong><button class="${perms.allowLodgingProfit ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-l">${perms.allowLodgingProfit ? "فعال" : "غیرفعال"}</button></div>
-        <div class="ab-row-item"><strong>🌾 فروش خودکار محصولات کشاورزی</strong><button class="${perms.autoSellCrops ? "ab-btn-gold" : "ab-btn-dark"}" id="ab-perm-auto">${perms.autoSellCrops ? "فعال" : "غیرفعال"}</button></div>
-        <div class="ab-pop-note">با فعال‌سازی «فروش خودکار»، محصولات کشاورزی برداشت‌شده در انبار به‌صورت خودکار با قیمت پایه به سکه تبدیل می‌شوند.</div>
+        <div class="ab-sec-label">🌾 مجوز فروش خودکار به تفکیک محصول (۱۵٪ کارمزد)</div>
+        ${cropRows}
       `;
       body.querySelector("#ab-perm-l").onclick = () => { perms.allowLodgingProfit = !perms.allowLodgingProfit; saveCaravanPermissions(perms); performFullSave(); openCaravanModal("permissions"); };
-      body.querySelector("#ab-perm-auto").onclick = () => { perms.autoSellCrops = !perms.autoSellCrops; saveCaravanPermissions(perms); performFullSave(); openCaravanModal("permissions"); };
+      body.querySelectorAll("button[data-auto-cid]").forEach(btn => btn.addEventListener("click", () => {
+        const cid = btn.dataset.autoCid;
+        perms.autoSellMap = Object.assign({}, perms.autoSellMap || {});
+        perms.autoSellMap[cid] = !perms.autoSellMap[cid];
+        saveCaravanPermissions(perms); performFullSave();
+        openCaravanModal("permissions");
+      }));
     }
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openCaravanModal(b.dataset.t)));
   }
@@ -3132,7 +3219,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
