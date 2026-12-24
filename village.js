@@ -146,7 +146,8 @@ window.ABADINO_VILLAGE = (() => {
   let lastShadowCamX = 999999, lastShadowCamZ = 999999, lastShadowHalf = -1;
 
   let villageBuildings = [], placedMeshes = [], nonRoadMeshes = [], animatedFlags = [], activeWorkSites = [], currentRainIntensity = 0;
-  let placementState = null, serviceRadiusMesh = null, linePreviewGroup = null;
+  let placementState = null, serviceRadiusMesh = null, coverageOverlayGroup = null, linePreviewGroup = null;
+  let globalCoverageMode = { active: false, filter: "all" };
   let lastRoadPos = null, lastRoadDirX = 0, lastRoadDirZ = -1;
 
   let ambCtx = null, ambMasterGain = null, ambWindGain = null, ambWindFilter = null, riverSynthGain = null, ambRunning = false;
@@ -539,22 +540,231 @@ window.ABADINO_VILLAGE = (() => {
     desiredTargetZ = Math.max(cz - Math.max(0, (cz - PAN_MIN_Z) * 0.97 * freeRatio), Math.min(cz + Math.max(0, (PAN_MAX_Z - cz) * 0.97 * freeRatio), desiredTargetZ));
   }
 
-  function showServiceRadiusOverlay(x, z, radiusCells) {
-    hideServiceRadiusOverlay();
-    if (!scene || !THREE_LIB || !radiusCells || radiusCells <= 0) return;
+  function addRadiusCircleToGroup(parentGrp, x, z, radiusCells, colorHex = 0x38bdf8, yOffset = 3.2) {
+    if (!parentGrp || !THREE_LIB || !radiusCells || radiusCells <= 0) return;
     const radius = radiusCells * GRID_SIZE;
     const grp = new THREE_LIB.Group();
-    const fill = new THREE_LIB.Mesh(new THREE_LIB.CircleGeometry(radius, 40), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE_LIB.DoubleSide, depthWrite: false }));
+    const fill = new THREE_LIB.Mesh(
+      new THREE_LIB.CircleGeometry(radius, 44),
+      new THREE_LIB.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.20, side: THREE_LIB.DoubleSide, depthWrite: false })
+    );
     fill.rotation.x = -Math.PI * 0.5;
-    const ring = new THREE_LIB.Mesh(new THREE_LIB.RingGeometry(Math.max(2, radius - 4.5), radius, 40), new THREE_LIB.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE_LIB.DoubleSide, depthWrite: false }));
+    const ring = new THREE_LIB.Mesh(
+      new THREE_LIB.RingGeometry(Math.max(2, radius - 5), radius, 44),
+      new THREE_LIB.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.80, side: THREE_LIB.DoubleSide, depthWrite: false })
+    );
     ring.rotation.x = -Math.PI * 0.5;
-    grp.add(fill, ring); grp.position.set(x, getTerrainHeightSafe(x, z) + 3.2, z);
-    scene.add(grp); serviceRadiusMesh = grp;
+    grp.add(fill, ring);
+    grp.position.set(x, getTerrainHeightSafe(x, z) + yOffset, z);
+    parentGrp.add(grp);
+  }
+
+  function addFootprintHighlightToGroup(parentGrp, bld, colorHex = 0x22c55e, fillOpacity = 0.36) {
+    if (!parentGrp || !THREE_LIB || !bld) return;
+    const w = ((Number(bld.tilesW) || 2) * GRID_SIZE) + 12;
+    const d = ((Number(bld.tilesD) || 2) * GRID_SIZE) + 12;
+    const pad = new THREE_LIB.Mesh(
+      new THREE_LIB.PlaneGeometry(w, d),
+      new THREE_LIB.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: fillOpacity, side: THREE_LIB.DoubleSide, depthWrite: false })
+    );
+    pad.rotation.x = -Math.PI * 0.5;
+    const borderThick = 6;
+    const borderGrp = new THREE_LIB.Group();
+    const bMat = new THREE_LIB.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.88, side: THREE_LIB.DoubleSide, depthWrite: false });
+    const topB = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(w, borderThick), bMat);
+    topB.rotation.x = -Math.PI * 0.5; topB.position.set(0, 0.2, -d * 0.5);
+    const botB = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(w, borderThick), bMat);
+    botB.rotation.x = -Math.PI * 0.5; botB.position.set(0, 0.2, d * 0.5);
+    const lftB = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(borderThick, d), bMat);
+    lftB.rotation.x = -Math.PI * 0.5; lftB.position.set(-w * 0.5, 0.2, 0);
+    const rgtB = new THREE_LIB.Mesh(new THREE_LIB.PlaneGeometry(borderThick, d), bMat);
+    rgtB.rotation.x = -Math.PI * 0.5; rgtB.position.set(w * 0.5, 0.2, 0);
+    borderGrp.add(pad, topB, botB, lftB, rgtB);
+    borderGrp.position.set(Number(bld.x) || 0, getTerrainHeightSafe(Number(bld.x) || 0, Number(bld.z) || 0) + 4.4, Number(bld.z) || 0);
+    parentGrp.add(borderGrp);
+  }
+
+  function getServiceColorHexForType(type) {
+    const eco = window.ABADINO_ECONOMY;
+    const pDef = eco?.SERVICE_PROVIDERS?.[type];
+    if (pDef && pDef.provides && pDef.provides.length) {
+      const m = eco.NEED_META?.[pDef.provides[0]];
+      if (m && typeof m.colorHex === "number") return m.colorHex;
+    }
+    return 0x38bdf8;
+  }
+
+  function showServiceRadiusOverlay(x, z, radiusCells, colorHex = 0x38bdf8) {
+    hideServiceRadiusOverlay();
+    if (!scene || !THREE_LIB || !radiusCells || radiusCells <= 0) return;
+    const grp = new THREE_LIB.Group();
+    addRadiusCircleToGroup(grp, x, z, radiusCells, colorHex, 3.2);
+    scene.add(grp);
+    serviceRadiusMesh = grp;
   }
 
   function hideServiceRadiusOverlay() {
     if (serviceRadiusMesh && scene) { scene.remove(serviceRadiusMesh); eng()?.disposeObject3D?.(serviceRadiusMesh); }
     serviceRadiusMesh = null;
+  }
+
+  function hideCoverageOverlay(clearGlobal = true) {
+    hideServiceRadiusOverlay();
+    if (coverageOverlayGroup && scene) { scene.remove(coverageOverlayGroup); eng()?.disposeObject3D?.(coverageOverlayGroup); }
+    coverageOverlayGroup = null;
+    if (clearGlobal) globalCoverageMode = { active: false, filter: "all" };
+  }
+
+  // ۱۵.۹ (حالت ۱) — کلیک روی سازه‌ی نیازمند: دایره‌های تأمین‌کننده‌های نزدیک + هایلایت سبز/قرمز
+  function showNeedsCoverageForBuilding(buildingId) {
+    hideCoverageOverlay(true);
+    if (!scene || !THREE_LIB) return false;
+    const list = loadSavedPlacedBuildings();
+    const bld = list.find(x => x.id === buildingId);
+    const eco = window.ABADINO_ECONOMY;
+    if (!bld || !eco?.getRelevantProvidersForBuilding) return false;
+
+    const grp = new THREE_LIB.Group();
+    const rels = eco.getRelevantProvidersForBuilding(bld, list);
+    const ev = eco.evaluateBuildingNeeds?.(bld, list);
+    let yIdx = 0;
+
+    for (const r of rels) {
+      const p = r.provider;
+      const [tw, td] = getDefaultTiles(p.type);
+      const visRad = r.radiusTiles > 0 ? (r.radiusTiles + Math.max(tw, td) * 0.5) : 0;
+      if (visRad > 0) addRadiusCircleToGroup(grp, p.x, p.z, visRad, r.colorHex, 3.0 + (yIdx++) * 0.08);
+      addFootprintHighlightToGroup(grp, p, r.covers ? 0x22c55e : 0xef4444, 0.36);
+    }
+
+    const selfCol = !ev ? 0x38bdf8 : (ev.pct === 100 ? 0x22c55e : (ev.pct >= 60 ? 0xfacc15 : 0xef4444));
+    addFootprintHighlightToGroup(grp, bld, selfCol, 0.44);
+
+    scene.add(grp);
+    coverageOverlayGroup = grp;
+    return true;
+  }
+
+  // ۱۵.۹ (حالت ۲) — کلیک روی تأمین‌کننده: دایره‌ی خود تأمین‌کننده + سازه‌های داخل (سبز) و خارج (خاکستری)
+  function showProviderCoverageForBuilding(buildingId) {
+    hideCoverageOverlay(true);
+    if (!scene || !THREE_LIB) return false;
+    const list = loadSavedPlacedBuildings();
+    const bld = list.find(x => x.id === buildingId);
+    const eco = window.ABADINO_ECONOMY;
+    if (!bld || !eco?.evaluateProviderCoverage) return false;
+
+    const cov = eco.evaluateProviderCoverage(bld, bld.level || 1, list);
+    if (!cov) return false;
+
+    const grp = new THREE_LIB.Group();
+    const [tw, td] = getDefaultTiles(bld.type);
+    const visRad = cov.radiusTiles > 0 ? (cov.radiusTiles + Math.max(tw, td) * 0.5) : 0;
+    if (visRad > 0) addRadiusCircleToGroup(grp, bld.x, bld.z, visRad, cov.primaryColorHex, 3.2);
+
+    const byId = new Map(list.map(x => [x.id, x]));
+    cov.coveredIds.forEach(id => {
+      const target = byId.get(id);
+      if (target) addFootprintHighlightToGroup(grp, target, 0x22c55e, 0.40);
+    });
+    cov.uncoveredIds.forEach(id => {
+      const target = byId.get(id);
+      if (target) addFootprintHighlightToGroup(grp, target, 0x94a3b8, 0.34);
+    });
+
+    scene.add(grp);
+    coverageOverlayGroup = grp;
+    return true;
+  }
+
+  // ۱۵.۹ (حالت ۳) — دکمه «نمایش پوشش کلی» در HUD (با فیلتر بر اساس نوع خدمت)
+  function showGlobalServiceCoverage(filterNeed = "all") {
+    hideCoverageOverlay(false);
+    if (!scene || !THREE_LIB) return false;
+    const eco = window.ABADINO_ECONOMY;
+    if (!eco?.SERVICE_PROVIDERS) return false;
+
+    globalCoverageMode = { active: true, filter: filterNeed || "all" };
+    const list = loadSavedPlacedBuildings();
+    const now = Date.now();
+    const grp = new THREE_LIB.Group();
+    let yIdx = 0;
+
+    for (const p of list) {
+      if (p.workMode === "build" && p.buildEndAt && p.buildEndAt > now) continue;
+      const pDef = eco.SERVICE_PROVIDERS[p.type];
+      if (!pDef) continue;
+      if (filterNeed !== "all" && !pDef.provides.includes(filterNeed)) continue;
+
+      const cov = eco.evaluateProviderCoverage?.(p, p.level || 1, list);
+      if (!cov || cov.radiusTiles <= 0) continue;
+      const [tw, td] = getDefaultTiles(p.type);
+      const visRad = cov.radiusTiles + Math.max(tw, td) * 0.5;
+      const colorNeed = filterNeed !== "all" ? filterNeed : pDef.provides[0];
+      const colorHex = eco.NEED_META?.[colorNeed]?.colorHex ?? 0x38bdf8;
+      addRadiusCircleToGroup(grp, p.x, p.z, visRad, colorHex, 3.0 + (yIdx++) * 0.08);
+    }
+
+    // هایلایت سازه‌های نیازمند (سبز = تأمین‌شده، قرمز = خارج از پوشش)
+    for (const b of list) {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
+      const needs = eco.BUILDING_NEEDS?.[b.type];
+      if (!needs || !needs.length) continue;
+      if (filterNeed !== "all" && !needs.includes(filterNeed)) continue;
+      const ev = eco.evaluateBuildingNeeds?.(b, list);
+      if (!ev) continue;
+      let isOk = false;
+      if (filterNeed === "all") isOk = ev.pct >= 80;
+      else {
+        const d = ev.details.find(x => x.need === filterNeed);
+        isOk = Boolean(d && d.met);
+      }
+      addFootprintHighlightToGroup(grp, b, isOk ? 0x22c55e : 0xef4444, 0.34);
+    }
+
+    scene.add(grp);
+    coverageOverlayGroup = grp;
+    return true;
+  }
+
+  function getGlobalCoverageState() {
+    return { active: globalCoverageMode.active, filter: globalCoverageMode.filter };
+  }
+
+  // ۱۵.۱۲ — بررسی اتصال احتمالی یک پیش‌نمایش سازه به شبکه راه متصل به جاده اصلی
+  function isPointNearConnectedRoad(x, z, tilesW = 2, tilesD = 2) {
+    const hw = ((Number(tilesW) || 2) * GRID_SIZE) * 0.5;
+    const hd = ((Number(tilesD) || 2) * GRID_SIZE) * 0.5;
+    if (Math.abs(z) <= MAIN_ROAD_HALF_W + hd + 24) return true;
+    const list = loadSavedPlacedBuildings();
+    if (list.some(b => b.type === "central_plaza")) {
+      const dist = Math.hypot(x, z);
+      if (dist <= PLAZA_RING_OUTER_R + Math.max(hw, hd) + 28) return true;
+    }
+    for (const b of list) {
+      if (!isRoadType(b.type) && b.type !== "farm_road") continue;
+      if (boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 20)) {
+        if (isBuildingConnectedToRoad(b.id)) return true;
+      }
+    }
+    return false;
+  }
+
+  function getActivePlacementPreview() {
+    if (!placementState) return null;
+    return {
+      type: placementState.def?.type || "",
+      name: placementState.def?.name || "",
+      level: placementState.def?.level || 1,
+      x: placementState.x,
+      z: placementState.z,
+      tilesW: placementState.tilesW,
+      tilesD: placementState.tilesD,
+      valid: placementState.valid,
+      isFixed: placementState.isFixed,
+      isLinear: placementState.isLinear,
+      isArea: placementState.isArea
+    };
   }
 
   function createCursorBoxMesh(colorHex = 0xef4444, yPos = 2.6) {
@@ -1031,7 +1241,21 @@ window.ABADINO_VILLAGE = (() => {
     placementState.x = snappedX; placementState.z = snappedZ; placementState.valid = valid;
     applyTerrainElevationAndSkirt(placementState.mesh, snappedX, snappedZ, placementState.tilesW, placementState.tilesD, true);
     const rad = getRadiusForBuilding(type, placementState.def.level || 1, placementState.def.serviceRadius || 0);
-    if (rad) showServiceRadiusOverlay(snappedX, snappedZ, rad);
+    if (rad) {
+      const colHex = getServiceColorHexForType(type);
+      showServiceRadiusOverlay(snappedX, snappedZ, rad, colHex);
+      if (window.ABADINO_ECONOMY?.SERVICE_PROVIDERS?.[type] && serviceRadiusMesh) {
+        const pCov = window.ABADINO_ECONOMY.evaluateProviderCoverage?.({ id: "__preview__", type, x: snappedX, z: snappedZ, tilesW: placementState.tilesW, tilesD: placementState.tilesD, level: placementState.def.level || 1 });
+        if (pCov) {
+          const allB = loadSavedPlacedBuildings();
+          const byId = new Map(allB.map(x => [x.id, x]));
+          pCov.coveredIds.forEach(id => { const t = byId.get(id); if (t) addFootprintHighlightToGroup(serviceRadiusMesh, t, 0x22c55e, 0.36); });
+        }
+      }
+    } else {
+      hideServiceRadiusOverlay();
+    }
+    try { window.ABADINO_VILLAGE_HUD?.updatePlacementCoverageInfo?.(getActivePlacementPreview()); } catch (e) {}
     const tintHex = type === "road_delete" ? (valid ? 0xef4444 : 0x94a3b8) : (valid ? 0x22c55e : 0xef4444);
     (placementState.mesh.userData.previewMats || []).forEach(m => { m.emissive.setHex(tintHex); m.emissiveIntensity = valid ? (type === "road_delete" ? 0.72 : 0.35) : (type === "road_delete" ? 0.25 : 0.72); m.opacity = type === "road_delete" && !valid ? 0.45 : 0.76; });
     if ((placementState.isLinear || placementState.isArea) && placementState.roadStart) updateLinePreview();
@@ -1318,7 +1542,7 @@ window.ABADINO_VILLAGE = (() => {
       return { ok: true, building: newBld, continuousRoad: true };
     }
 
-    hideServiceRadiusOverlay(); clearLinePreview();
+    hideCoverageOverlay(true); clearLinePreview();
     if (scene && placementState.mesh) { scene.remove(placementState.mesh); eng()?.disposeObject3D?.(placementState.mesh); }
     placementState = null;
     if (typeof onConfirm === "function") onConfirm(newBld);
@@ -1326,7 +1550,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function cancelBuildingPlacement() {
-    hideServiceRadiusOverlay(); clearLinePreview();
+    hideCoverageOverlay(true); clearLinePreview();
     if (!placementState) return;
     if (scene && placementState.mesh) { scene.remove(placementState.mesh); eng()?.disposeObject3D?.(placementState.mesh); }
     const cb = placementState.onCancel; placementState = null;
@@ -1656,11 +1880,20 @@ window.ABADINO_VILLAGE = (() => {
 
   function handleCanvasTap(clientX, clientY) {
     if (placementState) { if (placementState.isFixed) return; const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
-    hideServiceRadiusOverlay();
+    if (!globalCoverageMode.active) hideCoverageOverlay(false);
     const bld = pickPlacedBuildingAt(clientX, clientY);
     if (bld) {
-      const rad = getRadiusForBuilding(bld.type, bld.level || 1, bld.serviceRadius || 0);
-      if (rad) showServiceRadiusOverlay(bld.x, bld.z, rad);
+      if (!globalCoverageMode.active) {
+        const eco = window.ABADINO_ECONOMY;
+        if (eco?.SERVICE_PROVIDERS?.[bld.type]) {
+          showProviderCoverageForBuilding(bld.id);
+        } else if (eco?.BUILDING_NEEDS?.[bld.type]) {
+          showNeedsCoverageForBuilding(bld.id);
+        } else {
+          const rad = getRadiusForBuilding(bld.type, bld.level || 1, bld.serviceRadius || 0);
+          if (rad) showServiceRadiusOverlay(bld.x, bld.z, rad, getServiceColorHexForType(bld.type));
+        }
+      }
       if (window.ABADINO_VILLAGE_HUD?.showBuildingActionBar) window.ABADINO_VILLAGE_HUD.showBuildingActionBar(bld);
       else if (window.ABADINO_VILLAGE_HUD?.showBuildingInspectCard) window.ABADINO_VILLAGE_HUD.showBuildingInspectCard(bld);
     } else window.ABADINO_VILLAGE_HUD?.hideBuildingActionBar?.();
@@ -1780,7 +2013,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function close() {
-    isVillageOpen = false; isModalPaused = false; clearSessionState(); cancelBuildingPlacement();
+    isVillageOpen = false; isModalPaused = false; clearSessionState(); hideCoverageOverlay(true); cancelBuildingPlacement();
     if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false; stopAmbientAudio();
     if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
@@ -1819,7 +2052,10 @@ window.ABADINO_VILLAGE = (() => {
     nudgePlacement, rotatePlacement, startMovingExistingBuilding, setRoadStartPoint, clearRoadStartPoint, confirmRoadLine,
     plantCropOnFarm, harvestFarmNow, transferSheavesToThreshing, activateFarmIrrigation,
     isBuildingConnectedToRoad, hasBuildingWaterAccess,
-    showServiceRadiusOverlay, hideServiceRadiusOverlay, startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
+    showServiceRadiusOverlay, hideServiceRadiusOverlay,
+    showNeedsCoverageForBuilding, showProviderCoverageForBuilding, showGlobalServiceCoverage, hideCoverageOverlay, getGlobalCoverageState,
+    isPointNearConnectedRoad, getActivePlacementPreview,
+    startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
     getBuildingPreviewImage, requestBuildingPreviewImage,
     syncBuildingsFromStorage() { _cachedBuildings = null; restorePlacedBuildings(); },
     patchBuildingFieldsInCache(patchMap) {
