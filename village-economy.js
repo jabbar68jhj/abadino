@@ -232,6 +232,7 @@ window.ABADINO_ECONOMY = (() => {
       nextRaidDay: 6,
       raidPendingSec: 0,
       raidPenaltySec: 0,
+      leagueId: "bronze",
       tutorialStep: 0,
       buildings: [],
       unlockedPlots: 4,
@@ -485,6 +486,10 @@ window.ABADINO_ECONOMY = (() => {
 
     const totalCost = selected.reduce((acc, g) => acc + (g.price * g.qty), 0);
     if (state.coins < totalCost) return { ok: false, reason: `سکه کافی ندارید! مجموع خرید ${totalCost} سکه است.` };
+    const needStoreSpace = selected.reduce((acc, g) => acc + ((g.id === "wood" || g.id === "brick" || g.id === "food") ? g.qty : 0), 0);
+    if (needStoreSpace > 0 && (getStorageUsed() + needStoreSpace) > state.storageCap) {
+      return { ok: false, reason: "فضای انبار برای این محموله کافی نیست! ابتدا انبار بسازید یا ارتقا دهید." };
+    }
 
     state.coins -= totalCost;
     const fm = window.ABADINO_FARMING;
@@ -613,12 +618,18 @@ window.ABADINO_ECONOMY = (() => {
 
     const placed = getPlacedBuildingsSafe();
     const nowMs = Date.now();
+    let hallBuilders = 0;
+    const WAREHOUSE_ADD = [400, 1000, 2200];
+    const AB_ANBAR_ADD = [150, 350, 700];
     placed.forEach(b => {
       const isInitialBuild = b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs;
       if (isInitialBuild) return;
       const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
       if (b.type === "house") popCap += HOUSE_POP_BY_LVL[lvlIdx];
       else if (b.type === "noble_house") popCap += NOBLE_POP_BY_LVL[lvlIdx];
+      else if (b.type === "warehouse") storeCap += WAREHOUSE_ADD[lvlIdx];
+      else if (b.type === "ab_anbar") waterCap += AB_ANBAR_ADD[lvlIdx];
+      else if (b.type === "builders_hall") hallBuilders = Math.max(hallBuilders, lvlIdx + 1);
       else if (b.type === "granary") storeCap += 200 * (lvlIdx + 1);
       else if (b.type === "mint") coinsCap += 500 * (lvlIdx + 1);
       else if (b.type === "treasury_house") coinsCap += 1000 * (lvlIdx + 1);
@@ -642,7 +653,7 @@ window.ABADINO_ECONOMY = (() => {
     state.fuelCap = fuelCap;
     state.coinsCap = coinsCap;
     const darolExtraBuilders = (darolLvl >= 15 ? 2 : (darolLvl >= 10 ? 1 : 0));
-    state.buildersTotal = Math.min(6, 1 + darolExtraBuilders);
+    state.buildersTotal = Math.min(6, 1 + hallBuilders + darolExtraBuilders);
     state.seasonIndex = Math.floor(((state.month || 1) - 1) / 3);
 
     // اثر مالیات: ۱۰٪ پایه؛ هر ۲٪ بالاتر = −۲ رضایت، هر ۲٪ پایین‌تر = +۲ رضایت
@@ -685,6 +696,7 @@ window.ABADINO_ECONOMY = (() => {
     } catch (e) {
       state = createDefaultState();
     }
+    state.leagueId = getLeagueInfo().current.id;
     recalcCaps();
     emit();
     return state;
@@ -873,7 +885,8 @@ window.ABADINO_ECONOMY = (() => {
     let woodPerMin = 0;
     let brickPerMin = 0;
     const taxMult = getBuildingBonusMultiplier("tax");
-    const totalProdMult = getBuildingBonusMultiplier("totalProd");
+    const leagueMult = 1 + (getLeagueInfo().current.bonus || 0);
+    const totalProdMult = getBuildingBonusMultiplier("totalProd") * leagueMult;
     let taxCoinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2 * taxMult);
     let workshopCoinsPerMin = 0;
 
@@ -967,6 +980,79 @@ window.ABADINO_ECONOMY = (() => {
     return def;
   }
 
+  // =========================================================
+  // بخش ۱۴ — پیشرفت بی‌پایان (امتیاز کل و ۶ لیگ با بونوس واقعی)
+  // =========================================================
+  const LEAGUES = [
+    { id: "bronze",         icon: "🥉", name: "برنز",             minScore: 0,     bonus: 0.00, bonusLabel: "پایه" },
+    { id: "silver",         icon: "🥈", name: "نقره",             minScore: 1000,  bonus: 0.05, bonusLabel: "+۵٪" },
+    { id: "gold",           icon: "🥇", name: "طلا",              minScore: 3000,  bonus: 0.10, bonusLabel: "+۱۰٪" },
+    { id: "diamond",        icon: "💎", name: "الماس",            minScore: 8000,  bonus: 0.20, bonusLabel: "+۲۰٪" },
+    { id: "legend",         icon: "💠", name: "افسانه",           minScore: 20000, bonus: 0.35, bonusLabel: "+۳۵٪" },
+    { id: "grand_kadkhoda", icon: "👑", name: "کدخدای کدخدایان",  minScore: 50000, bonus: 0.50, bonusLabel: "+۵۰٪" }
+  ];
+
+  function getEarnedBadgesCount() {
+    const placed = getPlacedBuildingsSafe();
+    const darolLvl = getDarolLevel();
+    const wealth = getVillageWealth();
+    const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
+    let badges = 0;
+    if (placed.length >= 3) badges++;
+    if (placed.length >= 10) badges++;
+    if (placed.length >= 25) badges++;
+    if (darolLvl >= 3) badges++;
+    if (darolLvl >= 7) badges++;
+    if (darolLvl >= 12) badges++;
+    if ((state.population || 0) >= 20) badges++;
+    if ((state.population || 0) >= 100) badges++;
+    if (wealth >= 5000) badges++;
+    if (wealth >= 25000) badges++;
+    if (hired >= 5) badges++;
+    if (hired >= 15) badges++;
+    return badges;
+  }
+
+  function getTotalScoreBreakdown() {
+    const placed = getPlacedBuildingsSafe();
+    const darolLvl = getDarolLevel();
+    const pop = Number(state.population) || 0;
+    const wealth = getVillageWealth();
+    const bldCount = placed.length;
+    const badges = getEarnedBadgesCount();
+    const workers = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
+
+    const darolScore = darolLvl * 100;
+    const popScore = pop * 5;
+    const wealthScore = Math.floor(wealth / 10);
+    const buildingsScore = bldCount * 10;
+    const badgesScore = badges * 20;
+    const workersScore = workers * 5;
+    const total = darolScore + popScore + wealthScore + buildingsScore + badgesScore + workersScore;
+
+    return {
+      darolLvl, pop, wealth, bldCount, badges, workers,
+      darolScore, popScore, wealthScore, buildingsScore, badgesScore, workersScore,
+      total
+    };
+  }
+
+  function getLeagueInfo() {
+    const bd = getTotalScoreBreakdown();
+    let current = LEAGUES[0];
+    let next = LEAGUES[1] || null;
+    for (let i = 0; i < LEAGUES.length; i++) {
+      if (bd.total >= LEAGUES[i].minScore) {
+        current = LEAGUES[i];
+        next = LEAGUES[i + 1] || null;
+      }
+    }
+    const progressPct = next
+      ? Math.min(100, Math.max(0, Math.round(((bd.total - current.minScore) / Math.max(1, next.minScore - current.minScore)) * 100)))
+      : 100;
+    return { current, next, score: bd.total, progressPct, breakdown: bd };
+  }
+
   function destroyUnwateredFarmsForDrought() {
     const placed = getPlacedBuildingsSafe();
     let changed = false, lostFarms = 0;
@@ -981,7 +1067,7 @@ window.ABADINO_ECONOMY = (() => {
       }
     });
     if (changed) {
-      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); } catch (e) {}
+      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); window.ABADINO_VILLAGE?.syncBuildingsFromStorage?.(); } catch (e) {}
     }
     return lostFarms;
   }
@@ -1010,7 +1096,7 @@ window.ABADINO_ECONOMY = (() => {
     activeFarms.forEach(f => {
       f.cropProgress = Math.max(0.05, (Number(f.cropProgress) || 0) * (1 - damageRatio));
     });
-    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); } catch (e) {}
+    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); window.ABADINO_VILLAGE?.syncBuildingsFromStorage?.(); } catch (e) {}
     try { window.ABADINO_VILLAGE_HUD?.onPestAlert?.(Math.round(damageRatio * 100), Math.round(pigeonRed * 100)); } catch (e) {}
   }
 
@@ -1245,16 +1331,7 @@ window.ABADINO_ECONOMY = (() => {
     processIncomingCaravans(6);
     processArrivedCaravans();
 
-    // هشدارهای بحرانی بخش ۱۲.۴ (قحطی و خزانه خالی)
-    if (state.population > 0 && (state.storage.food || 0) <= 0) {
-      if (!famineNotified) {
-        famineNotified = true;
-        try { window.ABADINO_VILLAGE_HUD?.onFamineAlert?.(); } catch (e) {}
-      }
-    } else if ((state.storage.food || 0) >= 10) {
-      famineNotified = false;
-    }
-
+    // هشدار بحرانی خزانه خالی (بخش ۱۲.۴) — هشدار قحطی دقیقاً در updateDailyChallenges (بخش ۱۳.۲) مدیریت می‌شود
     const startedNow = getPlacedBuildingsSafe().length > 0;
     if (startedNow && (state.coins || 0) <= 0) {
       if (!emptyTreasuryNotified) {
@@ -1265,7 +1342,16 @@ window.ABADINO_ECONOMY = (() => {
       emptyTreasuryNotified = false;
     }
 
-    // ورود و خروج جمعیت به‌صورت قطعی در تیک روزانه انجام می‌شود
+    // بررسی ارتقای لیگ (بخش ۱۴) در طول بازی
+    const lInfo = getLeagueInfo();
+    if (lInfo.current.id !== state.leagueId) {
+      const oldIdx = LEAGUES.findIndex(x => x.id === state.leagueId);
+      const newIdx = LEAGUES.findIndex(x => x.id === lInfo.current.id);
+      state.leagueId = lInfo.current.id;
+      if (newIdx > oldIdx && oldIdx >= 0) {
+        try { window.ABADINO_VILLAGE_HUD?.onLeaguePromoted?.(lInfo.current, lInfo.score); } catch (e) {}
+      }
+    }
 
     recalcCaps();
     emit();
@@ -1325,6 +1411,9 @@ window.ABADINO_ECONOMY = (() => {
     getSatisfactionBreakdown,
     getVillageWealth,
     getVillageDefensePower,
+    LEAGUES,
+    getTotalScoreBreakdown,
+    getLeagueInfo,
     setTutorialStep,
     tick,
     subscribe,
