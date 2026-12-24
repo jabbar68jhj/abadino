@@ -845,6 +845,18 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
+  function onCriticalHouseEvacuation(criticalCount = 1, remainingPop = 0) {
+    notify({
+      type: "house_evac",
+      level: "critical",
+      icon: "🏚️",
+      title: "تخلیه خانه به دلیل کمبود خدمات!",
+      details: `${toFa(criticalCount)} خانه زیر ۴۰٪ پوشش خدمات دارد و ۱ نفر آبادی را ترک کرد (جمعیت: ${toFa(remainingPop)}). آب، امنیت، معنویت و پاکیزگی نزدیک خانه‌ها بسازید.`,
+      actionLabel: "ساخت خدمات",
+      onAction: () => openBuildModal("culture")
+    });
+  }
+
   function onWorkersUnpaid(totalWage) {
     notify({
       type: "workers_unpaid",
@@ -1451,6 +1463,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       body = `
         <div class="ab-pop-row"><span>رضایت پایه</span><strong>${toFa(bd.base)}</strong></div>
         <div class="ab-pop-row"><span>بونوس سازه‌ها (سقف ۴۰)</span><strong style="color:#4ade80;">+${toFa(bd.buildings)}</strong></div>
+        <div class="ab-pop-row"><span>پوشش خدمات و نیازها (−۲۰ تا +۲۰)</span><strong style="color:${(bd.coverage || 0) >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.coverage || 0)}</strong></div>
         <div class="ab-pop-row"><span>اثر آب و غذا</span><strong style="color:${bd.resources >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.resources)}</strong></div>
         <div class="ab-pop-row"><span>اثر مالیات (${toFa(st.taxRate ?? 10)}٪)</span><strong style="color:${bd.tax >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.tax)}</strong></div>
         ${(bd.crisis || 0) < 0 ? `<div class="ab-pop-row"><span>جریمه بحران (قحطی/حمله)</span><strong style="color:#fca5a5;">${toFa(bd.crisis)}</strong></div>` : ""}
@@ -2086,6 +2099,44 @@ window.ABADINO_VILLAGE_HUD = (() => {
       extraRows += `<div class="ab-row-item"><span>🏺 ذخیره مخزن آب‌انبار</span><strong style="color:${stored > 0 ? "#38bdf8" : "#fca5a5"};">${fmtNum(stored)} / ${fmtNum(cap)} واحد ${stored > 0 ? "(پُر)" : "(خالی — جوی آب وصل کنید)"}</strong></div>`;
     }
 
+    // بخش ۱۵ — نمایش خدمات ارائه‌شده و جدول نیازها + شعاع پوشش
+    const ecoApi = window.ABADINO_ECONOMY;
+    const provDef = ecoApi?.SERVICE_PROVIDERS?.[fresh.type];
+    if (provDef) {
+      const rTiles = ecoApi.getProviderRadiusTiles(fresh.type, lvl);
+      const provLabels = provDef.provides.map(k => {
+        const m = ecoApi.NEED_META?.[k];
+        return m ? `${m.icon} ${m.name}` : k;
+      }).join(" + ");
+      extraRows += `<div class="ab-row-item" style="border-color:rgba(56,189,248,0.45);background:rgba(14,165,233,0.10);"><span>📡 ارائه خدمات</span><strong style="color:#7dd3fc;">${provLabels} (شعاع ${toFa(rTiles)} خانه)</strong></div>`;
+    }
+
+    let needsSectionHtml = "";
+    const needEval = ecoApi?.evaluateBuildingNeeds ? ecoApi.evaluateBuildingNeeds(fresh) : null;
+    if (needEval && needEval.total > 0) {
+      const rowsHtml = needEval.details.map(d => {
+        const distInfo = d.distTiles != null
+          ? (d.radiusTiles > 0 ? `فاصله ${toFa(d.distTiles)} خانه / شعاع ${toFa(d.radiusTiles)} خانه` : `فاصله ${toFa(d.distTiles)} خانه (غیرفعال)`)
+          : "";
+        return `<div class="ab-row-item" style="padding:7px 10px;margin-bottom:5px;border-color:${d.met ? "rgba(74,222,128,0.30)" : "rgba(248,113,113,0.42)"};">
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="font-size:11.5px;color:${d.met ? "#bbf7d0" : "#fecaca"};">${d.icon} ${d.name}</strong>
+            <span style="font-size:9.8px;color:#cbd5e1;">${toFa(d.providerName)}${distInfo ? ` • ${distInfo}` : ""}</span>
+          </div>
+          <span style="font-size:14px;">${d.met ? "✅" : "❌"}</span>
+        </div>`;
+      }).join("");
+      needsSectionHtml = `
+        <div class="ab-sec-label">📋 نیازها و پوشش خدمات (${toFa(needEval.met)} از ${toFa(needEval.total)} • ${toFa(needEval.pct)}٪)</div>
+        <div class="ab-row-item" style="border-color:${needEval.color};background:rgba(0,0,0,0.28);margin-bottom:6px;">
+          <span>وضعیت: <strong style="color:${needEval.color};">${needEval.status}</strong></span>
+          <span>بهره‌وری: <strong style="color:#fde047;">${toFa(Math.round(needEval.efficiency * 100))}٪</strong></span>
+          <span style="font-size:10.5px;color:${needEval.color};">${needEval.satEffectLabel}</span>
+        </div>
+        ${rowsHtml}
+      `;
+    }
+
     const box = openModal(`${icon} ${fresh.name} — سطح ${toFa(lvl)} از ${toFa(maxLvl)}`, `
       <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
       <div class="ab-split-grid">
@@ -2100,8 +2151,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </div>
       <div style="margin-top:9px;">
         ${extraRows}
-        ${!["qanat_mother_well", "qanat_outlet"].includes(fresh.type) ? `<div class="ab-row-item"><span>🛣️ اتصال به راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ نیاز به راه"}</strong></div>` : ""}
-        ${!["qanat_mother_well", "qanat_outlet", "water_well", "ab_anbar", "central_plaza", "small_plaza"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب (الزامی)</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ فعال و متصل" : "⚠️ قطع (غیرفعال)"}</strong></div>` : ""}
+        ${needsSectionHtml || `${!["qanat_mother_well", "qanat_outlet"].includes(fresh.type) ? `<div class="ab-row-item"><span>🛣️ اتصال به راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ نیاز به راه"}</strong></div>` : ""}${!["qanat_mother_well", "qanat_outlet", "water_well", "ab_anbar", "central_plaza", "small_plaza"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب (الزامی)</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ فعال و متصل" : "⚠️ قطع (غیرفعال)"}</strong></div>` : ""}`}
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;">
         ${String(fresh.type || "").startsWith("decor_") ? `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#7dd3fc;">✨ آیتم تزئینی (بدون نیاز به ارتقا)</div>` : (lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`)}
@@ -2738,14 +2788,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (dCard && !hasDarol) dCard.addEventListener("click", () => {
         if (!hasPlaza) { toast("ابتدا میدان مرکزی را از تب «راه‌ها و عمومی» بنا کنید.", true); return; }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 32 });
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "darol_hokomeh", name: "دارالحکومه", tilesW: 20, tilesD: 20, fixedPosition: true });
         showPlacementBar("دارالحکومه", true, isTutBuild ? 0 : DAROL_LEVEL_SPECS[0].buildSec);
       });
       const mCard = body.querySelector("#ab-build-mosque");
       if (mCard && !hasMosque) mCard.addEventListener("click", () => {
         if (!hasDarol) { toast("ابتدا میدان مرکزی و دارالحکومه را بنا کنید.", true); return; }
         closeModal();
-        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "mosque", name: "مسجد جامع", tilesW: 20, tilesD: 20, fixedPosition: true, serviceRadius: 34 });
+        window.ABADINO_VILLAGE?.startBuildingPlacement({ type: "mosque", name: "مسجد جامع", tilesW: 20, tilesD: 20, fixedPosition: true });
         showPlacementBar("مسجد جامع", true, isTutBuild ? 0 : MOSQUE_LEVEL_SPECS[0].buildSec);
       });
       body.querySelector("#ab-build-builders-hall").addEventListener("click", () => {
@@ -3737,7 +3787,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
