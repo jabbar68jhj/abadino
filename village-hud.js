@@ -763,8 +763,15 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function onBuildingWorkFinished(bld) {
     if (!bld) return;
+    const isUp = Number(bld.level || 1) > 1;
     unlockProgressAndApplyDelta({ xp: 30 }, true); updateActiveWorkBanner();
-    toast(`🎉 ${bld.name || "سازه"} در سطح ${toFa(bld.level || 1)} تکمیل شد!`);
+    notify({
+      type: isUp ? "upgrade_done" : "build_done",
+      level: "medium",
+      icon: isUp ? "⬆️" : "🏗️",
+      title: isUp ? `${bld.name || "سازه"} به سطح ${toFa(bld.level || 1)} ارتقا یافت` : `${bld.name || "سازه"} ساخته شد`,
+      details: isUp ? "کارایی و امکانات جدید این سازه فعال شدند." : "بنا تکمیل شد و آماده بهره‌برداری است."
+    });
     if (selectedBuildingId === bld.id) showBuildingActionBar(bld);
     const modalEl = hudRoot?.querySelector("#ab-modal-bg");
     if (modalEl && !modalEl.classList.contains("ab-hidden")) {
@@ -773,42 +780,253 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
   }
 
+  function onDroughtIncoming(etaLabel = "۲ دقیقه") {
+    notify({
+      type: "drought_incoming",
+      level: "critical",
+      icon: "☀️",
+      title: `خشکسالی در راه! (${etaLabel})`,
+      details: "چاه‌ها و رودخانه به‌زودی خشک می‌شوند؛ آب‌انبارها را پر و آماده کنید.",
+      actionLabel: "پر کردن آب‌انبار",
+      onAction: () => openBuildModal("climate")
+    });
+  }
+
   function onDroughtChange(active) {
-    if (active) toast("☀️ خشکسالی آغاز شد! چاه‌ها و رودخانه خشک می‌شوند؛ آب‌انبارها آبادی را نجات می‌دهند.", true);
-    else toast("🌧️ خشکسالی به پایان رسید و آب به چاه‌ها، مزارع و رودخانه بازگشت!");
+    if (active) {
+      notify({
+        type: "drought_active",
+        level: "critical",
+        icon: "☀️",
+        title: "خشکسالی آغاز شد!",
+        details: "چاه‌ها و رودخانه خشک شدند؛ فقط آب‌انبارها آبادی را نجات می‌دهند.",
+        actionLabel: "پر کردن آب‌انبار",
+        onAction: () => openBuildModal("climate")
+      });
+    } else {
+      notify({
+        type: "drought_end",
+        level: "medium",
+        icon: "🌧️",
+        title: "پایان خشکسالی",
+        details: "باران بارید و آب به چاه‌ها، مزارع و رودخانه بازگشت!"
+      });
+    }
   }
 
   function onSeasonChange(season) {
     if (!season) return;
-    const isWinter = season.id === "winter";
-    toast(`${season.icon || "🗓️"} فصل ${season.name} آغاز شد! (تأثیر بر کشاورزی: ${season.bonusLabel || "۱.۰"})`, isWinter);
+    notify({
+      type: "season_change",
+      level: "medium",
+      icon: season.icon || "🗓️",
+      title: `فصل ${season.name} آغاز شد`,
+      details: `تأثیر فصلی بر کشاورزی: ${season.bonusLabel || "۱.۰"}`
+    });
   }
 
   function onPopulationLeave(remainingPop, sat) {
-    toast(`⚠️ به دلیل رضایت پایین (${toFa(sat)}٪)، یک نفر آبادی را ترک کرد! (جمعیت فعلی: ${toFa(remainingPop)})`, true);
+    notify({
+      type: "pop_leave",
+      level: "critical",
+      icon: "🚪",
+      title: "کاهش جمعیت آبادی!",
+      details: `به دلیل رضایت پایین (${toFa(sat)}٪)، یک نفر آبادی را ترک کرد. جمعیت فعلی: ${toFa(remainingPop)}`,
+      actionLabel: "دیوان کدخدا",
+      onAction: () => openDivanModal("decrees")
+    });
   }
 
   function onWorkersUnpaid(totalWage) {
-    toast(`⚠️ سکه برای پرداخت دستمزد ۱۰ دقیقه‌ای کارگران (${fmtNum(totalWage)} سکه) کافی نیست!`, true);
+    notify({
+      type: "workers_unpaid",
+      level: "critical",
+      icon: "🪙",
+      title: "کمبود سکه برای دستمزد!",
+      details: `خزانه برای پرداخت دستمزد کارگران (${fmtNum(totalWage)} سکه) کافی نیست.`,
+      actionLabel: "پر کردن خزانه",
+      onAction: () => openCaravanModal("bazaar")
+    });
   }
 
   function onPayrollWarning(strike, totalWage) {
-    toast(`⚠️ هشدار پرداخت (${toFa(strike)} از ۳): خزانه برای دستمزد ${fmtNum(totalWage)} سکه کافی نیست! پس از ۳ هشدار کارگران ترک کار می‌کنند.`, true);
+    notify({
+      type: "payroll_warn",
+      level: "critical",
+      icon: "⚠️",
+      title: `هشدار پرداخت دستمزد (${toFa(strike)} از ۳)`,
+      details: `خزانه برای پرداخت ${fmtNum(totalWage)} سکه کافی نیست! پس از ۳ هشدار کارگران ترک کار می‌کنند.`,
+      actionLabel: "پر کردن خزانه",
+      onAction: () => openCaravanModal("bazaar")
+    });
   }
 
   function onWorkersQuitUnpaid(count) {
-    toast(`🚪 به دلیل عدم پرداخت دستمزد پس از ۳ هشدار، ${toFa(count)} کارگر آبادی را ترک کردند!`, true);
+    notify({
+      type: "workers_quit",
+      level: "critical",
+      icon: "🚪",
+      title: "کارگران ترک کردند!",
+      details: `به دلیل عدم پرداخت دستمزد پس از ۳ هشدار، ${toFa(count)} کارگر آبادی را ترک کردند.`,
+      actionLabel: "پر کردن خزانه",
+      onAction: () => openCaravanModal("bazaar")
+    });
   }
 
   function onCaravanReturned(caravan) {
     if (!caravan) return;
-    toast(`🐫 کاروان «${caravan.destName}» بازگشت! +${fmtNum(caravan.expectedReturn)} سکه به خزانه واریز شد.`);
+    notify({
+      type: "caravan_return",
+      level: "high",
+      icon: "🐫",
+      title: `کاروان از ${caravan.destName} برگشت! سود: +${fmtNum(caravan.finalReturn ?? caravan.expectedReturn)}`,
+      details: "محموله تجاری با موفقیت فروخته شد و سکه به خزانه واریز گردید.",
+      actionLabel: "مشاهده",
+      onAction: () => openCaravanModal("bazaar")
+    });
   }
 
   function onIncomingCaravanArrived(cv) {
     if (!cv) return;
     const goodsList = (cv.goods || []).map(g => g.name).join("، ");
-    toast(`🐫 کاروان از ${cv.province} رسید! محموله: ${goodsList}. برای خرید برو به بازارچه.`);
+    notify({
+      type: "caravan_incoming",
+      level: "high",
+      icon: "🐫",
+      title: `کاروان از ${cv.province} رسید!`,
+      details: `محموله: ${goodsList}. برای خرید برو به بازارچه.`,
+      actionLabel: "مشاهده و خرید",
+      onAction: () => openCaravanModal("bazaar")
+    });
+  }
+
+  function onAutoSellCrop(cropId, cropName, amount, coins) {
+    notify({
+      type: "auto_sell",
+      level: "medium",
+      icon: "🌾",
+      mergeKey: `auto_sell_${cropId}`,
+      mergeAmount: Number(amount) || 0,
+      mergeCoins: Number(coins) || 0,
+      formatMerge: (totAmt, totCoins) => ({
+        title: `${fmtNum(totAmt)} ${cropName} فروخته شد (+${fmtNum(totCoins)} سکه)`,
+        details: "فروش خودکار با ۱۵٪ کارمزد انجام شد و به خزانه واریز گردید."
+      }),
+      title: `${fmtNum(amount)} ${cropName} فروخته شد (+${fmtNum(coins)} سکه)`,
+      details: "فروش خودکار با ۱۵٪ کارمزد انجام شد و به خزانه واریز گردید.",
+      actionLabel: "آمار",
+      onAction: () => openTreasury()
+    });
+  }
+
+  function onNewPetition(author, previewText = "") {
+    notify({
+      type: "new_petition",
+      level: "high",
+      icon: "📜",
+      title: `عریضه‌ی جدید از ${author}`,
+      details: previewText || "عریضه‌ای تازه در دیوان کدخدا منتظر بررسی شماست.",
+      actionLabel: "مطالعه",
+      onAction: () => openDivanModal("petitions")
+    });
+  }
+
+  function onNewApplicants(buildingId, buildingName, count) {
+    notify({
+      type: "new_applicants",
+      level: "high",
+      icon: "👷",
+      title: `${toFa(count)} متقاضی جدید برای ${buildingName}`,
+      details: "متقاضیان آماده بررسی مشخصات و استخدام هستند.",
+      actionLabel: "مشاهده",
+      onAction: () => openWorkforceModal("applicants", buildingId)
+    });
+  }
+
+  function onRaidWarning(etaLabel = "۱ ساعت") {
+    notify({
+      type: "raid_warning",
+      level: "critical",
+      icon: "⚔️",
+      title: `راهزنان در راهند! (${etaLabel})`,
+      details: "حصارها، برج‌ها و قلعه آبادی را برای مقابله با حمله آماده کنید.",
+      actionLabel: "آماده‌باش",
+      onAction: () => openBuildModal("defense")
+    });
+  }
+
+  function onRaidRepelled(rewardCoins = 0) {
+    notify({
+      type: "raid_repelled",
+      level: "high",
+      icon: "🛡️",
+      title: `راهزنان دفع شدند! +${fmtNum(rewardCoins)} سکه`,
+      details: "مدافعان آبادی حمله را با موفقیت دفع کردند و غنیمت به خزانه واریز شد.",
+      actionLabel: "فهمیدم",
+      onAction: () => {}
+    });
+  }
+
+  function onFamineAlert() {
+    notify({
+      type: "famine",
+      level: "critical",
+      icon: "🍞",
+      title: "قحطی! مردم گرسنه‌اند!",
+      details: "ذخیره غذای انبار به صفر رسید! سریعاً محصول بکارید یا از بازارچه غذا بخرید.",
+      actionLabel: "کاشت سریع",
+      onAction: () => openBuildModal("farming")
+    });
+  }
+
+  function onTreasuryEmptyAlert() {
+    notify({
+      type: "treasury_empty",
+      level: "critical",
+      icon: "🪙",
+      title: "خزانه خالی شد!",
+      details: "موجودی سکه شما به صفر رسید؛ محصولات انبار را بفروشید تا کارگران ترک نکنند.",
+      actionLabel: "فروش محصولات",
+      onAction: () => openCaravanModal("bazaar")
+    });
+  }
+
+  function onPestAlert(damagePct = 20, pigeonRedPct = 0) {
+    notify({
+      type: "pest_attack",
+      level: "high",
+      icon: "🐛",
+      title: `آفت به مزارع زد! (−${toFa(damagePct)}٪ رشد)`,
+      details: pigeonRedPct > 0
+        ? `کبوترخانه ${toFa(pigeonRedPct)}٪ از خسارت آفت جلوگیری کرد. تنوع کشت خسارت را کمتر می‌کند.`
+        : "برای کاهش خسارت آفت، تنوع محصولات را بیشتر کنید و «کبوترخانه» بسازید.",
+      actionLabel: "ساخت کبوترخانه",
+      onAction: () => openBuildModal("farming")
+    });
+  }
+
+  function onCaravanAttacked(caravan, lostCoins = 0) {
+    notify({
+      type: "caravan_ambush",
+      level: "critical",
+      icon: "⚔️",
+      title: `حمله راهزنان به کاروان ${caravan?.destName || ""}!`,
+      details: `۲۰٪ محموله (−${fmtNum(lostCoins)} سکه) غارت شد. برای مقابله، نگهبان بیشتر بفرستید و چاپارخانه بسازید.`,
+      actionLabel: "کاروان‌سرا",
+      onAction: () => openCaravanModal("send")
+    });
+  }
+
+  function onRaidDefeat(lootPct = 35, popLost = 0, damagedCount = 2) {
+    notify({
+      type: "raid_defeat",
+      level: "critical",
+      icon: "🔥",
+      title: "راهزنان به آبادی نفوذ کردند!",
+      details: `${toFa(lootPct)}٪ انبار غارت شد، ${toFa(popLost)} نفر از جمعیت کم شد، ${toFa(damagedCount)} سازه آسیب دید و رضایت −۱۵ شد!`,
+      actionLabel: "تقویت دفاع",
+      onAction: () => openBuildModal("defense")
+    });
   }
 
   function injectStyles() {
@@ -940,8 +1158,43 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-up-confirm.lack { background:linear-gradient(180deg, #7f1d1d, #450a0a); border-color:#f87171; color:#fecaca; }
       .ab-res-chip { padding:3px 7px; border-radius:8px; font-size:10px; font-weight:900; background:rgba(0,0,0,0.45); border:1px solid rgba(74,222,128,0.45); color:#86efac; }
       .ab-res-chip.lack { border-color:rgba(248,113,113,0.75); color:#fca5a5; background:rgba(127,29,29,0.35); }
-      .ab-toast { position:fixed; top:48px; left:50%; transform:translateX(-50%); z-index:300; padding:6px 14px; border-radius:11px; background:rgba(20,83,45,0.96); border:1px solid #4ade80; color:#fff; font-size:11.5px; font-weight:800; max-width:92vw; text-align:center; }
-      .ab-toast.err { background:rgba(127,29,29,0.96); border-color:#f87171; }
+      .ab-toast { display:none; }
+      @keyframes abNotifIn {
+        0% { opacity:0; transform:scale(0.7) translateY(-50px); }
+        100% { opacity:1; transform:scale(1) translateY(0); }
+      }
+      @keyframes abNotifOut {
+        0% { opacity:1; transform:scale(1); }
+        100% { opacity:0; transform:scale(0.96); }
+      }
+      @keyframes abNotifShake {
+        0%, 100% { transform:translateX(0); }
+        20% { transform:translateX(-8px); }
+        40% { transform:translateX(8px); }
+        60% { transform:translateX(-8px); }
+        80% { transform:translateX(8px); }
+      }
+      .ab-notif-stack { position:fixed; z-index:310; display:flex; flex-direction:column; gap:8px; pointer-events:none; max-width:min(320px, 90vw); }
+      .ab-notif-top-center { top:50px; left:50%; transform:translateX(-50%); align-items:center; width:min(320px, 90vw); }
+      .ab-notif-top-right { top:54px; right:148px; align-items:flex-end; width:min(280px, 78vw); }
+      .ab-notif-bottom-right { bottom:82px; right:14px; align-items:flex-end; width:min(280px, 78vw); }
+      @media (max-width:520px) { .ab-notif-top-right { right:12px; top:198px; } }
+      .ab-notif-card { pointer-events:auto; width:100%; border-radius:15px; padding:10px 12px; color:#fff8e7; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 12px 28px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.22); animation:abNotifIn 350ms cubic-bezier(0.22,1,0.36,1) both; }
+      .ab-notif-card.lvl-critical { background:linear-gradient(180deg, rgba(127,29,29,0.94), rgba(69,10,10,0.96)); border:1.8px solid #f87171; animation:abNotifIn 350ms cubic-bezier(0.22,1,0.36,1) both, abNotifShake 420ms ease-in-out 360ms 1; }
+      .ab-notif-card.lvl-high { background:linear-gradient(180deg, rgba(120,53,15,0.92), rgba(67,20,7,0.95)); border:1.6px solid #fb923c; }
+      .ab-notif-card.lvl-medium { background:linear-gradient(180deg, rgba(46,38,18,0.92), rgba(22,19,11,0.95)); border:1.5px solid #facc15; }
+      .ab-notif-card.lvl-low { background:linear-gradient(180deg, rgba(20,58,38,0.90), rgba(10,32,21,0.94)); border:1.4px solid #4ade80; }
+      .ab-notif-card.exiting { animation:abNotifOut 250ms ease-out forwards !important; }
+      .ab-notif-head { display:flex; align-items:center; gap:8px; }
+      .ab-notif-ico { width:28px; height:28px; border-radius:9px; background:rgba(0,0,0,0.32); display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+      .ab-notif-title { flex:1; font-size:12px; font-weight:900; color:#fef08a; line-height:1.35; }
+      .ab-notif-card.lvl-critical .ab-notif-title { color:#fecaca; }
+      .ab-notif-x { width:22px; height:22px; border-radius:7px; border:none; background:rgba(255,255,255,0.12); color:#e2e8f0; font-size:11px; cursor:pointer; flex-shrink:0; }
+      .ab-notif-div { height:1px; background:rgba(255,255,255,0.18); margin:6px 0 6px 0; }
+      .ab-notif-body { font-size:10.8px; color:#f1f5f9; line-height:1.55; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+      .ab-notif-act { margin-top:7px; width:100%; padding:6px 10px; border-radius:9px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.16); color:#fffbeb; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+      .ab-notif-card.lvl-critical .ab-notif-act { background:linear-gradient(180deg, #dc2626, #991b1b); border-color:#fecaca; }
+      .ab-notif-card.lvl-high .ab-notif-act { background:linear-gradient(180deg, #d97706, #92400e); border-color:#fde68a; }
       @keyframes abTutPulse { 0%,100% { box-shadow:0 0 0 3px #facc15, 0 0 18px rgba(250,204,21,0.85); } 50% { box-shadow:0 0 0 6px #fef08a, 0 0 28px rgba(250,204,21,1); } }
       .ab-tut-backdrop { position:fixed; inset:0; background:rgba(6,8,14,0.62); z-index:285; pointer-events:auto; }
       .ab-tut-banner { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:298; width:min(360px,92vw); padding:10px 14px; border-radius:16px; background:linear-gradient(180deg, rgba(38,32,20,0.94), rgba(18,15,10,0.96)); border:2px solid #facc15; color:#fffbeb; font-size:12px; font-weight:800; text-align:center; line-height:1.65; box-shadow:0 12px 28px rgba(0,0,0,0.75); pointer-events:none; }
@@ -952,10 +1205,201 @@ window.ABADINO_VILLAGE_HUD = (() => {
     document.head.appendChild(styleEl);
   }
 
+  // =========================================================
+  // بخش ۱۲ — سیستم اعلان‌های شناور (۴ سطح اولویت، صف، ادغام، Cooldown 5s و صدا)
+  // =========================================================
+  const NOTIF_CONFIG = {
+    critical: { weight: 4, durationMs: 8000, slot: "top-center",   sound: "alarm" },
+    high:     { weight: 3, durationMs: 5000, slot: "top-center",   sound: "message" },
+    medium:   { weight: 2, durationMs: 4000, slot: "top-right",    sound: "soft" },
+    low:      { weight: 1, durationMs: 3000, slot: "bottom-right", sound: "none" }
+  };
+  const MAX_ACTIVE_NOTIFS = 3;
+  const NOTIF_COOLDOWN_MS = 5000;
+  let activeNotifs = [];
+  let notifQueue = [];
+  const notifCooldownMap = new Map();
+  let notifAudioCtx = null;
+
+  function playNotifSound(kind) {
+    if (!kind || kind === "none") return;
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null") || {};
+      if (s.muted) return;
+      const master = (s.masterVol != null ? Number(s.masterVol) : 85) / 100;
+      const sfx = (s.sfxVol != null ? Number(s.sfxVol) : 80) / 100;
+      const vol = Math.max(0, Math.min(0.35, master * sfx * 0.25));
+      if (vol <= 0.005) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!notifAudioCtx) notifAudioCtx = new AudioCtx();
+      if (notifAudioCtx.state === "suspended") notifAudioCtx.resume().catch(() => {});
+      const now = notifAudioCtx.currentTime;
+      const playTone = (freq, startOff, dur, type = "sine", gainScale = 1) => {
+        const osc = notifAudioCtx.createOscillator();
+        const g = notifAudioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + startOff);
+        g.gain.setValueAtTime(0.0001, now + startOff);
+        g.gain.exponentialRampToValueAtTime(vol * gainScale, now + startOff + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + startOff + dur);
+        osc.connect(g); g.connect(notifAudioCtx.destination);
+        osc.start(now + startOff); osc.stop(now + startOff + dur + 0.02);
+      };
+      if (kind === "alarm") {
+        playTone(620, 0, 0.16, "triangle", 1.0);
+        playTone(460, 0.17, 0.18, "triangle", 1.0);
+        playTone(620, 0.37, 0.16, "triangle", 0.9);
+      } else if (kind === "message") {
+        playTone(587, 0, 0.12, "sine", 0.85);
+        playTone(880, 0.11, 0.16, "sine", 0.85);
+      } else if (kind === "soft") {
+        playTone(523, 0, 0.15, "sine", 0.65);
+      }
+    } catch (e) {}
+  }
+
+  function getNotifContainer(slot) {
+    if (!hudRoot) return null;
+    return hudRoot.querySelector(`#ab-notif-${slot}`);
+  }
+
+  function dismissNotif(entry) {
+    if (!entry || entry.dismissed) return;
+    entry.dismissed = true;
+    clearTimeout(entry.timer);
+    if (entry.el) {
+      entry.el.classList.add("exiting");
+      setTimeout(() => {
+        entry.el?.remove();
+        activeNotifs = activeNotifs.filter(x => x !== entry);
+        flushNotifQueue();
+      }, 250);
+    } else {
+      activeNotifs = activeNotifs.filter(x => x !== entry);
+      flushNotifQueue();
+    }
+  }
+
+  function renderNotifEntry(entry) {
+    const cfg = NOTIF_CONFIG[entry.level] || NOTIF_CONFIG.low;
+    const container = getNotifContainer(cfg.slot);
+    if (!container) return;
+    const card = document.createElement("div");
+    card.className = `ab-notif-card lvl-${entry.level}`;
+    const hasDetails = Boolean(entry.details && String(entry.details).trim());
+    card.innerHTML = `
+      <div class="ab-notif-head">
+        <div class="ab-notif-ico">${entry.icon || "🔔"}</div>
+        <div class="ab-notif-title">${entry.title || ""}</div>
+        <button class="ab-notif-x" title="بستن">✕</button>
+      </div>
+      ${hasDetails ? `<div class="ab-notif-div"></div><div class="ab-notif-body">${entry.details}</div>` : ""}
+      ${entry.actionLabel ? `<button class="ab-notif-act">${entry.actionLabel}</button>` : ""}
+    `;
+    card.querySelector(".ab-notif-x").onclick = () => dismissNotif(entry);
+    card.querySelector(".ab-notif-act")?.addEventListener("click", () => {
+      try { entry.onAction?.(); } catch (e) {}
+      dismissNotif(entry);
+    });
+    entry.el = card;
+    container.appendChild(card);
+    activeNotifs.push(entry);
+    playNotifSound(cfg.sound);
+    entry.timer = setTimeout(() => dismissNotif(entry), cfg.durationMs);
+  }
+
+  function flushNotifQueue() {
+    if (!hudRoot || !notifQueue.length) return;
+    notifQueue.sort((a, b) => (NOTIF_CONFIG[b.level]?.weight || 1) - (NOTIF_CONFIG[a.level]?.weight || 1));
+    while (activeNotifs.length < MAX_ACTIVE_NOTIFS && notifQueue.length > 0) {
+      renderNotifEntry(notifQueue.shift());
+    }
+  }
+
+  function notify(opts = {}) {
+    if (!hudRoot) return;
+    const level = NOTIF_CONFIG[opts.level] ? opts.level : "low";
+    const typeKey = opts.type || `${level}_${opts.title || ""}`;
+    const now = Date.now();
+
+    // ادغام هم‌نوع‌ها (مثلاً ۲۰ گندم + ۲۰ گندم -> ۴۰ گندم)
+    if (opts.mergeKey) {
+      const existing = activeNotifs.find(x => !x.dismissed && x.mergeKey === opts.mergeKey)
+        || notifQueue.find(x => x.mergeKey === opts.mergeKey);
+      if (existing) {
+        existing.mergeAmount = (Number(existing.mergeAmount) || 0) + (Number(opts.mergeAmount) || 0);
+        existing.mergeCoins = (Number(existing.mergeCoins) || 0) + (Number(opts.mergeCoins) || 0);
+        if (typeof existing.formatMerge === "function") {
+          const fmt = existing.formatMerge(existing.mergeAmount, existing.mergeCoins);
+          if (fmt.title) existing.title = fmt.title;
+          if (fmt.details) existing.details = fmt.details;
+        }
+        if (existing.el) {
+          const tEl = existing.el.querySelector(".ab-notif-title");
+          const bEl = existing.el.querySelector(".ab-notif-body");
+          if (tEl) tEl.textContent = existing.title;
+          if (bEl && existing.details) bEl.textContent = existing.details;
+          clearTimeout(existing.timer);
+          existing.timer = setTimeout(() => dismissNotif(existing), (NOTIF_CONFIG[existing.level] || NOTIF_CONFIG.medium).durationMs);
+        }
+        return;
+      }
+    }
+
+    // Cooldown هر نوع: ۵ ثانیه
+    const lastAt = notifCooldownMap.get(typeKey) || 0;
+    if (!opts.mergeKey && (now - lastAt) < NOTIF_COOLDOWN_MS) return;
+    notifCooldownMap.set(typeKey, now);
+
+    const entry = {
+      type: typeKey,
+      level,
+      icon: opts.icon || (level === "critical" ? "🚨" : (level === "high" ? "🟠" : (level === "medium" ? "✨" : "✅"))),
+      title: opts.title || "",
+      details: opts.details || "",
+      actionLabel: opts.actionLabel || "",
+      onAction: opts.onAction || null,
+      mergeKey: opts.mergeKey || null,
+      mergeAmount: opts.mergeAmount || 0,
+      mergeCoins: opts.mergeCoins || 0,
+      formatMerge: opts.formatMerge || null,
+      dismissed: false,
+      el: null,
+      timer: null
+    };
+
+    // بحرانی صف را قطع می‌کند
+    if (level === "critical") {
+      if (activeNotifs.length >= MAX_ACTIVE_NOTIFS) {
+        const victim = activeNotifs.slice().sort((a, b) => (NOTIF_CONFIG[a.level]?.weight || 1) - (NOTIF_CONFIG[b.level]?.weight || 1))[0];
+        if (victim) {
+          clearTimeout(victim.timer);
+          victim.dismissed = true;
+          victim.el?.remove();
+          activeNotifs = activeNotifs.filter(x => x !== victim);
+        }
+      }
+      renderNotifEntry(entry);
+      return;
+    }
+
+    if (activeNotifs.length < MAX_ACTIVE_NOTIFS) {
+      renderNotifEntry(entry);
+    } else {
+      notifQueue.push(entry);
+      notifQueue.sort((a, b) => (NOTIF_CONFIG[b.level]?.weight || 1) - (NOTIF_CONFIG[a.level]?.weight || 1));
+    }
+  }
+
   function toast(msg, isError = false) {
-    if (!toastEl) return;
-    toastEl.textContent = msg; toastEl.className = "ab-toast ab-ptr" + (isError ? " err" : "");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.add("ab-hidden"); }, 2900);
+    notify({
+      type: isError ? `err_${String(msg).slice(0, 18)}` : `low_${String(msg).slice(0, 18)}`,
+      level: isError ? "high" : "low",
+      icon: isError ? "⚠️" : "✅",
+      title: isError ? "توجه کدخدا" : "انجام شد",
+      details: String(msg || "")
+    });
   }
 
   function renderNotStartedBox(icon, title, sub) { return `<div class="ab-lock-box"><div class="lb-ico">${icon}</div><div class="lb-title">${title}</div><div class="lb-sub">${sub}</div></div>`; }
@@ -2582,7 +3026,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         body.querySelectorAll("button[data-req-bld]").forEach(btn => btn.addEventListener("click", () => {
           const res = wf.issueRecruitmentRequest(btn.dataset.reqBld);
           if (res && res.ok) {
-            toast(`📢 فراخوان کدخدا ثبت شد! ${toFa(res.count)} متقاضی از ۵ رده اعلام آمادگی کردند.`);
+            const targetP = places.find(x => x.building.id === btn.dataset.reqBld); onNewApplicants(btn.dataset.reqBld, targetP?.building?.name || "محل کار", res.count);
             openWorkforceModal("applicants", btn.dataset.reqBld);
           } else toast(res?.reason || "خطا در ثبت درخواست", true);
         }));
@@ -2788,6 +3232,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       </div>
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
       <div class="ab-modal-bg ab-ptr ab-hidden" id="ab-modal-bg"><div class="ab-modal-box" id="ab-modal-box"></div></div>
+      <div class="ab-notif-stack ab-notif-top-center" id="ab-notif-top-center"></div>
+      <div class="ab-notif-stack ab-notif-top-right" id="ab-notif-top-right"></div>
+      <div class="ab-notif-stack ab-notif-bottom-right" id="ab-notif-bottom-right"></div>
       <div class="ab-toast ab-ptr ab-hidden" id="ab-toast"></div>
     `;
 
@@ -3212,6 +3659,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     window.ABADINO_VILLAGE?.setModalPaused?.(false);
     if (unsubEco) { unsubEco(); unsubEco = null; }
     clearInterval(fallbackTickTimer); clearInterval(visibilitySyncTimer); clearInterval(workTimerInterval);
+    activeNotifs.forEach(e => clearTimeout(e.timer)); activeNotifs = []; notifQueue = [];
     if (hudRoot && hudRoot.parentElement) hudRoot.parentElement.removeChild(hudRoot);
     hudRoot = null;
   }
@@ -3219,7 +3667,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, notify, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
