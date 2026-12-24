@@ -339,6 +339,162 @@ window.ABADINO_ECONOMY = (() => {
     return bestCaravanserai + Math.min(0.50, extraTrade);
   }
 
+  // مختصات جغرافیایی و صادرات تمام ۳۱ استان ایران (برای محاسبه فاصله واقعی و کاروان‌های ورودی/خروجی)
+  const IRAN_PROVINCES_TRADE = [
+    { name: "خراسان رضوی",        lat: 36.26, lon: 59.61, exports: [{ id: "saffron", name: "زعفران", price: 15, qty: 10 }, { id: "pistachio", name: "پسته", price: 9, qty: 15 }, { id: "turquoise", name: "فیروزه", price: 25, qty: 5 }] },
+    { name: "گیلان",              lat: 37.28, lon: 49.58, exports: [{ id: "rice", name: "برنج", price: 6, qty: 20 }, { id: "tea", name: "چای", price: 7, qty: 18 }, { id: "silk", name: "ابریشم", price: 18, qty: 10 }] },
+    { name: "خوزستان",            lat: 31.32, lon: 48.67, exports: [{ id: "dates", name: "خرما", price: 5, qty: 25 }, { id: "sugarcane", name: "نیشکر", price: 5, qty: 25 }, { id: "fuel", name: "نفت", price: 6, qty: 20 }] },
+    { name: "فارس",               lat: 29.59, lon: 52.58, exports: [{ id: "pomegranate", name: "انار", price: 5, qty: 20 }, { id: "grape", name: "انگور", price: 4, qty: 25 }, { id: "rosewater", name: "گلاب", price: 12, qty: 12 }] },
+    { name: "کرمان",              lat: 30.28, lon: 57.08, exports: [{ id: "pistachio", name: "پسته", price: 9, qty: 18 }, { id: "dates", name: "خرما", price: 5, qty: 20 }, { id: "cumin", name: "زیره", price: 11, qty: 12 }] },
+    { name: "اصفهان",             lat: 32.65, lon: 51.67, exports: [{ id: "tile", name: "کاشی", price: 14, qty: 15 }, { id: "fabric", name: "پارچه", price: 10, qty: 15 }, { id: "gaz", name: "گز", price: 9, qty: 15 }] },
+    { name: "آذربایجان شرقی",     lat: 38.08, lon: 46.29, exports: [{ id: "grape", name: "انگور", price: 4, qty: 25 }, { id: "walnut_apple", name: "گردو و سیب", price: 6, qty: 20 }, { id: "carpet", name: "قالی", price: 28, qty: 6 }] },
+    { name: "یزد",                lat: 31.89, lon: 54.36, exports: [{ id: "pistachio", name: "پسته", price: 9, qty: 16 }, { id: "pomegranate", name: "انار", price: 5, qty: 20 }, { id: "pottery", name: "سفال", price: 8, qty: 15 }] },
+    { name: "مازندران",           lat: 36.56, lon: 53.06, exports: [{ id: "rice", name: "برنج", price: 6, qty: 22 }, { id: "citrus", name: "مرکبات", price: 5, qty: 20 }, { id: "tea", name: "چای", price: 7, qty: 15 }] },
+    { name: "هرمزگان",            lat: 27.18, lon: 56.28, exports: [{ id: "dates", name: "خرما", price: 5, qty: 25 }, { id: "food", name: "ماهی و آذوقه", price: 5, qty: 20 }, { id: "spice", name: "ادویه", price: 13, qty: 12 }] },
+    { name: "تهران",              lat: 35.69, lon: 51.39, exports: [{ id: "wheat", name: "گندم", price: 3, qty: 30 }, { id: "walnut_apple", name: "سیب و گردو", price: 6, qty: 18 }, { id: "brick", name: "خشت و آجر", price: 3, qty: 30 }] },
+    { name: "البرز",              lat: 35.83, lon: 50.99, exports: [{ id: "walnut_apple", name: "گردو و سیب", price: 6, qty: 20 }, { id: "grape", name: "انگور", price: 4, qty: 22 }, { id: "wheat", name: "گندم", price: 3, qty: 25 }] },
+    { name: "قم",                 lat: 34.64, lon: 50.88, exports: [{ id: "pistachio", name: "پسته", price: 9, qty: 15 }, { id: "sohan", name: "سوهان", price: 11, qty: 14 }, { id: "pomegranate", name: "انار", price: 5, qty: 20 }] },
+    { name: "مرکزی",              lat: 34.09, lon: 49.69, exports: [{ id: "pomegranate", name: "انار ساوه", price: 5, qty: 22 }, { id: "pistachio", name: "پسته", price: 9, qty: 15 }, { id: "carpet", name: "فرش", price: 24, qty: 6 }] },
+    { name: "قزوین",              lat: 36.27, lon: 50.00, exports: [{ id: "grape", name: "انگور و کشمش", price: 4, qty: 25 }, { id: "pistachio", name: "پسته", price: 9, qty: 15 }, { id: "wheat", name: "گندم", price: 3, qty: 30 }] },
+    { name: "همدان",              lat: 34.80, lon: 48.51, exports: [{ id: "pottery", name: "سفال لالجین", price: 8, qty: 18 }, { id: "walnut_apple", name: "گردو", price: 6, qty: 20 }, { id: "grape", name: "انگور", price: 4, qty: 25 }] },
+    { name: "زنجان",              lat: 36.67, lon: 48.48, exports: [{ id: "copper", name: "ظروف مسی", price: 12, qty: 12 }, { id: "grape", name: "انگور", price: 4, qty: 24 }, { id: "wheat", name: "گندم", price: 3, qty: 28 }] },
+    { name: "اردبیل",             lat: 38.25, lon: 48.30, exports: [{ id: "honey", name: "عسل سبلان", price: 13, qty: 12 }, { id: "wheat", name: "گندم", price: 3, qty: 30 }, { id: "cotton", name: "پنبه", price: 6, qty: 18 }] },
+    { name: "آذربایجان غربی",     lat: 37.55, lon: 45.07, exports: [{ id: "walnut_apple", name: "سیب ارومیه", price: 6, qty: 22 }, { id: "grape", name: "انگور", price: 4, qty: 24 }, { id: "wood", name: "چوب", price: 4, qty: 25 }] },
+    { name: "کردستان",            lat: 35.31, lon: 46.99, exports: [{ id: "wheat", name: "گندم", price: 3, qty: 30 }, { id: "walnut_apple", name: "گردو", price: 6, qty: 18 }, { id: "wood", name: "چوب", price: 4, qty: 25 }] },
+    { name: "کرمانشاه",           lat: 34.31, lon: 47.06, exports: [{ id: "wheat", name: "گندم", price: 3, qty: 30 }, { id: "barley", name: "جو", price: 2, qty: 35 }, { id: "oil_ghee", name: "روغن حیوانی", price: 12, qty: 12 }] },
+    { name: "لرستان",             lat: 33.49, lon: 48.35, exports: [{ id: "pomegranate", name: "انار", price: 5, qty: 20 }, { id: "wood", name: "چوب بلوط", price: 4, qty: 28 }, { id: "wheat", name: "گندم", price: 3, qty: 28 }] },
+    { name: "ایلام",              lat: 33.63, lon: 46.42, exports: [{ id: "wheat", name: "گندم", price: 3, qty: 28 }, { id: "dates", name: "خرما", price: 5, qty: 20 }, { id: "fuel", name: "نفت", price: 6, qty: 18 }] },
+    { name: "بوشهر",              lat: 28.92, lon: 50.82, exports: [{ id: "dates", name: "خرما", price: 5, qty: 25 }, { id: "fuel", name: "نفت", price: 6, qty: 20 }, { id: "food", name: "ماهی خلیج", price: 5, qty: 20 }] },
+    { name: "کهگیلویه و بویراحمد", lat: 30.67, lon: 51.59, exports: [{ id: "walnut_apple", name: "گردو و سیب", price: 6, qty: 18 }, { id: "rice", name: "برنج چمپا", price: 6, qty: 18 }, { id: "wood", name: "چوب", price: 4, qty: 24 }] },
+    { name: "چهارمحال و بختیاری", lat: 32.33, lon: 50.86, exports: [{ id: "walnut_apple", name: "بادام و گردو", price: 6, qty: 20 }, { id: "gaz", name: "گز بلداجی", price: 9, qty: 14 }, { id: "wheat", name: "گندم", price: 3, qty: 25 }] },
+    { name: "سمنان",              lat: 35.57, lon: 53.39, exports: [{ id: "pistachio", name: "پسته دامغان", price: 9, qty: 18 }, { id: "cotton", name: "پنبه", price: 6, qty: 20 }, { id: "brick", name: "خشت و گچ", price: 3, qty: 30 }] },
+    { name: "گلستان",             lat: 36.84, lon: 54.43, exports: [{ id: "cotton", name: "پنبه", price: 6, qty: 22 }, { id: "wheat", name: "گندم", price: 3, qty: 30 }, { id: "wood", name: "چوب جنگلی", price: 4, qty: 28 }] },
+    { name: "خراسان شمالی",       lat: 37.47, lon: 57.33, exports: [{ id: "grape", name: "انگور", price: 4, qty: 25 }, { id: "wheat", name: "گندم", price: 3, qty: 28 }, { id: "barley", name: "جو", price: 2, qty: 32 }] },
+    { name: "خراسان جنوبی",       lat: 32.87, lon: 59.22, exports: [{ id: "saffron", name: "زعفران قائنات", price: 15, qty: 12 }, { id: "pomegranate", name: "زرشک و انار", price: 6, qty: 18 }, { id: "dates", name: "خرما", price: 5, qty: 20 }] },
+    { name: "سیستان و بلوچستان",  lat: 29.49, lon: 60.86, exports: [{ id: "dates", name: "خرمای مضافتی", price: 5, qty: 25 }, { id: "pistachio", name: "پسته", price: 9, qty: 14 }, { id: "spice", name: "ادویه و سوزن‌دوزی", price: 12, qty: 12 }] }
+  ];
+
+  const INCOMING_CARAVAN_KEY = "abadino_incoming_caravans_v1";
+  let currentProvinceName = "خراسان رضوی";
+  let incomingSpawnAccum = 0;
+
+  function findProvinceInfo(name) {
+    const n = String(name || "").trim();
+    if (!n) return IRAN_PROVINCES_TRADE[0];
+    return IRAN_PROVINCES_TRADE.find(p => p.name === n || n.includes(p.name) || p.name.includes(n)) || IRAN_PROVINCES_TRADE[0];
+  }
+
+  function calcDistanceKm(provA, provB) {
+    const a = findProvinceInfo(provA), b = findProvinceInfo(provB);
+    if (a.name === b.name) return 80;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return Math.max(80, Math.round(6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x))));
+  }
+
+  // فرمول بخش ۱۱: فاصله(کیلومتر) ÷ ۸۰ = زمان(دقیقه)
+  function calcOneWayMinutes(provA, provB) {
+    return Math.max(1, Math.round((calcDistanceKm(provA, provB) / 80) * 10) / 10);
+  }
+
+  function calcRoundTripSeconds(destProvince) {
+    const oneWayMin = calcOneWayMinutes(currentProvinceName, destProvince);
+    const speedMult = getBuildingBonusMultiplier("caravanSpeed");
+    return Math.max(20, Math.round((oneWayMin * 2 * 60) / speedMult));
+  }
+
+  function getIncomingCaravans() {
+    try {
+      const l = JSON.parse(localStorage.getItem(INCOMING_CARAVAN_KEY) || "[]");
+      return Array.isArray(l) ? l : [];
+    } catch (e) { return []; }
+  }
+
+  function saveIncomingCaravans(list) {
+    try { localStorage.setItem(INCOMING_CARAVAN_KEY, JSON.stringify(list || [])); } catch (e) {}
+  }
+
+  function spawnIncomingCaravan() {
+    const others = IRAN_PROVINCES_TRADE.filter(p => p.name !== currentProvinceName);
+    const src = others[Math.floor(Math.random() * others.length)] || IRAN_PROVINCES_TRADE[0];
+    const distKm = calcDistanceKm(src.name, currentProvinceName);
+    const oneWayMin = calcOneWayMinutes(src.name, currentProvinceName);
+    const now = Date.now();
+    const cv = {
+      id: "inc_" + now + "_" + Math.floor(Math.random() * 999),
+      province: src.name,
+      distKm,
+      oneWayMin,
+      departedAt: now,
+      arriveAt: now + Math.round(oneWayMin * 60 * 1000),
+      leaveAt: now + Math.round((oneWayMin + 8) * 60 * 1000), // ۸ دقیقه توقف در بازارچه
+      arrivedNotified: false,
+      goods: src.exports.map(g => ({ ...g, bought: false }))
+    };
+    const list = getIncomingCaravans();
+    list.push(cv);
+    saveIncomingCaravans(list);
+    return cv;
+  }
+
+  function processIncomingCaravans(dt) {
+    const now = Date.now();
+    let list = getIncomingCaravans();
+    incomingSpawnAccum += dt;
+    // اگر کمتر از ۲ کاروان ورودی فعال است، هر ۳ دقیقه یک کاروان جدید از یکی از ۳۱ استان راه بیفتد
+    if (list.length < 2 && (incomingSpawnAccum >= 180 || list.length === 0)) {
+      incomingSpawnAccum = 0;
+      spawnIncomingCaravan();
+      list = getIncomingCaravans();
+    }
+    let changed = false;
+    const active = [];
+    for (const cv of list) {
+      if (now >= cv.leaveAt) { changed = true; continue; }
+      if (now >= cv.arriveAt && !cv.arrivedNotified) {
+        cv.arrivedNotified = true;
+        changed = true;
+        try { window.ABADINO_VILLAGE_HUD?.onIncomingCaravanArrived?.(cv); } catch (e) {}
+      }
+      active.push(cv);
+    }
+    if (changed) saveIncomingCaravans(active);
+  }
+
+  function buyFromIncomingCaravan(caravanId, goodIds = []) {
+    const list = getIncomingCaravans();
+    const cv = list.find(c => c.id === caravanId);
+    if (!cv) return { ok: false, reason: "این کاروان دیگر در آبادی نیست." };
+    const idSet = new Set(goodIds);
+    const selected = (cv.goods || []).filter(g => !g.bought && idSet.has(g.id));
+    if (!selected.length) return { ok: false, reason: "هیچ کالایی انتخاب نشده است." };
+
+    const totalCost = selected.reduce((acc, g) => acc + (g.price * g.qty), 0);
+    if (state.coins < totalCost) return { ok: false, reason: `سکه کافی ندارید! مجموع خرید ${totalCost} سکه است.` };
+
+    state.coins -= totalCost;
+    const fm = window.ABADINO_FARMING;
+    selected.forEach(g => {
+      g.bought = true;
+      if (g.id === "fuel") state.fuel = Math.min(state.fuelCap, state.fuel + g.qty);
+      else if (g.id === "wood" || g.id === "brick" || g.id === "food") {
+        state.storage[g.id] = (state.storage[g.id] || 0) + g.qty;
+      } else if (g.id === "turquoise") {
+        state.turquoise = (state.turquoise || 0) + g.qty;
+      } else if (fm?.addCropToInventory) {
+        fm.addCropToInventory(g.id, g.qty);
+      } else {
+        state.storage.food = (state.storage.food || 0) + g.qty;
+      }
+    });
+
+    saveIncomingCaravans(list);
+    save();
+    emit();
+    return { ok: true, totalCost, count: selected.length };
+  }
+
   function calculateCaravanReturn(cargoValue) {
     const val = Math.max(0, Number(cargoValue) || 0);
     return Math.round(val * 1.3 * (1 + getTradeBonusRate()));
@@ -355,19 +511,22 @@ window.ABADINO_ECONOMY = (() => {
     try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(list || [])); } catch (e) {}
   }
 
-  function dispatchTradeCaravan({ destName, itemKey, itemLabel, qty, cargoValue, durationSec = 60 }) {
+  function dispatchTradeCaravan({ destName, itemKey, itemLabel, qty, cargoValue, guardsCount = 0 }) {
     const expectedReturn = calculateCaravanReturn(cargoValue);
+    const roundTripSec = calcRoundTripSeconds(destName);
     const now = Date.now();
     const caravan = {
       id: "cv_" + now + "_" + Math.floor(Math.random() * 999),
-      destName: destName || "شهر مقصد",
+      destName: destName || "خراسان رضوی",
+      distKm: calcDistanceKm(currentProvinceName, destName),
+      guardsCount: Math.max(0, Number(guardsCount) || 0),
       itemKey,
       itemLabel,
       qty,
       cargoValue,
       expectedReturn,
       departedAt: now,
-      returnAt: now + Math.max(10, Math.round((Number(durationSec) || 60) / getBuildingBonusMultiplier("caravanSpeed"))) * 1000
+      returnAt: now + roundTripSec * 1000
     };
     const list = getActiveCaravans();
     list.push(caravan);
@@ -479,6 +638,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function loadForPlayer(playerData) {
     currentUid = (playerData && playerData.uid) ? playerData.uid : "guest";
+    if (playerData && playerData.province) currentProvinceName = playerData.province;
     try {
       const raw = localStorage.getItem(SAVE_PREFIX + currentUid);
       if (raw) {
@@ -825,18 +985,21 @@ window.ABADINO_ECONOMY = (() => {
     const brickAdd = Math.min(freeStore, Math.round((rates.brickPerMin || 0) * factor));
     if (brickAdd > 0) { state.storage.brick += brickAdd; freeStore -= brickAdd; }
 
-    // فروش خودکار محصولات کشاورزی (در صورت فعال بودن در کاروان‌سرا)
+    // ۱۱.۳ — فروش خودکار به تفکیک هر محصول (با ۱۵٪ کارمزد = ۸۵٪ قیمت پایه)
     try {
       const perms = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null");
-      if (perms && perms.autoSellCrops && window.ABADINO_FARMING) {
+      const autoMap = (perms && perms.autoSellMap && typeof perms.autoSellMap === "object") ? perms.autoSellMap : {};
+      if (window.ABADINO_FARMING) {
         const fm = window.ABADINO_FARMING;
         const inv = fm.getCropInventory ? fm.getCropInventory() : {};
         let autoEarned = 0;
         Object.entries(inv).forEach(([cid, amt]) => {
+          if (!autoMap[cid] && !(perms && perms.autoSellCrops)) return;
           const n = Math.floor(Number(amt) || 0);
           if (n > 0 && fm.consumeCropFromInventory(cid, n)) {
-            const p = fm.CROPS[cid]?.basePrice || 10;
-            autoEarned += n * p;
+            const baseP = fm.CROPS[cid]?.basePrice || 4;
+            const netPrice = Math.max(1, Math.round(baseP * 0.85 * 10) / 10);
+            autoEarned += Math.round(n * netPrice);
           }
         });
         if (autoEarned > 0) {
@@ -845,7 +1008,8 @@ window.ABADINO_ECONOMY = (() => {
       }
     } catch (e) {}
 
-    // بررسی بازگشت کاروان‌های تجاری اعزام‌شده
+    // بررسی کاروان‌های ورودی و بازگشت کاروان‌های تجاری اعزام‌شده
+    processIncomingCaravans(6);
     processArrivedCaravans();
 
     // ورود و خروج جمعیت به‌صورت قطعی در تیک روزانه انجام می‌شود
@@ -890,6 +1054,12 @@ window.ABADINO_ECONOMY = (() => {
     getBuildingBonusMultiplier,
     calculateCaravanReturn,
     getActiveCaravans,
+    IRAN_PROVINCES_TRADE,
+    calcDistanceKm,
+    calcOneWayMinutes,
+    calcRoundTripSeconds,
+    getIncomingCaravans,
+    buyFromIncomingCaravan,
     dispatchTradeCaravan,
     getPeopleVoices,
     canAfford,
