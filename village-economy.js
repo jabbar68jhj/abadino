@@ -905,6 +905,8 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   let ecoAccum = 0;
+  let famineNotified = false;
+  let emptyTreasuryNotified = false;
   const PAYROLL_INTERVAL_SEC = 600; // پرداخت خودکار دستمزد هر ۱۰ دقیقه واقعی
 
   function tick(dt) {
@@ -997,9 +999,12 @@ window.ABADINO_ECONOMY = (() => {
           if (!autoMap[cid] && !(perms && perms.autoSellCrops)) return;
           const n = Math.floor(Number(amt) || 0);
           if (n > 0 && fm.consumeCropFromInventory(cid, n)) {
-            const baseP = fm.CROPS[cid]?.basePrice || 4;
+            const cropObj = fm.CROPS[cid];
+            const baseP = cropObj?.basePrice || 4;
             const netPrice = Math.max(1, Math.round(baseP * 0.85 * 10) / 10);
-            autoEarned += Math.round(n * netPrice);
+            const earned = Math.round(n * netPrice);
+            autoEarned += earned;
+            try { window.ABADINO_VILLAGE_HUD?.onAutoSellCrop?.(cid, cropObj?.name || cid, n, earned); } catch (e) {}
           }
         });
         if (autoEarned > 0) {
@@ -1011,6 +1016,26 @@ window.ABADINO_ECONOMY = (() => {
     // بررسی کاروان‌های ورودی و بازگشت کاروان‌های تجاری اعزام‌شده
     processIncomingCaravans(6);
     processArrivedCaravans();
+
+    // هشدارهای بحرانی بخش ۱۲.۴ (قحطی و خزانه خالی)
+    if (state.population > 0 && (state.storage.food || 0) <= 0) {
+      if (!famineNotified) {
+        famineNotified = true;
+        try { window.ABADINO_VILLAGE_HUD?.onFamineAlert?.(); } catch (e) {}
+      }
+    } else if ((state.storage.food || 0) >= 10) {
+      famineNotified = false;
+    }
+
+    const startedNow = getPlacedBuildingsSafe().length > 0;
+    if (startedNow && (state.coins || 0) <= 0) {
+      if (!emptyTreasuryNotified) {
+        emptyTreasuryNotified = true;
+        try { window.ABADINO_VILLAGE_HUD?.onTreasuryEmptyAlert?.(); } catch (e) {}
+      }
+    } else if ((state.coins || 0) >= 50) {
+      emptyTreasuryNotified = false;
+    }
 
     // ورود و خروج جمعیت به‌صورت قطعی در تیک روزانه انجام می‌شود
 
