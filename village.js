@@ -652,7 +652,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
-  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); }
+  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
 
   function clearAllPlacedMeshes() {
     if (scene) placedMeshes.forEach(m => { scene.remove(m); eng()?.disposeObject3D?.(m); });
@@ -825,12 +825,14 @@ window.ABADINO_VILLAGE = (() => {
         }
         const curProg = Number(b.cropProgress) || 0;
         if (curProg < 1) {
-          const waterFactor = hasBuildingWaterAccess(b.id) ? 1.0 : 0.22;
+          const needEval = window.ABADINO_ECONOMY?.evaluateBuildingNeeds?.(b, list);
+          const needEff = needEval ? needEval.efficiency : (hasBuildingWaterAccess(b.id) ? 1.0 : 0.22);
+          if (needEff <= 0) continue;
           const suit = fm.getCropSuitability(crop.id, prov);
           const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
           const workerSpeed = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(b.id) : 1.0;
           const seasonBonus = window.ABADINO_ECONOMY?.getCurrentSeason?.()?.farmBonus ?? 1.0;
-          b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * waterFactor * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed * seasonBonus);
+          b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * needEff * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed * seasonBonus);
           needsSave = true;
           const liveMesh = placedMeshes.find(m => m.userData && m.userData.buildingId === b.id);
           if (liveMesh && liveMesh.userData.cropGrowGroup) {
@@ -867,10 +869,8 @@ window.ABADINO_VILLAGE = (() => {
     if (idx < 0) return null;
     const b = list[idx]; if (!b.buildEndAt) return b;
     b.level = Math.max(1, Math.min(b.type === "darol_hokomeh" ? 15 : 3, Number(b.targetLevel) || Number(b.level) || 1));
-    if (b.type === "water_well" && eng()?.getWellRadiusCells) b.serviceRadius = eng().getWellRadiusCells(b.level);
-    if (b.type === "ab_anbar" && eng()?.getAbAnbarRadiusCells) b.serviceRadius = eng().getAbAnbarRadiusCells(b.level);
-    if (b.type === "windcatcher" && eng()?.getWindcatcherRadiusCells) b.serviceRadius = eng().getWindcatcherRadiusCells(b.level);
-    if (b.type === "darugheh") b.serviceRadius = getRadiusForBuilding("darugheh", b.level);
+    const newRad = getRadiusForBuilding(b.type, b.level, 0);
+    if (newRad > 0) b.serviceRadius = newRad;
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
     savePlacedBuildingsList(list); replaceSingleBuildingMesh(buildingId, b);
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
@@ -891,11 +891,13 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function getRadiusForBuilding(type, level = 1, fallback = 0) {
-    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
-    if (type === "water_well") return eng()?.getWellRadiusCells?.(lvl) || 3.6;
-    if (type === "ab_anbar") return eng()?.getAbAnbarRadiusCells?.(lvl) || 8.0;
-    if (type === "windcatcher") return eng()?.getWindcatcherRadiusCells?.(lvl) || 5.5;
-    if (type === "darugheh") return lvl === 1 ? 9.5 : (lvl === 2 ? 13.5 : 18.0);
+    const lvl = Math.max(1, Number(level) || 1);
+    const sec15Radius = window.ABADINO_ECONOMY?.getProviderRadiusTiles?.(type, lvl);
+    if (sec15Radius && sec15Radius > 0) {
+      const [tw, td] = getDefaultTiles(type);
+      return sec15Radius + Math.max(tw, td) * 0.5;
+    }
+    if (type === "windcatcher") return eng()?.getWindcatcherRadiusCells?.(Math.min(3, lvl)) || 5.5;
     return fallback || 0;
   }
 
@@ -1433,7 +1435,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateRiverAudio(dt) {
     const volScale = getAmbientVolumeScale(), distToWaterEdge = Math.max(0, Math.abs(targetZ - riverCenterZSafe(targetX)) - riverHalfWidthSafe(targetX));
-    const isDry = Boolean(getTerrain()?.isDroughtActive?.());
+    const isDry = Boolean(window.ABADINO_ECONOMY?.isDroughtNow?.() || getTerrain()?.isDroughtActive?.());
     let targetVol = 0;
     if (!isPageHidden && !isDry && distToWaterEdge < 4200 && camDist < 12000 && volScale > 0.001) targetVol = Math.max(0, Math.min(0.68, (1 - Math.min(1, distToWaterEdge / 4200)) * (1 - Math.min(1, Math.max(0, (camDist - 500) / 11500))) * volScale * 0.8));
     if (riverAudio) { if (targetVol > 0.005 && riverAudio.paused) riverAudio.play().catch(() => {}); riverAudio.volume = Math.max(0, Math.min(1, riverAudio.volume + (targetVol - riverAudio.volume) * Math.min(1, dt * 5.0))); if (riverAudio.volume < 0.002 && targetVol === 0 && !riverAudio.paused) riverAudio.pause(); }
@@ -1633,7 +1635,7 @@ window.ABADINO_VILLAGE = (() => {
         THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist,
         onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
         onWeatherRainChange: r => { currentRainIntensity = r; },
-        onDroughtChange: active => { restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
+        onDroughtChange: active => { window.ABADINO_ECONOMY?.setExternalDrought?.(active); restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
       });
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
@@ -1820,6 +1822,12 @@ window.ABADINO_VILLAGE = (() => {
     showServiceRadiusOverlay, hideServiceRadiusOverlay, startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
     getBuildingPreviewImage, requestBuildingPreviewImage,
     syncBuildingsFromStorage() { _cachedBuildings = null; restorePlacedBuildings(); },
+    patchBuildingFieldsInCache(patchMap) {
+      if (!patchMap || !_cachedBuildings) return;
+      for (const b of _cachedBuildings) {
+        if (Object.prototype.hasOwnProperty.call(patchMap, b.id)) Object.assign(b, patchMap[b.id]);
+      }
+    },
     saveSessionState, getSavedSessionState, clearSessionState, restoreWithoutClouds,
     setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
     getHabitableHalfSize() { return habitableHalfSize; },
