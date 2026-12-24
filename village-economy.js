@@ -219,6 +219,19 @@ window.ABADINO_ECONOMY = (() => {
       day: 1,
       daySecAccum: 0,
       seasonIndex: 0,
+      // بخش ۱۳ — وضعیت چالش‌ها (خشکسالی، قحطی، آفت، حمله راهزنان)
+      droughtSecAccum: 0,
+      droughtWarned: false,
+      droughtActive: false,
+      droughtRemSec: 0,
+      famineDays: 0,
+      famineActive: false,
+      pestDaysAccum: 0,
+      nextPestDay: 6,
+      raidDaysAccum: 0,
+      nextRaidDay: 6,
+      raidPendingSec: 0,
+      raidPenaltySec: 0,
       tutorialStep: 0,
       buildings: [],
       unlockedPlots: 4,
@@ -542,7 +555,22 @@ window.ABADINO_ECONOMY = (() => {
     let arrivedAny = false;
     for (const c of list) {
       if (now >= (Number(c.returnAt) || 0)) {
-        const profit = Math.max(0, Number(c.expectedReturn) || 0);
+        let profit = Math.max(0, Number(c.expectedReturn) || 0);
+        // ۱۳.۴ — حمله راهزن به کاروان: شانس ۱۰٪ × (ثروت ÷ ۱۰٬۰۰۰)، مقابله با چاپارخانه و نگهبان
+        const wealth = getVillageWealth();
+        const placedNow = getPlacedBuildingsSafe();
+        const hasChapar = placedNow.some(b => b.type === "chapar" && !(b.buildEndAt && b.buildEndAt > now));
+        let ambushChance = Math.min(0.60, 0.10 * (wealth / 10000));
+        if (hasChapar) ambushChance *= 0.65;
+        ambushChance *= Math.max(0.15, 1 - (Number(c.guardsCount) || 0) * 0.18);
+        if (Math.random() < ambushChance) {
+          const lost = Math.round(profit * 0.20);
+          profit = Math.max(0, profit - lost);
+          c.ambushed = true;
+          c.lostCoins = lost;
+          try { window.ABADINO_VILLAGE_HUD?.onCaravanAttacked?.(c, lost); } catch (e) {}
+        }
+        c.finalReturn = profit;
         state.coins = Math.min(state.coinsCap, state.coins + profit);
         arrivedAny = true;
         try { window.ABADINO_VILLAGE_HUD?.onCaravanReturned?.(c); } catch (e) {}
@@ -621,13 +649,15 @@ window.ABADINO_ECONOMY = (() => {
     const taxEffect = -(state.taxRate - 10);
     // اثر منابع: غذا > ۱۰ و آب > ۱۵ -> +۸؛ در غیر این صورت −۲۵ (تا در بحران واقعی رضایت زیر ۳۰ برود)
     const resourceEffect = (state.water > 15 && state.storage.food > 10) ? 8 : -25;
+    const crisisPenalty = (state.famineActive ? -20 : 0) + ((Number(state.raidPenaltySec) || 0) > 0 ? -15 : 0);
     state.satBreakdown = {
       base: 72,
       buildings: satBonus,
       resources: resourceEffect,
-      tax: taxEffect
+      tax: taxEffect,
+      crisis: crisisPenalty
     };
-    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + resourceEffect + taxEffect)));
+    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + resourceEffect + taxEffect + crisisPenalty)));
   }
 
   function save() {
@@ -882,7 +912,7 @@ window.ABADINO_ECONOMY = (() => {
         if (canRun) {
           const lvlMult = lvl === 3 ? 2.0 : (lvl === 2 ? 1.45 : 1.0);
           const mult = lvlMult * effMult * totalProdMult;
-          if (baseRate.water) waterPerMin += Math.round(baseRate.water * lvlMult);
+          if (baseRate.water && !state.droughtActive) waterPerMin += Math.round(baseRate.water * lvlMult);
           if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult);
           if (baseRate.brick) brickPerMin += Math.round(baseRate.brick * mult);
           if (baseRate.food) foodPerMin += Math.round(baseRate.food * mult * season.farmBonus);
@@ -904,6 +934,201 @@ window.ABADINO_ECONOMY = (() => {
     };
   }
 
+  // =========================================================
+  // بخش ۱۳ — موتور چالش‌ها (خشکسالی، قحطی، آفت، حمله راهزنان)
+  // =========================================================
+  const DROUGHT_CYCLE_SEC = 1440;   // هر ۲۴ دقیقه واقعی
+  const DROUGHT_WARN_BEFORE = 120;  // ۲ دقیقه قبل هشدار بحرانی
+  const DROUGHT_DURATION_SEC = 480; // مدت ۸ دقیقه واقعی
+  const RAID_WARNING_SEC = 3600;    // ۱ ساعت قبل از حمله راهزنان
+
+  function getVillageWealth() {
+    const storeVal = ((state.storage?.wood || 0) + (state.storage?.brick || 0) + (state.storage?.food || 0)) * 3;
+    return Math.round((Number(state.coins) || 0) + storeVal);
+  }
+
+  function getVillageDefensePower() {
+    const placed = getPlacedBuildingsSafe();
+    const now = Date.now();
+    const wf = window.ABADINO_WORKFORCE;
+    let def = 0;
+    placed.forEach(b => {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) return;
+      const lvl = Math.max(1, Number(b.level) || 1);
+      if (b.type === "fortress") def += 50 * lvl;
+      else if (b.type === "darugheh") def += 20 * lvl;
+      else if (b.type === "city_wall") def += 5 * lvl;
+      else if (b.type === "watchtower") def += 10 * lvl;
+      else if (b.type === "city_gate") def += 25 * lvl;
+      if ((b.type === "darugheh" || b.type === "fortress") && wf?.getHiredForBuilding) {
+        def += wf.getHiredForBuilding(b.id).length * 25;
+      }
+    });
+    return def;
+  }
+
+  function destroyUnwateredFarmsForDrought() {
+    const placed = getPlacedBuildingsSafe();
+    let changed = false, lostFarms = 0;
+    placed.forEach(b => {
+      if (b.type === "farm" && b.cropType && !b.hasIrrigation) {
+        b.cropType = null;
+        b.cropProgress = 0;
+        b.farmState = "empty";
+        b.visualStage = 0;
+        changed = true;
+        lostFarms++;
+      }
+    });
+    if (changed) {
+      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); } catch (e) {}
+    }
+    return lostFarms;
+  }
+
+  function triggerPestEvent() {
+    const placed = getPlacedBuildingsSafe();
+    const now = Date.now();
+    const activeFarms = placed.filter(b => b.type === "farm" && b.cropType && (Number(b.cropProgress) || 0) > 0.1);
+    if (!activeFarms.length) return;
+
+    const cropTypes = new Set(activeFarms.map(f => f.cropType));
+    const diversity = Math.max(1, cropTypes.size);
+    // آسیب: ۵۰٪ ÷ (تنوع محصولات ÷ ۳)
+    let damageRatio = Math.min(0.65, 0.50 / Math.max(0.5, diversity / 3));
+
+    // کاهش آسیب با کبوترخانه: L1 ۳۰٪، L2 ۵۰٪، L3 ۷۰٪
+    let maxPigeonLvl = 0;
+    placed.forEach(b => {
+      if (b.type === "pigeon_tower" && !(b.buildEndAt && b.buildEndAt > now)) {
+        maxPigeonLvl = Math.max(maxPigeonLvl, Math.max(1, Math.min(3, Number(b.level) || 1)));
+      }
+    });
+    const pigeonRed = maxPigeonLvl === 3 ? 0.70 : (maxPigeonLvl === 2 ? 0.50 : (maxPigeonLvl === 1 ? 0.30 : 0));
+    damageRatio *= (1 - pigeonRed);
+
+    activeFarms.forEach(f => {
+      f.cropProgress = Math.max(0.05, (Number(f.cropProgress) || 0) * (1 - damageRatio));
+    });
+    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); } catch (e) {}
+    try { window.ABADINO_VILLAGE_HUD?.onPestAlert?.(Math.round(damageRatio * 100), Math.round(pigeonRed * 100)); } catch (e) {}
+  }
+
+  function resolveVillageRaid() {
+    const wealth = getVillageWealth();
+    const attackPower = Math.round(100 + (wealth / 100));
+    const defensePower = getVillageDefensePower();
+
+    if (defensePower >= attackPower) {
+      const loot = Math.max(100, Math.round(attackPower * 1.5));
+      state.coins = Math.min(state.coinsCap, state.coins + loot);
+      try { window.ABADINO_VILLAGE_HUD?.onRaidRepelled?.(loot); } catch (e) {}
+    } else {
+      const lootPct = 0.30 + Math.random() * 0.20; // ۳۰ تا ۵۰٪ انبار غارت
+      const popLossPct = 0.05 + Math.random() * 0.10; // ۵ تا ۱۵٪ جمعیت
+      state.storage.wood = Math.max(0, Math.round((state.storage.wood || 0) * (1 - lootPct)));
+      state.storage.brick = Math.max(0, Math.round((state.storage.brick || 0) * (1 - lootPct)));
+      state.storage.food = Math.max(0, Math.round((state.storage.food || 0) * (1 - lootPct)));
+      const popLost = Math.max(0, Math.round((state.population || 0) * popLossPct));
+      state.population = Math.max(0, (state.population || 0) - popLost);
+      state.raidPenaltySec = 300; // −۱۵ رضایت برای ۵ دقیقه
+      const damagedCount = 2 + Math.floor(Math.random() * 2); // ۲ تا ۳ سازه آسیب
+      try { window.ABADINO_VILLAGE_HUD?.onRaidDefeat?.(Math.round(lootPct * 100), popLost, damagedCount); } catch (e) {}
+    }
+    recalcCaps();
+    save();
+    emit();
+  }
+
+  function updateRealTimeChallenges(dt) {
+    if (getPlacedBuildingsSafe().length === 0) return;
+
+    // کاهش تایمر جریمه رضایت پس از شکست در حمله
+    if ((Number(state.raidPenaltySec) || 0) > 0) {
+      state.raidPenaltySec = Math.max(0, state.raidPenaltySec - dt);
+    }
+
+    // ۱۳.۱ — چرخه خشکسالی (هر ۲۴ دقیقه واقعی، ۲ دقیقه هشدار، ۸ دقیقه مدت)
+    if (state.droughtActive) {
+      state.droughtRemSec = Math.max(0, (Number(state.droughtRemSec) || 0) - dt);
+      if (state.droughtRemSec <= 0) {
+        state.droughtActive = false;
+        state.droughtSecAccum = 0;
+        state.droughtWarned = false;
+        try { window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(false); } catch (e) {}
+      }
+    } else {
+      state.droughtSecAccum = (Number(state.droughtSecAccum) || 0) + dt;
+      if (!state.droughtWarned && state.droughtSecAccum >= (DROUGHT_CYCLE_SEC - DROUGHT_WARN_BEFORE)) {
+        state.droughtWarned = true;
+        try { window.ABADINO_VILLAGE_HUD?.onDroughtIncoming?.("۲ دقیقه"); } catch (e) {}
+      }
+      if (state.droughtSecAccum >= DROUGHT_CYCLE_SEC) {
+        state.droughtActive = true;
+        state.droughtRemSec = DROUGHT_DURATION_SEC;
+        state.droughtSecAccum = 0;
+        destroyUnwateredFarmsForDrought();
+        try { window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(true); } catch (e) {}
+      }
+    }
+
+    // ۱۳.۵ — شمارش معکوس حمله راهزنان پس از هشدار ۱ ساعته
+    if ((Number(state.raidPendingSec) || 0) > 0) {
+      state.raidPendingSec = Math.max(0, state.raidPendingSec - dt);
+      if (state.raidPendingSec <= 0) {
+        resolveVillageRaid();
+      }
+    }
+  }
+
+  function updateDailyChallenges() {
+    if (getPlacedBuildingsSafe().length === 0) return;
+
+    // ۱۳.۲ — قحطی: غذا < ۵ برای ۲ روز متوالی
+    if (state.population > 0 && (state.storage.food || 0) < 5) {
+      state.famineDays = (Number(state.famineDays) || 0) + 1;
+      if (state.famineDays >= 2) {
+        const wasFamine = Boolean(state.famineActive);
+        state.famineActive = true;
+        // جمعیت −۱۰٪ در هر روز
+        const popLoss = Math.max(1, Math.round(state.population * 0.10));
+        state.population = Math.max(0, state.population - popLoss);
+        // ۲۰٪ ترک کارگر
+        const wf = window.ABADINO_WORKFORCE;
+        if (wf?.getAllHired && wf?.dismissWorker) {
+          const hired = wf.getAllHired();
+          const quitNum = Math.floor(hired.length * 0.20);
+          for (let i = 0; i < quitNum; i++) wf.dismissWorker(hired[i].id);
+        }
+        if (!wasFamine) {
+          try { window.ABADINO_VILLAGE_HUD?.onFamineAlert?.(); } catch (e) {}
+        }
+      }
+    } else {
+      state.famineDays = 0;
+      state.famineActive = false;
+    }
+
+    // ۱۳.۳ — آفت: هر ۵ تا ۷ روز بازی
+    state.pestDaysAccum = (Number(state.pestDaysAccum) || 0) + 1;
+    if (state.pestDaysAccum >= (Number(state.nextPestDay) || 6)) {
+      state.pestDaysAccum = 0;
+      state.nextPestDay = 5 + Math.floor(Math.random() * 3);
+      triggerPestEvent();
+    }
+
+    // ۱۳.۵ — حمله راهزن به آبادی: هر ۵ تا ۸ روز (اگر ثروتمند: ثروت >= ۵٬۰۰۰)
+    if ((Number(state.raidPendingSec) || 0) <= 0 && getVillageWealth() >= 5000) {
+      state.raidDaysAccum = (Number(state.raidDaysAccum) || 0) + 1;
+      if (state.raidDaysAccum >= (Number(state.nextRaidDay) || 6)) {
+        state.raidDaysAccum = 0;
+        state.nextRaidDay = 5 + Math.floor(Math.random() * 4);
+        state.raidPendingSec = RAID_WARNING_SEC;
+        try { window.ABADINO_VILLAGE_HUD?.onRaidWarning?.("۱ ساعت"); } catch (e) {}
+      }
+    }
+  }
+
   let ecoAccum = 0;
   let famineNotified = false;
   let emptyTreasuryNotified = false;
@@ -913,6 +1138,7 @@ window.ABADINO_ECONOMY = (() => {
     ecoAccum += dt;
     saveCooldown += dt;
     state.daySecAccum += dt;
+    updateRealTimeChallenges(dt);
     state.payrollSecAccum = (Number(state.payrollSecAccum) || 0) + dt;
 
     if (state.payrollSecAccum >= PAYROLL_INTERVAL_SEC) {
@@ -961,6 +1187,8 @@ window.ABADINO_ECONOMY = (() => {
         state.population = Math.max(0, state.population - 1);
         try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction); } catch (e) {}
       }
+
+      updateDailyChallenges();
 
       // همگام‌سازی مجموع دستمزد ۱۰ دقیقه‌ای کارگران
       state.totalDailyWage = window.ABADINO_WORKFORCE?.getTotalWagePer10Min ? window.ABADINO_WORKFORCE.getTotalWagePer10Min() : 0;
@@ -1095,6 +1323,8 @@ window.ABADINO_ECONOMY = (() => {
     sellMarketItem,
     setTaxRate,
     getSatisfactionBreakdown,
+    getVillageWealth,
+    getVillageDefensePower,
     setTutorialStep,
     tick,
     subscribe,
