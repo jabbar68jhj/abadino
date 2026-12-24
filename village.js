@@ -1813,12 +1813,13 @@ window.ABADINO_VILLAGE = (() => {
 
   return {
     init(callbacks) { api = callbacks; canvas = document.getElementById("village-canvas"); if (!canvas) return; setupVillageHUD(); bindControls(); },
-    applyGraphicsQuality, setModalPaused, startBuildingPlacement, confirmBuildingPlacement, cancelBuildingPlacement,
+    applyGraphicsQuality, setModalPaused, startBuildingPlacement, getActivePlacementType: () => placementState?.def?.type || null, confirmBuildingPlacement, cancelBuildingPlacement,
     nudgePlacement, rotatePlacement, startMovingExistingBuilding, setRoadStartPoint, clearRoadStartPoint, confirmRoadLine,
     plantCropOnFarm, harvestFarmNow, transferSheavesToThreshing, activateFarmIrrigation,
     isBuildingConnectedToRoad, hasBuildingWaterAccess,
     showServiceRadiusOverlay, hideServiceRadiusOverlay, startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
     getBuildingPreviewImage, requestBuildingPreviewImage,
+    syncBuildingsFromStorage() { _cachedBuildings = null; restorePlacedBuildings(); },
     saveSessionState, getSavedSessionState, clearSessionState, restoreWithoutClouds,
     setVillageBuiltRadius(r) { villageBuiltRadius = Math.max(0, Number(r) || 0); },
     getHabitableHalfSize() { return habitableHalfSize; },
