@@ -3358,6 +3358,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
     window.ABADINO_VILLAGE?.setModalPaused?.(false);
   }
 
+  function getTradeGoodInfo(cid) {
+    const fm = window.ABADINO_FARMING;
+    if (fm?.CROPS?.[cid]) return { icon: fm.CROPS[cid].icon, name: fm.CROPS[cid].name, basePrice: fm.CROPS[cid].basePrice || 5 };
+    const provs = window.ABADINO_ECONOMY?.IRAN_PROVINCES_TRADE || [];
+    for (const p of provs) {
+      const g = (p.exports || []).find(x => x.id === cid);
+      if (g) return { icon: "🎁", name: g.name, basePrice: g.price || 10 };
+    }
+    return { icon: "📦", name: cid, basePrice: 8 };
+  }
+
   function openTreasury() {
     const st = getSafeEconomyState();
     const fm = window.ABADINO_FARMING;
@@ -3365,8 +3376,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const cropRows = Object.entries(inv)
       .filter(([, amt]) => Number(amt) > 0)
       .map(([cid, amt]) => {
-        const c = fm?.CROPS?.[cid];
-        return `<div class="ab-row-item"><span>${c ? `${c.icon} ${c.name}` : cid}</span><strong>${fmtNum(amt)} واحد</strong></div>`;
+        const info = getTradeGoodInfo(cid);
+        return `<div class="ab-row-item"><span>${info.icon} ${info.name}</span><strong>${fmtNum(amt)} واحد</strong></div>`;
       }).join("");
     const storedCrops = fm?.getTotalStoredCropsCount ? fm.getTotalStoredCropsCount() : 0;
     const used = st.storage.wood + st.storage.brick + st.storage.food + storedCrops;
@@ -3469,10 +3480,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const inv = fm?.getCropInventory ? fm.getCropInventory() : {};
       Object.entries(inv).forEach(([cid, amt]) => {
         const n = Math.floor(Number(amt) || 0);
-        const c = fm?.CROPS?.[cid];
-        if (n >= 10 && c) {
+        if (n >= 5) {
+          const info = getTradeGoodInfo(cid);
           const qty = Math.min(30, n);
-          cargoOptions.push({ key: "crop:" + cid, label: `${c.icon} ${toFa(qty)} واحد ${c.name}`, qty, baseVal: qty * (c.basePrice || 5), have: n });
+          cargoOptions.push({ key: "crop:" + cid, label: `${info.icon} ${toFa(qty)} واحد ${info.name}`, qty, baseVal: qty * info.basePrice, have: n });
         }
       });
       body.innerHTML = `
@@ -3549,11 +3560,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const prov = getPlayerProvince();
       const inv = fm?.getCropInventory ? fm.getCropInventory() : {};
       const sellCropsHtml = fm ? Object.entries(inv).filter(([, a]) => Number(a) > 0).map(([cid, amt]) => {
-        const c = fm.CROPS[cid];
-        if (!c) return "";
-        const price = fm.getCaravanTradePrice(cid, prov, "sell");
+        const info = getTradeGoodInfo(cid);
+        const price = fm.CROPS?.[cid] ? fm.getCaravanTradePrice(cid, prov, "sell") : Math.max(2, Math.round(info.basePrice * 1.15));
         const batch = Math.min(10, Number(amt));
-        return `<div class="ab-row-item"><span>${c.icon} فروش ${toFa(batch)} ${c.name} (موجودی: ${fmtNum(amt)})</span><button class="ab-btn-gold" data-sell-crop="${cid}" data-sell-amt="${batch}" data-sell-val="${batch * price}">+🪙 ${fmtNum(batch * price)}</button></div>`;
+        return `<div class="ab-row-item"><span>${info.icon} فروش ${toFa(batch)} ${info.name} (موجودی: ${fmtNum(amt)})</span><button class="ab-btn-gold" data-sell-crop="${cid}" data-sell-amt="${batch}" data-sell-val="${batch * price}">+🪙 ${fmtNum(batch * price)}</button></div>`;
       }).join("") : "";
 
       const items = [
