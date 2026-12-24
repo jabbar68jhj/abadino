@@ -545,15 +545,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function computeNeighborhoodMetrics(st) {
     const started = hasVillageStarted(st);
-    const food = Number((st.storage && st.storage.food) || 0), water = Number(st.water || 0), taxRate = Number(st.taxRate || 0);
-    const blds = st.buildings || [];
-    const windcatchers = blds.filter(b => b.type === "windcatcher").length;
-    const darughehCount = blds.filter(b => b.type === "darugheh").length;
-    const breadStatus = food >= 20 ? { label: "مطلوب", ok: true, score: 25 } : { label: "ذخیره نشده", ok: false, score: 0 };
-    const waterStatus = water >= 20 ? { label: "زلال و کافی", ok: true, score: 25 } : { label: "ذخیره نشده", ok: false, score: 0 };
-    const taxStatus = taxRate <= 10 ? { label: `منصفانه (${toFa(taxRate)}٪)`, ok: true, score: 25 } : { label: `سنگین (${toFa(taxRate)}٪)`, ok: false, score: 0 };
-    const bonus = Math.min(25, windcatchers * 5 + darughehCount * 8);
-    return { breadStatus, waterStatus, taxStatus, satisfaction: !started ? 0 : Math.min(100, breadStatus.score + waterStatus.score + taxStatus.score + 20 + bonus) };
+    const food = Number((st.storage && st.storage.food) || 0), water = Number(st.water || 0), taxRate = Number(st.taxRate ?? 10);
+    const breadStatus = food > 10 ? { label: "کافی (+۸)", ok: true } : { label: "کمبود غذا", ok: false };
+    const waterStatus = water > 15 ? { label: "کافی (+۸)", ok: true } : { label: "کمبود آب", ok: false };
+    const taxDiff = -(taxRate - 10);
+    const taxStatus = taxRate <= 10
+      ? { label: `منصفانه (${toFa(taxRate)}٪ • ${taxDiff >= 0 ? "+" : ""}${toFa(taxDiff)})`, ok: true }
+      : { label: `سنگین (${toFa(taxRate)}٪ • ${toFa(taxDiff)})`, ok: false };
+    const bd = window.ABADINO_ECONOMY?.getSatisfactionBreakdown
+      ? window.ABADINO_ECONOMY.getSatisfactionBreakdown()
+      : { base: 72, buildings: 0, resources: (food > 10 && water > 15) ? 8 : -25, tax: taxDiff, total: 75 };
+    return { breadStatus, waterStatus, taxStatus, breakdown: bd, satisfaction: !started ? 75 : bd.total };
   }
 
   function unlockProgressAndApplyDelta(delta = {}, forceUnlock = false) {
@@ -851,10 +853,21 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const totalWage = hiredList.reduce((acc, w) => acc + Math.max(0, Number(w.dailyWage) || 0), 0);
       const wageStatus = st.workersPausedUnpaid ? `<span style="color:#fca5a5;">متوقف (کمبود سکه)</span>` : `<span style="color:#4ade80;">فعال</span>`;
       title = "👥 جمعیت و کارگران (تفکیک‌شده)";
-      body = `<div class="ab-pop-row"><span>جمعیت ساکن (مالیات‌دهنده)</span><strong>${toFa(st.population)} / ${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>کارگران استخدام‌شده (مستقل)</span><strong>${toFa(hiredTotal)} نفر (${wageStatus})</strong></div><div class="ab-pop-row"><span>دستمزد کارگران (هر ۱۰ دقیقه)</span><strong>🪙 ${fmtNum(totalWage)} سکه</strong></div><div class="ab-pop-note">جمعیت فقط از خانه‌ها می‌آید و مالیات می‌دهد (رضایت زیر ۴۰٪ باعث خروج می‌شود). کارگران از پنجره استخدام جذب می‌شوند و به ظرفیت خانه وابسته نیستند.</div>`;
+      body = `<div class="ab-pop-row"><span>جمعیت ساکن (مالیات‌دهنده)</span><strong>${toFa(st.population)} / ${toFa(st.populationCap)} نفر</strong></div><div class="ab-pop-row"><span>کارگران استخدام‌شده (مستقل)</span><strong>${toFa(hiredTotal)} نفر (${wageStatus})</strong></div><div class="ab-pop-row"><span>دستمزد کارگران (هر ۱۰ دقیقه)</span><strong>🪙 ${fmtNum(totalWage)} سکه</strong></div><div class="ab-pop-note">جمعیت فقط از خانه‌ها می‌آید و مالیات می‌دهد (رضایت زیر ۳۰٪ باعث خروج می‌شود). کارگران از پنجره استخدام جذب می‌شوند و به ظرفیت خانه وابسته نیستند.</div>`;
     }
     else if (kind === "worker") { title = "🔨 وضعیت بناهای ساخت‌وساز"; body = `<div class="ab-pop-row"><span>بناهای آماده به کار</span><strong>${toFa(Math.max(0, st.buildersTotal - st.buildersBusy))} نفر</strong></div><div class="ab-pop-row"><span>کل بناهای ساخت‌وساز</span><strong>${toFa(st.buildersTotal)} / ۶ نفر</strong></div><div class="ab-pop-note">منبع بناها: میدان مرکزی (+۱)، سرای بناها سطح ۱ تا ۳ (+۱ در هر سطح)، دارالحکومه سطح ۱۰ (+۱) و سطح ۱۵ (+۱).</div>`; }
-    else { title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`; body = `<div class="ab-pop-row"><span>آذوقه</span><strong>${metrics.breadStatus.label}</strong></div><div class="ab-pop-row"><span>آب</span><strong>${metrics.waterStatus.label}</strong></div>`; }
+    else {
+      const bd = metrics.breakdown || { base: 72, buildings: 0, resources: 8, tax: 0 };
+      const fmtSign = v => (v > 0 ? `+${toFa(v)}` : toFa(v));
+      title = `😊 رضایت مردم (${toFa(metrics.satisfaction)}٪)`;
+      body = `
+        <div class="ab-pop-row"><span>رضایت پایه</span><strong>${toFa(bd.base)}</strong></div>
+        <div class="ab-pop-row"><span>بونوس سازه‌ها (سقف ۴۰)</span><strong style="color:#4ade80;">+${toFa(bd.buildings)}</strong></div>
+        <div class="ab-pop-row"><span>اثر آب و غذا</span><strong style="color:${bd.resources >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.resources)}</strong></div>
+        <div class="ab-pop-row"><span>اثر مالیات (${toFa(st.taxRate ?? 10)}٪)</span><strong style="color:${bd.tax >= 0 ? "#4ade80" : "#fca5a5"};">${fmtSign(bd.tax)}</strong></div>
+        <div class="ab-pop-note">بالای ۸۰٪: رشد سریع جمعیت (+۲/روز) • ۶۰ تا ۸۰٪: رشد عادی (+۱/روز) • زیر ۳۰٪: ترک آبادی (−۱/روز).</div>
+      `;
+    }
     popoverEl.innerHTML = `<div class="ab-pop-head"><span class="ab-pop-title">${title}</span><button class="ab-pop-close" id="ab-pop-x">✕</button></div><div>${body}</div>`;
     popoverEl.querySelector("#ab-pop-x").addEventListener("click", closePopover);
     popoverEl.classList.remove("ab-hidden");
@@ -2731,13 +2744,44 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function openDivanModal(tab = "petitions") {
     const st = getSafeEconomyState(), started = hasVillageStarted(st), irDate = getIranianDateInfo(), metrics = computeNeighborhoodMetrics(st);
-    const box = openModal("📜 دیوان کدخدا", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "petitions" ? "active" : ""}" data-t="petitions">عریضه‌ها</button><button class="ab-tab-btn ${tab === "neighborhoods" ? "active" : ""}" data-t="neighborhoods">محله‌ها</button><button class="ab-tab-btn ${tab === "decrees" ? "active" : ""}" data-t="decrees">فرمان و مناسبت</button></div><div id="ab-divan-body"></div>`);
+    const box = openModal("📜 دیوان کدخدا", `<div class="ab-tabs"><button class="ab-tab-btn ${tab === "petitions" ? "active" : ""}" data-t="petitions">عریضه‌ها</button><button class="ab-tab-btn ${tab === "neighborhoods" ? "active" : ""}" data-t="neighborhoods">محله‌ها</button><button class="ab-tab-btn ${tab === "decrees" ? "active" : ""}" data-t="decrees">مالیات و فرمان</button></div><div id="ab-divan-body"></div>`);
     if (!box) return;
     const body = box.querySelector("#ab-divan-body");
     if (!started) body.innerHTML = renderNotStartedBox("📜", "ابتدا میدان مرکزی و دارالحکومه را بنا کنید", "پس از ساخت سازه‌های اولیه، دیوان فعال می‌شود.");
     else if (tab === "petitions") body.innerHTML = PETITION_TEMPLATES.map(p => `<div class="ab-row-item" style="flex-direction:column;align-items:flex-start;"><strong style="color:#fde047;">${p.author}</strong><div style="font-size:11px;color:#e7dcc8;">${p.text}</div></div>`).join("");
     else if (tab === "neighborhoods") body.innerHTML = `<div class="ab-row-item"><span>🍞 وضعیت نان محله</span><strong style="color:${metrics.breadStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.breadStatus.label}</strong></div><div class="ab-row-item"><span>💧 وضعیت آب و قنات</span><strong style="color:${metrics.waterStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.waterStatus.label}</strong></div><div class="ab-row-item"><span>⚖️ فشار مالیاتی</span><strong style="color:${metrics.taxStatus.ok ? "#4ade80" : "#fca5a5"};">${metrics.taxStatus.label}</strong></div><div class="ab-row-item"><span>😊 رضایت کل محله‌ها</span><strong style="color:#fde047;">${toFa(metrics.satisfaction)}٪</strong></div>`;
-    else body.innerHTML = `<div class="ab-row-item"><strong>🗓️ ${irDate.formatted} — ${irDate.occasion.title}</strong></div>`;
+    else {
+      const taxRate = Number(st.taxRate ?? 10);
+      const taxEffect = -(taxRate - 10);
+      const incomePerMin = Math.round((st.population || 0) * (taxRate / 10) * 2);
+      body.innerHTML = `
+        <div class="ab-row-item"><strong>🗓️ ${irDate.formatted} — ${irDate.occasion.title}</strong></div>
+        <div class="ab-sec-label">⚖️ تنظیم نرخ مالیات آبادی (۰٪ تا ۳۰٪)</div>
+        <div class="ab-row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span>نرخ مالیات فعلی</span>
+            <strong style="color:#fde047;font-size:13px;">${toFa(taxRate)}٪</strong>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="ab-btn-dark" id="ab-tax-minus">−۲٪</button>
+            <input type="range" id="ab-tax-slider" min="0" max="30" step="2" value="${taxRate}" style="flex:1;accent-color:#facc15;" />
+            <button class="ab-btn-dark" id="ab-tax-plus">+۲٪</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#cbd5e1;">
+            <span>درآمد تخمینی: <strong style="color:#4ade80;">🪙 ${fmtNum(incomePerMin)} / دقیقه</strong></span>
+            <span>اثر بر رضایت: <strong style="color:${taxEffect >= 0 ? "#4ade80" : "#fca5a5"};">${taxEffect > 0 ? "+" : ""}${toFa(taxEffect)}</strong></span>
+          </div>
+        </div>
+      `;
+      const applyTax = (val) => {
+        window.ABADINO_ECONOMY?.setTaxRate?.(val);
+        performFullSave();
+        openDivanModal("decrees");
+      };
+      body.querySelector("#ab-tax-minus")?.addEventListener("click", () => applyTax(Math.max(0, taxRate - 2)));
+      body.querySelector("#ab-tax-plus")?.addEventListener("click", () => applyTax(Math.min(30, taxRate + 2)));
+      body.querySelector("#ab-tax-slider")?.addEventListener("change", (e) => applyTax(Number(e.target.value)));
+    }
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openDivanModal(b.dataset.t)));
   }
 
