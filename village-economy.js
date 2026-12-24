@@ -251,59 +251,92 @@ window.ABADINO_ECONOMY = (() => {
     } catch (e) { return []; }
   }
 
-  // کارگاه‌های تولید مصالح/آذوقه و صنایع دستی (بدون کارگر = صفر)
-  const WORKSHOP_RATES_PER_MIN = {
-    // تولید مصالح و آذوقه
-    woodcutter:           { wood: 8 },
-    brickworks:           { brick: 8 },
-    stone_quarry:         { brick: 10 },
-    lime_kiln:            { brick: 6 },
-    fishery:              { food: 8 },
-    bakery:               { food: 9 },
-    livestock_pen:        { food: 10 },
-    coop:                 { food: 6 },
-    oil_refinery:         { fuel: 10 },
-    // کارگاه‌های صنایع دستی و تجاری (درآمد سکه در دقیقه)
-    pottery:              { coins: 10 },
-    basketry:             { coins: 9 },
-    felt_workshop:        { coins: 11 },
-    woodturning:          { coins: 12 },
-    soap_workshop:        { coins: 11 },
-    candle_workshop:      { coins: 10 },
-    weaving_workshop:     { coins: 14 },
-    dyehouse:             { coins: 14 },
-    tannery:              { coins: 13 },
-    saddlery:             { coins: 14 },
-    harness_workshop:     { coins: 13 },
-    blacksmith:           { coins: 15 },
-    coppersmith:          { coins: 16 },
-    tileworks:            { coins: 18 },
-    silk_farm:            { coins: 16 },
-    silk_reeling:         { coins: 18 },
-    rosewater_workshop:   { coins: 18 },
-    souvenir_workshop:    { coins: 20 },
-    handicrafts_workshop: { coins: 22 },
-    carpet_workshop:      { coins: 26 },
-    clockmaker:           { coins: 24 },
-    dokan:                { coins: 10 },
-    kababi:               { coins: 12 },
-    bazaar:               { coins: 18 },
-    timcheh:              { coins: 24 },
-    mint:                 { coins: 30 }
+  // جدول دقیق کارگاه‌های صنعتی ۱۰.۳ (درآمد L1 / L2 / L3 سکه در دقیقه — بدون کارگر = صفر)
+  const INDUSTRIAL_COIN_TIERS = {
+    tileworks:            [10, 25, 50],
+    weaving_workshop:     [8, 20, 40],
+    silk_farm:            [6, 15, 30],
+    silk_reeling:         [10, 25, 50],
+    dyehouse:             [10, 25, 50],
+    rosewater_workshop:   [12, 30, 60],
+    carpet_workshop:      [20, 50, 100],
+    handicrafts_workshop: [15, 35, 70],
+    souvenir_workshop:    [8, 20, 40],
+    coppersmith:          [8, 20, 40],
+    pottery:              [6, 15, 30],
+    felt_workshop:        [6, 15, 30],
+    woodturning:          [7, 18, 35],
+    saddlery:             [8, 20, 40],
+    basketry:             [5, 12, 25],
+    tannery:              [6, 15, 30],
+    soap_workshop:        [5, 12, 25],
+    candle_workshop:      [4, 10, 20],
+    lime_kiln:            [7, 18, 35],
+    harness_workshop:     [5, 12, 25]
   };
+
+  // سازه‌های تولید منابع و درآمد پایه (جداول ۱۰.۱، ۱۰.۲ و ۱۰.۴)
+  const BASE_PROD_RATES = {
+    water_well:    { water: 18, needsWorker: false },
+    woodcutter:    { wood: 8,   needsWorker: true },
+    brickworks:    { brick: 8,  needsWorker: true },
+    stone_quarry:  { brick: 10, needsWorker: true },
+    fishery:       { food: 3,   needsWorker: true },
+    bakery:        { food: 4,   needsWorker: true },
+    coop:          { food: 2,   needsWorker: true },
+    livestock_pen: { food: 3,   needsWorker: true },
+    windmill:      { food: 5,   needsWorker: true },
+    watermill:     { food: 7,   needsWorker: true },
+    oil_refinery:  { fuel: 5,   needsWorker: true },
+    dokan:         { coins: 3,  needsWorker: true },
+    mint:          { coins: 8,  needsWorker: true },
+    horse_racing:  { coins: 3,  needsWorker: true }
+  };
+
+  // بونوس رضایت سازه‌ها (جداول ۱۰.۱، ۱۰.۲ و ۱۰.۴ — سقف کل ۴۰)
+  const SAT_BONUS_BY_TYPE = {
+    mosque: 5, windcatcher: 5, small_plaza: 3, saqakhaneh: 2,
+    small_mosque: 5, bathhouse: 5, zurkhaneh: 4, maktab: 3, chaykhaneh: 3, hosseiniyeh: 6,
+    court_house: 3, persian_garden: 5, pleasure_garden: 3, wrestling_arena: 4,
+    horse_racing: 3, naqqalkhaneh: 4, royal_menagerie: 3, cemetery: 3, ghassalkhaneh: 2, kababi: 4
+  };
+
+  function getBuildingBonusMultiplier(kind) {
+    const placed = getPlacedBuildingsSafe();
+    const nowMs = Date.now();
+    let bonus = 0;
+    placed.forEach(b => {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
+      if (kind === "farmYield" && b.type === "pigeon_tower") bonus += 0.10;
+      else if (kind === "sellPrice" && b.type === "bazaar") bonus += 0.15;
+      else if (kind === "tax" && b.type === "tax_office") bonus += 0.10;
+      else if (kind === "totalProd" && b.type === "divan_house") bonus += 0.05;
+      else if (kind === "buildSpeed" && b.type === "blacksmith") bonus += 0.05;
+      else if (kind === "caravanSpeed") {
+        if (b.type === "stable" || b.type === "chapar" || b.type === "post_office") bonus += 0.10;
+      }
+    });
+    return 1 + Math.min(1.5, bonus);
+  }
 
   function getTradeBonusRate() {
     const placed = getPlacedBuildingsSafe();
     const nowMs = Date.now();
-    let best = 0;
+    let bestCaravanserai = 0;
+    let extraTrade = 0;
     placed.forEach(b => {
-      if (b.type !== "caravanserai") return;
       if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
-      const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
-      const bonus = lvl === 3 ? 0.50 : (lvl === 2 ? 0.30 : 0.15);
-      if (bonus > best) best = bonus;
+      if (b.type === "caravanserai") {
+        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+        const bonus = lvl === 3 ? 0.50 : (lvl === 2 ? 0.30 : 0.15);
+        if (bonus > bestCaravanserai) bestCaravanserai = bonus;
+      } else if (b.type === "timcheh") {
+        extraTrade += 0.10;
+      } else if (b.type === "post_office") {
+        extraTrade += 0.05;
+      }
     });
-    return best;
+    return bestCaravanserai + Math.min(0.50, extraTrade);
   }
 
   function calculateCaravanReturn(cargoValue) {
@@ -334,7 +367,7 @@ window.ABADINO_ECONOMY = (() => {
       cargoValue,
       expectedReturn,
       departedAt: now,
-      returnAt: now + Math.max(10, Number(durationSec) || 60) * 1000
+      returnAt: now + Math.max(10, Math.round((Number(durationSec) || 60) / getBuildingBonusMultiplier("caravanSpeed"))) * 1000
     };
     const list = getActiveCaravans();
     list.push(caravan);
@@ -399,12 +432,11 @@ window.ABADINO_ECONOMY = (() => {
       const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
       if (b.type === "house") popCap += HOUSE_POP_BY_LVL[lvlIdx];
       else if (b.type === "noble_house") popCap += NOBLE_POP_BY_LVL[lvlIdx];
-      else if (b.type === "mosque") satBonus += 12;
-      else if (b.type === "darugheh") satBonus += 8;
-      else if (b.type === "windcatcher") satBonus += 5;
-      else if (b.type === "bathhouse") satBonus += 5;
-      else if (b.type === "small_mosque") satBonus += 4;
-      else if (b.type === "chaykhaneh" || b.type === "zurkhaneh") satBonus += 3;
+      else if (b.type === "granary") storeCap += 200 * (lvlIdx + 1);
+      else if (b.type === "mint") coinsCap += 500 * (lvlIdx + 1);
+      else if (b.type === "treasury_house") coinsCap += 1000 * (lvlIdx + 1);
+      else if (b.type === "oil_storage") fuelCap += 200 * (lvlIdx + 1);
+      if (SAT_BONUS_BY_TYPE[b.type]) satBonus += SAT_BONUS_BY_TYPE[b.type];
     });
     satBonus = Math.min(40, satBonus);
 
@@ -650,39 +682,55 @@ window.ABADINO_ECONOMY = (() => {
     let fuelPerMin = 0;
     let woodPerMin = 0;
     let brickPerMin = 0;
-    let taxCoinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2);
+    const taxMult = getBuildingBonusMultiplier("tax");
+    const totalProdMult = getBuildingBonusMultiplier("totalProd");
+    let taxCoinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2 * taxMult);
     let workshopCoinsPerMin = 0;
 
-    state.buildings.forEach(b => {
-      const def = BUILDING_CATALOG[b.type];
-      if (!def) return;
-      if (def.waterProd) waterPerMin += def.waterProd * b.level;
-      if (def.foodProd) foodPerMin += Math.round(def.foodProd * b.level * season.farmBonus);
-      if (def.fuelProd) fuelPerMin += def.fuelProd * b.level;
-    });
-
-    // کارگاه‌های صنایع دستی و تولیدی: فقط با حداقل ۱ کارگر استخدام‌شده (بدون کارگر = صفر)
     const placed = getPlacedBuildingsSafe();
     const nowMs = Date.now();
     const wf = window.ABADINO_WORKFORCE;
-    if (wf && !state.workersPausedUnpaid) {
-      placed.forEach(b => {
-        const rate = WORKSHOP_RATES_PER_MIN[b.type];
-        if (!rate) return;
-        if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
+
+    placed.forEach(b => {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
+      const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+
+      // کارگاه‌های صنعتی ۱۰.۳: فقط با حداقل ۱ کارگر (بدون کارگر = صفر)
+      const indTiers = INDUSTRIAL_COIN_TIERS[b.type];
+      if (indTiers && wf && !state.workersPausedUnpaid) {
         const hired = wf.getHiredForBuilding ? wf.getHiredForBuilding(b.id) : [];
-        if (!hired.length) return; // بدون کارگر = صفر
-        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
-        const lvlMult = lvl === 3 ? 2.2 : (lvl === 2 ? 1.5 : 1.0);
-        const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
-        const mult = lvlMult * effMult;
-        if (rate.coins) workshopCoinsPerMin += Math.round(rate.coins * mult);
-        if (rate.wood) woodPerMin += Math.round(rate.wood * mult);
-        if (rate.brick) brickPerMin += Math.round(rate.brick * mult);
-        if (rate.food) foodPerMin += Math.round(rate.food * mult);
-        if (rate.fuel) fuelPerMin += Math.round(rate.fuel * mult);
-      });
-    }
+        if (hired.length > 0) {
+          const baseCoin = indTiers[lvl - 1] || indTiers[0];
+          const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
+          workshopCoinsPerMin += Math.round(baseCoin * effMult * totalProdMult);
+        }
+        return;
+      }
+
+      // سازه‌های تولید پایه ۱۰.۱، ۱۰.۲ و ۱۰.۴
+      const baseRate = BASE_PROD_RATES[b.type];
+      if (baseRate) {
+        let canRun = !baseRate.needsWorker;
+        let effMult = 1.0;
+        if (baseRate.needsWorker && wf && !state.workersPausedUnpaid) {
+          const hired = wf.getHiredForBuilding ? wf.getHiredForBuilding(b.id) : [];
+          if (hired.length > 0) {
+            canRun = true;
+            effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
+          }
+        }
+        if (canRun) {
+          const lvlMult = lvl === 3 ? 2.0 : (lvl === 2 ? 1.45 : 1.0);
+          const mult = lvlMult * effMult * totalProdMult;
+          if (baseRate.water) waterPerMin += Math.round(baseRate.water * lvlMult);
+          if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult);
+          if (baseRate.brick) brickPerMin += Math.round(baseRate.brick * mult);
+          if (baseRate.food) foodPerMin += Math.round(baseRate.food * mult * season.farmBonus);
+          if (baseRate.fuel) fuelPerMin += Math.round(baseRate.fuel * mult);
+          if (baseRate.coins) workshopCoinsPerMin += Math.round(baseRate.coins * mult);
+        }
+      }
+    });
 
     return {
       waterNet: waterPerMin - Math.round(state.population * 0.6),
@@ -839,6 +887,7 @@ window.ABADINO_ECONOMY = (() => {
     getUpgradeCost,
     getProductionRates,
     getTradeBonusRate,
+    getBuildingBonusMultiplier,
     calculateCaravanReturn,
     getActiveCaravans,
     dispatchTradeCaravan,
