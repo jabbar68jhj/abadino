@@ -833,15 +833,27 @@ window.ABADINO_VILLAGE_HUD = (() => {
     });
   }
 
-  function onPopulationLeave(remainingPop, sat) {
+  function onPopulationLeave(remainingPop, sat, loss = 1) {
     notify({
       type: "pop_leave",
       level: "critical",
       icon: "🚪",
-      title: "کاهش جمعیت آبادی!",
-      details: `به دلیل رضایت پایین (${toFa(sat)}٪)، یک نفر آبادی را ترک کرد. جمعیت فعلی: ${toFa(remainingPop)}`,
+      title: `کاهش جمعیت آبادی (−${toFa(loss)} نفر)!`,
+      details: `به دلیل رضایت زیر ۳۰٪ (${toFa(sat)}٪) برای ۲ روز متوالی، ${toFa(loss)} نفر آبادی را ترک کردند. جمعیت فعلی: ${toFa(remainingPop)}`,
       actionLabel: "دیوان کدخدا",
       onAction: () => openDivanModal("decrees")
+    });
+  }
+
+  function onFoodSupplyLowAlert(foodProd = 0, foodNeed = 0) {
+    notify({
+      type: "food_supply_low",
+      level: "high",
+      icon: "🌾",
+      title: "هشدار قحطی — کمبود تولید غذا!",
+      details: `تولید غذای آبادی (${toFa(foodProd)}/دقیقه) کمتر از ۵۰٪ نیاز مردم (${toFa(foodNeed)}/دقیقه) است. مزرعه بکارید یا از بازارچه غذا بخرید.`,
+      actionLabel: "ساخت مزرعه",
+      onAction: () => openBuildModal("farming")
     });
   }
 
@@ -1107,7 +1119,14 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-sub { font-size:9.2px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .ab-drawer-knob { height:24px; padding:0 9px 1px 8px; display:flex; align-items:center; justify-content:center; gap:4px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; }
-      .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; }
+      .ab-build-dock { position:fixed; bottom:16px; right:14px; z-index:255; display:flex; align-items:center; gap:8px; }
+      .ab-cov-btn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:56px; height:56px; border-radius:16px; background:linear-gradient(180deg, rgba(22, 64, 92, 0.86), rgba(10, 28, 44, 0.94)); border:2px solid rgba(56, 189, 248, 0.82); color:#e0f2fe; font-family:inherit; cursor:pointer; box-shadow:0 8px 20px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.34); transition:transform 0.1s ease; }
+      .ab-cov-btn.active { border-color:#facc15; background:linear-gradient(180deg, rgba(202, 138, 4, 0.90), rgba(113, 63, 18, 0.96)); color:#fef9c3; }
+      .ab-cov-btn:active { transform:scale(0.93); }
+      .ab-cov-bar { position:fixed; top:50px; left:50%; transform:translateX(-50%); z-index:268; display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 11px; border-radius:16px; background:linear-gradient(180deg, rgba(20, 24, 34, 0.88), rgba(10, 12, 18, 0.94)); border:1.6px solid rgba(56, 189, 248, 0.72); box-shadow:0 10px 26px rgba(0,0,0,0.68); max-width:min(420px, 94vw); }
+      .ab-cov-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
+      .ab-cov-chip { padding:4px 8px; border-radius:9px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.08); color:#e2e8f0; font-family:inherit; font-size:10px; font-weight:800; cursor:pointer; }
+      .ab-cov-chip.active { border-color:#facc15; background:rgba(250, 204, 21, 0.24); color:#fef08a; }
       .ab-build-btn { position:relative; overflow:hidden; display:flex; align-items:center; gap:9px; padding:10px 16px; border-radius:18px; background:linear-gradient(180deg, rgba(56, 44, 26, 0.86), rgba(24, 19, 14, 0.94)); border:2px solid #facc15; color:#fffbeb; font-family:inherit; cursor:pointer; box-shadow:0 9px 24px rgba(0, 0, 0, 0.68), inset 0 1.5px 0 rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.45); transition:transform 0.1s ease; }
       .ab-build-btn:active { transform:scale(0.94); }
       .ab-build-ico { width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg, #fde047, #b45309); border:1.5px solid #fef9c3; box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5); }
@@ -1662,7 +1681,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     selectedBuildingId = null;
     hudRoot?.querySelector("#ab-action-bar")?.classList.add("ab-hidden");
     hudRoot?.querySelector("#ab-build-dock")?.classList.remove("ab-hidden");
-    window.ABADINO_VILLAGE?.hideServiceRadiusOverlay?.();
+    if (!window.ABADINO_VILLAGE?.getGlobalCoverageState?.()?.active) window.ABADINO_VILLAGE?.hideCoverageOverlay?.(false);
   }
 
   function startRoadDeleteTool(startX = null, startZ = null) {
@@ -1838,6 +1857,98 @@ window.ABADINO_VILLAGE_HUD = (() => {
       : (tw < 2 || td < 2 ? "حداقل عرض و طول مزرعه باید ۲ خانه باشد" : "در این محدوده مانع وجود دارد؛ محدوده سبز انتخاب کنید");
   }
 
+  function hideCoverageMapBar(clearMapOverlay = true) {
+    hudRoot?.querySelector("#ab-cov-bar")?.remove();
+    hudRoot?.querySelector("#ab-btn-cov-all")?.classList.remove("active");
+    if (clearMapOverlay) window.ABADINO_VILLAGE?.hideCoverageOverlay?.(true);
+  }
+
+  function showCoverageMapBar(mode = "global", label = "نمایش پوشش کلی خدمات", activeFilter = "all") {
+    if (!hudRoot) return;
+    hudRoot.querySelector("#ab-cov-bar")?.remove();
+    const bar = document.createElement("div");
+    bar.id = "ab-cov-bar";
+    bar.className = "ab-cov-bar ab-ptr";
+
+    const filters = [
+      { id: "all", label: "همه" },
+      { id: "water", label: "💧 آب" },
+      { id: "security", label: "🛡️ امنیت" },
+      { id: "spirituality", label: "🕌 معنویت" },
+      { id: "cleanliness", label: "🧼 پاکیزگی" },
+      { id: "education", label: "📚 آموزش" },
+      { id: "health", label: "🏥 سلامت" },
+      { id: "joy", label: "🎭 نشاط" },
+      { id: "trade", label: "💰 تجارت" }
+    ];
+
+    const filterHtml = mode === "global"
+      ? `<div class="ab-cov-chips">${filters.map(f => `<button class="ab-cov-chip ${activeFilter === f.id ? "active" : ""}" data-cov-f="${f.id}">${f.label}</button>`).join("")}</div>`
+      : `<div style="font-size:10px;color:#cbd5e1;">${mode === "provider" ? "🟢 داخل پوشش • ⚪ خارج از پوشش" : "🟢 تأمین‌شده • 🔴 خارج از پوشش"}</div>`;
+
+    bar.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;">
+        <strong style="font-size:11.5px;color:#7dd3fc;">📡 ${label}</strong>
+        <button class="ab-btn-danger" id="ab-cov-close" style="padding:3px 9px;font-size:10px;">✕ بستن</button>
+      </div>
+      ${filterHtml}
+    `;
+    hudRoot.appendChild(bar);
+    if (mode === "global") hudRoot.querySelector("#ab-btn-cov-all")?.classList.add("active");
+
+    bar.querySelector("#ab-cov-close").onclick = () => hideCoverageMapBar(true);
+    bar.querySelectorAll("button[data-cov-f]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const f = btn.dataset.covF;
+        window.ABADINO_VILLAGE?.showGlobalServiceCoverage?.(f);
+        showCoverageMapBar("global", "نمایش پوشش کلی خدمات", f);
+      });
+    });
+  }
+
+  function toggleGlobalServiceCoverage() {
+    const st = window.ABADINO_VILLAGE?.getGlobalCoverageState?.();
+    if (st && st.active) {
+      hideCoverageMapBar(true);
+    } else {
+      hideBuildingActionBar();
+      window.ABADINO_VILLAGE?.showGlobalServiceCoverage?.("all");
+      showCoverageMapBar("global", "نمایش پوشش کلی خدمات", "all");
+    }
+  }
+
+  // ۱۵.۱۲ — به‌روزرسانی زنده اطلاعات پوشش روی نوار جانمایی سازه
+  function updatePlacementCoverageInfo(preview) {
+    const el = hudRoot?.querySelector("#ab-plc-cov-info");
+    if (!el || !preview || preview.isLinear || preview.isArea) return;
+    const eco = window.ABADINO_ECONOMY;
+    if (!eco?.evaluateHypotheticalBuilding) return;
+    const res = eco.evaluateHypotheticalBuilding(preview);
+    if (!res) { el.innerHTML = ""; return; }
+
+    let parts = [];
+    if (res.providerCoverage) {
+      const pc = res.providerCoverage;
+      const specs = getSpecsForType(preview.type);
+      const nextSpec = specs && specs.length > 1 ? specs[1] : null;
+      let line = `ℹ️ این ${preview.name} <strong>${toFa(pc.coveredCount)}</strong> سازه‌ی اطراف را پوشش می‌دهد (شعاع ${toFa(pc.radiusTiles)} خانه).`;
+      if (pc.nextLevelRadiusTiles != null) {
+        line += `<br><span style="color:#fde68a;">ارتقا به سطح ۲ (شعاع ${toFa(pc.nextLevelRadiusTiles)} خانه): +${toFa(pc.nextLevelAdditionalCount)} سازه‌ی جدید پوشش داده می‌شود.</span>`;
+        if (nextSpec) {
+          line += `<br><span style="color:#cbd5e1;">هزینه‌ی ارتقا: 🪙 ${fmtNum(nextSpec.reqCoins)} • 🪵 ${fmtNum(nextSpec.reqWood)} • 🧱 ${fmtNum(nextSpec.reqBrick)}</span>`;
+        }
+      }
+      parts.push(`<div style="font-size:10px;line-height:1.55;color:#bae6fd;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.45);border-radius:10px;padding:5px 8px;width:100%;text-align:right;">${line}</div>`);
+    }
+    if (res.needsEval && res.needsEval.total > 0 && !isTutorialActive()) {
+      const ne = res.needsEval;
+      const okCol = ne.unmet.length === 0 ? "#86efac" : (ne.pct >= 60 ? "#fde047" : "#fca5a5");
+      const missNames = ne.unmet.map(u => `${u.icon} ${u.name}`).join("، ");
+      parts.push(`<div style="font-size:10px;color:${okCol};text-align:center;">پوشش نیازها در این نقطه: <strong>${toFa(ne.met)} از ${toFa(ne.total)} (${toFa(ne.pct)}٪)</strong>${missNames ? ` • کمبود: ${missNames}` : " ✅"}</div>`);
+    }
+    el.innerHTML = parts.join("");
+  }
+
   function showPlacementBar(title, isFixed = false, buildSec = 15, isRelocating = false, isRoad = false, isChannel = false, isQanatChannel = false, isDelete = false, isFarmArea = false, isFarmIrrig = false) {
     hideBuildingActionBar();
     const effBuildSec = isRelocating ? 0 : getEffectiveBuildSec(buildSec);
@@ -1906,6 +2017,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       bar.innerHTML = `
         <div style="font-size:11.5px;font-weight:900;color:${isDelete ? "#fca5a5" : "#fde68a"};text-align:center;">${titlePrefix} ${title}</div>
         ${helperHint}
+        <div id="ab-plc-cov-info" style="width:100%;display:flex;flex-direction:column;gap:4px;"></div>
         ${controlsHtml}
         <div style="display:flex;gap:8px;width:100%;">
           ${!isFarmArea ? `<button class="${okBtnClass}" id="ab-plc-ok" style="flex:1;">${isDelete ? "🗑️" : "✅"} ${okLabel}</button>` : ""}
@@ -1958,7 +2070,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
         });
       }
 
-      bar.querySelector("#ab-plc-ok")?.addEventListener("click", () => {
+      const executePlacementConfirm = () => {
         if (!window.ABADINO_VILLAGE?.confirmBuildingPlacement) return;
         const stNow = getSafeEconomyState();
         if (!isRelocating && !isLinear && !isFarmIrrig && effBuildSec > 0 && stNow.buildersTotal > 0 && stNow.buildersBusy >= stNow.buildersTotal) {
@@ -1985,6 +2097,39 @@ window.ABADINO_VILLAGE_HUD = (() => {
         bar.classList.add("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.remove("ab-hidden"); updateActiveWorkBanner();
         toast(res.isRelocating ? `📍 ${title} جابه‌جا شد.` : (effBuildSec > 0 ? `🔨 بناها مشغول ساخت ${title} شدند (${formatDuration(effBuildSec)})` : `✅ ${title} ساخته شد!`));
         if (isTutorialActive()) setTimeout(syncTutorialFlow, 220);
+      };
+
+      bar.querySelector("#ab-plc-ok")?.addEventListener("click", () => {
+        const preview = window.ABADINO_VILLAGE?.getActivePlacementPreview?.();
+        if (!isTutorialActive() && !isRelocating && !isLinear && !isFarmIrrig && preview && preview.valid && window.ABADINO_ECONOMY?.evaluateHypotheticalBuilding) {
+          const evalPrev = window.ABADINO_ECONOMY.evaluateHypotheticalBuilding(preview);
+          const unmet = evalPrev?.needsEval?.unmet || [];
+          if (unmet.length > 0) {
+            const itemsHtml = unmet.map(u => {
+              const distTxt = u.distTiles != null
+                ? `نزدیک‌ترین ${toFa(u.providerName)} در ${toFa(u.distTiles)} خانه دور است${u.radiusTiles > 0 ? ` (شعاع ${toFa(u.radiusTiles)} خانه)` : ""}.`
+                : `${toFa(u.providerName)}.`;
+              return `<div class="ab-row-item" style="flex-direction:column;align-items:flex-start;border-color:rgba(250,204,21,0.45);">
+                <strong style="color:#fde047;">⚠️ این ${title} نیاز به «${u.icon} ${u.name}» دارد.</strong>
+                <span style="font-size:10.5px;color:#e2e8f0;">${distTxt}</span>
+                <span style="font-size:10px;color:#7dd3fc;">💡 پیشنهاد: ${u.suggestion}</span>
+              </div>`;
+            }).join("");
+            const wBox = openModal("⚠️ هشدار پوشش خدمات پیش از ساخت", `
+              ${itemsHtml}
+              <div style="display:flex;gap:8px;margin-top:10px;">
+                <button class="ab-btn-gold" id="ab-warn-proceed" style="flex:1;">✅ ادامه ساخت</button>
+                <button class="ab-btn-dark" id="ab-warn-cancel" style="flex:1;">✕ لغو</button>
+              </div>
+            `);
+            if (wBox) {
+              wBox.querySelector("#ab-warn-proceed").onclick = () => { closeModal(); executePlacementConfirm(); };
+              wBox.querySelector("#ab-warn-cancel").onclick = () => { closeModal(); };
+              return;
+            }
+          }
+        }
+        executePlacementConfirm();
       });
 
       bar.querySelector("#ab-plc-cancel").onclick = () => {
@@ -1994,6 +2139,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     };
 
     bar.classList.remove("ab-hidden"); hudRoot.querySelector("#ab-build-dock")?.classList.add("ab-hidden"); renderBar();
+    try { updatePlacementCoverageInfo(window.ABADINO_VILLAGE?.getActivePlacementPreview?.()); } catch (e) {}
     const tutReqNow = getTutorialRequiredBuilding();
     if (tutReqNow && tutReqNow.type !== "complete") {
       const cancelBtn = bar.querySelector("#ab-plc-cancel");
@@ -2099,24 +2245,43 @@ window.ABADINO_VILLAGE_HUD = (() => {
       extraRows += `<div class="ab-row-item"><span>🏺 ذخیره مخزن آب‌انبار</span><strong style="color:${stored > 0 ? "#38bdf8" : "#fca5a5"};">${fmtNum(stored)} / ${fmtNum(cap)} واحد ${stored > 0 ? "(پُر)" : "(خالی — جوی آب وصل کنید)"}</strong></div>`;
     }
 
-    // بخش ۱۵ — نمایش خدمات ارائه‌شده و جدول نیازها + شعاع پوشش
+    // بخش ۱۵.۷ و ۱۵.۸ — مختصات، خدمات ارائه‌شده، پوشش تأمین‌کننده، ساکنان خانه و نیازها
     const ecoApi = window.ABADINO_ECONOMY;
+    const coordStr = `(${toFa(Math.round(Number(fresh.x) || 0))}، ${toFa(Math.round(Number(fresh.z) || 0))})`;
+    extraRows = `<div class="ab-row-item"><span>📍 مختصات</span><strong style="direction:ltr;unicode-bidi:embed;color:#cbd5e1;">${coordStr}</strong></div>` + extraRows;
+
     const provDef = ecoApi?.SERVICE_PROVIDERS?.[fresh.type];
-    if (provDef) {
-      const rTiles = ecoApi.getProviderRadiusTiles(fresh.type, lvl);
+    const provCov = provDef && ecoApi?.evaluateProviderCoverage ? ecoApi.evaluateProviderCoverage(fresh, lvl) : null;
+    if (provDef && provCov) {
       const provLabels = provDef.provides.map(k => {
         const m = ecoApi.NEED_META?.[k];
         return m ? `${m.icon} ${m.name}` : k;
       }).join(" + ");
-      extraRows += `<div class="ab-row-item" style="border-color:rgba(56,189,248,0.45);background:rgba(14,165,233,0.10);"><span>📡 ارائه خدمات</span><strong style="color:#7dd3fc;">${provLabels} (شعاع ${toFa(rTiles)} خانه)</strong></div>`;
+      extraRows += `
+        <div class="ab-sec-label">📡 خدمات این سازه</div>
+        <div class="ab-row-item" style="border-color:${provCov.primaryColor};background:rgba(14,165,233,0.10);">
+          <span>${provLabels}</span>
+          <strong style="color:${provCov.primaryColor};">شعاع: ${toFa(provCov.radiusTiles)} خانه${provCov.disabledReason ? ` (${provCov.disabledReason})` : ""}</strong>
+        </div>
+        <div class="ab-row-item">
+          <span>سازه‌های تحت پوشش</span>
+          <strong style="color:#4ade80;">${toFa(provCov.coveredCount)} از ${toFa(provCov.totalNeedingCount)} سازه</strong>
+        </div>
+        <div class="ab-row-item">
+          <span>ساختمان‌های خارج از پوشش</span>
+          <strong style="color:${provCov.uncoveredCount > 0 ? "#fca5a5" : "#86efac"};">${toFa(provCov.uncoveredCount)} سازه</strong>
+        </div>
+        ${provCov.nextLevelRadiusTiles != null ? `<div class="ab-row-item" style="border-color:rgba(250,204,21,0.35);"><span>⬆️ با ارتقا به سطح ${toFa(lvl + 1)} (شعاع ${toFa(provCov.nextLevelRadiusTiles)} خانه)</span><strong style="color:#fde047;">+${toFa(provCov.nextLevelAdditionalCount)} سازه جدید</strong></div>` : ""}
+      `;
     }
 
+    const houseEst = ecoApi?.getHouseResidentEstimate ? ecoApi.getHouseResidentEstimate(fresh.id) : null;
     let needsSectionHtml = "";
     const needEval = ecoApi?.evaluateBuildingNeeds ? ecoApi.evaluateBuildingNeeds(fresh) : null;
     if (needEval && needEval.total > 0) {
       const rowsHtml = needEval.details.map(d => {
         const distInfo = d.distTiles != null
-          ? (d.radiusTiles > 0 ? `فاصله ${toFa(d.distTiles)} خانه / شعاع ${toFa(d.radiusTiles)} خانه` : `فاصله ${toFa(d.distTiles)} خانه (غیرفعال)`)
+          ? (d.met ? `در ${toFa(d.distTiles)} خانه (شعاع ${toFa(d.radiusTiles)})` : (d.radiusTiles > 0 ? `${toFa(d.distTiles)} خانه دور (شعاع ${toFa(d.radiusTiles)})` : `${toFa(d.distTiles)} خانه (غیرفعال)`))
           : "";
         return `<div class="ab-row-item" style="padding:7px 10px;margin-bottom:5px;border-color:${d.met ? "rgba(74,222,128,0.30)" : "rgba(248,113,113,0.42)"};">
           <div style="display:flex;flex-direction:column;gap:2px;">
@@ -2127,15 +2292,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
         </div>`;
       }).join("");
       needsSectionHtml = `
-        <div class="ab-sec-label">📋 نیازها و پوشش خدمات (${toFa(needEval.met)} از ${toFa(needEval.total)} • ${toFa(needEval.pct)}٪)</div>
-        <div class="ab-row-item" style="border-color:${needEval.color};background:rgba(0,0,0,0.28);margin-bottom:6px;">
+        <div class="ab-sec-label">📋 نیازهای این سازه (${toFa(needEval.met)} از ${toFa(needEval.total)} • ${toFa(needEval.pct)}٪)</div>
+        ${rowsHtml}
+        <div class="ab-row-item" style="border-color:${needEval.color};background:rgba(0,0,0,0.28);margin-top:6px;">
           <span>وضعیت: <strong style="color:${needEval.color};">${needEval.status}</strong></span>
           <span>بهره‌وری: <strong style="color:#fde047;">${toFa(Math.round(needEval.efficiency * 100))}٪</strong></span>
           <span style="font-size:10.5px;color:${needEval.color};">${needEval.satEffectLabel}</span>
         </div>
-        ${rowsHtml}
+        ${houseEst ? `<div class="ab-row-item"><span>👥 ساکنان: <strong>${toFa(houseEst.residents)} / ${toFa(houseEst.capacity)} نفر</strong></span><span>😊 رضایت ساکنان: <strong style="color:#fde047;">${toFa(houseEst.satisfaction)}٪</strong></span></div><div class="ab-row-item"><span>⚖️ وضعیت مالیات خانه</span><strong style="color:${houseEst.paysTax ? "#4ade80" : "#fca5a5"};">${houseEst.paysTax ? "✅ مشمول مالیات (≥ ۶۰٪)" : "❌ معاف/قطع (پوشش زیر ۶۰٪)"}</strong></div>` : ""}
       `;
     }
+
+    const canShowCoverageBtn = Boolean(provDef || (needEval && needEval.total > 0));
+    const covBtnLabel = provDef ? "🔄 نمایش شعاع" : "🔄 نمایش شعاع خدمات";
 
     const box = openModal(`${icon} ${fresh.name} — سطح ${toFa(lvl)} از ${toFa(maxLvl)}`, `
       <div class="ab-prog-wrap"><div class="ab-prog-fill" style="width:${pct}%;"></div></div>
@@ -2153,14 +2322,25 @@ window.ABADINO_VILLAGE_HUD = (() => {
         ${extraRows}
         ${needsSectionHtml || `${!["qanat_mother_well", "qanat_outlet"].includes(fresh.type) ? `<div class="ab-row-item"><span>🛣️ اتصال به راه</span><strong style="color:${connected ? "#4ade80" : "#fca5a5"};">${connected ? "✅ متصل" : "⚠️ نیاز به راه"}</strong></div>` : ""}${!["qanat_mother_well", "qanat_outlet", "water_well", "ab_anbar", "central_plaza", "small_plaza"].includes(fresh.type) ? `<div class="ab-row-item"><span>💧 دسترسی آب (الزامی)</span><strong style="color:${hasWater ? "#38bdf8" : "#fca5a5"};">${hasWater ? "✅ فعال و متصل" : "⚠️ قطع (غیرفعال)"}</strong></div>` : ""}`}
       </div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        ${String(fresh.type || "").startsWith("decor_") ? `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#7dd3fc;">✨ آیتم تزئینی (بدون نیاز به ارتقا)</div>` : (lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">🔨 مشاهده ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`)}
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        ${canShowCoverageBtn ? `<button class="ab-btn-dark" id="ab-info-show-cov" style="flex:1;border-color:#38bdf8;color:#7dd3fc;">${covBtnLabel}</button>` : ""}
+        ${String(fresh.type || "").startsWith("decor_") ? `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#7dd3fc;">✨ آیتم تزئینی (بدون نیاز به ارتقا)</div>` : (lvl < maxLvl ? `<button class="ab-btn-gold" id="ab-info-go-up" style="flex:1;">⬆️ ارتقا به سطح ${toFa(lvl + 1)}</button>` : `<div class="ab-pop-note" style="flex:1;margin:0;text-align:center;color:#fde047;">👑 بالاترین سطح</div>`)}
       </div>
     `);
 
     if (!box) return;
     if (!curImg) hydrateSinglePreview(box.querySelector("#ab-info-thumb"), fresh.type, lvl);
     box.querySelector("#ab-info-go-up")?.addEventListener("click", () => showBuildingUpgradeModal(fresh));
+    box.querySelector("#ab-info-show-cov")?.addEventListener("click", () => {
+      closeModal();
+      if (provDef) {
+        window.ABADINO_VILLAGE?.showProviderCoverageForBuilding?.(fresh.id);
+        showCoverageMapBar("provider", `شعاع پوشش ${fresh.name} (${toFa(provCov?.coveredCount || 0)} سازه)`);
+      } else {
+        window.ABADINO_VILLAGE?.showNeedsCoverageForBuilding?.(fresh.id);
+        showCoverageMapBar("needs", `نیازها و تأمین‌کننده‌های ${fresh.name}`);
+      }
+    });
   }
 
   function showBuildingUpgradeModal(bld) {
@@ -3338,6 +3518,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
         <button class="ab-drawer-knob" id="ab-drawer-knob"><span class="ab-knob-dot"></span><span id="ab-drawer-arrow">▼</span></button>
       </div>
       <div class="ab-build-dock ab-ptr" id="ab-build-dock">
+        <button class="ab-cov-btn" id="ab-btn-cov-all" title="نمایش پوشش کلی خدمات">
+          <span style="font-size:19px;line-height:1;">📡</span>
+          <span style="font-size:8.5px;font-weight:900;">پوشش کلی</span>
+        </button>
         <button class="ab-build-btn" id="ab-btn-build"><span class="ab-build-ico">${SVG_ICONS.buildHammer}</span><span class="ab-build-txt"><span class="ab-build-title">ساخت‌وساز</span><span class="ab-build-sub">فهرست سازه‌ها</span></span></button>
       </div>
       <div class="ab-popover ab-ptr ab-hidden" id="ab-popover"></div>
@@ -3357,6 +3541,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     hudRoot.querySelector("#ab-chip-wrk").addEventListener("click", () => openStatPopover("worker"));
     hudRoot.querySelector("#ab-chip-sat").addEventListener("click", () => openStatPopover("happy"));
     hudRoot.querySelector("#ab-btn-build").addEventListener("click", () => openBuildModal());
+    hudRoot.querySelector("#ab-btn-cov-all")?.addEventListener("click", () => toggleGlobalServiceCoverage());
     try {
       const zi = document.getElementById("btn-village-zoom-in"), zo = document.getElementById("btn-village-zoom-out"), zc = document.getElementById("btn-village-center");
       if (zi) zi.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5 V19 M5 12 H19" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -3711,7 +3896,19 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (hudRoot?.querySelector("#ab-q-save")) openQuickMenu();
     };
     box.querySelector("#ab-q-help").onclick = () => {
-      const hBox = openModal("📖 آموزش بازی", `<div class="ab-pop-note" style="margin-top:0;">۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> و سپس <strong>دارالحکومه</strong> را بنا کنید.<br>۲. برای ساخت هم‌زمان چند سازه و افزایش سرعت ساخت‌وساز، <strong>سرای بناها</strong> بسازید و ارتقا دهید.<br>۳. برای امنیت محله‌ها <strong>داروغه‌خانه</strong> و برای دفاع و پناهگاه مردم <strong>قلعه آبادی</strong> را بنا کنید.<br>۴. با ساخت <strong>کاروانسرا</strong> و <strong>چاپارخانه</strong>، تجارت و رفت‌وآمد کاروان‌ها را رونق دهید.</div><button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:8px;">بازگشت به منو</button>`);
+      const hBox = openModal("📖 آموزش بازی", `
+        <div class="ab-pop-note" style="margin-top:0;margin-bottom:8px;">
+          ۱. ابتدا از تب <strong>«راه‌ها و عمومی»</strong>، <strong>میدان مرکزی</strong> و سپس <strong>دارالحکومه</strong> و <strong>مسجد جامع</strong> را بنا کنید.<br>
+          ۲. برای ساخت هم‌زمان چند سازه و افزایش سرعت ساخت‌وساز، <strong>سرای بناها</strong> بسازید و ارتقا دهید.<br>
+          ۳. برای امنیت محله‌ها <strong>داروغه‌خانه</strong> و برای دفاع و پناهگاه مردم <strong>قلعه آبادی</strong> را بنا کنید.<br>
+          ۴. با ساخت <strong>کاروانسرا</strong> و <strong>چاپارخانه</strong>، تجارت و رفت‌وآمد کاروان‌ها را رونق دهید.
+        </div>
+        <div class="ab-pop-note" style="margin-top:0;border-color:rgba(56,189,248,0.5);background:rgba(14,165,233,0.12);">
+          <strong style="color:#7dd3fc;">📡 راهنمای نیازها و پوشش خدمات:</strong><br>
+          هر سازه نیازهایی دارد که با علامت ✅ یا ❌ نمایش داده می‌شود. برای رفع ❌، سازه‌ی تأمین‌کننده در نزدیکی (داخل شعاع) بساز. شعاع با ارتقا بیشتر می‌شود. با دکمه‌ی <strong>«📡 پوشش کلی»</strong> روی صفحه می‌توانید همه‌ی دایره‌های خدمات را هم‌زمان ببینید.
+        </div>
+        <button class="ab-btn-dark" id="ab-help-back" style="width:100%;margin-top:10px;">بازگشت به منو</button>
+      `);
       hBox?.querySelector("#ab-help-back")?.addEventListener("click", () => openQuickMenu());
     };
     box.querySelector("#ab-q-bug").onclick = () => {
@@ -3787,7 +3984,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onFoodSupplyLowAlert, updatePlacementCoverageInfo, toggleGlobalServiceCoverage, hideCoverageMapBar, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
