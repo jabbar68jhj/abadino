@@ -219,6 +219,7 @@ window.ABADINO_ECONOMY = (() => {
       day: 1,
       daySecAccum: 0,
       seasonIndex: 0,
+      lowSatDays: 0,
       // بخش ۱۳ — وضعیت چالش‌ها (خشکسالی، قحطی، آفت، حمله راهزنان)
       droughtSecAccum: 0,
       droughtWarned: false,
@@ -347,16 +348,32 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   const NEED_META = {
-    water:        { id: "water",        name: "آب",       icon: "💧" },
-    security:     { id: "security",     name: "امنیت",    icon: "🛡️" },
-    spirituality: { id: "spirituality", name: "معنویت",   icon: "🕌" },
-    cleanliness:  { id: "cleanliness",  name: "پاکیزگی",  icon: "🧼" },
-    education:    { id: "education",    name: "آموزش",    icon: "📚" },
-    health:       { id: "health",       name: "سلامت",    icon: "🏥" },
-    joy:          { id: "joy",          name: "نشاط",     icon: "🎭" },
-    trade:        { id: "trade",        name: "تجارت",    icon: "💰" },
-    road:         { id: "road",         name: "راه",      icon: "🛣️" }
+    water:        { id: "water",        name: "آب",       icon: "💧", color: "#38bdf8", colorHex: 0x38bdf8 },
+    security:     { id: "security",     name: "امنیت",    icon: "🛡️", color: "#ef4444", colorHex: 0xef4444 },
+    spirituality: { id: "spirituality", name: "معنویت",   icon: "🕌", color: "#f59e0b", colorHex: 0xf59e0b },
+    cleanliness:  { id: "cleanliness",  name: "پاکیزگی",  icon: "🧼", color: "#22c55e", colorHex: 0x22c55e },
+    education:    { id: "education",    name: "آموزش",    icon: "📚", color: "#06b6d4", colorHex: 0x06b6d4 },
+    health:       { id: "health",       name: "سلامت",    icon: "🏥", color: "#f97316", colorHex: 0xf97316 },
+    joy:          { id: "joy",          name: "نشاط",     icon: "🎭", color: "#a855f7", colorHex: 0xa855f7 },
+    trade:        { id: "trade",        name: "تجارت",    icon: "💰", color: "#eab308", colorHex: 0xeab308 },
+    road:         { id: "road",         name: "راه",      icon: "🛣️", color: "#94a3b8", colorHex: 0x94a3b8 }
   };
+
+  const NEED_SUGGESTIONS = {
+    water:        "چاه آب یا آب‌انبار در نزدیکی بساز یا جوی آب بکش",
+    security:     "داروغه‌خانه، برج دیده‌بانی یا قلعه نزدیک‌تر بساز یا آن را ارتقا بده",
+    spirituality: "مسجد محله یا حسینیه بساز یا مسجد جامع را ارتقا بده",
+    cleanliness:  "حمام عمومی یا سقاخانه در نزدیکی بساز یا آن را ارتقا بده",
+    education:    "مکتب‌خانه، کتابخانه یا رصدخانه در نزدیکی بساز",
+    health:       "دارالشفا، داروخانه یا حمام در نزدیکی بساز",
+    joy:          "زورخانه، چای‌خانه، نقال‌خانه، کبابی یا باغ تفرج در نزدیکی بساز",
+    trade:        "بازارچه، کاروانسرا یا تیمچه در نزدیکی بساز یا آن را ارتقا بده",
+    road:         "این سازه را با راه خاکی به جاده اصلی متصل کن"
+  };
+
+  function getSuggestedProvidersForNeed(needKey) {
+    return NEED_SUGGESTIONS[needKey] || "سازه‌ی تأمین‌کننده‌ی نزدیک بساز یا ارتقا بده";
+  }
 
   // ۱۵.۳ — جدول شعاع پوشش تأمین‌کننده‌ها (بر حسب خانه از لبه بیرونی سازه، L1 / L2 / L3)
   const SERVICE_PROVIDERS = {
@@ -634,6 +651,237 @@ window.ABADINO_ECONOMY = (() => {
     const summary = { fullCount, criticalCount, criticalHouses, posBonus, negPenalty, netSat: posBonus + negPenalty };
     if (!placedInput) { _serviceSummaryCache = summary; _serviceCacheTs = nowPerf; }
     return summary;
+  }
+
+  function getEffectiveProviderRadiusTiles(provider, needKey = null, levelOverride = null) {
+    const pDef = SERVICE_PROVIDERS[provider?.type];
+    if (!pDef) return { radiusTiles: 0, disabledReason: "" };
+    const lvl = levelOverride != null ? levelOverride : (provider.level || 1);
+    let rTiles = getProviderRadiusTiles(provider.type, lvl);
+    let disabledReason = "";
+    const dryNow = isDroughtNow();
+    const isWaterCheck = needKey === "water" || (needKey == null && pDef.provides.length === 1 && pDef.provides[0] === "water");
+    if (isWaterCheck && dryNow) {
+      if (provider.type === "water_well") { rTiles = 0; disabledReason = "خشک در خشکسالی"; }
+      else if (provider.type === "saqakhaneh") { rTiles = 0; disabledReason = "بدون آب در خشکسالی"; }
+      else if (provider.type === "qanat_outlet") { rTiles = Math.max(1, Math.floor(rTiles * 0.5)); }
+      else if (provider.type === "ab_anbar" && provider.id !== "__preview__" && (Number(provider.waterStored) || 0) <= 0) {
+        rTiles = 0; disabledReason = "مخزن خالی";
+      }
+    }
+    return { radiusTiles: rTiles, disabledReason };
+  }
+
+  // ۱۵.۸ و ۱۵.۱۲ — ارزیابی دقیق پوشش یک تأمین‌کننده (فعلی و سطح بعدی)
+  function evaluateProviderCoverage(providerOrId, levelOverride = null, placedInput = null) {
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const p = typeof providerOrId === "string"
+      ? placed.find(x => x.id === providerOrId)
+      : providerOrId;
+    if (!p || !SERVICE_PROVIDERS[p.type]) return null;
+
+    const pDef = SERVICE_PROVIDERS[p.type];
+    const now = Date.now();
+    const curLvl = Math.max(1, Number(levelOverride != null ? levelOverride : (p.level || 1)) || 1);
+    const maxLvl = pDef.singleLevel ? 1 : 3;
+    const { radiusTiles, disabledReason } = getEffectiveProviderRadiusTiles(p, pDef.provides[0], curLvl);
+
+    const needingTargets = placed.filter(t => {
+      if (t.id === p.id) return false;
+      if (t.workMode === "build" && t.buildEndAt && t.buildEndAt > now) return false;
+      const tNeeds = BUILDING_NEEDS[t.type];
+      if (!tNeeds || !tNeeds.length) return false;
+      return pDef.provides.some(nk => tNeeds.includes(nk));
+    });
+
+    const coveredIds = [];
+    const uncoveredIds = [];
+    for (const t of needingTargets) {
+      const distTiles = calcEdgeDistanceUnits(t, p) / TILE_UNITS;
+      if (radiusTiles > 0 && distTiles <= radiusTiles) coveredIds.push(t.id);
+      else uncoveredIds.push(t.id);
+    }
+
+    let nextLevelRadiusTiles = null;
+    let nextLevelAdditionalCount = 0;
+    if (!pDef.singleLevel && curLvl < maxLvl) {
+      const nextR = getEffectiveProviderRadiusTiles(p, pDef.provides[0], curLvl + 1).radiusTiles;
+      nextLevelRadiusTiles = nextR;
+      if (nextR > radiusTiles) {
+        for (const t of needingTargets) {
+          if (coveredIds.includes(t.id)) continue;
+          const distTiles = calcEdgeDistanceUnits(t, p) / TILE_UNITS;
+          if (distTiles <= nextR) nextLevelAdditionalCount++;
+        }
+      }
+    }
+
+    const primaryNeed = pDef.provides[0];
+    const primaryMeta = NEED_META[primaryNeed] || { color: "#38bdf8", colorHex: 0x38bdf8 };
+
+    return {
+      providerId: p.id,
+      type: p.type,
+      level: curLvl,
+      maxLevel: maxLvl,
+      provides: pDef.provides.slice(),
+      primaryColor: primaryMeta.color,
+      primaryColorHex: primaryMeta.colorHex,
+      radiusTiles,
+      disabledReason,
+      coveredIds,
+      uncoveredIds,
+      coveredCount: coveredIds.length,
+      uncoveredCount: uncoveredIds.length,
+      totalNeedingCount: needingTargets.length,
+      nextLevelRadiusTiles,
+      nextLevelAdditionalCount
+    };
+  }
+
+  // ۱۵.۹ (حالت ۱) — فهرست تأمین‌کننده‌های مرتبط با نیازهای یک سازه برای نمایش دایره روی نقشه
+  function getRelevantProvidersForBuilding(buildingOrId, placedInput = null) {
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const b = typeof buildingOrId === "string"
+      ? placed.find(x => x.id === buildingOrId)
+      : buildingOrId;
+    if (!b) return [];
+    const needs = (BUILDING_NEEDS[b.type] || []).filter(k => k !== "road");
+    if (!needs.length) return [];
+
+    const now = Date.now();
+    const out = [];
+    for (const p of placed) {
+      if (p.id === b.id) continue;
+      if (p.workMode === "build" && p.buildEndAt && p.buildEndAt > now) continue;
+      const pDef = SERVICE_PROVIDERS[p.type];
+      if (!pDef) continue;
+      const matchedNeed = pDef.provides.find(nk => needs.includes(nk));
+      if (!matchedNeed) continue;
+      const { radiusTiles } = getEffectiveProviderRadiusTiles(p, matchedNeed, p.level || 1);
+      const distTiles = calcEdgeDistanceUnits(b, p) / TILE_UNITS;
+      const covers = radiusTiles > 0 && distTiles <= radiusTiles;
+      const meta = NEED_META[matchedNeed] || { color: "#38bdf8", colorHex: 0x38bdf8 };
+      out.push({
+        provider: p,
+        needKey: matchedNeed,
+        color: meta.color,
+        colorHex: meta.colorHex,
+        radiusTiles,
+        distTiles: Math.round(distTiles * 10) / 10,
+        covers
+      });
+    }
+    return out;
+  }
+
+  // ۱۵.۱۲ — ارزیابی پیش‌نمایش سازه پیش از تأیید ساخت
+  function evaluateHypotheticalBuilding(previewBld) {
+    if (!previewBld || !previewBld.type) return null;
+    const placed = getPlacedBuildingsSafe();
+    const fake = {
+      id: "__preview__",
+      type: previewBld.type,
+      name: previewBld.name || previewBld.type,
+      x: Number(previewBld.x) || 0,
+      z: Number(previewBld.z) || 0,
+      tilesW: Number(previewBld.tilesW) || 2,
+      tilesD: Number(previewBld.tilesD) || 2,
+      level: Math.max(1, Number(previewBld.level) || 1)
+    };
+
+    const providerCoverage = SERVICE_PROVIDERS[fake.type]
+      ? evaluateProviderCoverage(fake, fake.level, placed)
+      : null;
+
+    const needs = BUILDING_NEEDS[fake.type] || [];
+    let needsEval = null;
+    if (needs.length) {
+      const now = Date.now();
+      const dryNow = isDroughtNow();
+      const activeProviders = placed.filter(p =>
+        SERVICE_PROVIDERS[p.type] &&
+        !(p.workMode === "build" && p.buildEndAt && p.buildEndAt > now)
+      );
+      let met = 0;
+      const details = needs.map(needKey => {
+        const meta = NEED_META[needKey] || { id: needKey, name: needKey, icon: "•" };
+        if (needKey === "road") {
+          const ok = Boolean(window.ABADINO_VILLAGE?.isPointNearConnectedRoad?.(fake.x, fake.z, fake.tilesW, fake.tilesD));
+          if (ok) met++;
+          return {
+            need: needKey, name: meta.name, icon: meta.icon, met: ok,
+            providerName: ok ? "متصل به راه" : "متصل به راه نیست",
+            distTiles: null, radiusTiles: null,
+            suggestion: getSuggestedProvidersForNeed(needKey)
+          };
+        }
+        let best = null, bestDist = Infinity, bestCovers = false, bestRadius = 0, bestReason = "";
+        for (const p of activeProviders) {
+          const pDef = SERVICE_PROVIDERS[p.type];
+          if (!pDef.provides.includes(needKey)) continue;
+          const eff = getEffectiveProviderRadiusTiles(p, needKey, p.level || 1);
+          const distUnits = calcEdgeDistanceUnits(fake, p);
+          const distTiles = distUnits / TILE_UNITS;
+          const covers = eff.radiusTiles > 0 && distTiles <= eff.radiusTiles;
+          if ((covers && !bestCovers) || (covers === bestCovers && distUnits < bestDist)) {
+            best = p; bestDist = distUnits; bestCovers = covers;
+            bestRadius = eff.radiusTiles; bestReason = eff.disabledReason;
+          }
+        }
+        if (bestCovers) met++;
+        return {
+          need: needKey, name: meta.name, icon: meta.icon, met: bestCovers,
+          providerName: best ? `${best.name || best.type}${bestReason ? ` (${bestReason})` : ""}` : "تأمین‌کننده‌ای ساخته نشده",
+          distTiles: best ? Math.round((bestDist / TILE_UNITS) * 10) / 10 : null,
+          radiusTiles: best ? bestRadius : null,
+          suggestion: getSuggestedProvidersForNeed(needKey)
+        };
+      });
+      const pct = Math.round((met / needs.length) * 100);
+      needsEval = {
+        total: needs.length,
+        met,
+        pct,
+        unmet: details.filter(d => !d.met),
+        details
+      };
+    }
+
+    return { providerCoverage, needsEval };
+  }
+
+  // ۱۵.۱۰ — نسبت جمعیت مشمول مالیات (فقط خانه‌های با پوشش ≥ ۶۰٪)
+  function getTaxablePopulationRatio(placedInput = null) {
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const now = Date.now();
+    let totalCap = 0, taxableCap = 0;
+    for (const b of placed) {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
+      if (b.type !== "house" && b.type !== "noble_house") continue;
+      const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
+      const cap = b.type === "noble_house" ? NOBLE_POP_BY_LVL[lvlIdx] : HOUSE_POP_BY_LVL[lvlIdx];
+      totalCap += cap;
+      const ev = evaluateBuildingNeeds(b, placed);
+      if (!ev || ev.pct >= 60) taxableCap += cap;
+    }
+    if (totalCap <= 0) return 1;
+    return taxableCap / totalCap;
+  }
+
+  // ۱۵.۷ — تخمین ساکنان و رضایت یک خانه برای نمایش در پنل اطلاعات
+  function getHouseResidentEstimate(buildingId) {
+    const placed = getPlacedBuildingsSafe();
+    const b = placed.find(x => x.id === buildingId);
+    if (!b || (b.type !== "house" && b.type !== "noble_house")) return null;
+    const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
+    const cap = b.type === "noble_house" ? NOBLE_POP_BY_LVL[lvlIdx] : HOUSE_POP_BY_LVL[lvlIdx];
+    const totalCap = Math.max(1, Number(state.populationCap) || cap);
+    const ratio = Math.min(1, Math.max(0, (Number(state.population) || 0) / totalCap));
+    const ev = evaluateBuildingNeeds(b, placed);
+    const localSat = Math.max(0, Math.min(100, Math.round((Number(state.satisfaction) || 75) + ((ev?.satDelta || 0) * 3))));
+    const residents = ev && ev.evacuate ? 0 : Math.min(cap, Math.round(cap * ratio));
+    return { residents, capacity: cap, satisfaction: localSat, paysTax: !ev || ev.pct >= 60 };
   }
 
   function updateAbAnbarCisterns() {
@@ -1247,7 +1495,8 @@ window.ABADINO_ECONOMY = (() => {
     const taxMult = getBuildingBonusMultiplier("tax");
     const leagueMult = 1 + (getLeagueInfo().current.bonus || 0);
     const totalProdMult = getBuildingBonusMultiplier("totalProd") * leagueMult;
-    let taxCoinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2 * taxMult);
+    const taxableRatio = getTaxablePopulationRatio();
+    let taxCoinsPerMin = Math.round(state.population * taxableRatio * (state.taxRate / 10) * 2 * taxMult);
     let workshopCoinsPerMin = 0;
 
     const placed = getPlacedBuildingsSafe();
@@ -1297,12 +1546,16 @@ window.ABADINO_ECONOMY = (() => {
       }
     });
 
+    const foodNeedPerMin = Math.round(state.population * 0.5);
     return {
       waterNet: waterPerMin - Math.round(state.population * 0.6),
-      foodNet: foodPerMin - Math.round(state.population * 0.5),
+      foodProdPerMin: foodPerMin,
+      foodNeedPerMin,
+      foodNet: foodPerMin - foodNeedPerMin,
       fuelNet: fuelPerMin - Math.round(state.population * 0.25),
       woodPerMin,
       brickPerMin,
+      taxableRatio,
       taxCoinsPerMin,
       workshopCoinsPerMin,
       coinsPerMin: taxCoinsPerMin + workshopCoinsPerMin
@@ -1330,10 +1583,12 @@ window.ABADINO_ECONOMY = (() => {
     placed.forEach(b => {
       if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) return;
       const lvl = Math.max(1, Number(b.level) || 1);
-      if (b.type === "fortress") def += 50 * lvl;
-      else if (b.type === "darugheh") def += 20 * lvl;
-      else if (b.type === "city_wall") def += 5 * lvl;
-      else if (b.type === "watchtower") def += 10 * lvl;
+      if (b.type === "fortress" || b.type === "darugheh" || b.type === "watchtower") {
+        const baseSec = b.type === "fortress" ? 50 : (b.type === "darugheh" ? 20 : 10);
+        const cov = evaluateProviderCoverage(b, lvl, placed);
+        const mult = (!cov || cov.totalNeedingCount === 0 || cov.coveredCount > 0) ? 1.0 : 0.5;
+        def += Math.round(baseSec * lvl * mult);
+      } else if (b.type === "city_wall") def += 5 * lvl;
       else if (b.type === "city_gate") def += 25 * lvl;
       if ((b.type === "darugheh" || b.type === "fortress") && wf?.getHiredForBuilding) {
         def += wf.getHiredForBuilding(b.id).length * 25;
@@ -1557,6 +1812,13 @@ window.ABADINO_ECONOMY = (() => {
     } else {
       state.famineDays = 0;
       state.famineActive = false;
+      // ۱۵.۱۰ — هشدار کمبود تولید غذا اگر تولید < ۵۰٪ نیاز جمعیت و ذخیره غذا کم باشد
+      if (state.population > 0 && (state.storage.food || 0) < 30) {
+        const ratesDaily = getProductionRates();
+        if (ratesDaily.foodNeedPerMin > 0 && ratesDaily.foodProdPerMin < ratesDaily.foodNeedPerMin * 0.5) {
+          try { window.ABADINO_VILLAGE_HUD?.onFoodSupplyLowAlert?.(ratesDaily.foodProdPerMin, ratesDaily.foodNeedPerMin); } catch (e) {}
+        }
+      }
     }
 
     // ۱۳.۳ — آفت: هر ۵ تا ۷ روز بازی
@@ -1627,15 +1889,22 @@ window.ABADINO_ECONOMY = (() => {
         try { window.ABADINO_VILLAGE_HUD?.onSeasonChange?.(SEASONS[state.seasonIndex]); } catch (e) {}
       }
 
-      // تغییر قطعی جمعیت (بدون شانس) بر اساس رضایت مردم
+      // تغییر قطعی جمعیت (بخش ۸ و ۱۵.۱۰) بر اساس رضایت مردم
       recalcCaps();
-      if (state.satisfaction > 80 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
-        state.population = Math.min(state.populationCap, state.population + 2);
-      } else if (state.satisfaction >= 60 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
-        state.population = Math.min(state.populationCap, state.population + 1);
-      } else if (state.satisfaction < 30 && state.population > 0) {
-        state.population = Math.max(0, state.population - 1);
-        try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction); } catch (e) {}
+      if (state.satisfaction < 30 && state.population > 0) {
+        state.lowSatDays = (Number(state.lowSatDays) || 0) + 1;
+        if (state.lowSatDays >= 2) {
+          const loss = Math.max(1, Math.round(state.population * 0.10));
+          state.population = Math.max(0, state.population - loss);
+          try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction, loss); } catch (e) {}
+        }
+      } else {
+        state.lowSatDays = 0;
+        if (state.satisfaction > 80 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
+          state.population = Math.min(state.populationCap, state.population + 2);
+        } else if (state.satisfaction >= 60 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
+          state.population = Math.min(state.populationCap, state.population + 1);
+        }
       }
       const covDaily = computeVillageServiceCoverageSummary();
       if (covDaily.criticalHouses > 0 && state.population > 0) {
@@ -1795,6 +2064,12 @@ window.ABADINO_ECONOMY = (() => {
     invalidateServiceCache,
     setExternalDrought,
     isDroughtNow,
+    getSuggestedProvidersForNeed,
+    evaluateProviderCoverage,
+    getRelevantProvidersForBuilding,
+    evaluateHypotheticalBuilding,
+    getTaxablePopulationRatio,
+    getHouseResidentEstimate,
     setTutorialStep,
     tick,
     subscribe,
