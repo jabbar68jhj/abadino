@@ -315,6 +315,363 @@ window.ABADINO_ECONOMY = (() => {
     horse_racing: 3, naqqalkhaneh: 4, royal_menagerie: 3, cemetery: 3, ghassalkhaneh: 2, kababi: 4
   };
 
+  // =========================================================
+  // بخش ۱۵ — سیستم نیازها و پوشش خدمات (۱۵.۱ تا ۱۵.۶ — بهینه‌شده و یکپارچه)
+  // =========================================================
+  const TILE_UNITS = 36;
+  const SERVICE_CACHE_TTL_MS = 1500;
+  let _serviceEvalCache = new Map();
+  let _serviceSummaryCache = null;
+  let _serviceCacheTs = 0;
+
+  function invalidateServiceCache() {
+    _serviceEvalCache.clear();
+    _serviceSummaryCache = null;
+    _serviceCacheTs = 0;
+  }
+
+  function isDroughtNow() {
+    return Boolean(state.droughtActive || window.ABADINO_TERRAIN?.isDroughtActive?.());
+  }
+
+  function setExternalDrought(active) {
+    const next = Boolean(active);
+    if (state.droughtActive !== next) {
+      state.droughtActive = next;
+      if (next && (Number(state.droughtRemSec) || 0) <= 0) state.droughtRemSec = DROUGHT_DURATION_SEC;
+      if (!next) state.droughtRemSec = 0;
+      invalidateServiceCache();
+      recalcCaps();
+      emit();
+    }
+  }
+
+  const NEED_META = {
+    water:        { id: "water",        name: "آب",       icon: "💧" },
+    security:     { id: "security",     name: "امنیت",    icon: "🛡️" },
+    spirituality: { id: "spirituality", name: "معنویت",   icon: "🕌" },
+    cleanliness:  { id: "cleanliness",  name: "پاکیزگی",  icon: "🧼" },
+    education:    { id: "education",    name: "آموزش",    icon: "📚" },
+    health:       { id: "health",       name: "سلامت",    icon: "🏥" },
+    joy:          { id: "joy",          name: "نشاط",     icon: "🎭" },
+    trade:        { id: "trade",        name: "تجارت",    icon: "💰" },
+    road:         { id: "road",         name: "راه",      icon: "🛣️" }
+  };
+
+  // ۱۵.۳ — جدول شعاع پوشش تأمین‌کننده‌ها (بر حسب خانه از لبه بیرونی سازه، L1 / L2 / L3)
+  const SERVICE_PROVIDERS = {
+    water_well:      { provides: ["water"],                  radii: [5, 8, 11] },
+    ab_anbar:        { provides: ["water"],                  radii: [8, 12, 16] },
+    saqakhaneh:      { provides: ["water", "cleanliness"],   radii: [4, 6, 8] },
+    qanat_outlet:    { provides: ["water"],                  radii: [6, 9, 12] },
+    mosque:          { provides: ["spirituality"],           radii: [10, 14, 18] },
+    small_mosque:    { provides: ["spirituality"],           radii: [8, 12, 16] },
+    hosseiniyeh:     { provides: ["spirituality"],           radii: [6, 9, 12] },
+    bathhouse:       { provides: ["cleanliness", "health"],  radii: [7, 10, 14] },
+    darolshafa:      { provides: ["health"],                 radii: [8, 12, 16] },
+    pharmacy:        { provides: ["health"],                 radii: [5, 8, 11] },
+    ghassalkhaneh:   { provides: ["cleanliness"],            radii: [4, 4, 4], singleLevel: true },
+    maktab:          { provides: ["education"],              radii: [7, 10, 14] },
+    library:         { provides: ["education"],              radii: [8, 12, 16] },
+    observatory:     { provides: ["education"],              radii: [6, 9, 12] },
+    zurkhaneh:       { provides: ["joy"],                    radii: [7, 10, 14] },
+    chaykhaneh:      { provides: ["joy"],                    radii: [6, 9, 12] },
+    naqqalkhaneh:    { provides: ["joy"],                    radii: [6, 9, 12] },
+    wrestling_arena: { provides: ["joy"],                    radii: [8, 12, 16] },
+    kababi:          { provides: ["joy"],                    radii: [5, 8, 11] },
+    pleasure_garden: { provides: ["joy"],                    radii: [6, 9, 12] },
+    darugheh:        { provides: ["security"],               radii: [10, 14, 18] },
+    watchtower:      { provides: ["security"],               radii: [6, 9, 12] },
+    fortress:        { provides: ["security"],               radii: [12, 16, 20] },
+    bazaar:          { provides: ["trade"],                  radii: [8, 12, 16] },
+    caravanserai:    { provides: ["trade"],                  radii: [10, 14, 18] },
+    timcheh:         { provides: ["trade"],                  radii: [10, 14, 18] }
+  };
+
+  // ۱۵.۴ — جدول کامل نیازهای سازه‌ها (شامل سازه‌های پایه، تولیدی، فرهنگی، اداری و کارگاه‌ها)
+  const BUILDING_NEEDS = {
+    house:           ["water", "security", "spirituality", "cleanliness", "road"],
+    noble_house:     ["water", "security", "spirituality", "cleanliness", "education", "road"],
+    farm:            ["water", "road"],
+    threshing_floor: ["water", "road"],
+    warehouse:       ["security", "road"],
+    ab_anbar:        ["road"],
+    bakery:          ["water", "road"],
+    blacksmith:      ["water", "trade", "road"],
+    hay_barn:        ["road"],
+    granary:         ["security", "road"],
+    pigeon_tower:    ["road"],
+    coop:            ["water", "road"],
+    livestock_pen:   ["water", "road"],
+    stable:          ["water", "road"],
+    mosque:          ["water", "road"],
+    small_mosque:    ["water", "road"],
+    hosseiniyeh:     ["water", "road"],
+    bathhouse:       ["water", "road"],
+    zurkhaneh:       ["water", "road"],
+    maktab:          ["water", "road"],
+    chaykhaneh:      ["water", "road"],
+    windmill:        ["road"],
+    watermill:       ["water", "road"],
+    darugheh:        ["water", "road"],
+    fortress:        ["water", "road"],
+    caravanserai:    ["water", "security", "road"],
+    chapar:          ["water", "security", "road"],
+    bazaar:          ["security", "road"],
+    yakhchal:        ["road"],
+    darolshafa:      ["water", "cleanliness", "road"],
+    pharmacy:        ["water", "road"],
+    library:         ["water", "road"],
+    dokan:           ["security", "road"],
+    woodcutter:      ["road"],
+    fishery:         ["road"],
+    builders_hall:   ["road"],
+    mint:            ["security", "water", "road"],
+    treasury_house:  ["security", "road"],
+    divan_house:     ["security", "road"],
+    court_house:     ["security", "road"],
+    tax_office:      ["security", "road"],
+    post_office:     ["security", "road"],
+    gov_guesthouse:  ["water", "security", "road"],
+    timcheh:         ["trade", "security", "road"],
+    observatory:     ["road"],
+    persian_garden:  ["water", "road"],
+    pleasure_garden: ["water", "road"],
+    wrestling_arena: ["water", "road"],
+    horse_racing:    ["water", "road"],
+    naqqalkhaneh:    ["water", "road"],
+    royal_menagerie: ["water", "road"],
+    cemetery:        ["road"],
+    ghassalkhaneh:   ["water", "road"],
+    kababi:          ["water", "road"],
+    brickworks:      ["water", "trade", "road"],
+    stone_quarry:    ["water", "trade", "road"],
+    oil_refinery:    ["water", "road"],
+    oil_storage:     ["security", "road"]
+  };
+  Object.keys(INDUSTRIAL_COIN_TIERS).forEach(t => {
+    BUILDING_NEEDS[t] = ["water", "trade", "road"];
+  });
+
+  function getProviderRadiusTiles(type, level = 1) {
+    const def = SERVICE_PROVIDERS[type];
+    if (!def) return 0;
+    if (def.singleLevel) return def.radii[0];
+    const lvl = Math.max(1, Number(level) || 1);
+    if (lvl <= def.radii.length) return def.radii[lvl - 1];
+    return Math.round(def.radii[0] * (1 + 0.25 * (lvl - 1)));
+  }
+
+  // محاسبه فاصله از لبه بیرونی سازه تأمین‌کننده تا لبه بیرونی سازه هدف (بر حسب واحد بازی)
+  function calcEdgeDistanceUnits(a, b) {
+    const ahw = ((Number(a.tilesW) || 2) * TILE_UNITS) * 0.5;
+    const ahd = ((Number(a.tilesD) || 2) * TILE_UNITS) * 0.5;
+    const bhw = ((Number(b.tilesW) || 2) * TILE_UNITS) * 0.5;
+    const bhd = ((Number(b.tilesD) || 2) * TILE_UNITS) * 0.5;
+    const dx = Math.max(0, Math.abs((Number(a.x) || 0) - (Number(b.x) || 0)) - (ahw + bhw));
+    const dz = Math.max(0, Math.abs((Number(a.z) || 0) - (Number(b.z) || 0)) - (ahd + bhd));
+    return Math.hypot(dx, dz);
+  }
+
+  function evaluateBuildingNeeds(buildingOrId, placedInput = null) {
+    const nowPerf = performance.now();
+    if ((nowPerf - _serviceCacheTs) > SERVICE_CACHE_TTL_MS) {
+      _serviceEvalCache.clear();
+      _serviceSummaryCache = null;
+      _serviceCacheTs = nowPerf;
+    }
+
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const b = typeof buildingOrId === "string"
+      ? placed.find(x => x.id === buildingOrId)
+      : buildingOrId;
+    if (!b) return null;
+
+    const cacheKey = b.id || `${b.type}_${b.x}_${b.z}`;
+    if (!placedInput && _serviceEvalCache.has(cacheKey)) {
+      return _serviceEvalCache.get(cacheKey);
+    }
+
+    const needs = BUILDING_NEEDS[b.type] || [];
+    if (!needs.length) {
+      const resEmpty = {
+        buildingId: b.id, total: 0, met: 0, ratio: 1, pct: 100,
+        status: "عالی", color: "#4ade80", efficiency: 1.0,
+        satDelta: 0, satEffectLabel: "بدون نیاز ویژه", evacuate: false, details: []
+      };
+      if (!placedInput) _serviceEvalCache.set(cacheKey, resEmpty);
+      return resEmpty;
+    }
+
+    const now = Date.now();
+    const dryNow = isDroughtNow();
+    const activeProviders = placed.filter(p =>
+      p.id !== b.id &&
+      SERVICE_PROVIDERS[p.type] &&
+      !(p.workMode === "build" && p.buildEndAt && p.buildEndAt > now)
+    );
+
+    let met = 0;
+    const details = needs.map(needKey => {
+      const meta = NEED_META[needKey] || { id: needKey, name: needKey, icon: "•" };
+      if (needKey === "road") {
+        const ok = Boolean(window.ABADINO_VILLAGE?.isBuildingConnectedToRoad?.(b.id));
+        if (ok) met++;
+        return {
+          need: needKey, name: meta.name, icon: meta.icon, met: ok,
+          providerName: ok ? "راه متصل به جاده اصلی" : "راه متصل نیست",
+          distUnits: null, distTiles: null, radiusTiles: null
+        };
+      }
+
+      let best = null;
+      let bestDist = Infinity;
+      let bestCovers = false;
+      let bestRadius = 0;
+      let bestReason = "";
+
+      for (const p of activeProviders) {
+        const pDef = SERVICE_PROVIDERS[p.type];
+        if (!pDef.provides.includes(needKey)) continue;
+
+        let rTiles = getProviderRadiusTiles(p.type, p.level || 1);
+        let disabledReason = "";
+
+        if (needKey === "water" && dryNow) {
+          if (p.type === "water_well") { rTiles = 0; disabledReason = "خشک در خشکسالی"; }
+          else if (p.type === "saqakhaneh") { rTiles = 0; disabledReason = "بدون آب در خشکسالی"; }
+          else if (p.type === "qanat_outlet") { rTiles = Math.max(1, Math.floor(rTiles * 0.5)); }
+          else if (p.type === "ab_anbar" && (Number(p.waterStored) || 0) <= 0) { rTiles = 0; disabledReason = "مخزن خالی"; }
+        }
+
+        const distUnits = calcEdgeDistanceUnits(b, p);
+        const distTiles = distUnits / TILE_UNITS;
+        const covers = rTiles > 0 && distTiles <= rTiles;
+
+        if ((covers && !bestCovers) || (covers === bestCovers && distUnits < bestDist)) {
+          best = p;
+          bestDist = distUnits;
+          bestCovers = covers;
+          bestRadius = rTiles;
+          bestReason = disabledReason;
+        }
+      }
+
+      // برای آب: شبکه جوی آب و رودخانه (در غیر خشکسالی) نیز تأمین‌کننده آب محسوب می‌شود
+      let waterByCanal = false;
+      if (needKey === "water" && !bestCovers && !dryNow) {
+        if (window.ABADINO_VILLAGE?.hasBuildingWaterAccess?.(b.id)) {
+          bestCovers = true;
+          waterByCanal = true;
+        }
+      }
+
+      if (bestCovers) met++;
+      const pName = waterByCanal
+        ? "شبکه جوی آب / رودخانه"
+        : (best
+          ? `${best.name || best.type} (سطح ${best.level || 1}${bestReason ? ` — ${bestReason}` : ""})`
+          : "تأمین‌کننده‌ای ساخته نشده");
+
+      return {
+        need: needKey,
+        name: meta.name,
+        icon: meta.icon,
+        met: bestCovers,
+        providerName: pName,
+        distUnits: waterByCanal || !best ? null : Math.round(bestDist),
+        distTiles: waterByCanal || !best ? null : Math.round((bestDist / TILE_UNITS) * 10) / 10,
+        radiusTiles: waterByCanal || !best ? null : bestRadius
+      };
+    });
+
+    const ratio = met / needs.length;
+    const pct = Math.round(ratio * 100);
+    let status, color, efficiency, satDelta, satEffectLabel, evacuate = false;
+    if (pct === 100) {
+      status = "عالی"; color = "#4ade80"; efficiency = 1.0; satDelta = 2; satEffectLabel = "+۲ رضایت";
+    } else if (pct >= 80) {
+      status = "خوب"; color = "#a3e635"; efficiency = 0.9; satDelta = 0; satEffectLabel = "بدون جریمه";
+    } else if (pct >= 60) {
+      status = "متوسط"; color = "#facc15"; efficiency = 0.7; satDelta = -1; satEffectLabel = "−۱ رضایت";
+    } else if (pct >= 40) {
+      status = "ضعیف"; color = "#fb923c"; efficiency = 0.4; satDelta = -2; satEffectLabel = "−۲ رضایت";
+    } else {
+      status = "بحرانی"; color = "#f87171"; efficiency = 0.0; satDelta = -3; satEffectLabel = "−۳ رضایت + تخلیه"; evacuate = true;
+    }
+
+    const res = {
+      buildingId: b.id, total: needs.length, met, ratio, pct,
+      status, color, efficiency, satDelta, satEffectLabel, evacuate, details
+    };
+    if (!placedInput) _serviceEvalCache.set(cacheKey, res);
+    return res;
+  }
+
+  function computeVillageServiceCoverageSummary(placedInput = null) {
+    const nowPerf = performance.now();
+    if (!placedInput && _serviceSummaryCache && (nowPerf - _serviceCacheTs) <= SERVICE_CACHE_TTL_MS) {
+      return _serviceSummaryCache;
+    }
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const now = Date.now();
+    let fullCount = 0, criticalCount = 0, criticalHouses = 0;
+    let rawPos = 0, rawNeg = 0;
+    for (const b of placed) {
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
+      if (!BUILDING_NEEDS[b.type]) continue;
+      const ev = evaluateBuildingNeeds(b, placed);
+      if (!ev) continue;
+      if (ev.satDelta > 0) { fullCount++; rawPos += ev.satDelta; }
+      else if (ev.satDelta < 0) { rawNeg += ev.satDelta; }
+      if (ev.pct < 40) {
+        criticalCount++;
+        if (b.type === "house" || b.type === "noble_house") criticalHouses++;
+      }
+    }
+    const posBonus = Math.min(20, rawPos);
+    const negPenalty = Math.max(-20, rawNeg);
+    const summary = { fullCount, criticalCount, criticalHouses, posBonus, negPenalty, netSat: posBonus + negPenalty };
+    if (!placedInput) { _serviceSummaryCache = summary; _serviceCacheTs = nowPerf; }
+    return summary;
+  }
+
+  function updateAbAnbarCisterns() {
+    const placed = getPlacedBuildingsSafe();
+    if (!placed.length) return;
+    const now = Date.now();
+    const dryNow = isDroughtNow();
+    let changed = false;
+    const patchMap = {};
+    placed.forEach(b => {
+      if (b.type !== "ab_anbar") return;
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) return;
+      const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+      const cap = lvl === 3 ? 700 : (lvl === 2 ? 350 : 150);
+      const cur = Math.max(0, Math.min(cap, Number(b.waterStored) || 0));
+      if (dryNow) {
+        if (cur > 0) {
+          b.waterStored = Math.max(0, cur - 4);
+          patchMap[b.id] = { waterStored: b.waterStored };
+          changed = true;
+        }
+      } else {
+        const hasSupply = Boolean(window.ABADINO_VILLAGE?.hasBuildingWaterAccess?.(b.id)) || (Number(state.water) || 0) >= 20;
+        if (hasSupply && cur < cap) {
+          b.waterStored = Math.min(cap, cur + 25);
+          patchMap[b.id] = { waterStored: b.waterStored };
+          changed = true;
+        }
+      }
+    });
+    if (changed) {
+      try {
+        localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed));
+        window.ABADINO_VILLAGE?.patchBuildingFieldsInCache?.(patchMap);
+      } catch (e) {}
+    }
+  }
+
   function getBuildingBonusMultiplier(kind) {
     const placed = getPlacedBuildingsSafe();
     const nowMs = Date.now();
@@ -661,14 +1018,17 @@ window.ABADINO_ECONOMY = (() => {
     // اثر منابع: غذا > ۱۰ و آب > ۱۵ -> +۸؛ در غیر این صورت −۲۵ (تا در بحران واقعی رضایت زیر ۳۰ برود)
     const resourceEffect = (state.water > 15 && state.storage.food > 10) ? 8 : -25;
     const crisisPenalty = (state.famineActive ? -20 : 0) + ((Number(state.raidPenaltySec) || 0) > 0 ? -15 : 0);
+    const covSum = computeVillageServiceCoverageSummary(placed);
+    const coverageSat = covSum.netSat;
     state.satBreakdown = {
       base: 72,
       buildings: satBonus,
+      coverage: coverageSat,
       resources: resourceEffect,
       tax: taxEffect,
       crisis: crisisPenalty
     };
-    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + resourceEffect + taxEffect + crisisPenalty)));
+    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + coverageSat + resourceEffect + taxEffect + crisisPenalty)));
   }
 
   function save() {
@@ -867,8 +1227,8 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getSatisfactionBreakdown() {
-    recalcCaps();
-    return Object.assign({ base: 72, buildings: 0, resources: 8, tax: 0 }, state.satBreakdown || {}, { total: state.satisfaction });
+    if (!state.satBreakdown) recalcCaps();
+    return Object.assign({ base: 72, buildings: 0, coverage: 0, resources: 8, tax: 0, crisis: 0 }, state.satBreakdown || {}, { total: state.satisfaction });
   }
 
   function setTutorialStep(step) {
@@ -905,7 +1265,8 @@ window.ABADINO_ECONOMY = (() => {
         if (hired.length > 0) {
           const baseCoin = indTiers[lvl - 1] || indTiers[0];
           const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
-          workshopCoinsPerMin += Math.round(baseCoin * effMult * totalProdMult);
+          const needEff = evaluateBuildingNeeds(b, placed)?.efficiency ?? 1.0;
+          workshopCoinsPerMin += Math.round(baseCoin * effMult * needEff * totalProdMult);
         }
         return;
       }
@@ -924,8 +1285,9 @@ window.ABADINO_ECONOMY = (() => {
         }
         if (canRun) {
           const lvlMult = lvl === 3 ? 2.0 : (lvl === 2 ? 1.45 : 1.0);
-          const mult = lvlMult * effMult * totalProdMult;
-          if (baseRate.water && !state.droughtActive) waterPerMin += Math.round(baseRate.water * lvlMult);
+          const needEff = evaluateBuildingNeeds(b, placed)?.efficiency ?? 1.0;
+          const mult = lvlMult * effMult * needEff * totalProdMult;
+          if (baseRate.water && !isDroughtNow()) waterPerMin += Math.round(baseRate.water * lvlMult);
           if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult);
           if (baseRate.brick) brickPerMin += Math.round(baseRate.brick * mult);
           if (baseRate.food) foodPerMin += Math.round(baseRate.food * mult * season.farmBonus);
@@ -1140,6 +1502,7 @@ window.ABADINO_ECONOMY = (() => {
       if (state.droughtRemSec <= 0) {
         state.droughtActive = false;
         state.droughtSecAccum = 0;
+        invalidateServiceCache();
         state.droughtWarned = false;
         try { window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(false); } catch (e) {}
       }
@@ -1152,6 +1515,7 @@ window.ABADINO_ECONOMY = (() => {
       if (state.droughtSecAccum >= DROUGHT_CYCLE_SEC) {
         state.droughtActive = true;
         state.droughtRemSec = DROUGHT_DURATION_SEC;
+        invalidateServiceCache();
         state.droughtSecAccum = 0;
         destroyUnwateredFarmsForDrought();
         try { window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(true); } catch (e) {}
@@ -1273,6 +1637,11 @@ window.ABADINO_ECONOMY = (() => {
         state.population = Math.max(0, state.population - 1);
         try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction); } catch (e) {}
       }
+      const covDaily = computeVillageServiceCoverageSummary();
+      if (covDaily.criticalHouses > 0 && state.population > 0) {
+        state.population = Math.max(0, state.population - 1);
+        try { window.ABADINO_VILLAGE_HUD?.onCriticalHouseEvacuation?.(covDaily.criticalHouses, state.population); } catch (e) {}
+      }
 
       updateDailyChallenges();
 
@@ -1326,6 +1695,9 @@ window.ABADINO_ECONOMY = (() => {
         }
       }
     } catch (e) {}
+
+    // به‌روزرسانی ذخیره مخزن آب‌انبارها
+    updateAbAnbarCisterns();
 
     // بررسی کاروان‌های ورودی و بازگشت کاروان‌های تجاری اعزام‌شده
     processIncomingCaravans(6);
@@ -1414,6 +1786,15 @@ window.ABADINO_ECONOMY = (() => {
     LEAGUES,
     getTotalScoreBreakdown,
     getLeagueInfo,
+    NEED_META,
+    SERVICE_PROVIDERS,
+    BUILDING_NEEDS,
+    getProviderRadiusTiles,
+    evaluateBuildingNeeds,
+    computeVillageServiceCoverageSummary,
+    invalidateServiceCache,
+    setExternalDrought,
+    isDroughtNow,
     setTutorialStep,
     tick,
     subscribe,
