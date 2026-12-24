@@ -19,109 +19,109 @@ window.ABADINO_FARMING = (() => {
   const CROPS = {
     wheat: {
       id: "wheat", name: "گندم", icon: "🌾", category: "غلات راهبردی",
-      growSec: 55, growDurationLabel: "پاییز تا اواخر بهار (۵۵ ثانیه در بازی)",
-      season: "پاییز و اوایل بهار", waterNeed: "متوسط", waterNeedLevel: 2,
+      growSec: 90, growDurationLabel: "۹۰ ثانیه",
+      season: "پاییز/بهار", waterNeed: "متوسط", waterNeedLevel: 2,
       climateLabel: "معتدل، نیمه‌خشک و دشت‌های حاصلخیز",
-      yieldPerTile: 6, basePrice: 12, needsThreshing: true, isFood: true,
+      yieldPerTile: 6, basePrice: 3, needsThreshing: true, isFood: true,
       style: "grain", colorSprout: 0x65a30d, colorGrowing: 0x4d7c0f, colorRipe: 0xeab308,
       desc: "پایه اصلی نان و امنیت غذایی آبادی. پس از درو به‌صورت بافه در مزرعه می‌ماند و باید در خرمنگاه کوبیده شود."
     },
     barley: {
       id: "barley", name: "جو", icon: "🌾", category: "غلات مقاوم",
-      growSec: 45, growDurationLabel: "پاییز تا بهار (۴۵ ثانیه در بازی)",
-      season: "پاییز و زمستان", waterNeed: "کم", waterNeedLevel: 1,
+      growSec: 75, growDurationLabel: "۷۵ ثانیه",
+      season: "پاییز", waterNeed: "کم", waterNeedLevel: 1,
       climateLabel: "نیمه‌خشک، کم‌آب و کوهپایه‌ای",
-      yieldPerTile: 7, basePrice: 9, needsThreshing: true, isFood: true,
+      yieldPerTile: 7, basePrice: 2, needsThreshing: true, isFood: true,
       style: "grain", colorSprout: 0x84cc16, colorGrowing: 0x65a30d, colorRipe: 0xd9a84e,
       desc: "غله‌ای مقاوم در برابر کم‌آبی و سرما، مناسب خوراک دام کاروان‌ها و نان محلی. نیازمند خرمن‌کوبی در خرمنگاه."
     },
     saffron: {
       id: "saffron", name: "زعفران (طلای سرخ)", icon: "🌺", category: "ادویه اشرافی",
-      growSec: 85, growDurationLabel: "تابستان تا آبان (۸۵ ثانیه در بازی)",
-      season: "اواخر تابستان و پاییز", waterNeed: "بسیار کم", waterNeedLevel: 1,
+      growSec: 180, growDurationLabel: "۱۸۰ ثانیه",
+      season: "پاییز", waterNeed: "بسیار کم", waterNeedLevel: 1,
       climateLabel: "گرم و خشک با زمستان خنک (خراسان و فلات مرکزی)",
-      yieldPerTile: 3, basePrice: 46, needsThreshing: false, isFood: false,
+      yieldPerTile: 3, basePrice: 15, needsThreshing: false, isFood: false,
       style: "saffron", colorSprout: 0x4d7c0f, colorGrowing: 0x15803d, colorRipe: 0x9333ea,
       desc: "گران‌بها‌ترین محصول تجاری جاده ابریشم. نیاز آبی بسیار کمی دارد و کاروان‌ها بهای گزافی برایش می‌پردازند."
     },
     rice: {
       id: "rice", name: "برنج (شلتوک)", icon: "🍚", category: "غلات پرآب",
-      growSec: 75, growDurationLabel: "بهار تا اواخر تابستان (۷۵ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
+      growSec: 120, growDurationLabel: "۱۲۰ ثانیه",
+      season: "تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
       climateLabel: "معتدل مرطوب خزری یا جلگه‌های پرآب",
-      yieldPerTile: 6, basePrice: 22, needsThreshing: true, isFood: true,
+      yieldPerTile: 6, basePrice: 6, needsThreshing: true, isFood: true,
       style: "rice", colorSprout: 0x4ade80, colorGrowing: 0x22c55e, colorRipe: 0xfacc15,
       desc: "محصول ممتاز شالیزارهای شمال، لنجان، کامفیروز و خوزستان. پس از برداشت برای جداسازی شلتوک به خرمنگاه می‌رود."
     },
     dates: {
       id: "dates", name: "خرما", icon: "🌴", category: "نخلستان گرمسیری",
-      growSec: 95, growDurationLabel: "بهار تا اواخر تابستان (۹۵ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "متوسط", waterNeedLevel: 2,
+      growSec: 150, growDurationLabel: "۱۵۰ ثانیه",
+      season: "تابستان", waterNeed: "متوسط", waterNeedLevel: 2,
       climateLabel: "گرم و خشک یا گرم و شرجی جنوب",
-      yieldPerTile: 5, basePrice: 26, needsThreshing: false, isFood: true,
+      yieldPerTile: 5, basePrice: 5, needsThreshing: false, isFood: true,
       style: "palm", colorSprout: 0x3f7d32, colorGrowing: 0x2f6b24, colorRipe: 0x92400e,
       desc: "میراث نخلستان‌های جنوب و حاشیه کویر. ماندگاری بالا در سفرهای طولانی کاروان‌ها دارد و غذای مقوی است."
     },
     pistachio: {
       id: "pistachio", name: "پسته", icon: "🥜", category: "خشکبار صادراتی",
-      growSec: 90, growDurationLabel: "بهار تا شهریور (۹۰ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "کم", waterNeedLevel: 1,
+      growSec: 140, growDurationLabel: "۱۴۰ ثانیه",
+      season: "بهار", waterNeed: "کم", waterNeedLevel: 1,
       climateLabel: "گرم و خشک کویری با زمستان سرد",
-      yieldPerTile: 4, basePrice: 36, needsThreshing: false, isFood: true,
+      yieldPerTile: 4, basePrice: 9, needsThreshing: false, isFood: true,
       style: "tree", colorSprout: 0x65a30d, colorGrowing: 0x4d7c0f, colorRipe: 0x84cc16,
       desc: "محصول شاخص کرمان، یزد و خراسان؛ مقاوم به شوری خاک و بسیار پرطرفدار در تجارت با شهرهای دوردست."
     },
     pomegranate: {
       id: "pomegranate", name: "انار", icon: "🍎", category: "باغ اصیل ایرانی",
-      growSec: 70, growDurationLabel: "بهار تا پاییز (۷۰ ثانیه در بازی)",
-      season: "بهار و پاییز", waterNeed: "کم تا متوسط", waterNeedLevel: 1,
+      growSec: 110, growDurationLabel: "۱۱۰ ثانیه",
+      season: "پاییز", waterNeed: "کم تا متوسط", waterNeedLevel: 1,
       climateLabel: "نیمه‌خشک و معتدل (ساوه، فارس، یزد، خراسان)",
-      yieldPerTile: 6, basePrice: 20, needsThreshing: false, isFood: true,
+      yieldPerTile: 6, basePrice: 5, needsThreshing: false, isFood: true,
       style: "tree", colorSprout: 0x4d7c0f, colorGrowing: 0x2e6f2a, colorRipe: 0xdc2626,
       desc: "بومی فلات ایران با نیاز آبی کم. هم به‌صورت تازه و هم رب و خشکبار رضایت مردم و رونق بازار را بالا می‌برد."
     },
     cotton: {
       id: "cotton", name: "پنبه (طلای سفید)", icon: "☁️", category: "محصول صنعتی و نساجی",
-      growSec: 65, growDurationLabel: "اردیبهشت تا مهر (۶۵ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "متوسط", waterNeedLevel: 2,
+      growSec: 100, growDurationLabel: "۱۰۰ ثانیه",
+      season: "تابستان", waterNeed: "متوسط", waterNeedLevel: 2,
       climateLabel: "گرم و آفتابی با تابستان طولانی",
-      yieldPerTile: 5, basePrice: 24, needsThreshing: true, isFood: false,
+      yieldPerTile: 5, basePrice: 6, needsThreshing: true, isFood: false,
       style: "bush", colorSprout: 0x65a30d, colorGrowing: 0x3f6212, colorRipe: 0xf8fafc,
       desc: "ماده اولیه کارگاه‌های پارچه‌بافی ایران قدیم. غوزه‌های پنبه پس از برداشت در خرمنگاه حلاجی و پاکسازی می‌شوند."
     },
     tea: {
       id: "tea", name: "چای", icon: "🍵", category: "مزرعه مرطوب خزری",
-      growSec: 65, growDurationLabel: "بهار تا پاییز (۶۵ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
+      growSec: 90, growDurationLabel: "۹۰ ثانیه",
+      season: "تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
       climateLabel: "معتدل و پرباران کوهپایه‌های خزر",
-      yieldPerTile: 5, basePrice: 28, needsThreshing: false, isFood: false,
+      yieldPerTile: 5, basePrice: 7, needsThreshing: false, isFood: false,
       style: "bush", colorSprout: 0x4ade80, colorGrowing: 0x16a34a, colorRipe: 0x15803d,
       desc: "برگ سبز و معطر دامنه‌های گیلان و غرب مازندران. در قهوه‌خانه‌ها و کاروان‌سراهای سراسر ایران مشتری دائمی دارد."
     },
     sugarcane: {
       id: "sugarcane", name: "نیشکر", icon: "🎋", category: "زراعت گرمسیری پرآب",
-      growSec: 80, growDurationLabel: "بهار تا پاییز (۸۰ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
+      growSec: 130, growDurationLabel: "۱۳۰ ثانیه",
+      season: "تابستان", waterNeed: "زیاد", waterNeedLevel: 3,
       climateLabel: "گرم و پرآب دشت‌های جنوب‌غرب (خوزستان)",
-      yieldPerTile: 7, basePrice: 21, needsThreshing: false, isFood: true,
+      yieldPerTile: 7, basePrice: 5, needsThreshing: false, isFood: true,
       style: "cane", colorSprout: 0x84cc16, colorGrowing: 0x4d7c0f, colorRipe: 0x65a30d,
       desc: "از قدیمی‌ترین کشت‌های شوشتر و دشت خوزستان برای تولید شکر سرخ و قند در تجارت داخلی و برون‌مرزی."
     },
     grape: {
       id: "grape", name: "انگور و کشمش", icon: "🍇", category: "تاکستان سنتی",
-      growSec: 70, growDurationLabel: "بهار تا اوایل پاییز (۷۰ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "کم تا متوسط", waterNeedLevel: 1,
+      growSec: 100, growDurationLabel: "۱۰۰ ثانیه",
+      season: "تابستان", waterNeed: "کم تا متوسط", waterNeedLevel: 1,
       climateLabel: "معتدل و کوهستانی (آذربایجان، قزوین، همدان، خراسان، فارس)",
-      yieldPerTile: 6, basePrice: 19, needsThreshing: false, isFood: true,
+      yieldPerTile: 6, basePrice: 4, needsThreshing: false, isFood: true,
       style: "vine", colorSprout: 0x65a30d, colorGrowing: 0x2f6b24, colorRipe: 0x7e22ce,
       desc: "تاکستان‌های سرسبز ایران باستان؛ منبع تولید شیره انگور و کشمش که در فصل زمستان آذوقه‌ای ارزشمند است."
     },
     walnut_apple: {
       id: "walnut_apple", name: "گردو و سیب کوهستانی", icon: "🍏", category: "باغ سردسیری",
-      growSec: 80, growDurationLabel: "بهار تا مهر (۸۰ ثانیه در بازی)",
-      season: "بهار و تابستان", waterNeed: "متوسط", waterNeedLevel: 2,
+      growSec: 120, growDurationLabel: "۱۲۰ ثانیه",
+      season: "بهار", waterNeed: "متوسط", waterNeedLevel: 2,
       climateLabel: "سردسیر و کوهستانی زاگرس و البرز",
-      yieldPerTile: 5, basePrice: 25, needsThreshing: false, isFood: true,
+      yieldPerTile: 5, basePrice: 6, needsThreshing: false, isFood: true,
       style: "tree", colorSprout: 0x4d7c0f, colorGrowing: 0x15803d, colorRipe: 0xef4444,
       desc: "محصول اصیل مناطق سردسیر و مرتفع ایران. گردو و سیب مرغوب آن در بازارهای گرمسیر قیمت بالایی دارد."
     }
@@ -274,7 +274,8 @@ window.ABADINO_FARMING = (() => {
     const suit = getCropSuitability(cropId, provinceName);
     if (mode === "sell") {
       const mult = suit.tier === "excellent" ? 1.35 : (suit.tier === "good" ? 1.05 : 0.9);
-      return Math.max(4, Math.round(crop.basePrice * mult));
+      const bazaarMult = window.ABADINO_ECONOMY?.getBuildingBonusMultiplier ? window.ABADINO_ECONOMY.getBuildingBonusMultiplier("sellPrice") : 1.0;
+      return Math.max(2, Math.round(crop.basePrice * mult * bazaarMult));
     }
     const buyMult = suit.tier === "poor" ? 1.45 : (suit.tier === "good" ? 1.2 : 1.0);
     return Math.max(5, Math.round(crop.basePrice * buyMult));
@@ -289,7 +290,8 @@ window.ABADINO_FARMING = (() => {
     const lvlMult = lvl === 3 ? 1.55 : (lvl === 2 ? 1.25 : 1.0);
     const suit = getCropSuitability(farmBld.cropType, provinceName);
     const workerMult = window.ABADINO_WORKFORCE ? window.ABADINO_WORKFORCE.getBuildingEfficiencyBonus(farmBld.id) : 1.0;
-    return Math.max(4, Math.round(tiles * crop.yieldPerTile * lvlMult * suit.yieldMult * workerMult));
+    const pigeonMult = window.ABADINO_ECONOMY?.getBuildingBonusMultiplier ? window.ABADINO_ECONOMY.getBuildingBonusMultiplier("farmYield") : 1.0;
+    return Math.max(4, Math.round(tiles * crop.yieldPerTile * lvlMult * suit.yieldMult * workerMult * pigeonMult));
   }
 
   function getFarmStageInfo(farmBld) {
@@ -405,7 +407,6 @@ window.ABADINO_WORKFORCE = (() => {
     blacksmith:           { roleTitle: "آهنگر",               specialty: "صنعت و کارگاه", icon: "⚒️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت ابزار فلزی و کشاورزی" },
     bakery:               { roleTitle: "نانوا",               specialty: "صنعت و کارگاه", icon: "🥖", maxSlotsByLevel: [1, 2, 3], desc: "پخت نان تازه برای اهالی" },
     oil_refinery:         { roleTitle: "استاد تصفیه‌خانه",    specialty: "صنعت و کارگاه", icon: "🛢️", maxSlotsByLevel: [1, 2, 3], desc: "تصفیه نفت و تولید سوخت" },
-    clockmaker:           { roleTitle: "ساعت‌ساز",            specialty: "صنعت و کارگاه", icon: "🕰️", maxSlotsByLevel: [1, 2, 3], desc: "ساخت و تعمیر ساعت‌های دقیق" },
 
     // فرهنگی، خدماتی و تفریحی
     bathhouse:            { roleTitle: "حمامی",               specialty: "خدمات فرهنگی",  icon: "🛁", maxSlotsByLevel: [1, 2, 3], desc: "اداره حمام عمومی و بهداشت محله" },
