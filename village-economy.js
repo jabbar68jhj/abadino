@@ -251,6 +251,120 @@ window.ABADINO_ECONOMY = (() => {
     } catch (e) { return []; }
   }
 
+  // کارگاه‌های تولید مصالح/آذوقه و صنایع دستی (بدون کارگر = صفر)
+  const WORKSHOP_RATES_PER_MIN = {
+    // تولید مصالح و آذوقه
+    woodcutter:           { wood: 8 },
+    brickworks:           { brick: 8 },
+    stone_quarry:         { brick: 10 },
+    lime_kiln:            { brick: 6 },
+    fishery:              { food: 8 },
+    bakery:               { food: 9 },
+    livestock_pen:        { food: 10 },
+    coop:                 { food: 6 },
+    oil_refinery:         { fuel: 10 },
+    // کارگاه‌های صنایع دستی و تجاری (درآمد سکه در دقیقه)
+    pottery:              { coins: 10 },
+    basketry:             { coins: 9 },
+    felt_workshop:        { coins: 11 },
+    woodturning:          { coins: 12 },
+    soap_workshop:        { coins: 11 },
+    candle_workshop:      { coins: 10 },
+    weaving_workshop:     { coins: 14 },
+    dyehouse:             { coins: 14 },
+    tannery:              { coins: 13 },
+    saddlery:             { coins: 14 },
+    harness_workshop:     { coins: 13 },
+    blacksmith:           { coins: 15 },
+    coppersmith:          { coins: 16 },
+    tileworks:            { coins: 18 },
+    silk_farm:            { coins: 16 },
+    silk_reeling:         { coins: 18 },
+    rosewater_workshop:   { coins: 18 },
+    souvenir_workshop:    { coins: 20 },
+    handicrafts_workshop: { coins: 22 },
+    carpet_workshop:      { coins: 26 },
+    clockmaker:           { coins: 24 },
+    dokan:                { coins: 10 },
+    kababi:               { coins: 12 },
+    bazaar:               { coins: 18 },
+    timcheh:              { coins: 24 },
+    mint:                 { coins: 30 }
+  };
+
+  function getTradeBonusRate() {
+    const placed = getPlacedBuildingsSafe();
+    const nowMs = Date.now();
+    let best = 0;
+    placed.forEach(b => {
+      if (b.type !== "caravanserai") return;
+      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
+      const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+      const bonus = lvl === 3 ? 0.50 : (lvl === 2 ? 0.30 : 0.15);
+      if (bonus > best) best = bonus;
+    });
+    return best;
+  }
+
+  function calculateCaravanReturn(cargoValue) {
+    const val = Math.max(0, Number(cargoValue) || 0);
+    return Math.round(val * 1.3 * (1 + getTradeBonusRate()));
+  }
+
+  function getActiveCaravans() {
+    try {
+      const l = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "[]");
+      return Array.isArray(l) ? l : [];
+    } catch (e) { return []; }
+  }
+
+  function saveActiveCaravans(list) {
+    try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(list || [])); } catch (e) {}
+  }
+
+  function dispatchTradeCaravan({ destName, itemKey, itemLabel, qty, cargoValue, durationSec = 60 }) {
+    const expectedReturn = calculateCaravanReturn(cargoValue);
+    const now = Date.now();
+    const caravan = {
+      id: "cv_" + now + "_" + Math.floor(Math.random() * 999),
+      destName: destName || "شهر مقصد",
+      itemKey,
+      itemLabel,
+      qty,
+      cargoValue,
+      expectedReturn,
+      departedAt: now,
+      returnAt: now + Math.max(10, Number(durationSec) || 60) * 1000
+    };
+    const list = getActiveCaravans();
+    list.push(caravan);
+    saveActiveCaravans(list);
+    return caravan;
+  }
+
+  function processArrivedCaravans() {
+    const list = getActiveCaravans();
+    if (!list.length) return;
+    const now = Date.now();
+    const remaining = [];
+    let arrivedAny = false;
+    for (const c of list) {
+      if (now >= (Number(c.returnAt) || 0)) {
+        const profit = Math.max(0, Number(c.expectedReturn) || 0);
+        state.coins = Math.min(state.coinsCap, state.coins + profit);
+        arrivedAny = true;
+        try { window.ABADINO_VILLAGE_HUD?.onCaravanReturned?.(c); } catch (e) {}
+      } else {
+        remaining.push(c);
+      }
+    }
+    if (arrivedAny) {
+      saveActiveCaravans(remaining);
+      save();
+      emit();
+    }
+  }
+
   function getDarolLevel() {
     const placed = getPlacedBuildingsSafe();
     const dPlaced = placed.find(b => b.type === "darol_hokomeh");
@@ -534,7 +648,10 @@ window.ABADINO_ECONOMY = (() => {
     let waterPerMin = 0;
     let foodPerMin = 0;
     let fuelPerMin = 0;
-    let coinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2);
+    let woodPerMin = 0;
+    let brickPerMin = 0;
+    let taxCoinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2);
+    let workshopCoinsPerMin = 0;
 
     state.buildings.forEach(b => {
       const def = BUILDING_CATALOG[b.type];
@@ -544,11 +661,38 @@ window.ABADINO_ECONOMY = (() => {
       if (def.fuelProd) fuelPerMin += def.fuelProd * b.level;
     });
 
+    // کارگاه‌های صنایع دستی و تولیدی: فقط با حداقل ۱ کارگر استخدام‌شده (بدون کارگر = صفر)
+    const placed = getPlacedBuildingsSafe();
+    const nowMs = Date.now();
+    const wf = window.ABADINO_WORKFORCE;
+    if (wf && !state.workersPausedUnpaid) {
+      placed.forEach(b => {
+        const rate = WORKSHOP_RATES_PER_MIN[b.type];
+        if (!rate) return;
+        if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
+        const hired = wf.getHiredForBuilding ? wf.getHiredForBuilding(b.id) : [];
+        if (!hired.length) return; // بدون کارگر = صفر
+        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+        const lvlMult = lvl === 3 ? 2.2 : (lvl === 2 ? 1.5 : 1.0);
+        const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
+        const mult = lvlMult * effMult;
+        if (rate.coins) workshopCoinsPerMin += Math.round(rate.coins * mult);
+        if (rate.wood) woodPerMin += Math.round(rate.wood * mult);
+        if (rate.brick) brickPerMin += Math.round(rate.brick * mult);
+        if (rate.food) foodPerMin += Math.round(rate.food * mult);
+        if (rate.fuel) fuelPerMin += Math.round(rate.fuel * mult);
+      });
+    }
+
     return {
       waterNet: waterPerMin - Math.round(state.population * 0.6),
       foodNet: foodPerMin - Math.round(state.population * 0.5),
       fuelNet: fuelPerMin - Math.round(state.population * 0.25),
-      coinsPerMin
+      woodPerMin,
+      brickPerMin,
+      taxCoinsPerMin,
+      workshopCoinsPerMin,
+      coinsPerMin: taxCoinsPerMin + workshopCoinsPerMin
     };
   }
 
@@ -623,10 +767,38 @@ window.ABADINO_ECONOMY = (() => {
     state.water = Math.max(0, Math.min(state.waterCap, Math.round(state.water + rates.waterNet * factor)));
     state.fuel = Math.max(0, Math.min(state.fuelCap, Math.round(state.fuel + rates.fuelNet * factor)));
 
-    const freeStore = Math.max(0, state.storageCap - getStorageUsed());
+    let freeStore = Math.max(0, state.storageCap - getStorageUsed());
     const foodDelta = Math.round(rates.foodNet * factor);
-    if (foodDelta > 0) state.storage.food += Math.min(freeStore, foodDelta);
+    if (foodDelta > 0) { const add = Math.min(freeStore, foodDelta); state.storage.food += add; freeStore -= add; }
     else if (foodDelta < 0) state.storage.food = Math.max(0, state.storage.food + foodDelta);
+
+    const woodAdd = Math.min(freeStore, Math.round((rates.woodPerMin || 0) * factor));
+    if (woodAdd > 0) { state.storage.wood += woodAdd; freeStore -= woodAdd; }
+    const brickAdd = Math.min(freeStore, Math.round((rates.brickPerMin || 0) * factor));
+    if (brickAdd > 0) { state.storage.brick += brickAdd; freeStore -= brickAdd; }
+
+    // فروش خودکار محصولات کشاورزی (در صورت فعال بودن در کاروان‌سرا)
+    try {
+      const perms = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null");
+      if (perms && perms.autoSellCrops && window.ABADINO_FARMING) {
+        const fm = window.ABADINO_FARMING;
+        const inv = fm.getCropInventory ? fm.getCropInventory() : {};
+        let autoEarned = 0;
+        Object.entries(inv).forEach(([cid, amt]) => {
+          const n = Math.floor(Number(amt) || 0);
+          if (n > 0 && fm.consumeCropFromInventory(cid, n)) {
+            const p = fm.CROPS[cid]?.basePrice || 10;
+            autoEarned += n * p;
+          }
+        });
+        if (autoEarned > 0) {
+          state.coins = Math.min(state.coinsCap, state.coins + autoEarned);
+        }
+      }
+    } catch (e) {}
+
+    // بررسی بازگشت کاروان‌های تجاری اعزام‌شده
+    processArrivedCaravans();
 
     // ورود و خروج جمعیت به‌صورت قطعی در تیک روزانه انجام می‌شود
 
@@ -666,6 +838,10 @@ window.ABADINO_ECONOMY = (() => {
     getCurrentSeason,
     getUpgradeCost,
     getProductionRates,
+    getTradeBonusRate,
+    calculateCaravanReturn,
+    getActiveCaravans,
+    dispatchTradeCaravan,
     getPeopleVoices,
     canAfford,
     placeBuilding,
