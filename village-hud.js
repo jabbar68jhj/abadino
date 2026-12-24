@@ -309,7 +309,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const SMALL_PLAZA_SPECS = [
-    { lvl: 1, buildSec: 35, hp: 700,  reqCoins: 250,  reqWood: 30,  reqBrick: 50,  visual: "میدان کوچک دایره‌ای با حوضچه وسط، باغچه و نیمکت", feature: "زیباسازی محله‌ها و افزایش رضایت خانه‌های اطراف" },
+    { lvl: 1, buildSec: 30, hp: 700,  reqCoins: 250,  reqWood: 30,  reqBrick: 50,  visual: "میدان کوچک دایره‌ای با حوضچه وسط، باغچه و نیمکت", feature: "زیباسازی محله‌ها و افزایش رضایت خانه‌های اطراف" },
     { lvl: 2, buildSec: 35, hp: 1200, reqCoins: 800,  reqWood: 80,  reqBrick: 120, visual: "حوضچه فیروزه‌ای با فواره مرکزی و سروهای بلندتر", feature: "رونق بیشتر محله" },
     { lvl: 3, buildSec: 65, hp: 1800, reqCoins: 1900, reqWood: 160, reqBrick: 240, visual: "سنگ‌فرش روشن، تاج زرین فواره و چراغ‌های شبانه", feature: "حداکثر رضایت محیطی در محله" }
   ];
@@ -321,25 +321,25 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const WELL_LEVEL_SPECS = [
-    { lvl: 1, buildSec: 25, hp: 450,  radiusLabel: "محله کوچک",   reqCoins: 120,  reqWood: 25,  reqBrick: 30,  visual: "چاه آب سنتی سنگی با چرخ‌چاه و سطل چوبی", feature: "تأمین آب برای خانه‌های مجاور در شعاع پوشش" },
+    { lvl: 1, buildSec: 30, hp: 450,  radiusLabel: "محله کوچک",   reqCoins: 120,  reqWood: 25,  reqBrick: 30,  visual: "چاه آب سنتی سنگی با چرخ‌چاه و سطل چوبی", feature: "تأمین آب برای خانه‌های مجاور در شعاع پوشش" },
     { lvl: 2, buildSec: 30, hp: 800,  radiusLabel: "محله متوسط",  reqCoins: 450,  reqWood: 60,  reqBrick: 80,  visual: "افزودن سایه‌بان کاه‌گلی و کوزه‌های سفالی کنار چاه", feature: "دو برابر شدن شعاع پوشش آب‌رسانی در محله" },
     { lvl: 3, buildSec: 60, hp: 1200, radiusLabel: "محله گسترده", reqCoins: 1100, reqWood: 120, reqBrick: 160, visual: "دورچینی فیروزه‌ای، تاج طلایی و فانوس شبانه", feature: "حداکثر شعاع پوشش آب‌رسانی برای کل محله" }
   ];
 
   const AB_ANBAR_SPECS = [
-    { lvl: 1, buildSec: 120, hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
+    { lvl: 1, buildSec: 90,  hp: 1200, waterCapAdd: 150, radiusLabel: "محله بزرگ (فعال در خشکسالی)", reqCoins: 450,  reqWood: 70,  reqBrick: 120, visual: "آب‌انبار سنتی با گنبد تخم‌مرغی، سردر طاق‌دار پاشیر، سنگاب و ۲ بادگیر", feature: "ذخیره آب خنک و تأمین پایدار آب محله حتی هنگام خشکسالی" },
     { lvl: 2, buildSec: 60,  hp: 2100, waterCapAdd: 350, radiusLabel: "چند محله (فعال در خشکسالی)",  reqCoins: 1400, reqWood: 160, reqBrick: 280, visual: "افزودن ۴ بادگیر بلند با کتیبه فیروزه‌ای و طوقه کاشی‌کاری", feature: "گسترش چشمگیر شعاع آب‌رسانی و ظرفیت ذخیره آب" },
     { lvl: 3, buildSec: 120, hp: 3200, waterCapAdd: 700, radiusLabel: "بخش وسیعی از آبادی",         reqCoins: 3400, reqWood: 320, reqBrick: 560, visual: "گنبد آجری فاخر، تاج زرین بادگیرها و سردر طلایی پاشیر", feature: "حداکثر ظرفیت ذخیره آب و مصونیت محله‌ها در برابر خشکسالی" }
   ];
 
   const WINDCATCHER_SPECS = [
-    { lvl: 1, buildSec: 90, hp: 650,  radiusLabel: "محله کوچک",   reqCoins: 280,  reqWood: 40,  reqBrick: 65,  visual: "بادگیر چهارطرفه کاه‌گلی اصیل با چوب‌بست‌های سنتی، دهانه‌های عمودی و حوضچه سرداب", feature: "تهویه طبیعی و خنک کردن فضای خانه‌های اطراف" },
+    { lvl: 1, buildSec: 30, hp: 650,  radiusLabel: "محله کوچک",   reqCoins: 280,  reqWood: 40,  reqBrick: 65,  visual: "بادگیر چهارطرفه کاه‌گلی اصیل با چوب‌بست‌های سنتی، دهانه‌های عمودی و حوضچه سرداب", feature: "تهویه طبیعی و خنک کردن فضای خانه‌های اطراف" },
     { lvl: 2, buildSec: 45, hp: 1150, radiusLabel: "محله متوسط",  reqCoins: 950,  reqWood: 105, reqBrick: 170, visual: "برج بلند آجری سبک کاشان با تالار پنجره ارسی، کاشی فیروزه‌ای و دهانه‌های متعدد", feature: "گسترش چشمگیر شعاع خنک‌سازی و افزایش رضایت محله" },
     { lvl: 3, buildSec: 95, hp: 1850, radiusLabel: "محله گسترده", reqCoins: 2400, reqWood: 220, reqBrick: 360, visual: "بادگیر باشکوه هشت‌وجهی دوطبقه (الهام‌گرفته از باغ دولت‌آباد یزد) با گنبدک فیروزه‌ای و فانوس‌ها", feature: "بالاترین قدرت تهویه و شکوه معماری ایرانی در آبادی" }
   ];
 
   const THRESHING_FLOOR_SPECS = [
-    { lvl: 1, buildSec: 75, hp: 700,  speedLabel: "سرعت پایه (۱ کارگر)",      reqCoins: 240,  reqWood: 45,  reqBrick: 40,  visual: "کف دایره‌ای کوبیده و صاف با دیوارک خشتی و چوم چرخان خرمن‌کوب", feature: "جداسازی دانه از خوشه برای غلات و پنبه" },
+    { lvl: 1, buildSec: 60, hp: 700,  speedLabel: "سرعت پایه (۱ کارگر)",      reqCoins: 240,  reqWood: 45,  reqBrick: 40,  visual: "کف دایره‌ای کوبیده و صاف با دیوارک خشتی و چوم چرخان خرمن‌کوب", feature: "جداسازی دانه از خوشه برای غلات و پنبه" },
     { lvl: 2, buildSec: 45, hp: 1250, speedLabel: "۳۵٪ سریع‌تر (تا ۲ کارگر)", reqCoins: 820,  reqWood: 115, reqBrick: 110, visual: "افزودن سایه‌بان کاه‌گلی، دورچینی سنگی و انبار غله", feature: "افزایش سرعت خرمن‌کوبی و ظرفیت استخدام کارگر دوم" },
     { lvl: 3, buildSec: 90, hp: 2000, speedLabel: "۸۰٪ سریع‌تر (تا ۳ کارگر)", reqCoins: 2100, reqWood: 240, reqBrick: 260, visual: "چوم دوطرفه، انبارک طاق‌دار آجری با تزئین فیروزه‌ای و تاج طلایی", feature: "حداکثر سرعت جداسازی دانه و ظرفیت ۳ کارگر خرمن‌کوب" }
   ];
@@ -351,7 +351,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const WAREHOUSE_SPECS = [
-    { lvl: 1, buildSec: 90,  hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
+    { lvl: 1, buildSec: 60,  hp: 1100, storageAdd: 400,  reqCoins: 350,  reqWood: 85,  reqBrick: 90,  visual: "انبار مستحکم سنگی-کاه‌گلی با سقف سه‌طاق آهنگ، سایه‌بان چوبی و بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۴۰۰ واحد" },
     { lvl: 2, buildSec: 55,  hp: 1900, storageAdd: 1000, reqCoins: 1200, reqWood: 210, reqBrick: 240, visual: "افزایش ارتفاع تالار، نورگیرهای فیروزه‌ای و اتاقک سرانباردار روی بام", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۱٬۰۰۰ واحد" },
     { lvl: 3, buildSec: 110, hp: 2900, storageAdd: 2200, reqCoins: 3000, reqWood: 420, reqBrick: 480, visual: "سردر طلایی، تاج‌های زرین و بیشترین ظرفیت بارانداز", feature: "افزایش سقف ذخیره‌سازی انبار به میزان ۲٬۲۰۰ واحد" }
   ];
@@ -375,7 +375,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const NOBLE_HOUSE_SPECS = [
-    { lvl: 1, buildSec: 1800, popCap: 14, hp: 900,  reqCoins: 600,  reqWood: 80,  reqBrick: 120, visual: "عمارت اعیانی سنگی و آجری با سردر فیروزه‌ای، ایوان ستون‌دار و حوض", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
+    { lvl: 1, buildSec: 1800, popCap: 14, hp: 900,  reqCoins: 3000, reqWood: 450, reqBrick: 700, visual: "عمارت اعیانی سنگی و آجری با سردر فیروزه‌ای، ایوان ستون‌دار و حوض", feature: "افزایش ظرفیت سکونت به ۱۴ نفر و مالیات بالاتر" },
     { lvl: 2, buildSec: 2700, popCap: 26, hp: 1600, reqCoins: 2200, reqWood: 240, reqBrick: 340, visual: "ستون‌های زرین ایوان و سروهای بلند حیاط", feature: "افزایش ظرفیت سکونت به ۲۶ نفر و رونق محله" },
     { lvl: 3, buildSec: 3600, popCap: 42, hp: 2600, reqCoins: 5500, reqWood: 520, reqBrick: 720, visual: "ساخت طبقه دوم شاه‌نشین با گنبد فیروزه‌ای", feature: "حداکثر ظرفیت سکونت (۴۲ نفر) و بالاترین درآمد مالیاتی" }
   ];
@@ -394,7 +394,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const FORTRESS_SPECS = [
-    { lvl: 1, buildSec: 1200, hp: 5500, defenseLabel: "پناهگاه ۸۰ نفر",  reqCoins: 1800, reqWood: 240, reqBrick: 380, visual: "دژ سنگی مستحکم با ۴ برج گوشه، دیوار کنگره‌دار و ارگ مرکزی", feature: "پناهگاه امن مردم هنگام خطر و دفاع پایه آبادی" },
+    { lvl: 1, buildSec: 480,  hp: 5500, defenseLabel: "پناهگاه ۸۰ نفر",  reqCoins: 1800, reqWood: 240, reqBrick: 380, visual: "دژ سنگی مستحکم با ۴ برج گوشه، دیوار کنگره‌دار و ارگ مرکزی", feature: "پناهگاه امن مردم هنگام خطر و دفاع پایه آبادی" },
     { lvl: 2, buildSec: 2700, hp: 9200, defenseLabel: "پناهگاه ۱۸۰ نفر", reqCoins: 4800, reqWood: 520, reqBrick: 820, visual: "افزایش ارتفاع باروها، برج‌های بلندتر و تقویت دروازه", feature: "افزایش چشمگیر استحکام دفاعی و ظرفیت پناهگاه" },
     { lvl: 3, buildSec: 7200, hp: 14500, defenseLabel: "پناهگاه ۳۵۰ نفر", reqCoins: 11000, reqWood: 1100, reqBrick: 1650, visual: "قلعه باشکوه با کلاهک‌های زرین برج‌ها و ارگ بلند پرچم‌دار", feature: "بالاترین استحکام دفاعی و مصونیت کامل اهالی آبادی" }
   ];
@@ -433,26 +433,136 @@ window.ABADINO_VILLAGE_HUD = (() => {
   ];
 
   const BUILD_TIME_BY_TYPE = {
-    // T1 (20-45s)
-    saqakhaneh: 25, dokan: 30,
-    // T2 (1-2m)
-    pigeon_tower: 60, coop: 60, hay_barn: 75, granary: 90, watchtower: 90,
-    // T3 (3-8m)
-    bakery: 180, chaykhaneh: 180, kababi: 180, ghassalkhaneh: 180,
-    bathhouse: 240, blacksmith: 240, windmill: 240, watermill: 240, livestock_pen: 240, stable: 240, maktab: 240, pharmacy: 240, cemetery: 240,
-    bazaar: 300, zurkhaneh: 300, small_mosque: 300, yakhchal: 300, library: 300,
-    hosseiniyeh: 360, darolshafa: 360,
-    // T4 (10-30m)
-    woodcutter: 600, fishery: 600, brickworks: 600, stone_quarry: 600, tileworks: 600,
-    weaving_workshop: 600, silk_farm: 600, silk_reeling: 600, dyehouse: 600, rosewater_workshop: 600,
-    handicrafts_workshop: 600, souvenir_workshop: 600, coppersmith: 600, pottery: 600,
-    felt_workshop: 600, woodturning: 600, saddlery: 600, basketry: 600, tannery: 600,
-    soap_workshop: 600, candle_workshop: 600, lime_kiln: 600, harness_workshop: 600,
-    tax_office: 600, post_office: 600, divan_house: 720, court_house: 720,
-    timcheh: 900, treasury_house: 900, gov_guesthouse: 900, pleasure_garden: 900, wrestling_arena: 900, naqqalkhaneh: 900,
-    carpet_workshop: 1200, observatory: 1200, persian_garden: 1200, royal_menagerie: 1200, horse_racing: 1200,
-    mint: 1500
+    // 10.1 پایه
+    central_plaza: 0, darol_hokomeh: 0, mosque: 480, house: 30, water_well: 30, farm: 0,
+    warehouse: 60, windcatcher: 30, small_plaza: 30, saqakhaneh: 20, dokan: 30, woodcutter: 40, fishery: 40,
+    // 10.2 تولیدی و خدماتی
+    threshing_floor: 60, ab_anbar: 90, bakery: 60, blacksmith: 90, hay_barn: 60, granary: 60,
+    pigeon_tower: 60, coop: 90, livestock_pen: 90, stable: 90, small_mosque: 120, bathhouse: 240,
+    zurkhaneh: 300, maktab: 180, chaykhaneh: 180, hosseiniyeh: 360, windmill: 180, watermill: 240,
+    darugheh: 300, fortress: 480, caravanserai: 360, chapar: 240, bazaar: 300, yakhchal: 180,
+    darolshafa: 240, library: 180, watchtower: 90,
+    // 10.3 کارگاه‌های صنعتی
+    tileworks: 900, weaving_workshop: 600, silk_farm: 900, silk_reeling: 900, dyehouse: 720,
+    rosewater_workshop: 900, carpet_workshop: 1200, handicrafts_workshop: 720, souvenir_workshop: 600,
+    coppersmith: 600, pottery: 600, felt_workshop: 600, woodturning: 600, saddlery: 600,
+    basketry: 600, tannery: 600, soap_workshop: 600, candle_workshop: 600, lime_kiln: 720,
+    harness_workshop: 600, brickworks: 600, stone_quarry: 600,
+    // 10.4 اداری، تجاری و رفاهی
+    mint: 1500, treasury_house: 1800, divan_house: 900, court_house: 720, tax_office: 600,
+    post_office: 600, gov_guesthouse: 900, timcheh: 1500, observatory: 1200, persian_garden: 1800,
+    pleasure_garden: 1200, wrestling_arena: 1200, horse_racing: 1800, naqqalkhaneh: 900,
+    royal_menagerie: 1800, cemetery: 60, ghassalkhaneh: 60, kababi: 600, noble_house: 1800,
+    oil_refinery: 900, oil_storage: 600
   };
+
+  const BUILDING_L1_COSTS = {
+    central_plaza:        { coins: 0,    wood: 0,   brick: 0 },
+    darol_hokomeh:        { coins: 0,    wood: 0,   brick: 0 },
+    mosque:               { coins: 1200, wood: 180, brick: 280 },
+    house:                { coins: 150,  wood: 25,  brick: 35 },
+    water_well:           { coins: 120,  wood: 25,  brick: 30 },
+    farm:                 { coins: 100,  wood: 0,   brick: 0 },
+    warehouse:            { coins: 350,  wood: 85,  brick: 90 },
+    windcatcher:          { coins: 280,  wood: 40,  brick: 65 },
+    small_plaza:          { coins: 250,  wood: 30,  brick: 50 },
+    saqakhaneh:           { coins: 80,   wood: 15,  brick: 20 },
+    dokan:                { coins: 120,  wood: 20,  brick: 30 },
+    woodcutter:           { coins: 150,  wood: 20,  brick: 10 },
+    fishery:              { coins: 180,  wood: 30,  brick: 20 },
+    threshing_floor:      { coins: 240,  wood: 45,  brick: 40 },
+    ab_anbar:             { coins: 450,  wood: 70,  brick: 120 },
+    bakery:               { coins: 400,  wood: 60,  brick: 90 },
+    blacksmith:           { coins: 500,  wood: 70,  brick: 110 },
+    hay_barn:             { coins: 250,  wood: 40,  brick: 30 },
+    granary:              { coins: 300,  wood: 50,  brick: 60 },
+    pigeon_tower:         { coins: 200,  wood: 30,  brick: 40 },
+    coop:                 { coins: 300,  wood: 40,  brick: 50 },
+    livestock_pen:        { coins: 500,  wood: 80,  brick: 90 },
+    stable:               { coins: 450,  wood: 70,  brick: 80 },
+    small_mosque:         { coins: 700,  wood: 100, brick: 150 },
+    bathhouse:            { coins: 800,  wood: 120, brick: 200 },
+    zurkhaneh:            { coins: 900,  wood: 120, brick: 180 },
+    maktab:               { coins: 600,  wood: 80,  brick: 120 },
+    chaykhaneh:           { coins: 500,  wood: 70,  brick: 100 },
+    hosseiniyeh:          { coins: 1100, wood: 150, brick: 220 },
+    windmill:             { coins: 450,  wood: 70,  brick: 60 },
+    watermill:            { coins: 500,  wood: 80,  brick: 80 },
+    darugheh:             { coins: 850,  wood: 110, brick: 160 },
+    fortress:             { coins: 1800, wood: 240, brick: 380 },
+    caravanserai:         { coins: 1500, wood: 220, brick: 320 },
+    chapar:               { coins: 750,  wood: 110, brick: 130 },
+    bazaar:               { coins: 900,  wood: 120, brick: 200 },
+    yakhchal:             { coins: 400,  wood: 60,  brick: 90 },
+    darolshafa:           { coins: 700,  wood: 100, brick: 140 },
+    library:              { coins: 650,  wood: 90,  brick: 130 },
+    builders_hall:        { coins: 350,  wood: 60,  brick: 70 },
+    qanat_mother_well:    { coins: 300,  wood: 50,  brick: 60 },
+    qanat_outlet:         { coins: 180,  wood: 25,  brick: 45 },
+    tileworks:            { coins: 400,  wood: 60,  brick: 90 },
+    weaving_workshop:     { coins: 350,  wood: 50,  brick: 80 },
+    silk_farm:            { coins: 450,  wood: 60,  brick: 80 },
+    silk_reeling:         { coins: 500,  wood: 70,  brick: 90 },
+    dyehouse:             { coins: 450,  wood: 60,  brick: 100 },
+    rosewater_workshop:   { coins: 550,  wood: 80,  brick: 110 },
+    carpet_workshop:      { coins: 800,  wood: 110, brick: 160 },
+    handicrafts_workshop: { coins: 600,  wood: 80,  brick: 120 },
+    souvenir_workshop:    { coins: 400,  wood: 50,  brick: 80 },
+    coppersmith:          { coins: 350,  wood: 50,  brick: 80 },
+    pottery:              { coins: 300,  wood: 40,  brick: 70 },
+    felt_workshop:        { coins: 300,  wood: 40,  brick: 60 },
+    woodturning:          { coins: 350,  wood: 50,  brick: 60 },
+    saddlery:             { coins: 400,  wood: 60,  brick: 80 },
+    basketry:             { coins: 250,  wood: 30,  brick: 50 },
+    tannery:              { coins: 350,  wood: 40,  brick: 80 },
+    soap_workshop:        { coins: 300,  wood: 40,  brick: 60 },
+    candle_workshop:      { coins: 250,  wood: 30,  brick: 50 },
+    lime_kiln:            { coins: 400,  wood: 50,  brick: 80 },
+    harness_workshop:     { coins: 300,  wood: 40,  brick: 60 },
+    brickworks:           { coins: 300,  wood: 40,  brick: 60 },
+    stone_quarry:         { coins: 400,  wood: 60,  brick: 80 },
+    mint:                 { coins: 1200, wood: 160, brick: 250 },
+    treasury_house:       { coins: 1400, wood: 200, brick: 300 },
+    divan_house:          { coins: 900,  wood: 120, brick: 180 },
+    court_house:          { coins: 800,  wood: 110, brick: 160 },
+    tax_office:           { coins: 750,  wood: 100, brick: 150 },
+    post_office:          { coins: 600,  wood: 80,  brick: 120 },
+    gov_guesthouse:       { coins: 1000, wood: 140, brick: 200 },
+    timcheh:              { coins: 1300, wood: 180, brick: 280 },
+    observatory:          { coins: 1100, wood: 150, brick: 220 },
+    persian_garden:       { coins: 1800, wood: 240, brick: 360 },
+    pleasure_garden:      { coins: 1200, wood: 160, brick: 240 },
+    wrestling_arena:      { coins: 1000, wood: 140, brick: 200 },
+    horse_racing:         { coins: 2200, wood: 300, brick: 460 },
+    naqqalkhaneh:         { coins: 800,  wood: 110, brick: 160 },
+    royal_menagerie:      { coins: 2500, wood: 340, brick: 520 },
+    cemetery:             { coins: 300,  wood: 40,  brick: 60 },
+    ghassalkhaneh:        { coins: 250,  wood: 30,  brick: 50 },
+    kababi:               { coins: 350,  wood: 50,  brick: 70 },
+    noble_house:          { coins: 3000, wood: 450, brick: 700 },
+    oil_refinery:         { coins: 900,  wood: 120, brick: 160 },
+    oil_storage:          { coins: 500,  wood: 70,  brick: 100 },
+    watchtower:           { coins: 420,  wood: 60,  brick: 110 },
+    city_gate:            { coins: 1600, wood: 220, brick: 480 }
+  };
+
+  function trySpendL1Cost(type) {
+    if (isTutorialActive() && (type === "central_plaza" || type === "darol_hokomeh" || type === "mosque")) return { ok: true };
+    const cost = BUILDING_L1_COSTS[type];
+    if (!cost || (!cost.coins && !cost.wood && !cost.brick)) return { ok: true };
+    const eco = window.ABADINO_ECONOMY?.getState?.();
+    if (!eco) return { ok: true };
+    eco.storage = eco.storage || { wood: 0, brick: 0, food: 0 };
+    const c = Number(eco.coins || 0), w = Number(eco.storage.wood || 0), b = Number(eco.storage.brick || 0);
+    if (c < (cost.coins || 0) || w < (cost.wood || 0) || b < (cost.brick || 0)) {
+      return { ok: false, reason: `منابع کافی نیست! نیاز: 🪙 ${fmtNum(cost.coins || 0)} • 🪵 ${fmtNum(cost.wood || 0)} • 🧱 ${fmtNum(cost.brick || 0)}` };
+    }
+    eco.coins = Math.max(0, c - (cost.coins || 0));
+    eco.storage.wood = Math.max(0, w - (cost.wood || 0));
+    eco.storage.brick = Math.max(0, b - (cost.brick || 0));
+    window.ABADINO_ECONOMY?.save?.();
+    return { ok: true };
+  }
 
   function getTierBuildSec(type, fallback = 60) {
     return Object.prototype.hasOwnProperty.call(BUILD_TIME_BY_TYPE, type) ? BUILD_TIME_BY_TYPE[type] : fallback;
@@ -506,12 +616,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function getPlayerProvince() { return callbacks?.playerData?.province || ""; }
 
   function getBuildSpeedMultiplier() {
-    return 1;
+    return window.ABADINO_ECONOMY?.getBuildingBonusMultiplier ? window.ABADINO_ECONOMY.getBuildingBonusMultiplier("buildSpeed") : 1;
   }
 
   function getEffectiveBuildSec(baseSec) {
     const s = Number(baseSec || 0);
-    return s <= 0 ? 0 : Math.round(s);
+    if (s <= 0) return 0;
+    return Math.max(3, Math.round(s / getBuildSpeedMultiplier()));
   }
 
   function recalcCapsFromBuildings(placed) {
@@ -1117,7 +1228,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const isRoadLike = fresh.type === "road_small" || fresh.type === "road_big" || fresh.type === "farm_road" || fresh.type === "qanat_channel";
     const isFarm = fresh.type === "farm";
     const isFixed = fresh.type === "darol_hokomeh" || fresh.type === "central_plaza" || fresh.type === "mosque";
-    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : 3;
+    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : ((fresh.type === "cemetery" || fresh.type === "ghassalkhaneh") ? 1 : 3);
     const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
     const isWorking = Boolean(fresh.buildEndAt && fresh.buildEndAt > Date.now());
     const specs = !isRoadLike ? getSpecsForType(fresh.type) : null;
@@ -1297,6 +1408,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
             toast(isFarmArea ? "گوشه اول مزرعه ثبت شد! حالا گوشه مقابل را انتخاب کنید." : (isDelete ? "مبدا حذف ثبت شد! مقصد را مشخص کنید." : "مبدا ثبت شد! حالا مقصد را مشخص کنید."));
             renderBar();
           } else {
+            if (isFarmArea) {
+              const payFarm = trySpendL1Cost("farm");
+              if (!payFarm.ok) { toast(payFarm.reason, true); return; }
+            }
             const r = window.ABADINO_VILLAGE?.confirmRoadLine();
             if (r && r.ok && r.isFarmArea && r.building) {
               hasRoadStart = false;
@@ -1326,6 +1441,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
         if (!isRelocating && !isLinear && !isFarmIrrig && effBuildSec > 0 && stNow.buildersTotal > 0 && stNow.buildersBusy >= stNow.buildersTotal) {
           toast("همه بناهای ساخت‌وساز مشغول هستند! برای ساخت هم‌زمان بیشتر «سرای بناها» بسازید.", true);
           return;
+        }
+        const bType = window.ABADINO_VILLAGE?.getActivePlacementType?.() || null;
+        if (!isRelocating && !isLinear && !isFarmIrrig && bType) {
+          const payRes = trySpendL1Cost(bType);
+          if (!payRes.ok) { toast(payRes.reason, true); return; }
         }
         const res = window.ABADINO_VILLAGE.confirmBuildingPlacement(effBuildSec);
         if (!res.ok) { toast(res.reason, true); return; }
@@ -1430,7 +1550,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     }
 
     const specs = getSpecsForType(fresh.type);
-    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : 3;
+    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : ((fresh.type === "cemetery" || fresh.type === "ghassalkhaneh") ? 1 : 3);
     const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
     const specNow = specs[lvl - 1] || specs[0];
     const pct = Math.round((lvl / maxLvl) * 100);
@@ -1487,7 +1607,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (!bld) return;
     const fresh = getPlacedBuildings().find(x => x.id === bld.id) || bld;
     const specs = getSpecsForType(fresh.type);
-    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : 3;
+    const maxLvl = fresh.type === "darol_hokomeh" ? 15 : ((fresh.type === "cemetery" || fresh.type === "ghassalkhaneh") ? 1 : 3);
     const lvl = Math.max(1, Math.min(maxLvl, Number(fresh.level) || 1));
     const nextLvl = lvl + 1;
     const specNow = specs[lvl - 1] || specs[0];
@@ -1513,7 +1633,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const curCoins = Number(st.coins || 0), curWood = Number(st.storage?.wood || 0), curBrick = Number(st.storage?.brick || 0);
     const needCoins = Number(specNext.reqCoins || 0), needWood = Number(specNext.reqWood || 0), needBrick = Number(specNext.reqBrick || 0);
     const lackCoins = curCoins < needCoins, lackWood = curWood < needWood, lackBrick = curBrick < needBrick;
-    const TEST_FREE_UPGRADE = true;
+    const TEST_FREE_UPGRADE = false;
     const hasAllRes = TEST_FREE_UPGRADE || (!lackCoins && !lackWood && !lackBrick);
     const effUpSec = getEffectiveBuildSec(specNext.buildSec);
 
