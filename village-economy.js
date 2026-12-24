@@ -288,7 +288,11 @@ window.ABADINO_ECONOMY = (() => {
       else if (b.type === "mosque") satBonus += 12;
       else if (b.type === "darugheh") satBonus += 8;
       else if (b.type === "windcatcher") satBonus += 5;
+      else if (b.type === "bathhouse") satBonus += 5;
+      else if (b.type === "small_mosque") satBonus += 4;
+      else if (b.type === "chaykhaneh" || b.type === "zurkhaneh") satBonus += 3;
     });
+    satBonus = Math.min(40, satBonus);
 
     state.buildings.forEach(b => {
       const def = BUILDING_CATALOG[b.type];
@@ -308,9 +312,17 @@ window.ABADINO_ECONOMY = (() => {
     state.buildersTotal = Math.min(6, 1 + darolExtraBuilders);
     state.seasonIndex = Math.floor(((state.month || 1) - 1) / 3);
 
-    const taxPenalty = Math.max(0, (state.taxRate - 10) * 1.6);
-    const resourceOk = state.water > 15 && state.storage.food > 10 ? 8 : -18;
-    state.satisfaction = Math.max(15, Math.min(100, Math.round(72 + satBonus + resourceOk - taxPenalty)));
+    // اثر مالیات: ۱۰٪ پایه؛ هر ۲٪ بالاتر = −۲ رضایت، هر ۲٪ پایین‌تر = +۲ رضایت
+    const taxEffect = -(state.taxRate - 10);
+    // اثر منابع: غذا > ۱۰ و آب > ۱۵ -> +۸؛ در غیر این صورت −۲۵ (تا در بحران واقعی رضایت زیر ۳۰ برود)
+    const resourceEffect = (state.water > 15 && state.storage.food > 10) ? 8 : -25;
+    state.satBreakdown = {
+      base: 72,
+      buildings: satBonus,
+      resources: resourceEffect,
+      tax: taxEffect
+    };
+    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + resourceEffect + taxEffect)));
   }
 
   function save() {
@@ -499,10 +511,16 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function setTaxRate(rate) {
-    state.taxRate = Math.max(0, Math.min(30, Math.round(rate)));
+    const snapped = Math.round(Number(rate || 0) / 2) * 2;
+    state.taxRate = Math.max(0, Math.min(30, snapped));
     recalcCaps();
     save();
     emit();
+  }
+
+  function getSatisfactionBreakdown() {
+    recalcCaps();
+    return Object.assign({ base: 72, buildings: 0, resources: 8, tax: 0 }, state.satBreakdown || {}, { total: state.satisfaction });
   }
 
   function setTutorialStep(step) {
@@ -516,7 +534,7 @@ window.ABADINO_ECONOMY = (() => {
     let waterPerMin = 0;
     let foodPerMin = 0;
     let fuelPerMin = 0;
-    let coinsPerMin = Math.round(state.population * (state.taxRate * 0.35));
+    let coinsPerMin = Math.round(state.population * (state.taxRate / 10) * 2);
 
     state.buildings.forEach(b => {
       const def = BUILDING_CATALOG[b.type];
@@ -581,9 +599,11 @@ window.ABADINO_ECONOMY = (() => {
 
       // تغییر قطعی جمعیت (بدون شانس) بر اساس رضایت مردم
       recalcCaps();
-      if (state.satisfaction >= 60 && state.population < state.populationCap && state.water > 10 && state.storage.food > 5) {
+      if (state.satisfaction > 80 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
+        state.population = Math.min(state.populationCap, state.population + 2);
+      } else if (state.satisfaction >= 60 && state.population < state.populationCap && state.water > 15 && state.storage.food > 10) {
         state.population = Math.min(state.populationCap, state.population + 1);
-      } else if (state.satisfaction < 40 && state.population > 0) {
+      } else if (state.satisfaction < 30 && state.population > 0) {
         state.population = Math.max(0, state.population - 1);
         try { window.ABADINO_VILLAGE_HUD?.onPopulationLeave?.(state.population, state.satisfaction); } catch (e) {}
       }
@@ -654,6 +674,7 @@ window.ABADINO_ECONOMY = (() => {
     buyMarketItem,
     sellMarketItem,
     setTaxRate,
+    getSatisfactionBreakdown,
     setTutorialStep,
     tick,
     subscribe,
