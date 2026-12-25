@@ -36,16 +36,16 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   const sharedMaterials = new Map();
   function getSharedMat(THREE, color, opts = {}) {
-    if (opts && opts.emissive !== undefined) {
-      return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.86, metalness: 0.05 }, opts));
-    }
     const mapId = opts && opts.map ? (opts.map.uuid || "m") : "0";
     const rough = opts && opts.roughness !== undefined ? opts.roughness : 0.86;
     const metal = opts && opts.metalness !== undefined ? opts.metalness : 0.05;
     const transp = Boolean(opts && opts.transparent);
     const opac = opts && opts.opacity !== undefined ? opts.opacity : 1;
     const side = opts && opts.side !== undefined ? opts.side : THREE.FrontSide;
-    const key = `${color}_${mapId}_${rough}_${metal}_${transp ? 1 : 0}_${opac}_${side}`;
+    const em = opts && opts.emissive !== undefined ? opts.emissive : "none";
+    const emI = opts && opts.emissiveIntensity !== undefined ? opts.emissiveIntensity : (em !== "none" ? 1 : 0);
+    const poly = opts && opts.polygonOffset ? `${opts.polygonOffsetFactor || 0}_${opts.polygonOffsetUnits || 0}` : "0";
+    const key = `${color}_${mapId}_${rough}_${metal}_${transp ? 1 : 0}_${opac}_${side}_${em}_${emI}_${poly}`;
     if (sharedMaterials.has(key)) return sharedMaterials.get(key);
     const mat = new THREE.MeshStandardMaterial(Object.assign({
       color,
@@ -886,7 +886,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     cachedWindowTex = applyTexQuality(new THREE.CanvasTexture(c)); return cachedWindowTex;
   }
 
-  function registerWindowMat(mat, isPreview) { if (!isPreview) nightWindowMats.push(mat); mat.emissiveIntensity = isNightNow ? 0.95 : 0.0; return mat; }
+  function registerWindowMat(mat, isPreview) { if (!isPreview && !nightWindowMats.includes(mat)) nightWindowMats.push(mat); mat.emissiveIntensity = isNightNow ? 0.95 : 0.0; return mat; }
 
   function setNightLighting(isNight) {
     const next = Boolean(isNight); if (next === isNightNow) return;
@@ -945,13 +945,15 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return grp;
   }
 
+  let sharedSparkMat = null;
   function createSingleWorker(THREE) {
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d25, roughness: 0.85 });
-    const tunicMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.8 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.75 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.35 });
-    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const woodMat = getSharedMat(THREE, 0x7c4d25, { roughness: 0.85 });
+    const tunicMat = getSharedMat(THREE, 0x1d4ed8, { roughness: 0.8 });
+    const skinMat = getSharedMat(THREE, 0xf1c27d, { roughness: 0.75 });
+    const hatMat = getSharedMat(THREE, 0xfef3c7, { roughness: 0.8 });
+    const ironMat = getSharedMat(THREE, 0xcbd5e1, { metalness: 0.6, roughness: 0.35 });
+    if (!sharedSparkMat) { sharedSparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047 }); sharedSparkMat.userData = { isShared: true }; }
+    const sparkMat = sharedSparkMat;
     const wGrp = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4, 12, 6), tunicMat); body.position.y = 8;
     const head = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 6), skinMat); head.position.y = 16.5;
@@ -981,9 +983,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function createStaticGateGuard(THREE) {
     const g = new THREE.Group();
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x29180c, roughness: 0.85 }), robeMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.72 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.35 }), skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.72 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8 }), steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.28 });
+    const bootMat = getSharedMat(THREE, 0x29180c, { roughness: 0.85 }), robeMat = getSharedMat(THREE, 0x7f1d1d, { roughness: 0.72 });
+    const goldMat = getSharedMat(THREE, 0xfacc15, { metalness: 0.6, roughness: 0.35 }), skinMat = getSharedMat(THREE, 0xf1c27d, { roughness: 0.72 });
+    const woodMat = getSharedMat(THREE, 0x5c3a21, { roughness: 0.8 }), steelMat = getSharedMat(THREE, 0xe2e8f0, { metalness: 0.75, roughness: 0.28 });
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 7, 6), bootMat); legs.position.y = 3.5;
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 9, 7), robeMat); torso.position.y = 11;
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 1.4, 7), goldMat); belt.position.y = 8;
@@ -1001,16 +1003,16 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE, h = 2.4;
     const hw = w * 0.5, hd = d * 0.5;
 
-    const topMat = new THREE.MeshStandardMaterial({
-      map: hasPaving ? getStonePavingTexture(THREE, tilesW, tilesD) : getDirtRoadTexture(THREE, tilesW, tilesD),
-      roughness: 0.9,
-      metalness: 0.0,
-      transparent: isPreview,
-      opacity: isPreview ? 0.78 : 1.0,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1
-    });
+    const roadTex = hasPaving ? getStonePavingTexture(THREE, tilesW, tilesD) : getDirtRoadTexture(THREE, tilesW, tilesD);
+    const topMat = isPreview
+      ? new THREE.MeshStandardMaterial({
+          map: roadTex, roughness: 0.9, metalness: 0.0, transparent: true, opacity: 0.78,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        })
+      : getSharedMat(THREE, 0xffffff, {
+          map: roadTex, roughness: 0.9, metalness: 0.0,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        });
     const curbMat = isPreview
       ? new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0, transparent: true, opacity: 0.78 })
       : getSharedRoadCurbMaterial(THREE);
@@ -1094,8 +1096,12 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function createQanatChannelMesh(THREE, isPreview = false, posX = null, posZ = null) {
     const root = createRoadMesh(THREE, "road_small", isPreview, 1, 1, posX, posZ, false);
     const body = root.getObjectByName("buildingBody");
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xa68252, map: getKahgelDarkTexture(THREE), roughness: 0.92, transparent: isPreview, opacity: isPreview ? 0.75 : 1.0 });
-    const holeMat = new THREE.MeshStandardMaterial({ color: 0x1c140d, roughness: 0.98, transparent: isPreview, opacity: isPreview ? 0.75 : 1.0 });
+    const rimMat = isPreview
+      ? new THREE.MeshStandardMaterial({ color: 0xa68252, map: getKahgelDarkTexture(THREE), roughness: 0.92, transparent: true, opacity: 0.75 })
+      : getSharedMat(THREE, 0xa68252, { map: getKahgelDarkTexture(THREE), roughness: 0.92 });
+    const holeMat = isPreview
+      ? new THREE.MeshStandardMaterial({ color: 0x1c140d, roughness: 0.98, transparent: true, opacity: 0.75 })
+      : getSharedMat(THREE, 0x1c140d, { roughness: 0.98 });
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 7.2, 2.2, 10), rimMat); rim.position.set(0, 3.2, 0);
     const hole = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 2.5, 10), holeMat); hole.position.set(0, 3.3, 0);
     body.add(rim, hole);
@@ -1208,8 +1214,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const body = root.getObjectByName("buildingBody");
     const opacity = isPreview ? 0.72 : 1.0, transparent = isPreview;
     const mkMat = (color, opts = {}) => {
+      if (!isPreview) return getSharedMat(THREE, color, Object.assign({ roughness: 0.88, metalness: 0.04 }, opts));
       const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.88, metalness: 0.04, transparent, opacity }, opts));
-      if (isPreview && root.userData.previewMats) root.userData.previewMats.push(m);
+      if (root.userData.previewMats) root.userData.previewMats.push(m);
       return m;
     };
 
