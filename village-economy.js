@@ -320,15 +320,62 @@ window.ABADINO_ECONOMY = (() => {
   // بخش ۱۵ — سیستم نیازها و پوشش خدمات (۱۵.۱ تا ۱۵.۶ — بهینه‌شده و یکپارچه)
   // =========================================================
   const TILE_UNITS = 36;
-  const SERVICE_CACHE_TTL_MS = 1500;
+  const PROVIDER_GRID_CELL = 720; // ۲۰ خانه = بیشترین شعاع پوشش تأمین‌کننده‌ها
   let _serviceEvalCache = new Map();
   let _serviceSummaryCache = null;
-  let _serviceCacheTs = 0;
+  let _serviceDirty = true;
+  let _providerGridCache = null;
+  let _activeProvidersCache = null;
 
   function invalidateServiceCache() {
     _serviceEvalCache.clear();
     _serviceSummaryCache = null;
-    _serviceCacheTs = 0;
+    _providerGridCache = null;
+    _activeProvidersCache = null;
+    _serviceDirty = true;
+  }
+
+  function ensureProviderSpatialIndex(placedInput = null) {
+    if (!placedInput && !_serviceDirty && _providerGridCache && _activeProvidersCache) {
+      return { grid: _providerGridCache, all: _activeProvidersCache };
+    }
+    const placed = placedInput || getPlacedBuildingsSafe();
+    const now = Date.now();
+    const all = [];
+    const grid = new Map();
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i];
+      if (!SERVICE_PROVIDERS[p.type]) continue;
+      if (p.workMode === "build" && p.buildEndAt && p.buildEndAt > now) continue;
+      all.push(p);
+      const cx = Math.floor((Number(p.x) || 0) / PROVIDER_GRID_CELL);
+      const cz = Math.floor((Number(p.z) || 0) / PROVIDER_GRID_CELL);
+      const key = `${cx}_${cz}`;
+      let cell = grid.get(key);
+      if (!cell) { cell = []; grid.set(key, cell); }
+      cell.push(p);
+    }
+    if (!placedInput) {
+      _providerGridCache = grid;
+      _activeProvidersCache = all;
+      _serviceDirty = false;
+    }
+    return { grid, all };
+  }
+
+  function getNearbyProvidersFromGrid(grid, x, z) {
+    const cx = Math.floor((Number(x) || 0) / PROVIDER_GRID_CELL);
+    const cz = Math.floor((Number(z) || 0) / PROVIDER_GRID_CELL);
+    const out = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const cell = grid.get(`${cx + dx}_${cz + dz}`);
+        if (cell) {
+          for (let i = 0; i < cell.length; i++) out.push(cell[i]);
+        }
+      }
+    }
+    return out;
   }
 
   function isDroughtNow() {
@@ -491,11 +538,9 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function evaluateBuildingNeeds(buildingOrId, placedInput = null) {
-    const nowPerf = performance.now();
-    if ((nowPerf - _serviceCacheTs) > SERVICE_CACHE_TTL_MS) {
+    if (!placedInput && _serviceDirty) {
       _serviceEvalCache.clear();
       _serviceSummaryCache = null;
-      _serviceCacheTs = nowPerf;
     }
 
     const placed = placedInput || getPlacedBuildingsSafe();
@@ -505,7 +550,7 @@ window.ABADINO_ECONOMY = (() => {
     if (!b) return null;
 
     const cacheKey = b.id || `${b.type}_${b.x}_${b.z}`;
-    if (!placedInput && _serviceEvalCache.has(cacheKey)) {
+    if (!placedInput && !_serviceDirty && _serviceEvalCache.has(cacheKey)) {
       return _serviceEvalCache.get(cacheKey);
     }
 
@@ -520,13 +565,10 @@ window.ABADINO_ECONOMY = (() => {
       return resEmpty;
     }
 
-    const now = Date.now();
     const dryNow = isDroughtNow();
-    const activeProviders = placed.filter(p =>
-      p.id !== b.id &&
-      SERVICE_PROVIDERS[p.type] &&
-      !(p.workMode === "build" && p.buildEndAt && p.buildEndAt > now)
-    );
+    const { grid: provGrid, all: allProviders } = ensureProviderSpatialIndex(placedInput);
+    const nearbyProviders = getNearbyProvidersFromGrid(provGrid, b.x, b.z);
+    const activeProviders = nearbyProviders.length ? nearbyProviders : allProviders;
 
     let met = 0;
     const details = needs.map(needKey => {
@@ -548,6 +590,7 @@ window.ABADINO_ECONOMY = (() => {
       let bestReason = "";
 
       for (const p of activeProviders) {
+        if (p.id === b.id) continue;
         const pDef = SERVICE_PROVIDERS[p.type];
         if (!pDef.provides.includes(needKey)) continue;
 
@@ -626,8 +669,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function computeVillageServiceCoverageSummary(placedInput = null) {
-    const nowPerf = performance.now();
-    if (!placedInput && _serviceSummaryCache && (nowPerf - _serviceCacheTs) <= SERVICE_CACHE_TTL_MS) {
+    if (!placedInput && !_serviceDirty && _serviceSummaryCache) {
       return _serviceSummaryCache;
     }
     const placed = placedInput || getPlacedBuildingsSafe();
@@ -649,7 +691,7 @@ window.ABADINO_ECONOMY = (() => {
     const posBonus = Math.min(20, rawPos);
     const negPenalty = Math.max(-20, rawNeg);
     const summary = { fullCount, criticalCount, criticalHouses, posBonus, negPenalty, netSat: posBonus + negPenalty };
-    if (!placedInput) { _serviceSummaryCache = summary; _serviceCacheTs = nowPerf; }
+    if (!placedInput) { _serviceSummaryCache = summary; _serviceDirty = false; }
     return summary;
   }
 
@@ -950,12 +992,14 @@ window.ABADINO_ECONOMY = (() => {
   // =========================================================
   // بخش ۱۶ — بونوس‌های واقعی فرمان‌های دیوان کدخدا و پیمان‌های همسایگان
   // =========================================================
-  let _dipCacheTs = 0;
+  let _divanCacheTs = 0;
+  let _pactCacheTs = 0;
   let _divanBonusCache = null;
   let _pactBonusCache = null;
 
   function invalidateDiplomacyCache() {
-    _dipCacheTs = 0;
+    _divanCacheTs = 0;
+    _pactCacheTs = 0;
     _divanBonusCache = null;
     _pactBonusCache = null;
     recalcCaps();
@@ -964,7 +1008,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function getActiveDivanBonuses() {
     const nowPerf = performance.now();
-    if (_divanBonusCache && (nowPerf - _dipCacheTs) < 1200) return _divanBonusCache;
+    if (_divanBonusCache && (nowPerf - _divanCacheTs) < 1200) return _divanBonusCache;
     let satBonus = 0, defBonus = 0;
     const now = Date.now();
     try {
@@ -976,13 +1020,13 @@ window.ABADINO_ECONOMY = (() => {
       }
     } catch (e) {}
     _divanBonusCache = { satBonus, defBonus };
-    _dipCacheTs = nowPerf;
+    _divanCacheTs = nowPerf;
     return _divanBonusCache;
   }
 
   function getNeighborPactBonuses() {
     const nowPerf = performance.now();
-    if (_pactBonusCache && (nowPerf - _dipCacheTs) < 1200) return _pactBonusCache;
+    if (_pactBonusCache && (nowPerf - _pactCacheTs) < 1200) return _pactBonusCache;
     let tradeCount = 0, defenseCount = 0;
     try {
       const nb = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null");
@@ -999,7 +1043,7 @@ window.ABADINO_ECONOMY = (() => {
       tradeBonus: Math.min(0.20, tradeCount * 0.05),
       defenseBonus: Math.min(140, defenseCount * 35)
     };
-    _dipCacheTs = nowPerf;
+    _pactCacheTs = nowPerf;
     return _pactBonusCache;
   }
 
