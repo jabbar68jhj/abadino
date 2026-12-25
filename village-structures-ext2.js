@@ -52,6 +52,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
       sheepLeg: new THREE.CylinderGeometry(0.075, 0.048, 0.56, 5),
       sheepEar: new THREE.ConeGeometry(0.045, 0.18, 4)
     };
+    Object.values(sharedAnimalGeos).forEach(geo => { if (geo) geo.userData = { isShared: true }; });
     return sharedAnimalGeos;
   }
 
