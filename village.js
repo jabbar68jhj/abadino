@@ -163,6 +163,7 @@ window.ABADINO_VILLAGE = (() => {
   let lastSessionSaveMs = 0, lastSavedCamSig = "";
   let frameCounter = 0;
   let farmTickAccum = 0;
+  let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _autoLowQuality = false;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
   let sharedUnitBoxGeo = null, sharedGhostGreenMat = null, sharedGhostRedMat = null, sharedGhostGrayMat = null;
@@ -969,6 +970,7 @@ window.ABADINO_VILLAGE = (() => {
       blob.scale.set(((b.tilesW || 2) * GRID_SIZE) * 0.54, ((b.tilesD || 2) * GRID_SIZE) * 0.54, 1);
       mesh.add(blob);
     }
+    mesh.userData.lodDetail = mesh.getObjectByName?.("lodDetail") || null;
     scene.add(mesh); placedMeshes.push(mesh); placedMeshMap.set(b.id, mesh);
     if (!isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel") nonRoadMeshes.push(mesh);
     for (let i = flagStart; i < animatedFlags.length; i++) animatedFlags[i].buildingId = b.id;
@@ -2117,12 +2119,66 @@ window.ABADINO_VILLAGE = (() => {
         try { ext3()?.updateAnimations?.(effDt, nowSec, placedMeshes, hasCaravanInVillage); } catch (e) {}
       }
       try { updateFarmingAndThreshing(dt); } catch (e) {}
+      // Factor 4 & 5: LOD بر اساس فاصله + Dynamic Culling متناسب با زوم + سایه فقط برای سازه‌های نزدیک (دسکتاپ)
       if (frameCounter % 15 === 0) {
-        const showLodDetail = camDist < 7200;
+        const lodMaxSq = _autoLowQuality ? 0 : (3500 * 3500);
+        const allowLodByZoom = !_autoLowQuality && camDist < 6500;
+        const cullDist = Math.max(9500, camDist * 2.2);
+        const cullDistSq = cullDist * cullDist;
+        const shadowActive = !isMobileDevice && Boolean(sunLight && sunLight.castShadow);
+        const shadowDistSq = 3200 * 3200;
+
         for (let i = 0; i < nonRoadMeshes.length; i++) {
-          const dGrp = nonRoadMeshes[i]?.getObjectByName?.("lodDetail");
-          if (dGrp) dGrp.visible = showLodDetail;
+          const m = nonRoadMeshes[i];
+          if (!m) continue;
+          const dx = m.position.x - targetX;
+          const dz = m.position.z - targetZ;
+          const dSq = dx * dx + dz * dz;
+
+          const vis = dSq <= cullDistSq;
+          if (m.visible !== vis) m.visible = vis;
+          if (!vis) continue;
+
+          const dGrp = m.userData.lodDetail;
+          if (dGrp) dGrp.visible = allowLodByZoom && dSq <= lodMaxSq;
+
+          if (shadowActive) {
+            const wantShadow = dSq <= shadowDistSq;
+            if (m.userData._castShadowState !== wantShadow) {
+              m.userData._castShadowState = wantShadow;
+              m.traverse(ch => { if (ch.isMesh && ch.castShadow !== wantShadow) ch.castShadow = wantShadow; });
+            }
+          }
         }
+      }
+
+      // Bonus: تشخیص خودکار کندی (فقط در بازی فعال و بعد از ۴ ثانیه افت مداوم FPS)
+      if (!_autoLowQuality && !cloudActive && !isModalPaused && isVillageOpen) {
+        _fpsFrames++;
+        if (!_fpsLastMs) _fpsLastMs = now;
+        const elapsed = now - _fpsLastMs;
+        if (elapsed >= 2000) {
+          const fps = Math.round((_fpsFrames * 1000) / Math.max(1, elapsed));
+          _fpsFrames = 0;
+          _fpsLastMs = now;
+          if (fps < 24) {
+            _fpsLowStreak++;
+            if (_fpsLowStreak >= 2) {
+              _autoLowQuality = true;
+              console.warn(`🐢 FPS: ${fps} — کاهش خودکار کیفیت برای اجرای روان`);
+              applyGraphicsQuality("low");
+              for (let i = 0; i < nonRoadMeshes.length; i++) {
+                const dGrp = nonRoadMeshes[i]?.userData?.lodDetail;
+                if (dGrp) dGrp.visible = false;
+              }
+            }
+          } else {
+            _fpsLowStreak = 0;
+          }
+        }
+      } else {
+        _fpsFrames = 0;
+        _fpsLastMs = now;
       }
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings(), hr = new Date().getHours();
