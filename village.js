@@ -750,6 +750,20 @@ window.ABADINO_VILLAGE = (() => {
     return false;
   }
 
+  function isPointNearWaterSource(x, z, tilesW = 2, tilesD = 2) {
+    if (window.ABADINO_ECONOMY?.isDroughtNow?.()) return false;
+    const banks = getRiverBanksSafe(x);
+    const hd = ((Number(tilesD) || 2) * GRID_SIZE) * 0.5;
+    if (Math.abs((z + hd) - banks.northZ) <= 180 || Math.abs((z - hd) - banks.southZ) <= 180) return true;
+    const list = loadSavedPlacedBuildings();
+    for (const b of list) {
+      if ((isRoadType(b.type) && b.hasChannel) || b.type === "qanat_outlet") {
+        if (boxesTouchCoords(x, z, tilesW, tilesD, b.x, b.z, b.tilesW || 1, b.tilesD || 1, 72)) return true;
+      }
+    }
+    return false;
+  }
+
   function getActivePlacementPreview() {
     if (!placementState) return null;
     return {
@@ -2054,7 +2068,7 @@ window.ABADINO_VILLAGE = (() => {
     isBuildingConnectedToRoad, hasBuildingWaterAccess,
     showServiceRadiusOverlay, hideServiceRadiusOverlay,
     showNeedsCoverageForBuilding, showProviderCoverageForBuilding, showGlobalServiceCoverage, hideCoverageOverlay, getGlobalCoverageState,
-    isPointNearConnectedRoad, getActivePlacementPreview,
+    isPointNearConnectedRoad, isPointNearWaterSource, getActivePlacementPreview,
     startBuildingUpgrade, finishBuildingWorkNow, removeBuildingById,
     getBuildingPreviewImage, requestBuildingPreviewImage,
     syncBuildingsFromStorage() { _cachedBuildings = null; restorePlacedBuildings(); },
