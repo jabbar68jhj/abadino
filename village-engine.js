@@ -84,7 +84,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const disposedMats = new Set();
     root.traverse(obj => {
       if (obj.geometry && typeof obj.geometry.dispose === "function") {
-        obj.geometry.dispose();
+        if (!(obj.geometry.userData && obj.geometry.userData.isShared)) {
+          obj.geometry.dispose();
+        }
       }
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
