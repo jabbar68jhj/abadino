@@ -146,6 +146,7 @@ window.ABADINO_VILLAGE = (() => {
   let lastShadowCamX = 999999, lastShadowCamZ = 999999, lastShadowHalf = -1;
 
   let villageBuildings = [], placedMeshes = [], nonRoadMeshes = [], animatedFlags = [], activeWorkSites = [], currentRainIntensity = 0;
+  const placedMeshMap = new Map();
   let placementState = null, serviceRadiusMesh = null, coverageOverlayGroup = null, linePreviewGroup = null;
   let globalCoverageMode = { active: false, filter: "all" };
   let lastRoadPos = null, lastRoadDirX = 0, lastRoadDirZ = -1;
@@ -878,9 +879,17 @@ window.ABADINO_VILLAGE = (() => {
   function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
   function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
 
+  const NO_WARN_BUILDING_TYPES = new Set([
+    "farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar",
+    "qanat_mother_well", "qanat_channel", "qanat_outlet", "city_wall",
+    "city_gate", "watchtower", "decor_tree", "decor_flowerbed",
+    "decor_bench", "decor_fountain", "decor_lamp"
+  ]);
+
   function clearAllPlacedMeshes() {
     if (scene) placedMeshes.forEach(m => { scene.remove(m); eng()?.disposeObject3D?.(m); });
     placedMeshes = []; nonRoadMeshes = []; animatedFlags = []; activeWorkSites = [];
+    placedMeshMap.clear();
   }
 
   function rebuildMainRoad() {
@@ -889,8 +898,41 @@ window.ABADINO_VILLAGE = (() => {
     eng().buildTiledMainRoad(THREE_LIB, scene, (rx, ry) => eng().getDirtRoadTexture(THREE_LIB, rx, ry), hasPlaza);
   }
 
+  function removeBuildingMesh(id) {
+    if (!id) return;
+    const mesh = placedMeshMap.get(id);
+    if (mesh) {
+      if (scene) scene.remove(mesh);
+      eng()?.disposeObject3D?.(mesh);
+      placedMeshMap.delete(id);
+      const pIdx = placedMeshes.indexOf(mesh);
+      if (pIdx >= 0) placedMeshes.splice(pIdx, 1);
+      const nrIdx = nonRoadMeshes.indexOf(mesh);
+      if (nrIdx >= 0) nonRoadMeshes.splice(nrIdx, 1);
+    } else {
+      for (let i = placedMeshes.length - 1; i >= 0; i--) {
+        if (placedMeshes[i]?.userData?.buildingId === id) {
+          if (scene) scene.remove(placedMeshes[i]);
+          eng()?.disposeObject3D?.(placedMeshes[i]);
+          placedMeshes.splice(i, 1);
+        }
+      }
+      for (let i = nonRoadMeshes.length - 1; i >= 0; i--) {
+        if (nonRoadMeshes[i]?.userData?.buildingId === id) nonRoadMeshes.splice(i, 1);
+      }
+    }
+    for (let i = activeWorkSites.length - 1; i >= 0; i--) {
+      if (activeWorkSites[i].buildingId === id) activeWorkSites.splice(i, 1);
+    }
+    for (let i = animatedFlags.length - 1; i >= 0; i--) {
+      if (animatedFlags[i].buildingId === id) animatedFlags.splice(i, 1);
+    }
+  }
+
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
+    if (placedMeshMap.has(b.id)) removeBuildingMesh(b.id);
+    const flagStart = animatedFlags.length;
     const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel), b);
     if (!mesh) return;
     applyTerrainElevationAndSkirt(mesh, b.x, b.z, b.tilesW || 1, b.tilesD || 1, false);
@@ -901,16 +943,19 @@ window.ABADINO_VILLAGE = (() => {
     if (isWorking && eng()?.createConstructionOverlay) {
       const site = eng().createConstructionOverlay(THREE_LIB, b, ((b.tilesW || 2) * GRID_SIZE) * 0.5);
       mesh.add(site.group); activeWorkSites.push({ buildingId: b.id, building: b, bodyMesh: body, workers: site.workers });
-    } else if (!isRoadType(b.type) && !["farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar", "qanat_mother_well", "qanat_channel", "qanat_outlet", "city_wall", "city_gate", "watchtower", "decor_tree", "decor_flowerbed", "decor_bench", "decor_fountain", "decor_lamp"].includes(b.type) && eng()?.createWarningSprites) {
+      mesh.userData.warnSig = "working";
+    } else if (!isRoadType(b.type) && !NO_WARN_BUILDING_TYPES.has(b.type) && eng()?.createWarningSprites) {
       const needsRoad = !isBuildingConnectedToRoad(b.id);
       const needsWater = !hasBuildingWaterAccess(b.id);
+      mesh.userData.warnSig = `${needsRoad ? 1 : 0}_${needsWater ? 1 : 0}`;
       if (needsRoad || needsWater) {
         const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
-        mesh.add(eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, isLarge ? 215 : (b.type === "farm" ? 48 : 82), isLarge ? 68 : 30));
+        const ws = eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, isLarge ? 215 : (b.type === "farm" ? 48 : 82), isLarge ? 68 : 30);
+        if (ws) { ws.name = "abWarningSprites"; mesh.add(ws); }
       }
     }
     if (isMobileDevice && !isRoadType(b.type) && !["farm", "farm_road", "qanat_channel", "qanat_outlet", "cemetery", "persian_garden", "pleasure_garden", "horse_racing", "stone_paving"].includes(b.type)) {
-      if (!sharedBlobShadowGeo) sharedBlobShadowGeo = new THREE_LIB.CircleGeometry(1, 14);
+      if (!sharedBlobShadowGeo) { sharedBlobShadowGeo = new THREE_LIB.CircleGeometry(1, 14); sharedBlobShadowGeo.userData = { isShared: true }; }
       if (!sharedBlobShadowMat) {
         sharedBlobShadowMat = new THREE_LIB.MeshBasicMaterial({
           color: 0x000000, transparent: true, opacity: 0.30,
@@ -924,8 +969,74 @@ window.ABADINO_VILLAGE = (() => {
       blob.scale.set(((b.tilesW || 2) * GRID_SIZE) * 0.54, ((b.tilesD || 2) * GRID_SIZE) * 0.54, 1);
       mesh.add(blob);
     }
-    scene.add(mesh); placedMeshes.push(mesh);
+    scene.add(mesh); placedMeshes.push(mesh); placedMeshMap.set(b.id, mesh);
     if (!isRoadType(b.type) && b.type !== "farm_road" && b.type !== "qanat_channel") nonRoadMeshes.push(mesh);
+    for (let i = flagStart; i < animatedFlags.length; i++) animatedFlags[i].buildingId = b.id;
+  }
+
+  function addBuildingMesh(b) {
+    if (!b) return;
+    try { spawnBuildingInScene(b); } catch (e) {}
+  }
+
+  function updateBuildingMesh(b) {
+    if (!b) return;
+    removeBuildingMesh(b.id);
+    addBuildingMesh(b);
+  }
+
+  // فقط آیکون‌های ⚠️ راه و آب را روی سازه‌های موجود آپدیت می‌کند (بدون بازسازی کل شهر)
+  function refreshWarningSpritesOnly(listInput = null) {
+    if (!scene || !THREE_LIB || !eng()?.createWarningSprites) return;
+    const list = listInput || loadSavedPlacedBuildings();
+    const now = Date.now();
+    for (const b of list) {
+      if (isRoadType(b.type) || NO_WARN_BUILDING_TYPES.has(b.type)) continue;
+      if (b.buildEndAt && b.buildEndAt > now) continue;
+      const mesh = placedMeshMap.get(b.id);
+      if (!mesh) continue;
+      const needsRoad = !isBuildingConnectedToRoad(b.id);
+      const needsWater = !hasBuildingWaterAccess(b.id);
+      const sig = `${needsRoad ? 1 : 0}_${needsWater ? 1 : 0}`;
+      if (mesh.userData.warnSig === sig) continue;
+      const oldWarn = mesh.getObjectByName("abWarningSprites");
+      if (oldWarn) { mesh.remove(oldWarn); eng()?.disposeObject3D?.(oldWarn); }
+      if (needsRoad || needsWater) {
+        const isLarge = b.type === "darol_hokomeh" || b.type === "mosque";
+        const ws = eng().createWarningSprites(THREE_LIB, needsRoad, needsWater, isLarge ? 215 : (b.type === "farm" ? 48 : 82), isLarge ? 68 : 30);
+        if (ws) { ws.name = "abWarningSprites"; mesh.add(ws); }
+      }
+      mesh.userData.warnSig = sig;
+    }
+  }
+
+  // فقط قطعات راه مجاور نقاط تغییرکرده را برای اتصال دقیق لبه‌ها و جوی‌ها آپدیت می‌کند
+  function updateAdjacentRoadMeshes(points, listInput = null, skipIds = null) {
+    if (!points || !points.length) return;
+    const list = listInput || loadSavedPlacedBuildings();
+    const updated = new Set(skipIds || []);
+    for (const r of list) {
+      if (updated.has(r.id)) continue;
+      if (!isRoadType(r.type) && r.type !== "farm_road") continue;
+      for (const pt of points) {
+        if (boxesTouchCoords(r.x, r.z, r.tilesW || 1, r.tilesD || 1, pt.x, pt.z, pt.tilesW || 1, pt.tilesD || 1, 18)) {
+          updated.add(r.id);
+          updateBuildingMesh(r);
+          break;
+        }
+      }
+    }
+  }
+
+  function updateWaterSensitiveMeshes(listInput = null) {
+    const list = listInput || loadSavedPlacedBuildings();
+    for (const b of list) {
+      if (b.hasChannel || b.type === "central_plaza" || b.type === "farm" || b.type === "water_well" || b.type === "ab_anbar" || b.type === "qanat_outlet") {
+        updateBuildingMesh(b);
+      }
+    }
+    try { rebuildMainRoad(); } catch (e) {}
+    refreshWarningSpritesOnly(list);
   }
 
   let _citizensRefreshTimer = null;
@@ -939,19 +1050,9 @@ window.ABADINO_VILLAGE = (() => {
 
   function replaceSingleBuildingMesh(buildingId, updatedObj = null) {
     if (!scene) return;
-    for (let i = placedMeshes.length - 1; i >= 0; i--) {
-      if (placedMeshes[i]?.userData?.buildingId === buildingId) {
-        scene.remove(placedMeshes[i]);
-        eng()?.disposeObject3D?.(placedMeshes[i]);
-        placedMeshes.splice(i, 1);
-      }
-    }
-    nonRoadMeshes = nonRoadMeshes.filter(m => m?.userData?.buildingId !== buildingId);
-    activeWorkSites = activeWorkSites.filter(s => s.buildingId !== buildingId);
+    removeBuildingMesh(buildingId);
     villageBuildings = loadSavedPlacedBuildings().slice();
-    if (updatedObj) {
-      try { spawnBuildingInScene(updatedObj); } catch (e) {}
-    }
+    if (updatedObj) addBuildingMesh(updatedObj);
     scheduleCitizensRefresh();
   }
 
@@ -959,7 +1060,7 @@ window.ABADINO_VILLAGE = (() => {
     clearAllPlacedMeshes();
     const list = loadSavedPlacedBuildings();
     villageBuildings = list.slice();
-    for (const b of list) { try { spawnBuildingInScene(b); } catch (e) {} }
+    for (const b of list) addBuildingMesh(b);
     try { rebuildMainRoad(); } catch (e) {}
     scheduleCitizensRefresh();
   }
@@ -971,7 +1072,10 @@ window.ABADINO_VILLAGE = (() => {
     if (!f) return { ok: false, reason: "مزرعه پیدا نشد" };
     f.cropType = cropId; f.cropProgress = 0.08; f.farmState = "growing"; f.visualStage = fm.getFarmVisualStageIndex(f);
     delete f.harvestEndAt; delete f.sheafAmount;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.performFullSave?.();
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    updateBuildingMesh(f);
+    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
     return { ok: true, farm: f };
   }
 
@@ -982,7 +1086,9 @@ window.ABADINO_VILLAGE = (() => {
     if ((Number(f.cropProgress) || 0) < 1) return { ok: false, reason: "محصول هنوز نرسیده است" };
     const spd = wfMod()?.getBuildingSpeedMultiplier ? wfMod().getBuildingSpeedMultiplier(f.id) : 1.0;
     f.farmState = "harvesting"; f.harvestEndAt = Date.now() + Math.max(2200, Math.round(5200 / spd)); f.visualStage = 5;
-    savePlacedBuildingsList(list); restorePlacedBuildings();
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    updateBuildingMesh(f);
     return { ok: true, farm: f };
   }
 
@@ -1000,7 +1106,11 @@ window.ABADINO_VILLAGE = (() => {
     freeThresh.threshingAmount = Number(f.sheafAmount) || fm.calculateFarmYield(f, playerData?.province);
     freeThresh.threshingEndAt = now + threshSec * 1000;
     f.farmState = "growing"; f.cropProgress = 0.08; f.visualStage = 1; delete f.sheafAmount;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.performFullSave?.();
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    updateBuildingMesh(f);
+    updateBuildingMesh(freeThresh);
+    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
     return { ok: true, threshingFloor: freeThresh, cropName: cropDef?.name || "محصول", durationSec: threshSec };
   }
 
@@ -1011,7 +1121,10 @@ window.ABADINO_VILLAGE = (() => {
     const chk = ext()?.canIrrigateFarm ? ext().canIrrigateFarm(f, list) : { ok: false, reason: "خطای بررسی آبیاری" };
     if (!chk.ok) return chk;
     f.hasIrrigation = true;
-    savePlacedBuildingsList(list); restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.performFullSave?.();
+    savePlacedBuildingsList(list);
+    villageBuildings = list.slice();
+    updateBuildingMesh(f);
+    window.ABADINO_VILLAGE_HUD?.performFullSave?.();
     return { ok: true, farm: f };
   }
 
@@ -1022,7 +1135,8 @@ window.ABADINO_VILLAGE = (() => {
     const fm = farmMod(); if (!fm) return;
     const list = loadSavedPlacedBuildings(); if (!list.length) return;
     const now = Date.now(), prov = playerData?.province || "";
-    let needsVisualRebuild = false, needsSave = false;
+    const dirtyVisualBuildings = [];
+    let needsSave = false;
 
     for (const b of list) {
       if (b.buildEndAt && b.buildEndAt > now) continue;
@@ -1038,7 +1152,7 @@ window.ABADINO_VILLAGE = (() => {
               b.farmState = "growing"; b.cropProgress = 0.08; b.visualStage = 1;
               window.ABADINO_VILLAGE_HUD?.toast?.(`🌾 ${amount} واحد ${crop.name} برداشت و به انبار منتقل شد!`);
             }
-            needsVisualRebuild = true; needsSave = true;
+            dirtyVisualBuildings.push(b); needsSave = true;
           }
           continue;
         }
@@ -1058,12 +1172,12 @@ window.ABADINO_VILLAGE = (() => {
           const seasonBonus = window.ABADINO_ECONOMY?.getCurrentSeason?.()?.farmBonus ?? 1.0;
           b.cropProgress = Math.min(1, curProg + (stepSec / Math.max(10, crop.growSec)) * needEff * suit.speedMult * (lvl === 3 ? 1.35 : (lvl === 2 ? 1.15 : 1.0)) * workerSpeed * seasonBonus);
           needsSave = true;
-          const liveMesh = placedMeshes.find(m => m.userData && m.userData.buildingId === b.id);
+          const liveMesh = placedMeshMap.get(b.id);
           if (liveMesh && liveMesh.userData.cropGrowGroup) {
             liveMesh.userData.targetGrowScale = 0.16 + Math.min(1, b.cropProgress) * 0.84;
           }
           const nextStage = fm.getFarmVisualStageIndex(b);
-          if (nextStage !== b.visualStage) { b.visualStage = nextStage; needsVisualRebuild = true; }
+          if (nextStage !== b.visualStage) { b.visualStage = nextStage; dirtyVisualBuildings.push(b); }
         } else if (curProg >= 1 && b.farmState !== "harvesting" && b.farmState !== "sheaves") {
           if ((wfMod()?.getHiredForBuilding?.(b.id)?.length || 0) > 0) { harvestFarmNow(b.id); return; }
         }
@@ -1074,11 +1188,14 @@ window.ABADINO_VILLAGE = (() => {
           window.ABADINO_VILLAGE_HUD?.toast?.(`⚙️ خرمن‌کوبی تمام شد! ${amt} واحد ${crop?.name || "محصول"} به انبار افزوده شد.`);
         }
         delete b.threshingEndAt; delete b.threshingCropId; delete b.threshingAmount;
-        needsVisualRebuild = true; needsSave = true;
+        dirtyVisualBuildings.push(b); needsSave = true;
       }
     }
     if (needsSave) savePlacedBuildingsList(list);
-    if (needsVisualRebuild) restorePlacedBuildings();
+    if (dirtyVisualBuildings.length) {
+      villageBuildings = list.slice();
+      for (const db of dirtyVisualBuildings) updateBuildingMesh(db);
+    }
   }
 
   function startBuildingUpgrade(buildingId, targetLevel, durationSec) {
@@ -1096,16 +1213,37 @@ window.ABADINO_VILLAGE = (() => {
     const newRad = getRadiusForBuilding(b.type, b.level, 0);
     if (newRad > 0) b.serviceRadius = newRad;
     delete b.workMode; delete b.targetLevel; delete b.buildStartAt; delete b.buildEndAt;
-    savePlacedBuildingsList(list); replaceSingleBuildingMesh(buildingId, b);
+    savePlacedBuildingsList(list);
+    replaceSingleBuildingMesh(buildingId, b);
+    if (b.type === "water_well" || b.type === "ab_anbar" || b.type === "qanat_outlet" || b.type === "central_plaza") {
+      refreshWarningSpritesOnly(list);
+    }
     window.ABADINO_VILLAGE_HUD?.onBuildingWorkFinished?.(b); return b;
   }
 
   function removeBuildingById(buildingId) {
     hideServiceRadiusOverlay();
-    const removedObj = loadSavedPlacedBuildings().find(b => b.id === buildingId);
-    savePlacedBuildingsList(loadSavedPlacedBuildings().filter(b => b.id !== buildingId));
-    if (removedObj && (isRoadType(removedObj.type) || removedObj.type === "central_plaza")) restorePlacedBuildings();
-    else replaceSingleBuildingMesh(buildingId, null);
+    const curList = loadSavedPlacedBuildings();
+    const removedObj = curList.find(b => b.id === buildingId);
+    const nextList = curList.filter(b => b.id !== buildingId);
+    savePlacedBuildingsList(nextList);
+    removeBuildingMesh(buildingId);
+    villageBuildings = nextList.slice();
+    if (removedObj) {
+      if (removedObj.type === "central_plaza") {
+        try { rebuildMainRoad(); } catch (e) {}
+      }
+      if (isRoadType(removedObj.type) || removedObj.type === "farm_road") {
+        updateAdjacentRoadMeshes([removedObj], nextList);
+      }
+      if (removedObj.hasChannel || removedObj.type === "qanat_outlet" || removedObj.type === "water_well" || removedObj.type === "ab_anbar") {
+        nextList.forEach(r => { if (r.hasChannel) updateBuildingMesh(r); });
+      }
+      if (isRoadType(removedObj.type) || removedObj.type === "farm_road" || removedObj.type === "central_plaza" || removedObj.type === "water_well" || removedObj.type === "ab_anbar" || removedObj.type === "qanat_outlet") {
+        refreshWarningSpritesOnly(nextList);
+      }
+    }
+    scheduleCitizensRefresh();
     return true;
   }
 
@@ -1198,7 +1336,7 @@ window.ABADINO_VILLAGE = (() => {
   function clearLinePreview() { if (linePreviewGroup && scene) { scene.remove(linePreviewGroup); linePreviewGroup.clear(); } linePreviewGroup = null; }
   function ensureGhostLineAssets() {
     if (!THREE_LIB) return false;
-    if (!sharedUnitBoxGeo) sharedUnitBoxGeo = new THREE_LIB.BoxGeometry(1, 1, 1);
+    if (!sharedUnitBoxGeo) { sharedUnitBoxGeo = new THREE_LIB.BoxGeometry(1, 1, 1); sharedUnitBoxGeo.userData = { isShared: true }; }
     if (!sharedGhostGreenMat) { sharedGhostGreenMat = new THREE_LIB.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.56, depthWrite: false }); sharedGhostGreenMat.userData = { isShared: true }; }
     if (!sharedGhostRedMat) { sharedGhostRedMat = new THREE_LIB.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.62, depthWrite: false }); sharedGhostRedMat.userData = { isShared: true }; }
     if (!sharedGhostGrayMat) { sharedGhostGrayMat = new THREE_LIB.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.34, depthWrite: false }); sharedGhostGrayMat.userData = { isShared: true }; }
@@ -1298,11 +1436,17 @@ window.ABADINO_VILLAGE = (() => {
   function setRoadStartPoint() { if (!placementState || (!placementState.isLinear && !placementState.isArea)) return null; placementState.roadStart = { x: placementState.x, z: placementState.z }; updateLinePreview(); return placementState.roadStart; }
   function clearRoadStartPoint() { if (placementState) { placementState.roadStart = null; placementState.areaRect = null; } clearLinePreview(); }
 
-  function activateChannelsAroundSmallPlazaIfTouching(list, targetRoad) {
+  function activateChannelsAroundSmallPlazaIfTouching(list, targetRoad, touchedOut = null) {
     let activatedExtra = 0;
     for (const sp of list.filter(b => b.type === "small_plaza")) {
       if (boxesTouchCoords(targetRoad.x, targetRoad.z, targetRoad.tilesW || 1, targetRoad.tilesD || 1, sp.x, sp.z, sp.tilesW || 8, sp.tilesD || 8, 18)) {
-        list.forEach(r => { if (isRoadType(r.type) && !r.hasChannel && boxesTouchCoords(r.x, r.z, r.tilesW || 1, r.tilesD || 1, sp.x, sp.z, sp.tilesW || 8, sp.tilesD || 8, 18)) { r.hasChannel = true; activatedExtra++; } });
+        list.forEach(r => {
+          if (isRoadType(r.type) && !r.hasChannel && boxesTouchCoords(r.x, r.z, r.tilesW || 1, r.tilesD || 1, sp.x, sp.z, sp.tilesW || 8, sp.tilesD || 8, 18)) {
+            r.hasChannel = true;
+            activatedExtra++;
+            if (touchedOut) touchedOut.push(r);
+          }
+        });
       }
     }
     return activatedExtra;
@@ -1317,7 +1461,11 @@ window.ABADINO_VILLAGE = (() => {
       if (!rect.valid) return { ok: false, reason: "در محدوده انتخابی مانع وجود دارد؛ محدوده سبز انتخاب کنید" };
       const newFarm = { id: "farm_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), type: "farm", name: "مزرعه", level: 1, tilesW: rect.tilesW, tilesD: rect.tilesD, rotY: 0, x: rect.centerX, z: rect.centerZ, cropType: null, cropProgress: 0, farmState: "empty", visualStage: 0, hasIrrigation: false };
       const list = loadSavedPlacedBuildings().slice(); list.push(newFarm);
-      savePlacedBuildingsList(list); restorePlacedBuildings(); cancelBuildingPlacement();
+      savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      addBuildingMesh(newFarm);
+      scheduleCitizensRefresh();
+      cancelBuildingPlacement();
       return { ok: true, isFarmArea: true, building: newFarm };
     }
 
@@ -1326,11 +1474,11 @@ window.ABADINO_VILLAGE = (() => {
     const evaluated = evaluateLinearPath(def.type, computeLinearPathPoints(roadStart.x, roadStart.z, endX, endZ, tilesW, tilesD, step), tilesW, tilesD);
 
     if (def.type === "road_delete") {
-      let list = loadSavedPlacedBuildings().slice(), idsToDelete = new Set(), mainBlocks = eng()?.getMainRoadChannels ? eng().getMainRoadChannels().slice() : [], mainBlocksChanged = false, clearPlazaRing = false, removedCount = 0;
+      let list = loadSavedPlacedBuildings().slice(), idsToDelete = new Set(), deletedObjs = [], mainBlocks = eng()?.getMainRoadChannels ? eng().getMainRoadChannels().slice() : [], mainBlocksChanged = false, clearPlazaRing = false, removedCount = 0;
       for (const item of evaluated) {
         if (!item.isDeleteTarget) continue;
         const hitRoad = findDeletableRoadAt(item.x, item.z, list);
-        if (hitRoad && !idsToDelete.has(hitRoad.id)) { idsToDelete.add(hitRoad.id); removedCount++; }
+        if (hitRoad && !idsToDelete.has(hitRoad.id)) { idsToDelete.add(hitRoad.id); deletedObjs.push(hitRoad); removedCount++; }
         if (findPlazaRingSegmentAt(item.x, item.z) >= 0 && (eng()?.getPlazaRingChannels?.().length || 0) > 0) clearPlazaRing = true;
         if (isOnMainRoadAt(item.x, item.z) && eng()?.getMainRoadBlockIndex) {
           const pos = mainBlocks.indexOf(eng().getMainRoadBlockIndex(item.x));
@@ -1342,37 +1490,68 @@ window.ABADINO_VILLAGE = (() => {
         if (idsToDelete.size > 0) { list = list.filter(b => !idsToDelete.has(b.id)); savePlacedBuildingsList(list); }
         if (mainBlocksChanged && eng()?.saveMainRoadChannels) eng().saveMainRoadChannels(mainBlocks);
         if (clearPlazaRing && eng()?.savePlazaRingChannels) { eng().savePlazaRingChannels([]); removedCount++; }
-        restorePlacedBuildings();
+        idsToDelete.forEach(id => removeBuildingMesh(id));
+        villageBuildings = list.slice();
+        if (clearPlazaRing) { const plaza = list.find(b => b.type === "central_plaza"); if (plaza) updateBuildingMesh(plaza); }
+        if (mainBlocksChanged || clearPlazaRing) { try { rebuildMainRoad(); } catch (e) {} }
+        if (deletedObjs.length) updateAdjacentRoadMeshes(deletedObjs, list);
+        if (mainBlocksChanged || clearPlazaRing || deletedObjs.some(d => d.hasChannel)) {
+          list.forEach(r => { if (r.hasChannel) updateBuildingMesh(r); });
+        }
+        refreshWarningSpritesOnly(list);
+        scheduleCitizensRefresh();
         return { ok: true, count: removedCount, isDelete: true };
       }
       return { ok: false, reason: "در این مسیر هیچ راه یا جوی قابل حذفی پیدا نشد" };
     }
 
     if (def.type === "stone_paving") {
-      const list = loadSavedPlacedBuildings().slice(); let placedCount = 0;
+      const list = loadSavedPlacedBuildings().slice(); let placedCount = 0; const changedRoads = [];
       for (const item of evaluated) {
         if (!item.valid) continue;
         const rd = list.find(b => isRoadType(b.type) && Math.abs(item.x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(item.z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
-        if (rd && !rd.hasPaving) { rd.hasPaving = true; placedCount++; }
+        if (rd && !rd.hasPaving) { rd.hasPaving = true; placedCount++; changedRoads.push(rd); }
       }
       clearRoadStartPoint();
-      if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
+      if (placedCount > 0) {
+        savePlacedBuildingsList(list);
+        villageBuildings = list.slice();
+        for (const rd of changedRoads) updateBuildingMesh(rd);
+        return { ok: true, count: placedCount };
+      }
       return { ok: false, reason: "روی راه‌های ساخته‌شده بکشید تا سنگ‌فرش شوند" };
     }
 
     if (def.type === "water_channel") {
       const list = loadSavedPlacedBuildings().slice(); let placedCount = 0;
+      const changedRoads = new Map();
+      let plazaRingChanged = false, mainRoadChanged = false;
       for (const item of evaluated) {
         if (!item.valid || !item.cand) continue;
-        if (item.cand.kind === "plaza_ring" && eng()?.activateFullPlazaRingChannels) { eng().activateFullPlazaRingChannels(); placedCount++; }
-        else if (item.cand.kind === "main_block" && eng()?.addMainRoadChannelBlock) { if (eng().addMainRoadChannelBlock(item.x).added) placedCount++; }
+        if (item.cand.kind === "plaza_ring" && eng()?.activateFullPlazaRingChannels) { eng().activateFullPlazaRingChannels(); plazaRingChanged = true; placedCount++; }
+        else if (item.cand.kind === "main_block" && eng()?.addMainRoadChannelBlock) { if (eng().addMainRoadChannelBlock(item.x).added) { mainRoadChanged = true; placedCount++; } }
         else if (item.cand.kind === "road" && item.cand.road) {
           const rd = list.find(b => b.id === item.cand.road.id);
-          if (rd) { if (!rd.hasChannel) { rd.hasChannel = true; placedCount++; } placedCount += activateChannelsAroundSmallPlazaIfTouching(list, rd); }
+          if (rd) {
+            if (!rd.hasChannel) { rd.hasChannel = true; placedCount++; changedRoads.set(rd.id, rd); }
+            const extraTouched = [];
+            placedCount += activateChannelsAroundSmallPlazaIfTouching(list, rd, extraTouched);
+            extraTouched.forEach(er => changedRoads.set(er.id, er));
+          }
         }
       }
       clearRoadStartPoint();
-      if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
+      if (placedCount > 0) {
+        savePlacedBuildingsList(list);
+        villageBuildings = list.slice();
+        const changedArr = Array.from(changedRoads.values());
+        for (const rd of changedArr) updateBuildingMesh(rd);
+        if (changedArr.length) updateAdjacentRoadMeshes(changedArr, list, changedRoads.keys());
+        if (plazaRingChanged) { const plaza = list.find(b => b.type === "central_plaza"); if (plaza) updateBuildingMesh(plaza); }
+        if (plazaRingChanged || mainRoadChanged) { try { rebuildMainRoad(); } catch (e) {} }
+        refreshWarningSpritesOnly(list);
+        return { ok: true, count: placedCount };
+      }
       return { ok: false, reason: "آب جوی تأمین نشده! مسیر باید به رودخانه، مظهر قنات فعال یا جوی آب‌دار وصل باشد" };
     }
 
@@ -1388,14 +1567,27 @@ window.ABADINO_VILLAGE = (() => {
       }
     }
 
-    const list = loadSavedPlacedBuildings().slice(); let placedCount = 0; const now = Date.now();
+    const list = loadSavedPlacedBuildings().slice(); let placedCount = 0; const now = Date.now(); const addedItems = [];
     for (const item of evaluated) {
       if (!item.valid) continue;
-      list.push({ id: "ln_" + now + "_" + placedCount + "_" + Math.random().toString(36).slice(2, 5), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: item.x, z: item.z });
+      const nb = { id: "ln_" + now + "_" + placedCount + "_" + Math.random().toString(36).slice(2, 5), type: def.type, name: def.name, level: 1, tilesW, tilesD, rotY: 0, x: item.x, z: item.z };
+      list.push(nb);
+      addedItems.push(nb);
       placedCount++;
     }
     clearRoadStartPoint();
-    if (placedCount > 0) { savePlacedBuildingsList(list); restorePlacedBuildings(); return { ok: true, count: placedCount }; }
+    if (placedCount > 0) {
+      savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      const addedIds = [];
+      for (const nb of addedItems) { addBuildingMesh(nb); addedIds.push(nb.id); }
+      if (isRoadType(def.type) || def.type === "farm_road") {
+        updateAdjacentRoadMeshes(addedItems, list, addedIds);
+        refreshWarningSpritesOnly(list);
+      }
+      scheduleCitizensRefresh();
+      return { ok: true, count: placedCount };
+    }
     return { ok: false, reason: "هیچ قطعه جدیدی در این مسیر قابل ساخت نبود" };
   }
 
@@ -1464,11 +1656,32 @@ window.ABADINO_VILLAGE = (() => {
     if (def.type === "road_delete") {
       if (!placementState.valid) return { ok: false, reason: "روی یک قطعه راه، رشته قنات یا جوی بزنید" };
       const list = loadSavedPlacedBuildings().slice(), targetRoad = findDeletableRoadAt(x, z, list);
-      if (targetRoad) { savePlacedBuildingsList(list.filter(b => b.id !== targetRoad.id)); restorePlacedBuildings(); return { ok: true, continuousRoad: true, isDelete: true }; }
-      if (findPlazaRingSegmentAt(x, z) >= 0 && eng()?.savePlazaRingChannels) { eng().savePlazaRingChannels([]); restorePlacedBuildings(); return { ok: true, continuousRoad: true, isDelete: true }; }
+      if (targetRoad) {
+        const nextList = list.filter(b => b.id !== targetRoad.id);
+        savePlacedBuildingsList(nextList);
+        removeBuildingMesh(targetRoad.id);
+        villageBuildings = nextList.slice();
+        updateAdjacentRoadMeshes([targetRoad], nextList);
+        if (targetRoad.hasChannel) nextList.forEach(r => { if (r.hasChannel) updateBuildingMesh(r); });
+        refreshWarningSpritesOnly(nextList);
+        scheduleCitizensRefresh();
+        return { ok: true, continuousRoad: true, isDelete: true };
+      }
+      if (findPlazaRingSegmentAt(x, z) >= 0 && eng()?.savePlazaRingChannels) {
+        eng().savePlazaRingChannels([]);
+        const plaza = list.find(b => b.type === "central_plaza");
+        if (plaza) updateBuildingMesh(plaza);
+        try { rebuildMainRoad(); } catch (e) {}
+        list.forEach(r => { if (r.hasChannel) updateBuildingMesh(r); });
+        refreshWarningSpritesOnly(list);
+        return { ok: true, continuousRoad: true, isDelete: true };
+      }
       if (isOnMainRoadAt(x, z) && eng()?.getMainRoadBlockIndex && eng()?.getMainRoadChannels && eng()?.saveMainRoadChannels) {
         eng().saveMainRoadChannels(eng().getMainRoadChannels().filter(idx => idx !== eng().getMainRoadBlockIndex(x)));
-        restorePlacedBuildings(); return { ok: true, continuousRoad: true, isDelete: true };
+        try { rebuildMainRoad(); } catch (e) {}
+        list.forEach(r => { if (r.hasChannel) updateBuildingMesh(r); });
+        refreshWarningSpritesOnly(list);
+        return { ok: true, continuousRoad: true, isDelete: true };
       }
       return { ok: false, reason: "قطعه‌ای برای حذف پیدا نشد" };
     }
@@ -1495,19 +1708,42 @@ window.ABADINO_VILLAGE = (() => {
       const list = loadSavedPlacedBuildings().slice();
       const rd = list.find(b => isRoadType(b.type) && Math.abs(x - b.x) <= ((b.tilesW || 1) * GRID_SIZE) * 0.5 + 2 && Math.abs(z - b.z) <= ((b.tilesD || 1) * GRID_SIZE) * 0.5 + 2);
       if (!rd) return { ok: false, reason: "سنگ‌فرش فقط روی راه‌های ساخته‌شده قرار می‌گیرد" };
-      rd.hasPaving = true; savePlacedBuildingsList(list); restorePlacedBuildings();
+      rd.hasPaving = true; savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      updateBuildingMesh(rd);
       return { ok: true, building: rd, continuousRoad: true };
     }
 
-        if (def.type === "water_channel") {
+    if (def.type === "water_channel") {
       const chk = eng()?.canPlaceWaterChannelAt?.(x, z);
       if (!chk || !chk.ok || !chk.candidate) return { ok: false, reason: chk?.reason || "آب جوی تأمین نشده است" };
-      if (chk.candidate.kind === "plaza_ring" && eng()?.activateFullPlazaRingChannels) { eng().activateFullPlazaRingChannels(); restorePlacedBuildings(); return { ok: true, continuousRoad: true }; }
-      if (chk.candidate.kind === "main_block" && eng()?.addMainRoadChannelBlock) { eng().addMainRoadChannelBlock(x); restorePlacedBuildings(); nudgePlacement((lastRoadDirX || 1) * (eng().MAIN_ROAD_CHANNEL_BLOCK_TILES || 6), 0); return { ok: true, continuousRoad: true }; }
+      if (chk.candidate.kind === "plaza_ring" && eng()?.activateFullPlazaRingChannels) {
+        eng().activateFullPlazaRingChannels();
+        const curL = loadSavedPlacedBuildings();
+        const plaza = curL.find(b => b.type === "central_plaza");
+        if (plaza) updateBuildingMesh(plaza);
+        try { rebuildMainRoad(); } catch (e) {}
+        refreshWarningSpritesOnly(curL);
+        return { ok: true, continuousRoad: true };
+      }
+      if (chk.candidate.kind === "main_block" && eng()?.addMainRoadChannelBlock) {
+        eng().addMainRoadChannelBlock(x);
+        try { rebuildMainRoad(); } catch (e) {}
+        refreshWarningSpritesOnly();
+        nudgePlacement((lastRoadDirX || 1) * (eng().MAIN_ROAD_CHANNEL_BLOCK_TILES || 6), 0);
+        return { ok: true, continuousRoad: true };
+      }
       const list = loadSavedPlacedBuildings().slice(), targetRoad = list.find(b => b.id === chk.candidate.road?.id);
       if (!targetRoad) return { ok: false, reason: "روی یک قطعه راه، راه اصلی یا دور میدان بزنید" };
-      targetRoad.hasChannel = true; activateChannelsAroundSmallPlazaIfTouching(list, targetRoad);
-      savePlacedBuildingsList(list); restorePlacedBuildings();
+      targetRoad.hasChannel = true;
+      const touchedRoads = [targetRoad];
+      activateChannelsAroundSmallPlazaIfTouching(list, targetRoad, touchedRoads);
+      savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      const skipSet = new Set();
+      for (const r of touchedRoads) { updateBuildingMesh(r); skipSet.add(r.id); }
+      updateAdjacentRoadMeshes(touchedRoads, list, skipSet);
+      refreshWarningSpritesOnly(list);
       return { ok: true, building: targetRoad, continuousRoad: true };
     }
 
@@ -1520,8 +1756,14 @@ window.ABADINO_VILLAGE = (() => {
     if (def.type === "small_plaza") {
       // حذف راه‌های زیر میدان کوچک و ایجاد خودکار ۱ مربع راه دور تا دور آن
       const hwP = (tilesW * GRID_SIZE) * 0.5, hdP = (tilesD * GRID_SIZE) * 0.5;
-      list = list.filter(b => !(isRoadType(b.type) && Math.abs(b.x - x) < hwP + ((b.tilesW || 1) * GRID_SIZE) * 0.5 - 1 && Math.abs(b.z - z) < hdP + ((b.tilesD || 1) * GRID_SIZE) * 0.5 - 1));
+      const removedUnder = [];
+      list = list.filter(b => {
+        const hit = isRoadType(b.type) && Math.abs(b.x - x) < hwP + ((b.tilesW || 1) * GRID_SIZE) * 0.5 - 1 && Math.abs(b.z - z) < hdP + ((b.tilesD || 1) * GRID_SIZE) * 0.5 - 1;
+        if (hit) removedUnder.push(b);
+        return !hit;
+      });
       list.push(newBld);
+      const addedRingRoads = [];
       const minX = x - hwP - GRID_SIZE * 0.5, maxX = x + hwP + GRID_SIZE * 0.5;
       const minZ = z - hdP - GRID_SIZE * 0.5, maxZ = z + hdP + GRID_SIZE * 0.5;
       const ringPts = [];
@@ -1534,14 +1776,42 @@ window.ABADINO_VILLAGE = (() => {
           return Math.abs(sx - b.x) < (GRID_SIZE * 0.5 + bw - 2) && Math.abs(sz - b.z) < (GRID_SIZE * 0.5 + bd - 2);
         });
         if (!blocked && Math.abs(sz) >= MAIN_ROAD_HALF_W + GRID_SIZE * 0.5) {
-          list.push({ id: "sprd_" + now + "_" + ri, type: "road_small", name: "راه خاکی کوچه", level: 1, tilesW: 1, tilesD: 1, rotY: 0, x: sx, z: sz });
+          const rObj = { id: "sprd_" + now + "_" + ri, type: "road_small", name: "راه خاکی کوچه", level: 1, tilesW: 1, tilesD: 1, rotY: 0, x: sx, z: sz };
+          list.push(rObj);
+          addedRingRoads.push(rObj);
         }
       });
-      savePlacedBuildingsList(list); restorePlacedBuildings();
+      savePlacedBuildingsList(list);
+      villageBuildings = list.slice();
+      removedUnder.forEach(r => removeBuildingMesh(r.id));
+      addBuildingMesh(newBld);
+      const ringSkip = [];
+      addedRingRoads.forEach(r => { addBuildingMesh(r); ringSkip.push(r.id); });
+      updateAdjacentRoadMeshes(addedRingRoads.concat(removedUnder), list, ringSkip);
+      refreshWarningSpritesOnly(list);
+      scheduleCitizensRefresh();
     } else {
       list.push(newBld); savePlacedBuildingsList(list);
-      if (isReloc || def.type === "central_plaza") restorePlacedBuildings();
-      else { villageBuildings = list.slice(); spawnBuildingInScene(newBld); scheduleCitizensRefresh(); }
+      villageBuildings = list.slice();
+      if (isReloc) {
+        updateBuildingMesh(newBld);
+        if (newBld.type === "water_well" || newBld.type === "ab_anbar" || newBld.type === "qanat_outlet") refreshWarningSpritesOnly(list);
+        scheduleCitizensRefresh();
+      } else if (def.type === "central_plaza") {
+        addBuildingMesh(newBld);
+        try { rebuildMainRoad(); } catch (e) {}
+        refreshWarningSpritesOnly(list);
+        scheduleCitizensRefresh();
+      } else {
+        addBuildingMesh(newBld);
+        if (isRoadType(def.type) || def.type === "farm_road") {
+          updateAdjacentRoadMeshes([newBld], list, [newBld.id]);
+          refreshWarningSpritesOnly(list);
+        } else if (def.type === "water_well" || def.type === "ab_anbar" || def.type === "qanat_outlet") {
+          refreshWarningSpritesOnly(list);
+        }
+        scheduleCitizensRefresh();
+      }
     }
 
     if (isLinear) {
@@ -1873,7 +2143,7 @@ window.ABADINO_VILLAGE = (() => {
         THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist,
         onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
         onWeatherRainChange: r => { currentRainIntensity = r; },
-        onDroughtChange: active => { window.ABADINO_ECONOMY?.setExternalDrought?.(active); restorePlacedBuildings(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
+        onDroughtChange: active => { window.ABADINO_ECONOMY?.setExternalDrought?.(active); updateWaterSensitiveMeshes(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
       });
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
