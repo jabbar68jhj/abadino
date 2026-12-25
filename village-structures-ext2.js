@@ -138,6 +138,7 @@ window.ABADINO_STRUCTURES_EXT2 = (() => {
     const opacity = isPreview ? 0.76 : 1.0, transparent = isPreview;
     const previewMats = [];
     const mk = (color, roughness = 0.86) => {
+      if (!isPreview && eng()?.getSharedMat) return eng().getSharedMat(THREE, color, { roughness, metalness: 0.04 });
       const m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04, transparent, opacity });
       if (isPreview) previewMats.push(m);
       return m;
