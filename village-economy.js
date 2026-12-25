@@ -829,12 +829,21 @@ window.ABADINO_ECONOMY = (() => {
             bestRadius = eff.radiusTiles; bestReason = eff.disabledReason;
           }
         }
+        let canalWaterOk = false;
+        if (needKey === "water" && !bestCovers && !dryNow) {
+          if (window.ABADINO_VILLAGE?.isPointNearWaterSource?.(fake.x, fake.z, fake.tilesW, fake.tilesD)) {
+            bestCovers = true;
+            canalWaterOk = true;
+          }
+        }
         if (bestCovers) met++;
         return {
           need: needKey, name: meta.name, icon: meta.icon, met: bestCovers,
-          providerName: best ? `${best.name || best.type}${bestReason ? ` (${bestReason})` : ""}` : "تأمین‌کننده‌ای ساخته نشده",
-          distTiles: best ? Math.round((bestDist / TILE_UNITS) * 10) / 10 : null,
-          radiusTiles: best ? bestRadius : null,
+          providerName: canalWaterOk
+            ? "شبکه جوی آب / رودخانه"
+            : (best ? `${best.name || best.type}${bestReason ? ` (${bestReason})` : ""}` : "تأمین‌کننده‌ای ساخته نشده"),
+          distTiles: canalWaterOk || !best ? null : Math.round((bestDist / TILE_UNITS) * 10) / 10,
+          radiusTiles: canalWaterOk || !best ? null : bestRadius,
           suggestion: getSuggestedProvidersForNeed(needKey)
         };
       });
@@ -938,6 +947,62 @@ window.ABADINO_ECONOMY = (() => {
     return 1 + Math.min(1.5, bonus);
   }
 
+  // =========================================================
+  // بخش ۱۶ — بونوس‌های واقعی فرمان‌های دیوان کدخدا و پیمان‌های همسایگان
+  // =========================================================
+  let _dipCacheTs = 0;
+  let _divanBonusCache = null;
+  let _pactBonusCache = null;
+
+  function invalidateDiplomacyCache() {
+    _dipCacheTs = 0;
+    _divanBonusCache = null;
+    _pactBonusCache = null;
+    recalcCaps();
+    emit();
+  }
+
+  function getActiveDivanBonuses() {
+    const nowPerf = performance.now();
+    if (_divanBonusCache && (nowPerf - _dipCacheTs) < 1200) return _divanBonusCache;
+    let satBonus = 0, defBonus = 0;
+    const now = Date.now();
+    try {
+      const d = JSON.parse(localStorage.getItem("abadino_divan_v1") || "null");
+      if (d && d.decrees) {
+        if ((Number(d.decrees.festivalUntil) || 0) > now) satBonus += 12;
+        if ((Number(d.decrees.rationUntil) || 0) > now) satBonus += 8;
+        if ((Number(d.decrees.mobilizeUntil) || 0) > now) defBonus += 40;
+      }
+    } catch (e) {}
+    _divanBonusCache = { satBonus, defBonus };
+    _dipCacheTs = nowPerf;
+    return _divanBonusCache;
+  }
+
+  function getNeighborPactBonuses() {
+    const nowPerf = performance.now();
+    if (_pactBonusCache && (nowPerf - _dipCacheTs) < 1200) return _pactBonusCache;
+    let tradeCount = 0, defenseCount = 0;
+    try {
+      const nb = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null");
+      const pacts = Array.isArray(nb?.pacts) ? nb.pacts : [];
+      pacts.forEach(p => {
+        if (!p || !p.active) return;
+        if (p.type === "trade") tradeCount++;
+        else if (p.type === "defense") defenseCount++;
+      });
+    } catch (e) {}
+    _pactBonusCache = {
+      tradeCount,
+      defenseCount,
+      tradeBonus: Math.min(0.20, tradeCount * 0.05),
+      defenseBonus: Math.min(140, defenseCount * 35)
+    };
+    _dipCacheTs = nowPerf;
+    return _pactBonusCache;
+  }
+
   function getTradeBonusRate() {
     const placed = getPlacedBuildingsSafe();
     const nowMs = Date.now();
@@ -955,7 +1020,8 @@ window.ABADINO_ECONOMY = (() => {
         extraTrade += 0.05;
       }
     });
-    return bestCaravanserai + Math.min(0.50, extraTrade);
+    const pactTrade = getNeighborPactBonuses().tradeBonus || 0;
+    return bestCaravanserai + Math.min(0.50, extraTrade) + pactTrade;
   }
 
   // مختصات جغرافیایی و صادرات تمام ۳۱ استان ایران (برای محاسبه فاصله واقعی و کاروان‌های ورودی/خروجی)
@@ -1268,15 +1334,17 @@ window.ABADINO_ECONOMY = (() => {
     const crisisPenalty = (state.famineActive ? -20 : 0) + ((Number(state.raidPenaltySec) || 0) > 0 ? -15 : 0);
     const covSum = computeVillageServiceCoverageSummary(placed);
     const coverageSat = covSum.netSat;
+    const decreeSat = getActiveDivanBonuses().satBonus || 0;
     state.satBreakdown = {
       base: 72,
       buildings: satBonus,
       coverage: coverageSat,
+      decrees: decreeSat,
       resources: resourceEffect,
       tax: taxEffect,
       crisis: crisisPenalty
     };
-    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + coverageSat + resourceEffect + taxEffect + crisisPenalty)));
+    state.satisfaction = Math.max(0, Math.min(100, Math.round(72 + satBonus + coverageSat + decreeSat + resourceEffect + taxEffect + crisisPenalty)));
   }
 
   function save() {
@@ -1476,7 +1544,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function getSatisfactionBreakdown() {
     if (!state.satBreakdown) recalcCaps();
-    return Object.assign({ base: 72, buildings: 0, coverage: 0, resources: 8, tax: 0, crisis: 0 }, state.satBreakdown || {}, { total: state.satisfaction });
+    return Object.assign({ base: 72, buildings: 0, coverage: 0, decrees: 0, resources: 8, tax: 0, crisis: 0 }, state.satBreakdown || {}, { total: state.satisfaction });
   }
 
   function setTutorialStep(step) {
@@ -1594,6 +1662,7 @@ window.ABADINO_ECONOMY = (() => {
         def += wf.getHiredForBuilding(b.id).length * 25;
       }
     });
+    def += (getActiveDivanBonuses().defBonus || 0) + (getNeighborPactBonuses().defenseBonus || 0);
     return def;
   }
 
@@ -2070,6 +2139,9 @@ window.ABADINO_ECONOMY = (() => {
     evaluateHypotheticalBuilding,
     getTaxablePopulationRatio,
     getHouseResidentEstimate,
+    getActiveDivanBonuses,
+    getNeighborPactBonuses,
+    invalidateDiplomacyCache,
     setTutorialStep,
     tick,
     subscribe,
