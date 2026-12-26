@@ -615,6 +615,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function saveZeroLockFlag(locked) { zeroStartLocked = Boolean(locked); try { localStorage.setItem("abadino_zero_lock_v1", zeroStartLocked ? "1" : "0"); } catch (e) {} }
   function forceEconomyToZero(st) { if (st && typeof st === "object") Object.assign(st, getZeroStartState()); }
   function getPlacedBuildings() { if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings(); try { const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function getNonRoadPlacedBuildings() { if (window.ABADINO_VILLAGE_ENGINE?.getNonRoadBuildings) return window.ABADINO_VILLAGE_ENGINE.getNonRoadBuildings(); return getPlacedBuildings(); }
   function hasVillageStarted(stInput = null) { const st = stInput || getSafeEconomyState(); return !zeroStartLocked && Array.isArray(st.buildings) && st.buildings.length > 0; }
   function getPlayerProvince() { return callbacks?.playerData?.province || ""; }
 
@@ -682,7 +683,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function unlockProgressAndApplyDelta(delta = {}, forceUnlock = false) {
     const eco = window.ABADINO_ECONOMY, raw = (eco && typeof eco.getState === "function" && eco.getState()) || getZeroStartState();
-    const placed = getPlacedBuildings(), caps = recalcCapsFromBuildings(placed);
+    const placed = getNonRoadPlacedBuildings(), caps = recalcCapsFromBuildings(placed);
     const st = Object.assign(getZeroStartState(), raw, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, raw.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, fuelCap: caps.fuelCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal });
     if (!forceUnlock && !hasVillageStarted(st)) return st;
     saveZeroLockFlag(false);
@@ -700,8 +701,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function getSafeEconomyState() {
     if (zeroStartLocked) return getZeroStartState();
     const eco = window.ABADINO_ECONOMY, st = (eco && typeof eco.getState === "function" && eco.getState()) || getZeroStartState();
-    const placed = getPlacedBuildings();
-    if (placed.length === 0) return getZeroStartState();
+    const placed = getNonRoadPlacedBuildings();
+    if (placed.length === 0 && getPlacedBuildings().length === 0) return getZeroStartState();
     const caps = recalcCapsFromBuildings(placed), now = Date.now();
     const merged = Object.assign(getZeroStartState(), st, { storage: Object.assign({ wood: 0, brick: 0, food: 0 }, st.storage || {}), buildings: placed, coinsCap: caps.coinsCap, storageCap: caps.storageCap, waterCap: caps.waterCap, fuelCap: caps.fuelCap, populationCap: caps.popCap, buildersTotal: caps.buildersTotal, buildersBusy: placed.filter(b => b.buildEndAt && b.buildEndAt > now).length });
     merged.satisfaction = computeNeighborhoodMetrics(merged).satisfaction;
@@ -741,7 +742,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const stateToSave = getSafeEconomyState();
       if (window.ABADINO_ECONOMY?.getState()) { if (!hasVillageStarted(stateToSave)) forceEconomyToZero(window.ABADINO_ECONOMY.getState()); else Object.assign(window.ABADINO_ECONOMY.getState(), stateToSave); window.ABADINO_ECONOMY.save?.(); }
       const now = new Date(); lastSavedTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      localStorage.setItem("abadino_full_save_v1", JSON.stringify({ savedAt: now.toISOString(), savedTimeStr: lastSavedTimeStr, accountKey: activeAccountKey, zeroStartLocked, economy: stateToSave }));
+      const lightEco = Object.assign({}, stateToSave, { buildings: [] });
+      localStorage.setItem("abadino_full_save_v1", JSON.stringify({ savedAt: now.toISOString(), savedTimeStr: lastSavedTimeStr, accountKey: activeAccountKey, zeroStartLocked, economy: lightEco }));
       if (!opts || !opts.skipCloud) {
         if (opts && opts.immediateCloud) window.ABADINO_CLOUD?.saveNow?.(false);
         else window.ABADINO_CLOUD?.scheduleSave?.(4000);
@@ -756,7 +758,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function updateActiveWorkBanner() {
     if (!hudRoot) return;
     let banner = hudRoot.querySelector("#ab-work-banner");
-    const placed = getPlacedBuildings(), now = Date.now(), actives = placed.filter(b => b.buildEndAt && b.buildEndAt > now);
+    const placed = getNonRoadPlacedBuildings(), now = Date.now(), actives = placed.filter(b => b.buildEndAt && b.buildEndAt > now);
     if (!actives.length) { if (banner) banner.classList.add("ab-hidden"); return; }
     const active = actives[0];
     if (!banner) {
