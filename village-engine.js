@@ -110,9 +110,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   let _engSavedCache = null, _engSavedCacheMs = 0;
   let _engWaterNetCache = null, _engWaterNetCacheMs = 0;
+  let _engRoadNetCache = null;
   function invalidateCache() {
     _engSavedCache = null; _engSavedCacheMs = 0;
     _engWaterNetCache = null; _engWaterNetCacheMs = 0;
+    _engRoadNetCache = null;
   }
   function getSavedBuildings() {
     const now = performance.now();
@@ -532,20 +534,64 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       if (dist - rad <= PLAZA_OUTER_R + 18) return true;
     }
 
-    const roads = list.filter(b => isWalkablePathType(b.type));
-    const visited = new Set(), queue = [];
-    roads.forEach(r => {
-      const rHalfD = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
-      if (Math.abs(r.z) - rHalfD <= MAIN_ROAD_HALF_W + 8 || (hasPlaza && Math.hypot(r.x, r.z) - rHalfD <= PLAZA_OUTER_R + 18)) {
-        visited.add(r.id); queue.push(r);
+    if (!_engRoadNetCache) {
+      const CELL = GRID_SIZE * 6; // 216 (max road_big span)
+      const roads = list.filter(b => isWalkablePathType(b.type));
+      const cellMap = new Map();
+      for (let i = 0; i < roads.length; i++) {
+        const r = roads[i];
+        const cx = Math.floor(r.x / CELL), cz = Math.floor(r.z / CELL);
+        const key = cx + "_" + cz;
+        let bucket = cellMap.get(key);
+        if (!bucket) { bucket = []; cellMap.set(key, bucket); }
+        bucket.push(r);
       }
-    });
-    while (queue.length > 0) {
-      const cur = queue.shift();
-      for (const other of roads) if (!visited.has(other.id) && boxesTouch(cur, other, 10)) { visited.add(other.id); queue.push(other); }
+      const visited = new Set(), queue = [];
+      for (let i = 0; i < roads.length; i++) {
+        const r = roads[i];
+        const rHalfD = ((r.tilesD || 1) * GRID_SIZE) * 0.5;
+        if (Math.abs(r.z) - rHalfD <= MAIN_ROAD_HALF_W + 8 || (hasPlaza && Math.hypot(r.x, r.z) - rHalfD <= PLAZA_OUTER_R + 18)) {
+          visited.add(r.id); queue.push(r);
+        }
+      }
+      let head = 0;
+      while (head < queue.length) {
+        const cur = queue[head++];
+        const cx = Math.floor(cur.x / CELL), cz = Math.floor(cur.z / CELL);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = cellMap.get((cx + dx) + "_" + (cz + dz));
+            if (!bucket) continue;
+            for (let j = 0; j < bucket.length; j++) {
+              const other = bucket[j];
+              if (!visited.has(other.id) && boxesTouch(cur, other, 10)) {
+                visited.add(other.id);
+                queue.push(other);
+              }
+            }
+          }
+        }
+      }
+      _engRoadNetCache = { visited, cellMap, CELL };
     }
+    const { visited, cellMap, CELL } = _engRoadNetCache;
     if (isWalkablePathType(target.type)) return visited.has(target.id);
-    if (roads.some(r => visited.has(r.id) && boxesTouch(target, r, 12))) return true;
+    const tHalfW = ((target.tilesW || 1) * GRID_SIZE) * 0.5 + 12;
+    const tHalfD = ((target.tilesD || 1) * GRID_SIZE) * 0.5 + 12;
+    const minCx = Math.floor((target.x - tHalfW) / CELL) - 1;
+    const maxCx = Math.floor((target.x + tHalfW) / CELL) + 1;
+    const minCz = Math.floor((target.z - tHalfD) / CELL) - 1;
+    const maxCz = Math.floor((target.z + tHalfD) / CELL) + 1;
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const bucket = cellMap.get(cx + "_" + cz);
+        if (!bucket) continue;
+        for (let j = 0; j < bucket.length; j++) {
+          const r = bucket[j];
+          if (visited.has(r.id) && boxesTouch(target, r, 12)) return true;
+        }
+      }
+    }
 
     // خرمنگاه اگر کنار یک مزرعه متصل به راه باشد نیز دسترسی دارد
     if (target.type === "threshing_floor" && window.ABADINO_STRUCTURES_EXT?.isFarmConnectedToRoad) {
