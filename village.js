@@ -490,12 +490,21 @@ window.ABADINO_VILLAGE = (() => {
       if (Math.hypot(x, z) < minR) return false;
     }
 
-    for (const b of list) {
-      if (ignoreId && b.id === ignoreId) continue;
-      if (b.type === "central_plaza") continue;
-      if (forType === "small_plaza" && isRoadType(b.type)) continue;
-      const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
-      if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
+    const sGrid = getBuildSpatialGrid(list);
+    const minCx = Math.floor((x - halfW) / _BUILD_GRID_CELL), maxCx = Math.floor((x + halfW) / _BUILD_GRID_CELL);
+    const minCz = Math.floor((z - halfD) / _BUILD_GRID_CELL), maxCz = Math.floor((z + halfD) / _BUILD_GRID_CELL);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const bkt = sGrid.get(cx + "_" + cz);
+        if (!bkt) continue;
+        for (let i = 0; i < bkt.length; i++) {
+          const b = bkt[i];
+          if (ignoreId && b.id === ignoreId) continue;
+          if (forType === "small_plaza" && isRoadType(b.type)) continue;
+          const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
+          if (Math.abs(x - b.x) < (halfW + bw - 1.5) && Math.abs(z - b.z) < (halfD + bd - 1.5)) return false;
+        }
+      }
     }
     return true;
   }
@@ -880,8 +889,31 @@ window.ABADINO_VILLAGE = (() => {
     if (!previewWorkerScheduled) { previewWorkerScheduled = true; setTimeout(processPreviewQueueStep, 16); }
   }
 
-  function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; return _cachedBuildings; }
-  function savePlacedBuildingsList(list) { _cachedBuildings = list; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
+  let _buildSpatialGrid = null;
+  const _BUILD_GRID_CELL = 720;
+  function getBuildSpatialGrid(list) {
+    if (_buildSpatialGrid !== null) return _buildSpatialGrid;
+    const grid = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || b.type === "central_plaza") continue;
+      const bw = ((b.tilesW || 2) * GRID_SIZE) * 0.5, bd = ((b.tilesD || 2) * GRID_SIZE) * 0.5;
+      const minX = Math.floor((b.x - bw) / _BUILD_GRID_CELL), maxX = Math.floor((b.x + bw) / _BUILD_GRID_CELL);
+      const minZ = Math.floor((b.z - bd) / _BUILD_GRID_CELL), maxZ = Math.floor((b.z + bd) / _BUILD_GRID_CELL);
+      for (let cx = minX; cx <= maxX; cx++) {
+        for (let cz = minZ; cz <= maxZ; cz++) {
+          const k = cx + "_" + cz;
+          let bkt = grid.get(k);
+          if (!bkt) { bkt = []; grid.set(k, bkt); }
+          bkt.push(b);
+        }
+      }
+    }
+    _buildSpatialGrid = grid;
+    return grid;
+  }
+  function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; _buildSpatialGrid = null; return _cachedBuildings; }
+  function savePlacedBuildingsList(list) { _cachedBuildings = list; _buildSpatialGrid = null; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
 
   const NO_WARN_BUILDING_TYPES = new Set([
     "farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar",
@@ -891,7 +923,9 @@ window.ABADINO_VILLAGE = (() => {
   ]);
 
   function isInstancedRoadCandidate(b) {
-    return Boolean(b && isRoadType(b.type) && !isRoadOverRiver(b.x, b.z, b.tilesD || 1));
+    if (!b) return false;
+    if (isRoadType(b.type)) return !isRoadOverRiver(b.x, b.z, b.tilesD || 1);
+    return b.type === "farm_road" || b.type === "qanat_channel" || b.type === "city_wall";
   }
 
   function flushInstancedRoads(listInput = null, force = false) {
@@ -2180,7 +2214,7 @@ window.ABADINO_VILLAGE = (() => {
         `<span style="color:${fpsColor};font-weight:700">FPS: ${fps}</span> | ` +
         `<span style="color:${dcColor};font-weight:700">DC: ${calls}</span> | ` +
         `Tri: ${(tris / 1000).toFixed(1)}K<br>` +
-        `Bld: ${villageBuildings.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}` +
+        `Mesh: ${placedMeshes.length} (All:${villageBuildings.length}) | Geo: ${geos} | Q: ${graphicsQuality}` +
         (_lastSpikeText && (now - _lastSpikeMs) < 12000 ? `<br><span style="color:#fb923c;font-weight:700">Spike: ${_lastSpikeText}</span>` : "");
     } else {
       el.innerHTML =
@@ -2371,7 +2405,7 @@ window.ABADINO_VILLAGE = (() => {
     });
     window.addEventListener("mousemove", e => {
       if (isRightRotating) { if (!isRotationLockedByZoom()) targetCamYaw -= (e.clientX - dragStartX) * 0.006; dragStartX = e.clientX; dragStartY = e.clientY; return; }
-      if (isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
+      if (isDraggingBuilding && placementState && !placementState.isFixed) { const _n = performance.now(); if (_n - (placementState._lastDragMs || 0) >= 45) { placementState._lastDragMs = _n; const hit = raycastGroundPoint(e.clientX, e.clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); } return; }
       if (!isDragging || camDist >= getDynamicMaxCamDist() * 0.96) return;
       applyRotatedPan(e.clientX - dragStartX, e.clientY - dragStartY, camDist * 0.0016);
       dragStartX = e.clientX; dragStartY = e.clientY;
@@ -2403,7 +2437,7 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("touchmove", e => {
       if (e.cancelable) e.preventDefault();
-      if (e.touches.length === 1 && isDraggingBuilding && placementState && !placementState.isFixed) { const hit = raycastGroundPoint(e.touches[0].clientX, e.touches[0].clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); }
+      if (e.touches.length === 1 && isDraggingBuilding && placementState && !placementState.isFixed) { const _n = performance.now(); if (_n - (placementState._lastDragMs || 0) >= 45) { placementState._lastDragMs = _n; const hit = raycastGroundPoint(e.touches[0].clientX, e.touches[0].clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); } }
       else if (e.touches.length === 1 && isDragging) { if (camDist >= getDynamicMaxCamDist() * 0.96) return; applyRotatedPan(e.touches[0].clientX - dragStartX, e.touches[0].clientY - dragStartY, camDist * 0.00175); dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY; }
       else if (e.touches.length === 2 && pinchStartDist > 0) {
         const dx = e.touches[1].clientX - e.touches[0].clientX, dy = e.touches[1].clientY - e.touches[0].clientY;
