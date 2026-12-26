@@ -1194,8 +1194,10 @@ window.ABADINO_VILLAGE = (() => {
     return { ok: true, farm: f };
   }
 
+  let _farmStorageSaveAccum = 0;
   function updateFarmingAndThreshing(dt) {
     farmTickAccum += dt;
+    _farmStorageSaveAccum += dt;
     if (farmTickAccum < 1.0) return;
     const stepSec = farmTickAccum; farmTickAccum = 0;
     const fm = farmMod(); if (!fm) return;
@@ -1204,7 +1206,9 @@ window.ABADINO_VILLAGE = (() => {
     const dirtyVisualBuildings = [];
     let needsSave = false;
 
-    for (const b of list) {
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (b.type !== "farm" && b.type !== "threshing_floor") continue;
       if (b.buildEndAt && b.buildEndAt > now) continue;
       if (b.type === "farm" && b.cropType) {
         const crop = fm.CROPS[b.cropType]; if (!crop) continue;
@@ -1229,7 +1233,7 @@ window.ABADINO_VILLAGE = (() => {
         }
         const curProg = Number(b.cropProgress) || 0;
         if (curProg < 1) {
-          const needEval = window.ABADINO_ECONOMY?.evaluateBuildingNeeds?.(b, list);
+          const needEval = window.ABADINO_ECONOMY?.evaluateBuildingNeeds?.(b);
           const needEff = needEval ? needEval.efficiency : (hasBuildingWaterAccess(b.id) ? 1.0 : 0.22);
           if (needEff <= 0) continue;
           const suit = fm.getCropSuitability(crop.id, prov);
@@ -1257,9 +1261,12 @@ window.ABADINO_VILLAGE = (() => {
         dirtyVisualBuildings.push(b); needsSave = true;
       }
     }
-    if (needsSave) savePlacedBuildingsList(list);
+    // ذخیره پیشرفت مزارع بدون باطل کردن کش راه‌ها و فقط هر ۲۰ ثانیه (یا هنگام تغییر مرحله)
+    if (needsSave && (dirtyVisualBuildings.length > 0 || _farmStorageSaveAccum >= 20)) {
+      _farmStorageSaveAccum = 0;
+      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
+    }
     if (dirtyVisualBuildings.length) {
-      villageBuildings = list.slice();
       for (const db of dirtyVisualBuildings) updateBuildingMesh(db);
     }
   }
