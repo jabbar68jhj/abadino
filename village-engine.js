@@ -1017,7 +1017,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       ? new THREE.MeshStandardMaterial({ color: 0x8e653a, roughness: 0.92, metalness: 0.0, transparent: true, opacity: 0.78 })
       : getSharedRoadCurbMaterial(THREE);
 
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [curbMat, curbMat, topMat, curbMat, curbMat, curbMat]);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), topMat);
     slab.position.set(0, h * 0.5, 0); slab.receiveShadow = !isPreview;
     buildingGroup.add(slab);
 
@@ -2205,6 +2205,191 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     scene.add(roadGroup);
   }
 
+
+  let _instancedRoadUnitGeo = null;
+  let _instancedRoadGroup = null;
+
+  function buildInstancedRoads(THREE, scene, allList, helpers = {}) {
+    if (!THREE || !scene) return null;
+    if (_instancedRoadGroup) {
+      scene.remove(_instancedRoadGroup);
+      _instancedRoadGroup.traverse(ch => {
+        if (ch.isInstancedMesh && typeof ch.dispose === "function") ch.dispose();
+      });
+      _instancedRoadGroup = null;
+    }
+
+    const list = Array.isArray(allList) ? allList : getSavedBuildings();
+    const isRoadOverRiverFn = helpers.isRoadOverRiver || (() => false);
+    const getTerrainInfoFn = helpers.getPlacementTerrainInfo || ((x, z) => ({ centerY: 0, maxY: 0, drop: 0, skirtHeight: 0 }));
+    const foothillStart = typeof helpers.foothillStart === "number" ? helpers.foothillStart : -34000;
+
+    const roads = [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || !isRoadType(b.type)) continue;
+      if (isRoadOverRiverFn(b.x, b.z, b.tilesD || 1)) continue;
+      roads.push(b);
+    }
+    if (!roads.length) return null;
+
+    if (!_instancedRoadUnitGeo) {
+      _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
+      _instancedRoadUnitGeo.userData = { isShared: true };
+    }
+
+    const hasPlaza = list.some(b => b.type === "central_plaza");
+    const hasAnyChannel = roads.some(r => r.hasChannel);
+    const netChk = hasAnyChannel ? computeWateredChannelNetwork(list) : null;
+
+    const walkableCellSet = new Set();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || !isWalkablePathType(b.type)) continue;
+      const tw = Math.max(1, Number(b.tilesW) || 1);
+      const td = Math.max(1, Number(b.tilesD) || 1);
+      const startX = b.x - ((tw - 1) * GRID_SIZE) * 0.5;
+      const startZ = b.z - ((td - 1) * GRID_SIZE) * 0.5;
+      for (let ix = 0; ix < tw; ix++) {
+        for (let iz = 0; iz < td; iz++) {
+          const cx = Math.round((startX + ix * GRID_SIZE) / GRID_SIZE);
+          const cz = Math.round((startZ + iz * GRID_SIZE) / GRID_SIZE);
+          walkableCellSet.add(cx + "_" + cz);
+        }
+      }
+    }
+
+    const hasWalkableFast = (px, pz) => {
+      if (Math.abs(pz) <= MAIN_ROAD_HALF_W + 2) {
+        if (!hasPlaza || Math.hypot(px, pz) > PLAZA_OUTER_R - 8) return true;
+      }
+      if (hasPlaza) {
+        const dist = Math.hypot(px, pz);
+        if (dist >= PLAZA_INNER_R - 8 && dist <= PLAZA_OUTER_R + 8) return true;
+      }
+      const cx = Math.round(px / GRID_SIZE);
+      const cz = Math.round(pz / GRID_SIZE);
+      return walkableCellSet.has(cx + "_" + cz);
+    };
+
+    const dirtSmall = [], dirtBig = [], pavedSmall = [], pavedBig = [];
+    const curbs = [], chStones = [], chWaters = [], chDrys = [];
+    const skirtsFoothill = [], skirtsStone = [];
+
+    const h = 2.4, curbW = 2.6, curbH = 1.35, chW = 3.2;
+
+    for (let rIdx = 0; rIdx < roads.length; rIdx++) {
+      const b = roads[rIdx];
+      const tilesW = Math.max(1, Number(b.tilesW) || (b.type === "road_big" ? 6 : 1));
+      const tilesD = Math.max(1, Number(b.tilesD) || (b.type === "road_big" ? 6 : 1));
+      const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE;
+      const hw = w * 0.5, hd = d * 0.5;
+
+      const info = getTerrainInfoFn(b.x, b.z, tilesW, tilesD);
+      const isOnSlope = info.drop > 0.45 || b.z <= foothillStart + 250;
+      const baseY = isOnSlope ? (info.maxY + 0.55) : info.centerY;
+
+      const slabArr = b.type === "road_big"
+        ? (b.hasPaving ? pavedBig : dirtBig)
+        : (b.hasPaving ? pavedSmall : dirtSmall);
+      slabArr.push(b.x, baseY + h * 0.5, b.z, w, h, d);
+
+      if (isOnSlope && info.skirtHeight > 0.6) {
+        const sh = info.skirtHeight + 1.5;
+        const skArr = b.z <= foothillStart + 100 ? skirtsFoothill : skirtsStone;
+        skArr.push(b.x, baseY - sh * 0.5 + 0.35, b.z, w + 2, sh, d + 2);
+      }
+
+      const hasChannel = Boolean(b.hasChannel);
+      const isWatered = hasChannel && netChk ? netChk.wateredKeys.has("road:" + b.id) : false;
+      const waterTargetArr = isWatered ? chWaters : chDrys;
+
+      const addEdgeRun = (isHoriz, sign, startIdx, endIdx) => {
+        const count = endIdx - startIdx;
+        if (count <= 0) return;
+        const runLen = count * GRID_SIZE;
+        const totalLen = isHoriz ? w : d;
+        const runCenter = (-totalLen * 0.5) + (startIdx + count * 0.5) * GRID_SIZE;
+        const edgeOffset = ((isHoriz ? d : w) * 0.5) - curbW * 0.5;
+
+        const cx = b.x + (isHoriz ? runCenter : sign * edgeOffset);
+        const cz = b.z + (isHoriz ? sign * edgeOffset : runCenter);
+        curbs.push(cx, baseY + h + curbH * 0.5, cz, isHoriz ? runLen : curbW, curbH, isHoriz ? curbW : runLen);
+
+        if (hasChannel) {
+          const innerOff = edgeOffset - curbW * 0.5 - chW * 0.5;
+          const ix = b.x + (isHoriz ? runCenter : sign * innerOff);
+          const iz = b.z + (isHoriz ? sign * innerOff : runCenter);
+          chStones.push(ix, baseY + h + 0.35, iz, isHoriz ? runLen : chW + 0.8, 0.7, isHoriz ? chW + 0.8 : runLen);
+          waterTargetArr.push(ix, baseY + h + 0.85, iz, isHoriz ? runLen : chW - 0.5, 0.4, isHoriz ? chW - 0.5 : runLen);
+        }
+      };
+
+      const checkEdge = (isHoriz, sign) => {
+        const tileCount = isHoriz ? tilesW : tilesD;
+        let runStart = -1;
+        for (let i = 0; i < tileCount; i++) {
+          const localAlong = (-(tileCount * GRID_SIZE) * 0.5) + (i + 0.5) * GRID_SIZE;
+          const probeX = isHoriz ? (b.x + localAlong) : (b.x + sign * (hw + 6));
+          const probeZ = isHoriz ? (b.z + sign * (hd + 6)) : (b.z + localAlong);
+          if (!hasWalkableFast(probeX, probeZ)) {
+            if (runStart === -1) runStart = i;
+          } else if (runStart !== -1) {
+            addEdgeRun(isHoriz, sign, runStart, i);
+            runStart = -1;
+          }
+        }
+        if (runStart !== -1) addEdgeRun(isHoriz, sign, runStart, tileCount);
+      };
+
+      checkEdge(true, -1);
+      checkEdge(true, 1);
+      checkEdge(false, 1);
+      checkEdge(false, -1);
+    }
+
+    const group = new THREE.Group();
+    group.name = "abadinoInstancedRoadsGroup";
+    const dummy = new THREE.Object3D();
+
+    const makeBatch = (arr, mat, receiveShadow = false) => {
+      const count = arr.length / 6;
+      if (!count) return;
+      const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, mat, count);
+      im.receiveShadow = receiveShadow;
+      im.frustumCulled = false;
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        dummy.position.set(arr[o], arr[o + 1], arr[o + 2]);
+        dummy.scale.set(arr[o + 3], arr[o + 4], arr[o + 5]);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      group.add(im);
+    };
+
+    const makeRoadMat = (tex) => getSharedMat(THREE, 0xffffff, {
+      map: tex, roughness: 0.9, metalness: 0.0,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+    });
+
+    if (dirtSmall.length) makeBatch(dirtSmall, makeRoadMat(getDirtRoadTexture(THREE, 1, 1)), true);
+    if (dirtBig.length) makeBatch(dirtBig, makeRoadMat(getDirtRoadTexture(THREE, 6, 6)), true);
+    if (pavedSmall.length) makeBatch(pavedSmall, makeRoadMat(getStonePavingTexture(THREE, 1, 1)), true);
+    if (pavedBig.length) makeBatch(pavedBig, makeRoadMat(getStonePavingTexture(THREE, 6, 6)), true);
+    if (curbs.length) makeBatch(curbs, getSharedRoadCurbMaterial(THREE), false);
+    if (chStones.length) makeBatch(chStones, getSharedChannelStoneMaterial(THREE), false);
+    if (chWaters.length) makeBatch(chWaters, getSharedChannelWaterMaterial(THREE), false);
+    if (chDrys.length) makeBatch(chDrys, getSharedDryChannelMaterial(THREE), false);
+    if (skirtsFoothill.length) makeBatch(skirtsFoothill, getSharedMat(THREE, 0x754e2e, { roughness: 0.95, metalness: 0.0 }), true);
+    if (skirtsStone.length) makeBatch(skirtsStone, getSharedMat(THREE, 0x8e7c64, { roughness: 0.92, metalness: 0.02 }), true);
+
+    scene.add(group);
+    _instancedRoadGroup = group;
+    return group;
+  }
+
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
     PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
@@ -2218,6 +2403,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
     getLatticeWindowTexture, getSharedMat, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
-    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad
+    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads
   };
 })();
