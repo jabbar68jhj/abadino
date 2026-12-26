@@ -259,11 +259,15 @@ window.ABADINO_ECONOMY = (() => {
   const HOUSE_POP_BY_LVL = [6, 12, 20];
   const NOBLE_POP_BY_LVL = [14, 26, 42];
 
+  let _placedBuildingsCache = null;
+
   function getPlacedBuildingsSafe() {
+    if (_placedBuildingsCache !== null) return _placedBuildingsCache;
     try {
       const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
-      return Array.isArray(l) ? l : [];
-    } catch (e) { return []; }
+      _placedBuildingsCache = Array.isArray(l) ? l : [];
+    } catch (e) { _placedBuildingsCache = []; }
+    return _placedBuildingsCache;
   }
 
   // جدول دقیق کارگاه‌های صنعتی ۱۰.۳ (درآمد L1 / L2 / L3 سکه در دقیقه — بدون کارگر = صفر)
@@ -328,6 +332,7 @@ window.ABADINO_ECONOMY = (() => {
   let _activeProvidersCache = null;
 
   function invalidateServiceCache() {
+    _placedBuildingsCache = null;
     _serviceEvalCache.clear();
     _serviceSummaryCache = null;
     _providerGridCache = null;
@@ -1398,6 +1403,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function loadForPlayer(playerData) {
+    invalidateServiceCache();
     currentUid = (playerData && playerData.uid) ? playerData.uid : "guest";
     if (playerData && playerData.province) currentProvinceName = playerData.province;
     try {
