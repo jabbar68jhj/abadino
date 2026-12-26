@@ -924,8 +924,7 @@ window.ABADINO_VILLAGE = (() => {
 
   function isInstancedRoadCandidate(b) {
     if (!b) return false;
-    if (isRoadType(b.type)) return !isRoadOverRiver(b.x, b.z, b.tilesD || 1);
-    return b.type === "farm_road" || b.type === "qanat_channel" || b.type === "city_wall";
+    return isRoadType(b.type) || b.type === "farm_road" || b.type === "qanat_channel" || b.type === "city_wall";
   }
 
   function flushInstancedRoads(listInput = null, force = false) {
@@ -998,6 +997,7 @@ window.ABADINO_VILLAGE = (() => {
     const flagStart = animatedFlags.length;
     const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel), b);
     if (!mesh) return;
+    try { eng()?.mergeStaticBuildingMeshes?.(THREE_LIB, mesh, animatedFlags); } catch (e) {}
     applyTerrainElevationAndSkirt(mesh, b.x, b.z, b.tilesW || 1, b.tilesD || 1, false);
     const body = mesh.getObjectByName("buildingBody"); if (body) body.rotation.y = b.rotY || 0;
     mesh.userData.buildingId = b.id; mesh.userData.buildingType = b.type;
