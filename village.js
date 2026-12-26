@@ -147,6 +147,7 @@ window.ABADINO_VILLAGE = (() => {
 
   let villageBuildings = [], placedMeshes = [], nonRoadMeshes = [], animatedFlags = [], activeWorkSites = [], currentRainIntensity = 0;
   const placedMeshMap = new Map();
+  let _roadsInstancedDirty = false;
   let placementState = null, serviceRadiusMesh = null, coverageOverlayGroup = null, linePreviewGroup = null;
   let globalCoverageMode = { active: false, filter: "all" };
   let lastRoadPos = null, lastRoadDirX = 0, lastRoadDirZ = -1;
@@ -888,10 +889,29 @@ window.ABADINO_VILLAGE = (() => {
     "decor_bench", "decor_fountain", "decor_lamp"
   ]);
 
+  function isInstancedRoadCandidate(b) {
+    return Boolean(b && isRoadType(b.type) && !isRoadOverRiver(b.x, b.z, b.tilesD || 1));
+  }
+
+  function flushInstancedRoads(listInput = null, force = false) {
+    if (!force && !_roadsInstancedDirty) return;
+    _roadsInstancedDirty = false;
+    if (!scene || !THREE_LIB || !eng()?.buildInstancedRoads) return;
+    const list = listInput || loadSavedPlacedBuildings();
+    const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
+    eng().buildInstancedRoads(THREE_LIB, scene, list, {
+      isRoadOverRiver,
+      getPlacementTerrainInfo,
+      foothillStart
+    });
+  }
+
   function clearAllPlacedMeshes() {
     if (scene) placedMeshes.forEach(m => { scene.remove(m); eng()?.disposeObject3D?.(m); });
     placedMeshes = []; nonRoadMeshes = []; animatedFlags = []; activeWorkSites = [];
     placedMeshMap.clear();
+    _roadsInstancedDirty = false;
+    if (scene && THREE_LIB && eng()?.buildInstancedRoads) eng().buildInstancedRoads(THREE_LIB, scene, [], {});
   }
 
   function rebuildMainRoad() {
@@ -912,6 +932,7 @@ window.ABADINO_VILLAGE = (() => {
       const nrIdx = nonRoadMeshes.indexOf(mesh);
       if (nrIdx >= 0) nonRoadMeshes.splice(nrIdx, 1);
     } else {
+      _roadsInstancedDirty = true;
       for (let i = placedMeshes.length - 1; i >= 0; i--) {
         if (placedMeshes[i]?.userData?.buildingId === id) {
           if (scene) scene.remove(placedMeshes[i]);
@@ -933,6 +954,11 @@ window.ABADINO_VILLAGE = (() => {
 
   function spawnBuildingInScene(b) {
     if (!scene || !THREE_LIB || !b) return;
+    if (isInstancedRoadCandidate(b)) {
+      if (placedMeshMap.has(b.id)) removeBuildingMesh(b.id);
+      _roadsInstancedDirty = true;
+      return;
+    }
     if (placedMeshMap.has(b.id)) removeBuildingMesh(b.id);
     const flagStart = animatedFlags.length;
     const mesh = createMesh(b.type, b.level || 1, false, b.tilesW, b.tilesD, false, b.x, b.z, Boolean(b.hasChannel), b);
@@ -1021,6 +1047,7 @@ window.ABADINO_VILLAGE = (() => {
     for (const r of list) {
       if (updated.has(r.id)) continue;
       if (!isRoadType(r.type) && r.type !== "farm_road") continue;
+      if (isInstancedRoadCandidate(r)) { _roadsInstancedDirty = true; continue; }
       for (const pt of points) {
         if (boxesTouchCoords(r.x, r.z, r.tilesW || 1, r.tilesD || 1, pt.x, pt.z, pt.tilesW || 1, pt.tilesD || 1, 18)) {
           updated.add(r.id);
@@ -1064,6 +1091,7 @@ window.ABADINO_VILLAGE = (() => {
     const list = loadSavedPlacedBuildings();
     villageBuildings = list.slice();
     for (const b of list) addBuildingMesh(b);
+    flushInstancedRoads(list, true);
     try { rebuildMainRoad(); } catch (e) {}
     scheduleCitizensRefresh();
   }
@@ -2151,7 +2179,7 @@ window.ABADINO_VILLAGE = (() => {
         `<span style="color:${fpsColor};font-weight:700">FPS: ${fps}</span> | ` +
         `<span style="color:${dcColor};font-weight:700">DC: ${calls}</span> | ` +
         `Tri: ${(tris / 1000).toFixed(1)}K<br>` +
-        `Bld: ${placedMeshes.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}${_autoLowQuality ? "(Auto)" : ""}`;
+        `Bld: ${villageBuildings.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}${_autoLowQuality ? "(Auto)" : ""}`;
     } else {
       el.innerHTML =
         `<span style="color:${fpsColor};font-weight:700">FPS:${fps}</span> | ` +
@@ -2269,6 +2297,7 @@ window.ABADINO_VILLAGE = (() => {
       if (window.ABADINO_CITIZENS) {
         try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {}
       }
+      if (_roadsInstancedDirty) flushInstancedRoads();
       renderer.render(scene, camera);
       updatePerfHud(now);
       saveSessionState(false);
