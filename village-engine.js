@@ -2253,6 +2253,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
 
   let _instancedRoadUnitGeo = null;
+  let _instancedCylUnitGeo = null;
   let _instancedRoadGroup = null;
 
   function buildInstancedRoads(THREE, scene, allList, helpers = {}) {
@@ -2270,18 +2271,29 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const getTerrainInfoFn = helpers.getPlacementTerrainInfo || ((x, z) => ({ centerY: 0, maxY: 0, drop: 0, skirtHeight: 0 }));
     const foothillStart = typeof helpers.foothillStart === "number" ? helpers.foothillStart : -34000;
 
-    const roads = [];
+    const roads = [], farmRoads = [], qanatChs = [], cityWalls = [];
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      if (!b || !isRoadType(b.type)) continue;
-      if (isRoadOverRiverFn(b.x, b.z, b.tilesD || 1)) continue;
-      roads.push(b);
+      if (!b) continue;
+      if (isRoadType(b.type)) {
+        if (!isRoadOverRiverFn(b.x, b.z, b.tilesD || 1)) roads.push(b);
+      } else if (b.type === "farm_road") {
+        farmRoads.push(b);
+      } else if (b.type === "qanat_channel") {
+        qanatChs.push(b);
+      } else if (b.type === "city_wall") {
+        cityWalls.push(b);
+      }
     }
-    if (!roads.length) return null;
+    if (!roads.length && !farmRoads.length && !qanatChs.length && !cityWalls.length) return null;
 
     if (!_instancedRoadUnitGeo) {
       _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
       _instancedRoadUnitGeo.userData = { isShared: true };
+    }
+    if (!_instancedCylUnitGeo) {
+      _instancedCylUnitGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
+      _instancedCylUnitGeo.userData = { isShared: true };
     }
 
     const hasPlaza = list.some(b => b.type === "central_plaza");
@@ -2430,6 +2442,68 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (chDrys.length) makeBatch(chDrys, getSharedDryChannelMaterial(THREE), false);
     if (skirtsFoothill.length) makeBatch(skirtsFoothill, getSharedMat(THREE, 0x754e2e, { roughness: 0.95, metalness: 0.0 }), true);
     if (skirtsStone.length) makeBatch(skirtsStone, getSharedMat(THREE, 0x8e7c64, { roughness: 0.92, metalness: 0.02 }), true);
+
+    const makeCylBatch = (arr, mat) => {
+      const count = arr.length / 6;
+      if (!count) return;
+      const im = new THREE.InstancedMesh(_instancedCylUnitGeo, mat, count);
+      im.frustumCulled = false;
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        dummy.position.set(arr[o], arr[o + 1], arr[o + 2]);
+        dummy.scale.set(arr[o + 3], arr[o + 4], arr[o + 5]);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      group.add(im);
+    };
+
+    // Instanced farm_road
+    if (farmRoads.length) {
+      const fSlabs = [];
+      for (let i = 0; i < farmRoads.length; i++) {
+        const b = farmRoads[i];
+        const info = getTerrainInfoFn(b.x, b.z, b.tilesW || 1, b.tilesD || 1);
+        const baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
+        fSlabs.push(b.x, baseY + 1.0, b.z, (b.tilesW || 1) * GRID_SIZE, 2.0, (b.tilesD || 1) * GRID_SIZE);
+      }
+      makeBatch(fSlabs, getSharedMat(THREE, 0xb89660, { roughness: 0.94, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), true);
+    }
+
+    // Instanced qanat_channel
+    if (qanatChs.length) {
+      const qSlabs = [], qRims = [], qHoles = [];
+      for (let i = 0; i < qanatChs.length; i++) {
+        const b = qanatChs[i];
+        const info = getTerrainInfoFn(b.x, b.z, 1, 1);
+        const baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
+        qSlabs.push(b.x, baseY + 1.2, b.z, GRID_SIZE, 2.4, GRID_SIZE);
+        qRims.push(b.x, baseY + 3.2, b.z, 6.4, 2.2, 6.4);
+        qHoles.push(b.x, baseY + 3.3, b.z, 3.4, 2.5, 3.4);
+      }
+      makeBatch(qSlabs, makeRoadMat(getDirtRoadTexture(THREE, 1, 1)), true);
+      makeCylBatch(qRims, getSharedMat(THREE, 0xa68252, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }));
+      makeCylBatch(qHoles, getSharedMat(THREE, 0x1c140d, { roughness: 0.98 }));
+    }
+
+    // Instanced city_wall
+    if (cityWalls.length) {
+      const wBodies = [], wCaps = [];
+      for (let i = 0; i < cityWalls.length; i++) {
+        const b = cityWalls[i];
+        const tw = Math.max(1, Number(b.tilesW) || 2), td = Math.max(1, Number(b.tilesD) || 2);
+        const w = tw * GRID_SIZE, d = td * GRID_SIZE;
+        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
+        const wallH = lvl === 3 ? 42 : (lvl === 2 ? 34 : 26);
+        const info = getTerrainInfoFn(b.x, b.z, tw, td);
+        const baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
+        wBodies.push(b.x, baseY + wallH * 0.5, b.z, w - 2, wallH, d - 2);
+        wCaps.push(b.x, baseY + wallH + 2.5, b.z, w, 5, d);
+      }
+      makeBatch(wBodies, getSharedMat(THREE, 0xc9a875, { map: getKahgelTexture(THREE), roughness: 0.9 }), true);
+      makeBatch(wCaps, getSharedMat(THREE, 0xa88450, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }), false);
+    }
 
     scene.add(group);
     _instancedRoadGroup = group;
