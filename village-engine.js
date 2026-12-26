@@ -109,10 +109,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function isDroughtNow() { return Boolean(window.ABADINO_TERRAIN?.isDroughtActive?.()); }
 
   let _engSavedCache = null, _engSavedCacheMs = 0;
+  let _engNonRoadCache = null;
   let _engWaterNetCache = null, _engWaterNetCacheMs = 0;
   let _engRoadNetCache = null;
+  const _ENG_LINEAR_TYPES = new Set(["road_small", "road_big", "farm_road", "qanat_channel", "stone_paving", "water_channel", "road_delete"]);
   function invalidateCache() {
     _engSavedCache = null; _engSavedCacheMs = 0;
+    _engNonRoadCache = null;
     _engWaterNetCache = null; _engWaterNetCacheMs = 0;
     _engRoadNetCache = null;
   }
@@ -123,6 +126,17 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       _engSavedCache = Array.isArray(raw) ? raw : [];
     } catch (e) { _engSavedCache = []; }
     return _engSavedCache;
+  }
+  function getNonRoadBuildings() {
+    if (_engNonRoadCache !== null) return _engNonRoadCache;
+    const all = getSavedBuildings();
+    const out = [];
+    for (let i = 0; i < all.length; i++) {
+      const b = all[i];
+      if (b && !_ENG_LINEAR_TYPES.has(b.type)) out.push(b);
+    }
+    _engNonRoadCache = out;
+    return out;
   }
 
   function getPlazaRingChannels() {
@@ -2342,17 +2356,21 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       const w = tilesW * GRID_SIZE, d = tilesD * GRID_SIZE;
       const hw = w * 0.5, hd = d * 0.5;
 
-      const info = getTerrainInfoFn(b.x, b.z, tilesW, tilesD);
-      const isOnSlope = info.drop > 0.45 || b.z <= foothillStart + 250;
-      const baseY = isOnSlope ? (info.maxY + 0.55) : info.centerY;
+      let isOnSlope = false, baseY = 0, skirtH = 0;
+      if (b.z <= foothillStart + 250) {
+        const info = getTerrainInfoFn(b.x, b.z, tilesW, tilesD);
+        isOnSlope = info.drop > 0.45 || b.z <= foothillStart + 250;
+        baseY = isOnSlope ? (info.maxY + 0.55) : info.centerY;
+        skirtH = info.skirtHeight || 0;
+      }
 
       const slabArr = b.type === "road_big"
         ? (b.hasPaving ? pavedBig : dirtBig)
         : (b.hasPaving ? pavedSmall : dirtSmall);
       slabArr.push(b.x, baseY + h * 0.5, b.z, w, h, d);
 
-      if (isOnSlope && info.skirtHeight > 0.6) {
-        const sh = info.skirtHeight + 1.5;
+      if (isOnSlope && skirtH > 0.6) {
+        const sh = skirtH + 1.5;
         const skArr = b.z <= foothillStart + 100 ? skirtsFoothill : skirtsStone;
         skArr.push(b.x, baseY - sh * 0.5 + 0.35, b.z, w + 2, sh, d + 2);
       }
@@ -2409,12 +2427,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     group.name = "abadinoInstancedRoadsGroup";
     const dummy = new THREE.Object3D();
 
-    const makeBatch = (arr, mat, receiveShadow = false) => {
+    const makeBatch = (arr, mat, receiveShadow = false, detailOnly = false) => {
       const count = arr.length / 6;
       if (!count) return;
       const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, mat, count);
       im.receiveShadow = receiveShadow;
       im.frustumCulled = false;
+      if (detailOnly) im.userData.farHide = true;
       for (let i = 0; i < count; i++) {
         const o = i * 6;
         dummy.position.set(arr[o], arr[o + 1], arr[o + 2]);
@@ -2435,8 +2454,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (dirtBig.length) makeBatch(dirtBig, makeRoadMat(getDirtRoadTexture(THREE, 6, 6)), true);
     if (pavedSmall.length) makeBatch(pavedSmall, makeRoadMat(getStonePavingTexture(THREE, 1, 1)), true);
     if (pavedBig.length) makeBatch(pavedBig, makeRoadMat(getStonePavingTexture(THREE, 6, 6)), true);
-    if (curbs.length) makeBatch(curbs, getSharedRoadCurbMaterial(THREE), false);
-    if (chStones.length) makeBatch(chStones, getSharedChannelStoneMaterial(THREE), false);
+    if (curbs.length) makeBatch(curbs, getSharedRoadCurbMaterial(THREE), false, true);
+    if (chStones.length) makeBatch(chStones, getSharedChannelStoneMaterial(THREE), false, true);
     if (chWaters.length) makeBatch(chWaters, getSharedChannelWaterMaterial(THREE), false);
     if (chDrys.length) makeBatch(chDrys, getSharedDryChannelMaterial(THREE), false);
     if (skirtsFoothill.length) makeBatch(skirtsFoothill, getSharedMat(THREE, 0x754e2e, { roughness: 0.95, metalness: 0.0 }), true);
@@ -2529,6 +2548,19 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     return group;
   }
 
+
+
+  function updateInstancedRoadsLOD(camDist) {
+    if (!_instancedRoadGroup) return;
+    const showDetails = camDist < 12000;
+    const children = _instancedRoadGroup.children;
+    for (let i = 0; i < children.length; i++) {
+      const ch = children[i];
+      if (ch.userData && ch.userData.farHide && ch.visible !== showDetails) {
+        ch.visible = showDetails;
+      }
+    }
+  }
 
   function mergeStaticBuildingMeshes(THREE, root, animatedFlagsList = null) {
     if (!THREE || !root) return;
@@ -2657,7 +2689,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
     PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
-    disposeObject3D, invalidateCache, snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings,
+    disposeObject3D, invalidateCache, snapToGrid, snapForTiles, isRoadType, isWalkablePathType, getSavedBuildings, getNonRoadBuildings, updateInstancedRoadsLOD,
     getPlazaRingChannels, savePlazaRingChannels, activateFullPlazaRingChannels,
     getMainRoadChannels, saveMainRoadChannels, getMainRoadBlockIndex, addMainRoadChannelBlock,
     getRiverBanksAt, isBoxNearRiver, getActiveQanatOutlets, computeWateredChannelNetwork,
