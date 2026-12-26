@@ -117,13 +117,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     _engRoadNetCache = null;
   }
   function getSavedBuildings() {
-    const now = performance.now();
-    if (_engSavedCache !== null && (now - _engSavedCacheMs) < 250) return _engSavedCache;
+    if (_engSavedCache !== null) return _engSavedCache;
     try {
       const raw = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
       _engSavedCache = Array.isArray(raw) ? raw : [];
     } catch (e) { _engSavedCache = []; }
-    _engSavedCacheMs = now;
     return _engSavedCache;
   }
 
@@ -2271,12 +2269,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     const getTerrainInfoFn = helpers.getPlacementTerrainInfo || ((x, z) => ({ centerY: 0, maxY: 0, drop: 0, skirtHeight: 0 }));
     const foothillStart = typeof helpers.foothillStart === "number" ? helpers.foothillStart : -34000;
 
-    const roads = [], farmRoads = [], qanatChs = [], cityWalls = [];
+    const roads = [], bridges = [], farmRoads = [], qanatChs = [], cityWalls = [];
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (!b) continue;
       if (isRoadType(b.type)) {
-        if (!isRoadOverRiverFn(b.x, b.z, b.tilesD || 1)) roads.push(b);
+        if (isRoadOverRiverFn(b.x, b.z, b.tilesD || 1)) bridges.push(b);
+        else roads.push(b);
       } else if (b.type === "farm_road") {
         farmRoads.push(b);
       } else if (b.type === "qanat_channel") {
@@ -2285,7 +2284,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         cityWalls.push(b);
       }
     }
-    if (!roads.length && !farmRoads.length && !qanatChs.length && !cityWalls.length) return null;
+    if (!roads.length && !bridges.length && !farmRoads.length && !qanatChs.length && !cityWalls.length) return null;
 
     if (!_instancedRoadUnitGeo) {
       _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -2505,9 +2504,154 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       makeBatch(wCaps, getSharedMat(THREE, 0xa88450, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }), false);
     }
 
+
+    // Instanced wooden river bridges (replaces 30+ meshes per bridge tile with 3 total draw calls)
+    if (bridges.length) {
+      const brDecks = [], brRails = [], brPosts = [];
+      for (let i = 0; i < bridges.length; i++) {
+        const b = bridges[i];
+        const tw = Math.max(1, Number(b.tilesW) || (b.type === "road_big" ? 6 : 1));
+        const td = Math.max(1, Number(b.tilesD) || (b.type === "road_big" ? 6 : 1));
+        const w = tw * GRID_SIZE, d = td * GRID_SIZE;
+        brDecks.push(b.x, 1.4, b.z, w, 2.2, d);
+        brRails.push(b.x - w * 0.5 + 1.5, 4.2, b.z, 2.4, 3.4, d);
+        brRails.push(b.x + w * 0.5 - 1.5, 4.2, b.z, 2.4, 3.4, d);
+        brPosts.push(b.x - w * 0.42, -16, b.z, 3.4, 34, 3.4);
+        brPosts.push(b.x + w * 0.42, -16, b.z, 3.4, 34, 3.4);
+      }
+      makeBatch(brDecks, getSharedMat(THREE, 0x8b5a2b, { roughness: 0.88, metalness: 0.02 }), true);
+      makeBatch(brRails, getSharedMat(THREE, 0x6b421f, { roughness: 0.9, metalness: 0.02 }), false);
+      makeBatch(brPosts, getSharedMat(THREE, 0x4e2e14, { roughness: 0.92, metalness: 0.02 }), false);
+    }
+
     scene.add(group);
     _instancedRoadGroup = group;
     return group;
+  }
+
+
+  function mergeStaticBuildingMeshes(THREE, root, animatedFlagsList = null) {
+    if (!THREE || !root) return;
+    const body = root.getObjectByName("buildingBody") || root;
+    if (!body) return;
+
+    // Collect animated / special objects to never merge
+    const skipSet = new Set();
+    const markSkipTree = (obj) => {
+      if (!obj || skipSet.has(obj)) return;
+      skipSet.add(obj);
+      if (obj.children) {
+        for (let i = 0; i < obj.children.length; i++) markSkipTree(obj.children[i]);
+      }
+    };
+    const scanDataForObjs = (val, depth = 0) => {
+      if (!val || depth > 3) return;
+      if (val.isObject3D) { markSkipTree(val); return; }
+      if (Array.isArray(val)) {
+        for (let i = 0; i < val.length; i++) scanDataForObjs(val[i], depth + 1);
+      } else if (typeof val === "object") {
+        for (const k in val) {
+          if (k === "previewMats" || k === "buildingId" || k === "buildingType") continue;
+          scanDataForObjs(val[k], depth + 1);
+        }
+      }
+    };
+    if (root.userData) scanDataForObjs(root.userData, 0);
+    if (Array.isArray(animatedFlagsList)) {
+      for (let i = 0; i < animatedFlagsList.length; i++) {
+        if (animatedFlagsList[i]?.mesh) markSkipTree(animatedFlagsList[i].mesh);
+      }
+    }
+    for (let i = 0; i < animatedFountains.length; i++) {
+      if (animatedFountains[i]) markSkipTree(animatedFountains[i]);
+    }
+
+    body.updateMatrixWorld(true);
+    const invBodyMat = new THREE.Matrix4().copy(body.matrixWorld).invert();
+    const byMat = new Map();
+    const toRemove = [];
+
+    body.traverse(obj => {
+      if (skipSet.has(obj)) return;
+      if (obj.name === "lodDetail" || obj.name === "warningBadges" || obj.name === "abWarningSprites" || obj.name === "slopeFoundationSkirt") {
+        markSkipTree(obj);
+        return;
+      }
+      if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry || !obj.material) return;
+      if (Array.isArray(obj.material)) return;
+      if (obj.userData && obj.userData.noMerge) return;
+
+      const mat = obj.material;
+      let bucket = byMat.get(mat);
+      if (!bucket) { bucket = []; byMat.set(mat, bucket); }
+      bucket.push(obj);
+    });
+
+    const relMat = new THREE.Matrix4();
+    const normMat = new THREE.Matrix3();
+
+    byMat.forEach((meshes, mat) => {
+      if (meshes.length < 2) return;
+      let totalVerts = 0;
+      let hasAnyUv = false;
+      const prepared = [];
+
+      for (let i = 0; i < meshes.length; i++) {
+        const m = meshes[i];
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        const pos = g.attributes.position;
+        if (!pos) { g.dispose(); continue; }
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (g.attributes.uv) hasAnyUv = true;
+
+        relMat.multiplyMatrices(invBodyMat, m.matrixWorld);
+        g.applyMatrix4(relMat);
+        prepared.push({ g, m, count: pos.count });
+        totalVerts += pos.count;
+      }
+
+      if (prepared.length < 2 || totalVerts === 0) {
+        for (let i = 0; i < prepared.length; i++) prepared[i].g.dispose();
+        return;
+      }
+
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      const uvs = hasAnyUv ? new Float32Array(totalVerts * 2) : null;
+
+      let vOff = 0;
+      let anyCast = false, anyRecv = false;
+      for (let i = 0; i < prepared.length; i++) {
+        const { g, m, count } = prepared[i];
+        positions.set(g.attributes.position.array, vOff * 3);
+        if (g.attributes.normal) normals.set(g.attributes.normal.array, vOff * 3);
+        if (uvs && g.attributes.uv) uvs.set(g.attributes.uv.array, vOff * 2);
+        if (m.castShadow) anyCast = true;
+        if (m.receiveShadow) anyRecv = true;
+        vOff += count;
+        g.dispose();
+        toRemove.push(m);
+      }
+
+      const mergedGeo = new THREE.BufferGeometry();
+      mergedGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      mergedGeo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+      if (uvs) mergedGeo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      mergedGeo.computeBoundingSphere();
+
+      const mergedMesh = new THREE.Mesh(mergedGeo, mat);
+      mergedMesh.castShadow = anyCast;
+      mergedMesh.receiveShadow = anyRecv;
+      body.add(mergedMesh);
+    });
+
+    for (let i = 0; i < toRemove.length; i++) {
+      const m = toRemove[i];
+      if (m.parent) m.parent.remove(m);
+      if (m.geometry && !(m.geometry.userData && m.geometry.userData.isShared)) {
+        m.geometry.dispose();
+      }
+    }
   }
 
   return {
@@ -2523,6 +2667,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
     getLatticeWindowTexture, getSharedMat, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
-    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads
+    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads, mergeStaticBuildingMeshes
   };
 })();
