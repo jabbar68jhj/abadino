@@ -164,6 +164,7 @@ window.ABADINO_VILLAGE = (() => {
   let frameCounter = 0;
   let farmTickAccum = 0;
   let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _autoLowQuality = false;
+  let _perfHudEl = null, _perfHudExpanded = true, _perfHudFrames = 0, _perfHudLastMs = 0;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
   let sharedUnitBoxGeo = null, sharedGhostGreenMat = null, sharedGhostRedMat = null, sharedGhostGrayMat = null;
@@ -2101,6 +2102,63 @@ window.ABADINO_VILLAGE = (() => {
     camera.lookAt(targetX, currentLookY, targetZ);
   }
 
+  function ensurePerfHud() {
+    if (_perfHudEl) return _perfHudEl;
+    const el = document.createElement("div");
+    el.id = "abadino-perf-debug-bar";
+    el.dir = "ltr";
+    el.title = "برای تغییر حالت نمایش کلیک کنید";
+    el.style.cssText = "position:fixed;top:64px;left:8px;z-index:9500;background:rgba(10,14,22,0.82);color:#e2e8f0;font-family:monospace;font-size:11px;line-height:1.45;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);backdrop-filter:blur(4px);user-select:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.35);";
+    el.textContent = "FPS: -- | DC: --";
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      _perfHudExpanded = !_perfHudExpanded;
+    });
+    document.body.appendChild(el);
+    _perfHudEl = el;
+    return el;
+  }
+
+  function removePerfHud() {
+    if (_perfHudEl && _perfHudEl.parentNode) _perfHudEl.parentNode.removeChild(_perfHudEl);
+    _perfHudEl = null;
+    _perfHudFrames = 0;
+    _perfHudLastMs = 0;
+  }
+
+  function updatePerfHud(now) {
+    if (!isVillageOpen || !renderer) return;
+    _perfHudFrames++;
+    if (!_perfHudLastMs) { _perfHudLastMs = now; return; }
+    const elapsed = now - _perfHudLastMs;
+    if (elapsed < 500) return;
+    const fps = Math.round((_perfHudFrames * 1000) / Math.max(1, elapsed));
+    _perfHudFrames = 0;
+    _perfHudLastMs = now;
+
+    const el = ensurePerfHud();
+    const info = renderer.info || {};
+    const calls = info.render?.calls ?? 0;
+    const tris = info.render?.triangles ?? 0;
+    const geos = info.memory?.geometries ?? 0;
+    const texs = info.memory?.textures ?? 0;
+
+    const fpsColor = fps >= 45 ? "#4ade80" : (fps >= 25 ? "#facc15" : "#f87171");
+    const dcColor = calls <= 300 ? "#4ade80" : (calls <= 700 ? "#facc15" : "#f87171");
+
+    if (_perfHudExpanded) {
+      el.innerHTML =
+        `<span style="color:${fpsColor};font-weight:700">FPS: ${fps}</span> | ` +
+        `<span style="color:${dcColor};font-weight:700">DC: ${calls}</span> | ` +
+        `Tri: ${(tris / 1000).toFixed(1)}K<br>` +
+        `Bld: ${placedMeshes.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}${_autoLowQuality ? "(Auto)" : ""}`;
+    } else {
+      el.innerHTML =
+        `<span style="color:${fpsColor};font-weight:700">FPS:${fps}</span> | ` +
+        `<span style="color:${dcColor};font-weight:700">DC:${calls}</span>`;
+    }
+  }
+
   let lastTime = performance.now();
   function animate(now) {
     if (isPageHidden || (isModalPaused && !cloudActive)) { animId = null; return; }
@@ -2212,6 +2270,7 @@ window.ABADINO_VILLAGE = (() => {
         try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {}
       }
       renderer.render(scene, camera);
+      updatePerfHud(now);
       saveSessionState(false);
     }
     renderClouds(dt);
@@ -2353,7 +2412,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function close() {
-    isVillageOpen = false; isModalPaused = false; clearSessionState(); hideCoverageOverlay(true); cancelBuildingPlacement();
+    isVillageOpen = false; isModalPaused = false; removePerfHud(); clearSessionState(); hideCoverageOverlay(true); cancelBuildingPlacement();
     if (animId) cancelAnimationFrame(animId); animId = null; cloudActive = false; stopAmbientAudio();
     if (window.ABADINO_VILLAGE_HUD) window.ABADINO_VILLAGE_HUD.close();
     if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.stopAll();
