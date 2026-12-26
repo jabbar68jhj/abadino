@@ -547,7 +547,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     city_gate:            { coins: 1600, wood: 220, brick: 480 }
   };
 
+  const TEST_FREE_BUILD = true;
   function trySpendL1Cost(type) {
+    if (TEST_FREE_BUILD) return { ok: true };
     if (isTutorialActive() && (type === "central_plaza" || type === "darol_hokomeh" || type === "mosque")) return { ok: true };
     const cost = BUILDING_L1_COSTS[type];
     if (!cost || (!cost.coins && !cost.wood && !cost.brick)) return { ok: true };
@@ -612,7 +614,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function loadZeroLockFlag() { try { zeroStartLocked = localStorage.getItem("abadino_zero_lock_v1") !== "0"; } catch (e) { zeroStartLocked = true; } }
   function saveZeroLockFlag(locked) { zeroStartLocked = Boolean(locked); try { localStorage.setItem("abadino_zero_lock_v1", zeroStartLocked ? "1" : "0"); } catch (e) {} }
   function forceEconomyToZero(st) { if (st && typeof st === "object") Object.assign(st, getZeroStartState()); }
-  function getPlacedBuildings() { try { const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function getPlacedBuildings() { if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings(); try { const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
   function hasVillageStarted(stInput = null) { const st = stInput || getSafeEconomyState(); return !zeroStartLocked && Array.isArray(st.buildings) && st.buildings.length > 0; }
   function getPlayerProvince() { return callbacks?.playerData?.province || ""; }
 
@@ -2396,7 +2398,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const curCoins = Number(st.coins || 0), curWood = Number(st.storage?.wood || 0), curBrick = Number(st.storage?.brick || 0);
     const needCoins = Number(specNext.reqCoins || 0), needWood = Number(specNext.reqWood || 0), needBrick = Number(specNext.reqBrick || 0);
     const lackCoins = curCoins < needCoins, lackWood = curWood < needWood, lackBrick = curBrick < needBrick;
-    const TEST_FREE_UPGRADE = false;
+    const TEST_FREE_UPGRADE = true;
     const hasAllRes = TEST_FREE_UPGRADE || (!lackCoins && !lackWood && !lackBrick);
     const effUpSec = getEffectiveBuildSec(specNext.buildSec);
 
