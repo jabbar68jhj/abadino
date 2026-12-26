@@ -1201,7 +1201,7 @@ window.ABADINO_VILLAGE = (() => {
     if (farmTickAccum < 1.0) return;
     const stepSec = farmTickAccum; farmTickAccum = 0;
     const fm = farmMod(); if (!fm) return;
-    const list = loadSavedPlacedBuildings(); if (!list.length) return;
+    const list = eng()?.getNonRoadBuildings ? eng().getNonRoadBuildings() : loadSavedPlacedBuildings(); if (!list.length) return;
     const now = Date.now(), prov = playerData?.province || "";
     const dirtyVisualBuildings = [];
     let needsSave = false;
@@ -1264,7 +1264,7 @@ window.ABADINO_VILLAGE = (() => {
     // ذخیره پیشرفت مزارع بدون باطل کردن کش راه‌ها و فقط هر ۲۰ ثانیه (یا هنگام تغییر مرحله)
     if (needsSave && (dirtyVisualBuildings.length > 0 || _farmStorageSaveAccum >= 20)) {
       _farmStorageSaveAccum = 0;
-      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {}
+      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(loadSavedPlacedBuildings())); } catch (e) {}
     }
     if (dirtyVisualBuildings.length) {
       for (const db of dirtyVisualBuildings) updateBuildingMesh(db);
@@ -2054,7 +2054,7 @@ window.ABADINO_VILLAGE = (() => {
     });
   }
 
-  function hasMosqueBuilt() { return villageBuildings.some(b => b.type === "mosque"); }
+  function hasMosqueBuilt() { const nr = eng()?.getNonRoadBuildings ? eng().getNonRoadBuildings() : villageBuildings; for (let i = 0; i < nr.length; i++) if (nr[i].type === "mosque") return true; return false; }
 
   function getMovingCaravanPositions() {
     const out = [];
@@ -2252,6 +2252,7 @@ window.ABADINO_VILLAGE = (() => {
       const _tFarm = performance.now() - _t0;
       // Factor 4 & 5: LOD بر اساس فاصله + Dynamic Culling متناسب با زوم + سایه فقط برای سازه‌های نزدیک (دسکتاپ)
       if (frameCounter % 15 === 0) {
+        try { eng()?.updateInstancedRoadsLOD?.(camDist); } catch (e) {}
         const lodMaxSq = _autoLowQuality ? 0 : (3500 * 3500);
         const allowLodByZoom = !_autoLowQuality && camDist < 6500;
         const cullDist = Math.max(9500, camDist * 2.2);
@@ -2311,7 +2312,7 @@ window.ABADINO_VILLAGE = (() => {
       const _tTer = performance.now() - _tTer0;
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
-        window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings, caravans: getMovingCaravanPositions() });
+        window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: (eng()?.getNonRoadBuildings ? eng().getNonRoadBuildings() : villageBuildings), caravans: getMovingCaravanPositions() });
       }
       const _tWild0 = performance.now();
       if (window.ABADINO_WILDLIFE) {
