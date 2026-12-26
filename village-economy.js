@@ -260,6 +260,8 @@ window.ABADINO_ECONOMY = (() => {
   const NOBLE_POP_BY_LVL = [14, 26, 42];
 
   let _placedBuildingsCache = null;
+  let _nonRoadBuildingsCache = null;
+  const _ECO_SKIP_ROAD_TYPES = new Set(["road_small", "road_big", "farm_road", "qanat_channel", "stone_paving", "water_channel", "road_delete"]);
 
   function getPlacedBuildingsSafe() {
     if (_placedBuildingsCache !== null) return _placedBuildingsCache;
@@ -268,6 +270,18 @@ window.ABADINO_ECONOMY = (() => {
       _placedBuildingsCache = Array.isArray(l) ? l : [];
     } catch (e) { _placedBuildingsCache = []; }
     return _placedBuildingsCache;
+  }
+
+  function getNonRoadBuildingsSafe() {
+    if (_nonRoadBuildingsCache !== null) return _nonRoadBuildingsCache;
+    const all = getPlacedBuildingsSafe();
+    const out = [];
+    for (let i = 0; i < all.length; i++) {
+      const b = all[i];
+      if (b && !_ECO_SKIP_ROAD_TYPES.has(b.type)) out.push(b);
+    }
+    _nonRoadBuildingsCache = out;
+    return _nonRoadBuildingsCache;
   }
 
   // جدول دقیق کارگاه‌های صنعتی ۱۰.۳ (درآمد L1 / L2 / L3 سکه در دقیقه — بدون کارگر = صفر)
@@ -333,6 +347,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function invalidateServiceCache() {
     _placedBuildingsCache = null;
+    _nonRoadBuildingsCache = null;
     _serviceEvalCache.clear();
     _serviceSummaryCache = null;
     _providerGridCache = null;
@@ -344,7 +359,7 @@ window.ABADINO_ECONOMY = (() => {
     if (!placedInput && !_serviceDirty && _providerGridCache && _activeProvidersCache) {
       return { grid: _providerGridCache, all: _activeProvidersCache };
     }
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const now = Date.now();
     const all = [];
     const grid = new Map();
@@ -548,7 +563,7 @@ window.ABADINO_ECONOMY = (() => {
       _serviceSummaryCache = null;
     }
 
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const b = typeof buildingOrId === "string"
       ? placed.find(x => x.id === buildingOrId)
       : buildingOrId;
@@ -677,7 +692,7 @@ window.ABADINO_ECONOMY = (() => {
     if (!placedInput && !_serviceDirty && _serviceSummaryCache) {
       return _serviceSummaryCache;
     }
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const now = Date.now();
     let fullCount = 0, criticalCount = 0, criticalHouses = 0;
     let rawPos = 0, rawNeg = 0;
@@ -721,7 +736,7 @@ window.ABADINO_ECONOMY = (() => {
 
   // ۱۵.۸ و ۱۵.۱۲ — ارزیابی دقیق پوشش یک تأمین‌کننده (فعلی و سطح بعدی)
   function evaluateProviderCoverage(providerOrId, levelOverride = null, placedInput = null) {
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const p = typeof providerOrId === "string"
       ? placed.find(x => x.id === providerOrId)
       : providerOrId;
@@ -788,7 +803,7 @@ window.ABADINO_ECONOMY = (() => {
 
   // ۱۵.۹ (حالت ۱) — فهرست تأمین‌کننده‌های مرتبط با نیازهای یک سازه برای نمایش دایره روی نقشه
   function getRelevantProvidersForBuilding(buildingOrId, placedInput = null) {
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const b = typeof buildingOrId === "string"
       ? placed.find(x => x.id === buildingOrId)
       : buildingOrId;
@@ -909,7 +924,7 @@ window.ABADINO_ECONOMY = (() => {
 
   // ۱۵.۱۰ — نسبت جمعیت مشمول مالیات (فقط خانه‌های با پوشش ≥ ۶۰٪)
   function getTaxablePopulationRatio(placedInput = null) {
-    const placed = placedInput || getPlacedBuildingsSafe();
+    const placed = placedInput || getNonRoadBuildingsSafe();
     const now = Date.now();
     let totalCap = 0, taxableCap = 0;
     for (const b of placed) {
@@ -927,7 +942,7 @@ window.ABADINO_ECONOMY = (() => {
 
   // ۱۵.۷ — تخمین ساکنان و رضایت یک خانه برای نمایش در پنل اطلاعات
   function getHouseResidentEstimate(buildingId) {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const b = placed.find(x => x.id === buildingId);
     if (!b || (b.type !== "house" && b.type !== "noble_house")) return null;
     const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
@@ -941,7 +956,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function updateAbAnbarCisterns() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     if (!placed.length) return;
     const now = Date.now();
     const dryNow = isDroughtNow();
@@ -970,14 +985,14 @@ window.ABADINO_ECONOMY = (() => {
     });
     if (changed) {
       try {
-        localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed));
+        localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(getPlacedBuildingsSafe()));
         window.ABADINO_VILLAGE?.patchBuildingFieldsInCache?.(patchMap);
       } catch (e) {}
     }
   }
 
   function getBuildingBonusMultiplier(kind) {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const nowMs = Date.now();
     let bonus = 0;
     placed.forEach(b => {
@@ -1053,7 +1068,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getTradeBonusRate() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const nowMs = Date.now();
     let bestCaravanserai = 0;
     let extraTrade = 0;
@@ -1283,7 +1298,7 @@ window.ABADINO_ECONOMY = (() => {
         let profit = Math.max(0, Number(c.expectedReturn) || 0);
         // ۱۳.۴ — حمله راهزن به کاروان: شانس ۱۰٪ × (ثروت ÷ ۱۰٬۰۰۰)، مقابله با چاپارخانه و نگهبان
         const wealth = getVillageWealth();
-        const placedNow = getPlacedBuildingsSafe();
+        const placedNow = getNonRoadBuildingsSafe();
         const hasChapar = placedNow.some(b => b.type === "chapar" && !(b.buildEndAt && b.buildEndAt > now));
         let ambushChance = Math.min(0.60, 0.10 * (wealth / 10000));
         if (hasChapar) ambushChance *= 0.65;
@@ -1311,7 +1326,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getDarolLevel() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const dPlaced = placed.find(b => b.type === "darol_hokomeh");
     if (dPlaced) return Math.max(1, Number(dPlaced.level) || 1);
     const d = state.buildings.find(b => b.type === "darolhokoumeh");
@@ -1336,7 +1351,7 @@ window.ABADINO_ECONOMY = (() => {
     let coinsCap = 5000 + Math.max(0, darolLvl - 1) * 1500;
     let satBonus = 0;
 
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const nowMs = Date.now();
     let hallBuilders = 0;
     const WAREHOUSE_ADD = [400, 1000, 2200];
@@ -1617,7 +1632,7 @@ window.ABADINO_ECONOMY = (() => {
     let taxCoinsPerMin = Math.round(state.population * taxableRatio * (state.taxRate / 10) * 2 * taxMult);
     let workshopCoinsPerMin = 0;
 
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const nowMs = Date.now();
     const wf = window.ABADINO_WORKFORCE;
 
@@ -1694,7 +1709,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getVillageDefensePower() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const now = Date.now();
     const wf = window.ABADINO_WORKFORCE;
     let def = 0;
@@ -1729,7 +1744,7 @@ window.ABADINO_ECONOMY = (() => {
   ];
 
   function getEarnedBadgesCount() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const darolLvl = getDarolLevel();
     const wealth = getVillageWealth();
     const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
@@ -1750,7 +1765,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getTotalScoreBreakdown() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const darolLvl = getDarolLevel();
     const pop = Number(state.population) || 0;
     const wealth = getVillageWealth();
