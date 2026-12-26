@@ -166,6 +166,7 @@ window.ABADINO_VILLAGE = (() => {
   let farmTickAccum = 0;
   let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _autoLowQuality = false;
   let _perfHudEl = null, _perfHudExpanded = true, _perfHudFrames = 0, _perfHudLastMs = 0;
+  let _lastSpikeText = "", _lastSpikeMs = 0;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
   let sharedFoothillSkirtMat = null, sharedStoneSkirtMat = null;
   let sharedUnitBoxGeo = null, sharedGhostGreenMat = null, sharedGhostRedMat = null, sharedGhostGrayMat = null;
@@ -2179,7 +2180,8 @@ window.ABADINO_VILLAGE = (() => {
         `<span style="color:${fpsColor};font-weight:700">FPS: ${fps}</span> | ` +
         `<span style="color:${dcColor};font-weight:700">DC: ${calls}</span> | ` +
         `Tri: ${(tris / 1000).toFixed(1)}K<br>` +
-        `Bld: ${villageBuildings.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}${_autoLowQuality ? "(Auto)" : ""}`;
+        `Bld: ${villageBuildings.length} | Geo: ${geos} | Tex: ${texs} | Q: ${graphicsQuality}` +
+        (_lastSpikeText && (now - _lastSpikeMs) < 12000 ? `<br><span style="color:#fb923c;font-weight:700">Spike: ${_lastSpikeText}</span>` : "");
     } else {
       el.innerHTML =
         `<span style="color:${fpsColor};font-weight:700">FPS:${fps}</span> | ` +
@@ -2204,7 +2206,9 @@ window.ABADINO_VILLAGE = (() => {
         try { ext2()?.updateAnimations?.(effDt, nowSec, placedMeshes); } catch (e) {}
         try { ext3()?.updateAnimations?.(effDt, nowSec, placedMeshes, hasCaravanInVillage); } catch (e) {}
       }
+      const _t0 = performance.now();
       try { updateFarmingAndThreshing(dt); } catch (e) {}
+      const _tFarm = performance.now() - _t0;
       // Factor 4 & 5: LOD بر اساس فاصله + Dynamic Culling متناسب با زوم + سایه فقط برای سازه‌های نزدیک (دسکتاپ)
       if (frameCounter % 15 === 0) {
         const lodMaxSq = _autoLowQuality ? 0 : (3500 * 3500);
@@ -2238,39 +2242,14 @@ window.ABADINO_VILLAGE = (() => {
         }
       }
 
-      // Bonus: تشخیص خودکار کندی (فقط در بازی فعال و بعد از ۴ ثانیه افت مداوم FPS)
-      if (!_autoLowQuality && !cloudActive && !isModalPaused && isVillageOpen) {
-        _fpsFrames++;
-        if (!_fpsLastMs) _fpsLastMs = now;
-        const elapsed = now - _fpsLastMs;
-        if (elapsed >= 2000) {
-          const fps = Math.round((_fpsFrames * 1000) / Math.max(1, elapsed));
-          _fpsFrames = 0;
-          _fpsLastMs = now;
-          if (fps < 24) {
-            _fpsLowStreak++;
-            if (_fpsLowStreak >= 2) {
-              _autoLowQuality = true;
-              console.warn(`🐢 FPS: ${fps} — کاهش خودکار کیفیت برای اجرای روان`);
-              applyGraphicsQuality("low");
-              for (let i = 0; i < nonRoadMeshes.length; i++) {
-                const dGrp = nonRoadMeshes[i]?.userData?.lodDetail;
-                if (dGrp) dGrp.visible = false;
-              }
-            }
-          } else {
-            _fpsLowStreak = 0;
-          }
-        }
-      } else {
-        _fpsFrames = 0;
-        _fpsLastMs = now;
-      }
+      // کاهش خودکار کیفیت غیرفعال شد تا وضوح تصویر روی موبایل حفظ شود
       if (frameCounter % 30 === 0) {
         const s = getCachedSettings(), hr = new Date().getHours();
         eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
       }
+      const _tEco0 = performance.now();
       if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
+      const _tEco = performance.now() - _tEco0;
       if (shouldAnimateStructures) { for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22; }
       let completedIds = [];
       for (const site of activeWorkSites) {
@@ -2281,24 +2260,39 @@ window.ABADINO_VILLAGE = (() => {
       }
       if (completedIds.length) completedIds.forEach(id => finishBuildingWorkNow(id));
       const t = getTerrain();
+      const _tTer0 = performance.now();
       if (t) t.update(dt, nowSec, {
         THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist,
         onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
         onWeatherRainChange: r => { currentRainIntensity = r; },
         onDroughtChange: active => { window.ABADINO_ECONOMY?.setExternalDrought?.(active); updateWaterSensitiveMeshes(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
       });
+      const _tTer = performance.now() - _tTer0;
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
         window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
         window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: villageBuildings, caravans: getMovingCaravanPositions() });
       }
+      const _tWild0 = performance.now();
       if (window.ABADINO_WILDLIFE) {
         try { window.ABADINO_WILDLIFE.update(dt, nowSec, { camDist, targetX, targetZ, valleyCenterX: t ? t.VALLEY_CENTER_X : 0, valleyCenterZ: t ? t.VALLEY_CENTER_Z : 0, valleyHalf: t ? t.VALLEY_HALF : 50000, habitableHalfSize, villageBuiltRadius, getTerrainHeight: getTerrainHeightSafe, riverCenterZ: riverCenterZSafe, riverHalfWidth: t ? t.riverHalfWidth : null, squareDistFromCenter: squareDistSafe }); } catch (e) {}
       }
+      const _tWild = performance.now() - _tWild0;
+      const _tCit0 = performance.now();
       if (window.ABADINO_CITIZENS) {
         try { window.ABADINO_CITIZENS.update(dt, nowSec, { camDist, targetX, targetZ }); } catch (e) {}
       }
+      const _tCit = performance.now() - _tCit0;
       if (_roadsInstancedDirty) flushInstancedRoads();
+      const _tRen0 = performance.now();
       renderer.render(scene, camera);
+      const _tRen = performance.now() - _tRen0;
+      const _tTot = performance.now() - _t0;
+      if (_tTot > 28) {
+        const parts = [["Eco", _tEco], ["Farm", _tFarm], ["Ter", _tTer], ["Wild", _tWild], ["Cit", _tCit], ["Ren", _tRen]];
+        parts.sort((a, b) => b[1] - a[1]);
+        _lastSpikeText = `${parts[0][0]} ${Math.round(parts[0][1])}ms / Tot ${Math.round(_tTot)}ms`;
+        _lastSpikeMs = now;
+      }
       updatePerfHud(now);
       saveSessionState(false);
     }
