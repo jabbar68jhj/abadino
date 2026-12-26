@@ -642,11 +642,30 @@ window.ABADINO_CITIZENS = (() => {
       }
     }
 
+    const NAV_CELL = 216;
+    const roadGrid = new Map();
+    for (let i = 0; i < roadNodes.length; i++) {
+      const n = navNodes[roadNodes[i]];
+      const cx = Math.floor(n.x / NAV_CELL), cz = Math.floor(n.z / NAV_CELL);
+      const k = cx + "_" + cz;
+      let bkt = roadGrid.get(k);
+      if (!bkt) { bkt = []; roadGrid.set(k, bkt); }
+      bkt.push(n);
+    }
     for (let i = 0; i < roadNodes.length; i++) {
       const nA = navNodes[roadNodes[i]];
-      for (let j = i + 1; j < roadNodes.length; j++) {
-        const nB = navNodes[roadNodes[j]];
-        if (boxesTouchCoords(nA.x, nA.z, nA.hw, nA.hd, nB.x, nB.z, nB.hw, nB.hd, 14)) connectNodes(nA.id, nB.id);
+      const cx = Math.floor(nA.x / NAV_CELL), cz = Math.floor(nA.z / NAV_CELL);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const bkt = roadGrid.get((cx + dx) + "_" + (cz + dz));
+          if (!bkt) continue;
+          for (let j = 0; j < bkt.length; j++) {
+            const nB = bkt[j];
+            if (nB.id > nA.id && boxesTouchCoords(nA.x, nA.z, nA.hw, nA.hd, nB.x, nB.z, nB.hw, nB.hd, 14)) {
+              connectNodes(nA.id, nB.id);
+            }
+          }
+        }
       }
       if (Math.abs(nA.z) - nA.hd <= MAIN_ROAD_HALF_W + 24) {
         let bestMain = -1, bestD = 280;
@@ -859,28 +878,24 @@ window.ABADINO_CITIZENS = (() => {
     cit.state = "idle"; cit.stateTimer = 2.5 + Math.random() * 3.0;
   }
 
+  let _navGraphDirty = true;
   function checkAndRefreshGraphIfNeeded() {
+    if (!_navGraphDirty) return;
     const now = performance.now();
-    if (now - lastGraphCheckMs < 1800) return;
+    if (now - lastGraphCheckMs < 600) return;
     lastGraphCheckMs = now;
-    const list = getSavedBuildingsSafe();
-    const sig = list.length + ":" + list.map(b => `${b.id}_${b.type}_${b.x}_${b.z}_${b.buildEndAt ? 1 : 0}`).join("|");
-    if (sig !== lastBuildingsSig) {
-      lastBuildingsSig = sig;
-      try { rebuildNavGraph(); } catch (e) {}
-      for (const c of residents) {
-        if (c.currentNodeIdx >= navNodes.length) {
-          c.currentNodeIdx = navNodes.length ? (c.id % navNodes.length) : -1;
-          c.path = []; c.state = "idle"; c.stateTimer = 0.5;
-        }
+    _navGraphDirty = false;
+    try { rebuildNavGraph(); } catch (e) {}
+    for (const c of residents) {
+      if (c.currentNodeIdx >= navNodes.length) {
+        c.currentNodeIdx = navNodes.length ? (c.id % navNodes.length) : -1;
+        c.path = []; c.state = "idle"; c.stateTimer = 0.5;
       }
     }
   }
 
   function refreshNetwork() {
-    lastBuildingsSig = "";
-    lastGraphCheckMs = 0;
-    checkAndRefreshGraphIfNeeded();
+    _navGraphDirty = true;
   }
 
   function updateVillageResidents(dt, nowSec, camDist) {
@@ -1028,7 +1043,7 @@ window.ABADINO_CITIZENS = (() => {
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup || !threeRef) return;
     const { camDist = 5000 } = opts;
-    rootGroup.visible = camDist < 85000;
+    rootGroup.visible = camDist < (isMobileDevice ? 7500 : 14000);
     if (rootGroup.visible) {
       plazaCheckTimer -= dt;
       if (plazaCheckTimer <= 0) {
