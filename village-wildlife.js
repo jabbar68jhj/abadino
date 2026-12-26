@@ -431,7 +431,8 @@ window.ABADINO_WILDLIFE = (() => {
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup) return;
     const camDist = opts && typeof opts.camDist === "number" ? opts.camDist : 10000;
-    rootGroup.visible = camDist < 75000;
+    const isMobW = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    rootGroup.visible = camDist < (isMobW ? 9500 : 18000);
     if (!rootGroup.visible) return;
 
     for (let i = 0; i < birds.length; i++) {
@@ -445,7 +446,7 @@ window.ABADINO_WILDLIFE = (() => {
       if (b.rightTipPivot) b.rightTipPivot.rotation.z = -tipFlap;
     }
 
-    const showDetails = camDist < 58000;
+    const showDetails = camDist < (isMobW ? 6500 : 14000);
     for (let i = 0; i < fishes.length; i++) {
       const f = fishes[i]; f.mesh.visible = showDetails; if (!showDetails) continue;
       f.x += f.dir * f.speed * dt; if (f.x > 44000) f.x = -44000; if (f.x < -44000) f.x = 44000;
