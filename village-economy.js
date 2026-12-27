@@ -2001,11 +2001,30 @@ window.ABADINO_ECONOMY = (() => {
   let emptyTreasuryNotified = false;
   const PAYROLL_INTERVAL_SEC = 600; // پرداخت خودکار دستمزد هر ۱۰ دقیقه واقعی
 
+  function _reportEcoSubSpike(tag, ms) {
+    if (ms < 12) return;
+    window.__ECO_SUB_SPIKE = `${tag}:${Math.round(ms)}ms`;
+    const el = document.getElementById("abadino-perf-debug-bar");
+    if (el) {
+      let sub = document.getElementById("ab-eco-sub-diag");
+      if (!sub) {
+        sub = document.createElement("div");
+        sub.id = "ab-eco-sub-diag";
+        sub.style.cssText = "color:#38bdf8;font-weight:700;";
+        el.appendChild(sub);
+      }
+      sub.textContent = "EcoDetail: " + window.__ECO_SUB_SPIKE;
+    }
+  }
+
   function tick(dt) {
+    const _tAll0 = performance.now();
     ecoAccum += dt;
     saveCooldown += dt;
     state.daySecAccum += dt;
+    const _tCh0 = performance.now();
     updateRealTimeChallenges(dt);
+    const _tCh = performance.now() - _tCh0;
     state.payrollSecAccum = (Number(state.payrollSecAccum) || 0) + dt;
 
     if (state.payrollSecAccum >= PAYROLL_INTERVAL_SEC) {
@@ -2079,7 +2098,9 @@ window.ABADINO_ECONOMY = (() => {
     const factor = ecoAccum / 60;
     ecoAccum = 0;
 
+    const _s1 = performance.now();
     const rates = getProductionRates();
+    const _dRates = performance.now() - _s1;
     state.coins = Math.max(0, Math.min(state.coinsCap, Math.round(state.coins + rates.coinsPerMin * factor)));
     state.water = Math.max(0, Math.min(state.waterCap, Math.round(state.water + rates.waterNet * factor)));
     state.fuel = Math.max(0, Math.min(state.fuelCap, Math.round(state.fuel + rates.fuelNet * factor)));
@@ -2149,13 +2170,23 @@ window.ABADINO_ECONOMY = (() => {
       }
     }
 
+    const _s2 = performance.now();
     recalcCaps();
+    const _dRecalc = performance.now() - _s2;
     emit();
 
+    let _dSave = 0;
     // ذخیره فقط هر ۲۵ ثانیه برای جلوگیری از تیک روی موبایل
     if (saveCooldown >= 25) {
       saveCooldown = 0;
+      const _s3 = performance.now();
       save();
+      _dSave = performance.now() - _s3;
+    }
+    const _dTot = performance.now() - _tAll0;
+    if (_dTot >= 12) {
+      const _dOther = Math.max(0, _dTot - _tCh - _dRates - _dRecalc - _dSave);
+      _reportEcoSubSpike(`rates:${Math.round(_dRates)} recalc:${Math.round(_dRecalc)} save:${Math.round(_dSave)} ch:${Math.round(_tCh)} oth:${Math.round(_dOther)}`, _dTot);
     }
   }
 
