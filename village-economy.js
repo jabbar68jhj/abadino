@@ -241,10 +241,16 @@ window.ABADINO_ECONOMY = (() => {
     };
   }
 
+  let _emitPending = false;
   function emit() {
-    listeners.forEach(fn => {
-      try { fn(state); } catch (e) {}
-    });
+    if (_emitPending) return;
+    _emitPending = true;
+    setTimeout(() => {
+      _emitPending = false;
+      listeners.forEach(fn => {
+        try { fn(state); } catch (e) {}
+      });
+    }, 0);
   }
 
   function subscribe(fn) {
@@ -1155,15 +1161,19 @@ window.ABADINO_ECONOMY = (() => {
     return Math.max(20, Math.round((oneWayMin * 2 * 60) / speedMult));
   }
 
+  let _incomingCaravansCache = null;
   function getIncomingCaravans() {
+    if (_incomingCaravansCache !== null) return _incomingCaravansCache;
     try {
       const l = JSON.parse(localStorage.getItem(INCOMING_CARAVAN_KEY) || "[]");
-      return Array.isArray(l) ? l : [];
-    } catch (e) { return []; }
+      _incomingCaravansCache = Array.isArray(l) ? l : [];
+    } catch (e) { _incomingCaravansCache = []; }
+    return _incomingCaravansCache;
   }
 
   function saveIncomingCaravans(list) {
-    try { localStorage.setItem(INCOMING_CARAVAN_KEY, JSON.stringify(list || [])); } catch (e) {}
+    _incomingCaravansCache = Array.isArray(list) ? list : [];
+    try { localStorage.setItem(INCOMING_CARAVAN_KEY, JSON.stringify(_incomingCaravansCache)); } catch (e) {}
   }
 
   function spawnIncomingCaravan() {
@@ -1255,15 +1265,19 @@ window.ABADINO_ECONOMY = (() => {
     return Math.round(val * 1.3 * (1 + getTradeBonusRate()));
   }
 
+  let _activeCaravansCache = null;
   function getActiveCaravans() {
+    if (_activeCaravansCache !== null) return _activeCaravansCache;
     try {
       const l = JSON.parse(localStorage.getItem("abadino_caravans_v1") || "[]");
-      return Array.isArray(l) ? l : [];
-    } catch (e) { return []; }
+      _activeCaravansCache = Array.isArray(l) ? l : [];
+    } catch (e) { _activeCaravansCache = []; }
+    return _activeCaravansCache;
   }
 
   function saveActiveCaravans(list) {
-    try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(list || [])); } catch (e) {}
+    _activeCaravansCache = Array.isArray(list) ? list : [];
+    try { localStorage.setItem("abadino_caravans_v1", JSON.stringify(_activeCaravansCache)); } catch (e) {}
   }
 
   function dispatchTradeCaravan({ destName, itemKey, itemLabel, qty, cargoValue, guardsCount = 0 }) {
