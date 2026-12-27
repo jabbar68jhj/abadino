@@ -295,7 +295,7 @@ window.ABADINO_ECONOMY = (() => {
   let _wfAllHiredCache = null, _wfByBldCache = null, _wfCacheMs = 0;
   function getCachedWorkforce() {
     const nowP = performance.now();
-    if (_wfAllHiredCache !== null && (nowP - _wfCacheMs) < 30000) {
+    if (_wfAllHiredCache !== null) {
       return { all: _wfAllHiredCache, byBld: _wfByBldCache };
     }
     const wf = window.ABADINO_WORKFORCE;
@@ -1059,7 +1059,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function getActiveDivanBonuses() {
     const nowPerf = performance.now();
-    if (_divanBonusCache && (nowPerf - _divanCacheTs) < 1200) return _divanBonusCache;
+    if (_divanBonusCache) return _divanBonusCache;
     let satBonus = 0, defBonus = 0;
     const now = Date.now();
     try {
@@ -1077,7 +1077,7 @@ window.ABADINO_ECONOMY = (() => {
 
   function getNeighborPactBonuses() {
     const nowPerf = performance.now();
-    if (_pactBonusCache && (nowPerf - _pactCacheTs) < 1200) return _pactBonusCache;
+    if (_pactBonusCache) return _pactBonusCache;
     let tradeCount = 0, defenseCount = 0;
     try {
       const nb = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null");
@@ -2025,21 +2025,7 @@ window.ABADINO_ECONOMY = (() => {
   let emptyTreasuryNotified = false;
   const PAYROLL_INTERVAL_SEC = 600; // پرداخت خودکار دستمزد هر ۱۰ دقیقه واقعی
 
-  function _reportEcoSubSpike(tag, ms) {
-    if (ms < 12) return;
-    window.__ECO_SUB_SPIKE = `${tag}:${Math.round(ms)}ms`;
-    const el = document.getElementById("abadino-perf-debug-bar");
-    if (el) {
-      let sub = document.getElementById("ab-eco-sub-diag");
-      if (!sub) {
-        sub = document.createElement("div");
-        sub.id = "ab-eco-sub-diag";
-        sub.style.cssText = "color:#38bdf8;font-weight:700;";
-        el.appendChild(sub);
-      }
-      sub.textContent = "EcoDetail: " + window.__ECO_SUB_SPIKE;
-    }
-  }
+
 
   function tick(dt) {
     const _tAll0 = performance.now();
@@ -2141,9 +2127,10 @@ window.ABADINO_ECONOMY = (() => {
 
     // ۱۱.۳ — فروش خودکار به تفکیک هر محصول (با ۱۵٪ کارمزد = ۸۵٪ قیمت پایه)
     try {
-      const perms = window.ABADINO_FARMING ? (window.__ABADINO_PERM_CACHE || (window.__ABADINO_PERM_CACHE = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null"))) : null;
+      const perms = window.ABADINO_FARMING ? (window.__ABADINO_PERM_CACHE || (window.__ABADINO_PERM_CACHE = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null") || {})) : null;
       const autoMap = (perms && perms.autoSellMap && typeof perms.autoSellMap === "object") ? perms.autoSellMap : {};
-      if (window.ABADINO_FARMING) {
+      const hasAnyAutoSell = Boolean(perms && (perms.autoSellCrops || Object.values(autoMap).some(Boolean)));
+      if (window.ABADINO_FARMING && hasAnyAutoSell) {
         const fm = window.ABADINO_FARMING;
         const inv = fm.getCropInventory ? fm.getCropInventory() : {};
         let autoEarned = 0;
@@ -2207,11 +2194,7 @@ window.ABADINO_ECONOMY = (() => {
       save();
       _dSave = performance.now() - _s3;
     }
-    const _dTot = performance.now() - _tAll0;
-    if (_dTot >= 12) {
-      const _dOther = Math.max(0, _dTot - _tCh - _dRates - _dRecalc - _dSave);
-      _reportEcoSubSpike(`rates:${Math.round(_dRates)} recalc:${Math.round(_dRecalc)} save:${Math.round(_dSave)} ch:${Math.round(_tCh)} oth:${Math.round(_dOther)}`, _dTot);
-    }
+
   }
 
   function getPeopleVoices() {
