@@ -374,26 +374,39 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function computeWateredChannelNetwork(listInput = null, mainBlocksInput = null, ringSegsInput = null, extraNodes = []) {
     const canUseCache = !listInput && !mainBlocksInput && !ringSegsInput && (!extraNodes || extraNodes.length === 0);
-    const nowPerf = performance.now();
     if (canUseCache && _engWaterNetCache) return _engWaterNetCache;
     const list = listInput || getSavedBuildings();
+    const nonRoads = listInput ? list : getNonRoadBuildings();
     const mainBlocks = mainBlocksInput || getMainRoadChannels();
     const ringSegs = ringSegsInput || getPlazaRingChannels();
-    const hasPlaza = list.some(b => b.type === "central_plaza");
     const drought = isDroughtNow();
     const now = Date.now();
-    const activeOutlets = drought ? [] : getActiveQanatOutlets(list);
-    const wells = drought ? [] : list.filter(b => b.type === "water_well" && !(b.buildEndAt && b.buildEndAt > now));
-    const abAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now));
-    const filledAbAnbars = abAnbars.filter(b => Number(b.waterStored || 0) > 0);
+
+    let hasPlaza = false, hasMotherWell = false, hasOutlet = false;
+    const wells = [], abAnbars = [], filledAbAnbars = [];
+    for (let i = 0; i < nonRoads.length; i++) {
+      const b = nonRoads[i];
+      if (!b) continue;
+      const t = b.type;
+      if (t === "central_plaza") hasPlaza = true;
+      else if (t === "qanat_mother_well") hasMotherWell = true;
+      else if (t === "qanat_outlet") hasOutlet = true;
+      else if (t === "water_well" && !drought && !(b.buildEndAt && b.buildEndAt > now)) wells.push(b);
+      else if (t === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now)) {
+        abAnbars.push(b);
+        if (Number(b.waterStored || 0) > 0) filledAbAnbars.push(b);
+      }
+    }
+    const activeOutlets = (!drought && hasMotherWell && hasOutlet) ? getActiveQanatOutlets(list) : [];
 
     const nodesMap = new Map();
-    list.forEach(b => {
-      if (isRoadType(b.type) && b.hasChannel) {
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (b && b.hasChannel && isRoadType(b.type)) {
         const n = makeRoadNode(b);
         nodesMap.set(n.key, n);
       }
-    });
+    }
     mainBlocks.forEach(idx => {
       const n = makeMainBlockNode(idx);
       nodesMap.set(n.key, n);
@@ -473,10 +486,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     }
 
     const wateredChannelRoads = [];
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i];
-      if (b && isRoadType(b.type) && b.hasChannel && wateredKeys.has("road:" + b.id)) wateredChannelRoads.push(b);
-    }
+    nodesMap.forEach(n => {
+      if (n.kind === "road" && n.ref && wateredKeys.has(n.key)) wateredChannelRoads.push(n.ref);
+    });
     const resNet = { wateredKeys, activeOutlets, nodesMap, wateredChannelRoads };
     if (canUseCache) { _engWaterNetCache = resNet; _engWaterNetCacheMs = performance.now(); }
     return resNet;
