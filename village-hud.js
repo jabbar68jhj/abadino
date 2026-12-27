@@ -710,6 +710,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   }
 
   function purgeAllStoredProgress() {
+    _divanMemCache = null; _neighborsMemCache = null;
     try {
       STORAGE_KEYS_TO_RESET.forEach(k => localStorage.removeItem(k));
       try { sessionStorage.removeItem("abadino_village_active_session_v1"); } catch (e) {}
@@ -3505,7 +3506,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       const ir = getIranianDateInfo();
       dateEl.textContent = `${ir.season.icon || ""} ${ir.season.name} • ${ir.formatted}`;
     }
-    updateDrawerBadges();
+    updateDrawerBadges(started);
   }
 
   function attachEconomyListener() {
@@ -3672,7 +3673,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
   // =========================================================
   // بخش ۱۶ — دیوان کدخدا (عریضه‌های پویا، گزارش محله‌ها، مالیات و فرمان‌های اجرایی)
   // =========================================================
+  let _divanMemCache = null;
   function loadDivanData() {
+    if (_divanMemCache !== null) return _divanMemCache;
     let data = null;
     try { data = JSON.parse(localStorage.getItem("abadino_divan_v1") || "null"); } catch (e) {}
     if (!data || typeof data !== "object") data = {};
@@ -3690,11 +3693,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }));
       saveDivanData(data);
     }
+    _divanMemCache = data;
     return data;
   }
 
   function saveDivanData(data) {
-    try { localStorage.setItem("abadino_divan_v1", JSON.stringify(data || {})); } catch (e) {}
+    _divanMemCache = data || {};
+    try { localStorage.setItem("abadino_divan_v1", JSON.stringify(_divanMemCache)); } catch (e) {}
   }
 
   function syncContextualPetitions() {
@@ -4130,7 +4135,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     { id: "nb_yazd",      name: "بادگیرستان یزد",      kadkhoda: "کدخدا کیوان", province: "یزد",         specialty: "پسته و سفال",    level: 4, pop: 64, relation: 68 }
   ];
 
+  let _neighborsMemCache = null;
   function loadNeighborsData() {
+    if (_neighborsMemCache !== null) return _neighborsMemCache;
     let data = null;
     try { data = JSON.parse(localStorage.getItem("abadino_neighbors_v1") || "null"); } catch (e) {}
     if (!data || typeof data !== "object") data = {};
@@ -4152,11 +4159,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
       ];
       saveNeighborsData(data);
     }
+    _neighborsMemCache = data;
     return data;
   }
 
   function saveNeighborsData(data) {
-    try { localStorage.setItem("abadino_neighbors_v1", JSON.stringify(data || {})); } catch (e) {}
+    _neighborsMemCache = data || {};
+    try { localStorage.setItem("abadino_neighbors_v1", JSON.stringify(_neighborsMemCache)); } catch (e) {}
   }
 
   function getRelationMeta(score) {
@@ -4384,9 +4393,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openVillagesModal(b.dataset.t)));
   }
 
-  function updateDrawerBadges() {
+  function updateDrawerBadges(startedHint = null) {
     if (!hudRoot) return;
-    const started = hasVillageStarted();
+    const started = startedHint !== null ? Boolean(startedHint) : hasVillageStarted();
     let wfCnt = 0, divCnt = 0, cvCnt = 0, nbCnt = 0;
     if (started) {
       try { wfCnt = window.ABADINO_WORKFORCE?.getApplicants ? window.ABADINO_WORKFORCE.getApplicants(null).length : 0; } catch (e) {}
