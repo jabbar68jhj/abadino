@@ -977,7 +977,7 @@ window.ABADINO_ECONOMY = (() => {
           changed = true;
         }
       } else {
-        const hasSupply = Boolean(window.ABADINO_VILLAGE?.hasBuildingWaterAccess?.(b.id)) || (Number(state.water) || 0) >= 20;
+        const hasSupply = (Number(state.water) || 0) >= 20 || Boolean(window.ABADINO_VILLAGE?.hasBuildingWaterAccess?.(b.id));
         if (hasSupply && cur < cap) {
           b.waterStored = Math.min(cap, cur + 25);
           patchMap[b.id] = { waterStored: b.waterStored };
