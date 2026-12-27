@@ -299,7 +299,6 @@ window.ABADINO_ECONOMY = (() => {
       return { all: _wfAllHiredCache, byBld: _wfByBldCache };
     }
     const wf = window.ABADINO_WORKFORCE;
-    const _wfByBld = getCachedWorkforce().byBld;
     const all = (wf && typeof wf.getAllHired === "function") ? wf.getAllHired() : [];
     const byBld = new Map();
     for (let i = 0; i < all.length; i++) {
@@ -1676,6 +1675,7 @@ window.ABADINO_ECONOMY = (() => {
     const placed = getNonRoadBuildingsSafe();
     const nowMs = Date.now();
     const wf = window.ABADINO_WORKFORCE;
+    const _wfByBld = getCachedWorkforce().byBld;
 
     placed.forEach(b => {
       if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > nowMs) return;
