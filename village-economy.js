@@ -701,7 +701,7 @@ window.ABADINO_ECONOMY = (() => {
     for (const b of placed) {
       if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
       if (!BUILDING_NEEDS[b.type]) continue;
-      const ev = evaluateBuildingNeeds(b, placed);
+      const ev = evaluateBuildingNeeds(b);
       if (!ev) continue;
       if (ev.satDelta > 0) { fullCount++; rawPos += ev.satDelta; }
       else if (ev.satDelta < 0) { rawNeg += ev.satDelta; }
@@ -935,7 +935,7 @@ window.ABADINO_ECONOMY = (() => {
       const lvlIdx = Math.max(0, Math.min(2, (Number(b.level) || 1) - 1));
       const cap = b.type === "noble_house" ? NOBLE_POP_BY_LVL[lvlIdx] : HOUSE_POP_BY_LVL[lvlIdx];
       totalCap += cap;
-      const ev = evaluateBuildingNeeds(b, placed);
+      const ev = evaluateBuildingNeeds(b);
       if (!ev || ev.pct >= 60) taxableCap += cap;
     }
     if (totalCap <= 0) return 1;
@@ -951,7 +951,7 @@ window.ABADINO_ECONOMY = (() => {
     const cap = b.type === "noble_house" ? NOBLE_POP_BY_LVL[lvlIdx] : HOUSE_POP_BY_LVL[lvlIdx];
     const totalCap = Math.max(1, Number(state.populationCap) || cap);
     const ratio = Math.min(1, Math.max(0, (Number(state.population) || 0) / totalCap));
-    const ev = evaluateBuildingNeeds(b, placed);
+    const ev = evaluateBuildingNeeds(b);
     const localSat = Math.max(0, Math.min(100, Math.round((Number(state.satisfaction) || 75) + ((ev?.satDelta || 0) * 3))));
     const residents = ev && ev.evacuate ? 0 : Math.min(cap, Math.round(cap * ratio));
     return { residents, capacity: cap, satisfaction: localSat, paysTax: !ev || ev.pct >= 60 };
@@ -1398,7 +1398,7 @@ window.ABADINO_ECONOMY = (() => {
     // اثر منابع: غذا > ۱۰ و آب > ۱۵ -> +۸؛ در غیر این صورت −۲۵ (تا در بحران واقعی رضایت زیر ۳۰ برود)
     const resourceEffect = (state.water > 15 && state.storage.food > 10) ? 8 : -25;
     const crisisPenalty = (state.famineActive ? -20 : 0) + ((Number(state.raidPenaltySec) || 0) > 0 ? -15 : 0);
-    const covSum = computeVillageServiceCoverageSummary(placed);
+    const covSum = computeVillageServiceCoverageSummary();
     const coverageSat = covSum.netSat;
     const decreeSat = getActiveDivanBonuses().satBonus || 0;
     state.satBreakdown = {
@@ -1650,7 +1650,7 @@ window.ABADINO_ECONOMY = (() => {
         if (hired.length > 0) {
           const baseCoin = indTiers[lvl - 1] || indTiers[0];
           const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
-          const needEff = evaluateBuildingNeeds(b, placed)?.efficiency ?? 1.0;
+          const needEff = evaluateBuildingNeeds(b)?.efficiency ?? 1.0;
           workshopCoinsPerMin += Math.round(baseCoin * effMult * needEff * totalProdMult);
         }
         return;
@@ -1670,7 +1670,7 @@ window.ABADINO_ECONOMY = (() => {
         }
         if (canRun) {
           const lvlMult = lvl === 3 ? 2.0 : (lvl === 2 ? 1.45 : 1.0);
-          const needEff = evaluateBuildingNeeds(b, placed)?.efficiency ?? 1.0;
+          const needEff = evaluateBuildingNeeds(b)?.efficiency ?? 1.0;
           const mult = lvlMult * effMult * needEff * totalProdMult;
           if (baseRate.water && !isDroughtNow()) waterPerMin += Math.round(baseRate.water * lvlMult);
           if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult);
