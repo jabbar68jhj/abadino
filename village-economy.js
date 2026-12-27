@@ -264,6 +264,7 @@ window.ABADINO_ECONOMY = (() => {
   const _ECO_SKIP_ROAD_TYPES = new Set(["road_small", "road_big", "farm_road", "qanat_channel", "stone_paving", "water_channel", "road_delete"]);
 
   function getPlacedBuildingsSafe() {
+    if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings();
     if (_placedBuildingsCache !== null) return _placedBuildingsCache;
     try {
       const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
@@ -273,6 +274,7 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getNonRoadBuildingsSafe() {
+    if (window.ABADINO_VILLAGE_ENGINE?.getNonRoadBuildings) return window.ABADINO_VILLAGE_ENGINE.getNonRoadBuildings();
     if (_nonRoadBuildingsCache !== null) return _nonRoadBuildingsCache;
     const all = getPlacedBuildingsSafe();
     const out = [];
@@ -985,7 +987,7 @@ window.ABADINO_ECONOMY = (() => {
     });
     if (changed) {
       try {
-        localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(getPlacedBuildingsSafe()));
+        // Avoid heavy JSON.stringify of thousands of roads every 6s; persisted on regular save
         window.ABADINO_VILLAGE?.patchBuildingFieldsInCache?.(patchMap);
       } catch (e) {}
     }
@@ -1413,7 +1415,8 @@ window.ABADINO_ECONOMY = (() => {
 
   function save() {
     try {
-      localStorage.setItem(SAVE_PREFIX + currentUid, JSON.stringify(state));
+      const lightSt = Object.assign({}, state, { buildings: [] });
+      localStorage.setItem(SAVE_PREFIX + currentUid, JSON.stringify(lightSt));
     } catch (e) {}
   }
 
