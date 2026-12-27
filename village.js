@@ -2233,6 +2233,11 @@ window.ABADINO_VILLAGE = (() => {
   let lastTime = performance.now();
   function animate(now) {
     if (isPageHidden || (isModalPaused && !cloudActive)) { animId = null; return; }
+    // Mobile thermal & battery cap: max 60 FPS (prevents 120Hz GPU overheating & thermal throttling)
+    if (isMobileDevice && (now - lastTime) < 16.0) {
+      animId = requestAnimationFrame(animate);
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now; const nowSec = now * 0.001, nowMs = Date.now(); frameCounter++;
     if (renderer && scene && camera) {
