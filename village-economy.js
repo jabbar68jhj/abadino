@@ -1822,26 +1822,28 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function destroyUnwateredFarmsForDrought() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     let changed = false, lostFarms = 0;
+    const patchMap = {};
     placed.forEach(b => {
       if (b.type === "farm" && b.cropType && !b.hasIrrigation) {
         b.cropType = null;
         b.cropProgress = 0;
         b.farmState = "empty";
         b.visualStage = 0;
+        patchMap[b.id] = { cropType: null, cropProgress: 0, farmState: "empty", visualStage: 0 };
         changed = true;
         lostFarms++;
       }
     });
     if (changed) {
-      try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); window.ABADINO_VILLAGE?.syncBuildingsFromStorage?.(); } catch (e) {}
+      try { window.ABADINO_VILLAGE?.patchBuildingFieldsInCache?.(patchMap); } catch (e) {}
     }
     return lostFarms;
   }
 
   function triggerPestEvent() {
-    const placed = getPlacedBuildingsSafe();
+    const placed = getNonRoadBuildingsSafe();
     const now = Date.now();
     const activeFarms = placed.filter(b => b.type === "farm" && b.cropType && (Number(b.cropProgress) || 0) > 0.1);
     if (!activeFarms.length) return;
@@ -1861,10 +1863,12 @@ window.ABADINO_ECONOMY = (() => {
     const pigeonRed = maxPigeonLvl === 3 ? 0.70 : (maxPigeonLvl === 2 ? 0.50 : (maxPigeonLvl === 1 ? 0.30 : 0));
     damageRatio *= (1 - pigeonRed);
 
+    const patchMap = {};
     activeFarms.forEach(f => {
       f.cropProgress = Math.max(0.05, (Number(f.cropProgress) || 0) * (1 - damageRatio));
+      patchMap[f.id] = { cropProgress: f.cropProgress };
     });
-    try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(placed)); window.ABADINO_VILLAGE?.syncBuildingsFromStorage?.(); } catch (e) {}
+    try { window.ABADINO_VILLAGE?.patchBuildingFieldsInCache?.(patchMap); } catch (e) {}
     try { window.ABADINO_VILLAGE_HUD?.onPestAlert?.(Math.round(damageRatio * 100), Math.round(pigeonRed * 100)); } catch (e) {}
   }
 
@@ -2092,7 +2096,7 @@ window.ABADINO_ECONOMY = (() => {
 
     // ۱۱.۳ — فروش خودکار به تفکیک هر محصول (با ۱۵٪ کارمزد = ۸۵٪ قیمت پایه)
     try {
-      const perms = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null");
+      const perms = window.ABADINO_FARMING ? JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null") : null;
       const autoMap = (perms && perms.autoSellMap && typeof perms.autoSellMap === "object") ? perms.autoSellMap : {};
       if (window.ABADINO_FARMING) {
         const fm = window.ABADINO_FARMING;
