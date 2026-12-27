@@ -292,6 +292,29 @@ window.ABADINO_ECONOMY = (() => {
     return _nonRoadBuildingsCache;
   }
 
+  let _wfAllHiredCache = null, _wfByBldCache = null, _wfCacheMs = 0;
+  function getCachedWorkforce() {
+    const nowP = performance.now();
+    if (_wfAllHiredCache !== null && (nowP - _wfCacheMs) < 30000) {
+      return { all: _wfAllHiredCache, byBld: _wfByBldCache };
+    }
+    const wf = window.ABADINO_WORKFORCE;
+    const _wfByBld = getCachedWorkforce().byBld;
+    const all = (wf && typeof wf.getAllHired === "function") ? wf.getAllHired() : [];
+    const byBld = new Map();
+    for (let i = 0; i < all.length; i++) {
+      const w = all[i];
+      if (!w || !w.buildingId) continue;
+      let arr = byBld.get(w.buildingId);
+      if (!arr) { arr = []; byBld.set(w.buildingId, arr); }
+      arr.push(w);
+    }
+    _wfAllHiredCache = all;
+    _wfByBldCache = byBld;
+    _wfCacheMs = nowP;
+    return { all, byBld };
+  }
+
   // جدول دقیق کارگاه‌های صنعتی ۱۰.۳ (درآمد L1 / L2 / L3 سکه در دقیقه — بدون کارگر = صفر)
   const INDUSTRIAL_COIN_TIERS = {
     tileworks:            [10, 25, 50],
@@ -361,6 +384,7 @@ window.ABADINO_ECONOMY = (() => {
     _providerGridCache = null;
     _activeProvidersCache = null;
     _serviceDirty = true;
+    _wfAllHiredCache = null; _wfByBldCache = null; _wfCacheMs = 0;
   }
 
   function ensureProviderSpatialIndex(placedInput = null) {
@@ -1660,7 +1684,7 @@ window.ABADINO_ECONOMY = (() => {
       // کارگاه‌های صنعتی ۱۰.۳: فقط با حداقل ۱ کارگر (بدون کارگر = صفر)
       const indTiers = INDUSTRIAL_COIN_TIERS[b.type];
       if (indTiers && wf && !state.workersPausedUnpaid) {
-        const hired = wf.getHiredForBuilding ? wf.getHiredForBuilding(b.id) : [];
+        const hired = _wfByBld.get(b.id) || [];
         if (hired.length > 0) {
           const baseCoin = indTiers[lvl - 1] || indTiers[0];
           const effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
@@ -1676,7 +1700,7 @@ window.ABADINO_ECONOMY = (() => {
         let canRun = !baseRate.needsWorker;
         let effMult = 1.0;
         if (baseRate.needsWorker && wf && !state.workersPausedUnpaid) {
-          const hired = wf.getHiredForBuilding ? wf.getHiredForBuilding(b.id) : [];
+          const hired = _wfByBld.get(b.id) || [];
           if (hired.length > 0) {
             canRun = true;
             effMult = wf.getBuildingEfficiencyBonus ? wf.getBuildingEfficiencyBonus(b.id) : 1.0;
@@ -1764,7 +1788,7 @@ window.ABADINO_ECONOMY = (() => {
     const placed = getNonRoadBuildingsSafe();
     const darolLvl = getDarolLevel();
     const wealth = getVillageWealth();
-    const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
+    const hired = getCachedWorkforce().all.length;
     let badges = 0;
     if (placed.length >= 3) badges++;
     if (placed.length >= 10) badges++;
@@ -1788,7 +1812,7 @@ window.ABADINO_ECONOMY = (() => {
     const wealth = getVillageWealth();
     const bldCount = placed.length;
     const badges = getEarnedBadgesCount();
-    const workers = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
+    const workers = getCachedWorkforce().all.length;
 
     const darolScore = darolLvl * 100;
     const popScore = pop * 5;
@@ -2117,7 +2141,7 @@ window.ABADINO_ECONOMY = (() => {
 
     // ۱۱.۳ — فروش خودکار به تفکیک هر محصول (با ۱۵٪ کارمزد = ۸۵٪ قیمت پایه)
     try {
-      const perms = window.ABADINO_FARMING ? JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null") : null;
+      const perms = window.ABADINO_FARMING ? (window.__ABADINO_PERM_CACHE || (window.__ABADINO_PERM_CACHE = JSON.parse(localStorage.getItem("abadino_caravan_perm_v1") || "null"))) : null;
       const autoMap = (perms && perms.autoSellMap && typeof perms.autoSellMap === "object") ? perms.autoSellMap : {};
       if (window.ABADINO_FARMING) {
         const fm = window.ABADINO_FARMING;
