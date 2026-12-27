@@ -472,7 +472,12 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       }
     }
 
-    const resNet = { wateredKeys, activeOutlets, nodesMap };
+    const wateredChannelRoads = [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (b && isRoadType(b.type) && b.hasChannel && wateredKeys.has("road:" + b.id)) wateredChannelRoads.push(b);
+    }
+    const resNet = { wateredKeys, activeOutlets, nodesMap, wateredChannelRoads };
     if (canUseCache) { _engWaterNetCache = resNet; _engWaterNetCacheMs = performance.now(); }
     return resNet;
   }
@@ -527,7 +532,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function isConnectedToMainRoad(buildingId) {
     const list = getSavedBuildings();
-    const target = list.find(b => b.id === buildingId);
+    const target = getNonRoadBuildings().find(b => b.id === buildingId) || list.find(b => b.id === buildingId);
     if (!target) return false;
     if (target.type === "central_plaza" || target.type === "darol_hokomeh" || target.type === "mosque" || target.type === "qanat_mother_well" || target.type === "qanat_channel" || target.type === "qanat_outlet") return true;
 
@@ -615,8 +620,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   // بررسی دسترسی سازه به آب (در دوران خشکسالی فقط از طریق آب‌انبارها)
   function hasWaterAccess(buildingId) {
-    const list = getSavedBuildings();
-    const target = list.find(b => b.id === buildingId);
+    const nonRoads = getNonRoadBuildings();
+    const target = nonRoads.find(b => b.id === buildingId) || getSavedBuildings().find(b => b.id === buildingId);
     if (!target) return false;
 
     // مزرعه: نیازمند فعال بودن جوی آبیاری و اتصال به شبکه جوی آب‌دار آبادی (و نبود خشکسالی)
@@ -648,7 +653,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     if (net.activeOutlets.some(out => boxesTouch(target, out, 18))) return true;
 
     // جوی آب جاری روی راه‌های مجاور
-    const wateredChannelRoads = list.filter(b => isRoadType(b.type) && b.hasChannel && net.wateredKeys.has("road:" + b.id));
+    const wateredChannelRoads = net.wateredChannelRoads || [];
     if (wateredChannelRoads.some(r => boxesTouch(target, r, 14))) return true;
 
     // جوی آب روی بلوک‌های راه اصلی (چپ به راست)
