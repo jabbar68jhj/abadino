@@ -375,7 +375,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   function computeWateredChannelNetwork(listInput = null, mainBlocksInput = null, ringSegsInput = null, extraNodes = []) {
     const canUseCache = !listInput && !mainBlocksInput && !ringSegsInput && (!extraNodes || extraNodes.length === 0);
     const nowPerf = performance.now();
-    if (canUseCache && _engWaterNetCache && (nowPerf - _engWaterNetCacheMs) < 250) return _engWaterNetCache;
+    if (canUseCache && _engWaterNetCache) return _engWaterNetCache;
     const list = listInput || getSavedBuildings();
     const mainBlocks = mainBlocksInput || getMainRoadChannels();
     const ringSegs = ringSegsInput || getPlazaRingChannels();
@@ -635,14 +635,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const now = Date.now();
     // ۱. آب‌انبارها فقط در صورتی که مخزنشان آب ذخیره کرده باشد (waterStored > 0) آب‌رسانی دارند
-    const filledAbAnbars = list.filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now) && Number(b.waterStored || 0) > 0);
+    const filledAbAnbars = getNonRoadBuildings().filter(b => b.type === "ab_anbar" && !(b.buildEndAt && b.buildEndAt > now) && Number(b.waterStored || 0) > 0);
     for (const ab of filledAbAnbars) {
       const rUnits = getAbAnbarRadiusCells(ab.level || 1) * GRID_SIZE;
       if (Math.hypot(target.x - ab.x, target.z - ab.z) <= rUnits + ((target.tilesW || 2) * GRID_SIZE * 0.35)) return true;
     }
 
     // ۲. شبکه جوی‌های آب (تغذیه‌شده از رودخانه، قنات، چاه درون شعاع پوشش یا آب‌انبار پُر در زمان خشکسالی)
-    const net = computeWateredChannelNetwork(list);
+    const net = computeWateredChannelNetwork();
 
     // مظهر قنات فعال مجاور
     if (net.activeOutlets.some(out => boxesTouch(target, out, 18))) return true;
