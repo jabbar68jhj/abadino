@@ -912,8 +912,79 @@ window.ABADINO_VILLAGE = (() => {
     _buildSpatialGrid = grid;
     return grid;
   }
+  const _MERGEABLE_TYPES = new Set(["road_small", "road_big", "farm_road", "qanat_channel", "city_wall", "farm"]);
+  function mergeConnectedStructures(rawList) {
+    if (!Array.isArray(rawList) || rawList.length < 2) return rawList;
+    const foothillStart = getTerrain()?.FOOTHILL_START_Z || -34000;
+    const now = Date.now();
+    const keep = [];
+    const groups = new Map();
+
+    for (let i = 0; i < rawList.length; i++) {
+      const b = rawList[i];
+      if (!b || !_MERGEABLE_TYPES.has(b.type)) { keep.push(b); continue; }
+      if (b.buildEndAt && b.buildEndAt > now) { keep.push(b); continue; }
+      if (b.type === "farm" && b.cropType) { keep.push(b); continue; }
+      if (b.z <= foothillStart + 250 || isRoadOverRiver(b.x, b.z, b.tilesD || 1)) { keep.push(b); continue; }
+      const gKey = `${b.type}|${b.level || 1}|${b.hasChannel ? 1 : 0}|${b.hasPaving ? 1 : 0}|${b.hasIrrigation ? 1 : 0}|${Math.round((b.rotY || 0) * 100)}`;
+      let arr = groups.get(gKey);
+      if (!arr) { arr = []; groups.set(gKey, arr); }
+      arr.push(Object.assign({}, b, {
+        tilesW: Math.max(1, Number(b.tilesW) || 1),
+        tilesD: Math.max(1, Number(b.tilesD) || 1)
+      }));
+    }
+
+    groups.forEach(arr => {
+      if (arr.length < 2) { keep.push(arr[0]); return; }
+      let changed = true, passes = 0;
+      while (changed && passes < 6) {
+        changed = false; passes++;
+        // Horizontal merge (same Z & tilesD, adjacent X)
+        arr.sort((a, b) => (a.z - b.z) || (a.x - b.x));
+        const hOut = [];
+        for (let i = 0; i < arr.length; i++) {
+          const cur = arr[i];
+          const prev = hOut.length ? hOut[hOut.length - 1] : null;
+          if (prev && prev.tilesD === cur.tilesD && Math.abs(prev.z - cur.z) < 1.5) {
+            const expectedDx = (prev.tilesW + cur.tilesW) * GRID_SIZE * 0.5;
+            if (Math.abs((cur.x - prev.x) - expectedDx) < 2.0) {
+              const newW = prev.tilesW + cur.tilesW;
+              prev.x = (prev.x * prev.tilesW + cur.x * cur.tilesW) / newW;
+              prev.tilesW = newW;
+              changed = true;
+              continue;
+            }
+          }
+          hOut.push(cur);
+        }
+        // Vertical merge (same X & tilesW, adjacent Z)
+        hOut.sort((a, b) => (a.x - b.x) || (a.z - b.z));
+        const vOut = [];
+        for (let i = 0; i < hOut.length; i++) {
+          const cur = hOut[i];
+          const prev = vOut.length ? vOut[vOut.length - 1] : null;
+          if (prev && prev.tilesW === cur.tilesW && Math.abs(prev.x - cur.x) < 1.5) {
+            const expectedDz = (prev.tilesD + cur.tilesD) * GRID_SIZE * 0.5;
+            if (Math.abs((cur.z - prev.z) - expectedDz) < 2.0) {
+              const newD = prev.tilesD + cur.tilesD;
+              prev.z = (prev.z * prev.tilesD + cur.z * cur.tilesD) / newD;
+              prev.tilesD = newD;
+              changed = true;
+              continue;
+            }
+          }
+          vOut.push(cur);
+        }
+        arr = vOut;
+      }
+      for (let i = 0; i < arr.length; i++) keep.push(arr[i]);
+    });
+    return keep;
+  }
+
   function loadSavedPlacedBuildings() { if (_cachedBuildings !== null) return _cachedBuildings; _cachedBuildings = eng() ? eng().getSavedBuildings() : []; _buildSpatialGrid = null; return _cachedBuildings; }
-  function savePlacedBuildingsList(list) { _cachedBuildings = list; _buildSpatialGrid = null; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(list)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
+  function savePlacedBuildingsList(list) { const merged = mergeConnectedStructures(list); _cachedBuildings = merged; _buildSpatialGrid = null; try { localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(merged)); } catch (e) {} eng()?.invalidateCache?.(); window.ABADINO_ECONOMY?.invalidateServiceCache?.(); }
 
   const NO_WARN_BUILDING_TYPES = new Set([
     "farm_road", "central_plaza", "small_plaza", "water_well", "ab_anbar",
