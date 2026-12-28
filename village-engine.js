@@ -2148,6 +2148,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       return merged;
     };
 
+    const mainCurbBoxes = [];
     const addCurbWithGaps = (segMinX, segMaxX, edgeZ, curbW, curbH) => {
       const sign = edgeZ < 0 ? -1 : 1;
       const curbZ = sign * (roadW * 0.5 - curbW * 0.5);
@@ -2156,17 +2157,13 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       for (const [gStart, gEnd] of gaps) {
         if (gStart - cursor > 1) {
           const len = gStart - cursor;
-          const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
-          m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
-          roadGroup.add(m);
+          mainCurbBoxes.push(cursor + len * 0.5, h + curbH * 0.5, curbZ, len, curbH, curbW);
         }
         cursor = Math.max(cursor, gEnd);
       }
       if (segMaxX - cursor > 1) {
         const len = segMaxX - cursor;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(len, curbH, curbW), curbMat);
-        m.position.set(cursor + len * 0.5, h + curbH * 0.5, curbZ);
-        roadGroup.add(m);
+        mainCurbBoxes.push(cursor + len * 0.5, h + curbH * 0.5, curbZ, len, curbH, curbW);
       }
     };
 
@@ -2329,6 +2326,25 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       });
     }
 
+    if (mainCurbBoxes.length) {
+      if (!_instancedRoadUnitGeo) {
+        _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
+        _instancedRoadUnitGeo.userData = { isShared: true };
+      }
+      const cnt = mainCurbBoxes.length / 6;
+      const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, curbMat, cnt);
+      im.frustumCulled = false;
+      const dmy = new THREE.Object3D();
+      for (let i = 0; i < cnt; i++) {
+        const o = i * 6;
+        dmy.position.set(mainCurbBoxes[o], mainCurbBoxes[o + 1], mainCurbBoxes[o + 2]);
+        dmy.scale.set(mainCurbBoxes[o + 3], mainCurbBoxes[o + 4], mainCurbBoxes[o + 5]);
+        dmy.updateMatrix();
+        im.setMatrixAt(i, dmy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      roadGroup.add(im);
+    }
     scene.add(roadGroup);
   }
 
@@ -2833,6 +2849,118 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     }
   }
 
+
+  // =========================================================
+  // سیستم InstancedMesh برای سازه‌های هم‌نوع (کاهش شدید Draw Call)
+  // =========================================================
+  const _NON_INSTANCED_ANIM_TYPES = new Set([
+    "central_plaza", "darol_hokomeh", "mosque", "farm", "threshing_floor",
+    "windmill", "watermill", "observatory", "horse_racing", "royal_menagerie",
+    "persian_garden", "decor_fountain", "small_plaza", "qanat_mother_well", "qanat_outlet"
+  ]);
+  const _buildingTemplateCache = new Map();
+  let _instancedBuildingsGroup = null;
+
+  function isInstancedBuildingCandidate(b, foothillStart = -34000, nowMs = Date.now()) {
+    if (!b || !b.type) return false;
+    if (isRoadType(b.type) || b.type === "farm_road" || b.type === "qanat_channel" || b.type === "city_wall") return false;
+    if (_NON_INSTANCED_ANIM_TYPES.has(b.type)) return false;
+    if (b.buildEndAt && b.buildEndAt > nowMs) return false;
+    if (b.z <= foothillStart + 250) return false;
+    return true;
+  }
+
+  function getOrCreateBuildingTemplate(THREE, key, b, createMeshFn) {
+    if (_buildingTemplateCache.has(key)) return _buildingTemplateCache.get(key);
+    const tmpl = createMeshFn(b.type, b.level || 1, false, b.tilesW, b.tilesD, true, 0, 0, false, b);
+    if (!tmpl) return null;
+    try { mergeStaticBuildingMeshes(THREE, tmpl, null); } catch (e) {}
+    const body = tmpl.getObjectByName("buildingBody") || tmpl;
+    body.updateMatrixWorld(true);
+    const invBody = new THREE.Matrix4().copy(body.matrixWorld).invert();
+    const relMat = new THREE.Matrix4();
+    const parts = [];
+    body.traverse(obj => {
+      if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry || !obj.material) return;
+      if (Array.isArray(obj.material)) return;
+      const g = obj.geometry.clone();
+      relMat.multiplyMatrices(invBody, obj.matrixWorld);
+      g.applyMatrix4(relMat);
+      g.computeBoundingSphere();
+      g.userData = { isShared: true };
+      parts.push({ geometry: g, material: obj.material, castShadow: obj.castShadow, receiveShadow: obj.receiveShadow });
+    });
+    disposeObject3D(tmpl);
+    _buildingTemplateCache.set(key, parts);
+    return parts;
+  }
+
+  function buildInstancedBuildings(THREE, scene, allList, helpers = {}) {
+    if (!THREE || !scene) return null;
+    if (_instancedBuildingsGroup) {
+      scene.remove(_instancedBuildingsGroup);
+      _instancedBuildingsGroup.traverse(ch => {
+        if (ch.isInstancedMesh && typeof ch.dispose === "function") ch.dispose();
+      });
+      _instancedBuildingsGroup = null;
+    }
+    const list = Array.isArray(allList) ? allList : getSavedBuildings();
+    const createMeshFn = helpers.createMesh;
+    const foothillStart = typeof helpers.foothillStart === "number" ? helpers.foothillStart : -34000;
+    const getTerrainH = helpers.getTerrainHeight || (() => 0);
+    if (!createMeshFn || !list.length) return null;
+
+    const nowMs = Date.now();
+    const buckets = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!isInstancedBuildingCandidate(b, foothillStart, nowMs)) continue;
+      const key = `${b.type}_${b.level || 1}_${b.tilesW || 2}_${b.tilesD || 2}`;
+      let arr = buckets.get(key);
+      if (!arr) { arr = []; buckets.set(key, arr); }
+      arr.push(b);
+    }
+    if (!buckets.size) return null;
+
+    const grp = new THREE.Group();
+    grp.name = "abadinoInstancedBuildingsGroup";
+    const dummy = new THREE.Object3D();
+
+    buckets.forEach((items, key) => {
+      const parts = getOrCreateBuildingTemplate(THREE, key, items[0], createMeshFn);
+      if (!parts || !parts.length) return;
+      const count = items.length;
+      for (let p = 0; p < parts.length; p++) {
+        const part = parts[p];
+        const im = new THREE.InstancedMesh(part.geometry, part.material, count);
+        im.castShadow = !isMobileDevice && part.castShadow;
+        im.receiveShadow = part.receiveShadow;
+        im.frustumCulled = false;
+        for (let i = 0; i < count; i++) {
+          const b = items[i];
+          const y = getTerrainH(b.x, b.z);
+          dummy.position.set(b.x, y, b.z);
+          dummy.rotation.set(0, b.rotY || 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          im.setMatrixAt(i, dummy.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        grp.add(im);
+      }
+    });
+
+    scene.add(grp);
+    _instancedBuildingsGroup = grp;
+    return grp;
+  }
+
+  function updateInstancedBuildingsVisibility(show) {
+    if (_instancedBuildingsGroup && _instancedBuildingsGroup.visible !== show) {
+      _instancedBuildingsGroup.visible = show;
+    }
+  }
+
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
     PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
@@ -2846,6 +2974,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
     getLatticeWindowTexture, getSharedMat, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
-    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads, mergeStaticBuildingMeshes
+    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads, mergeStaticBuildingMeshes, isInstancedBuildingCandidate, buildInstancedBuildings, updateInstancedBuildingsVisibility
   };
 })();
