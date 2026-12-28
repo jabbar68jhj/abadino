@@ -1,24 +1,27 @@
 /* =========================================================
-   آبادینو | کاروان‌ها، اسب‌ها، شترها + رفت‌وآمد هوشمند و زندگی روزمره مردم در کوچه‌ها (village-citizens.js)
-   - حفظ کامل کاروان‌ها، ارابه‌ها، اسب‌سوارها و عابران جاده اصلی با دور زدن میدان مرکزی
-   - افزودن getCaravanPositions() برای پخش صوت فضایی هنگام نزدیک شدن دوربین به کاروان‌های در حال حرکت
-   - افزودن سیستم هوشمند تردد اهالی داخل کوچه‌ها، میدان مرکزی، مزارع و سازه‌ها (بدون عبور از ساختمان‌ها)
-   - تنوع رفتار (قدم زدن، کار در مزرعه، گفت‌وگو در میدان، حرکت دونفره) + زمان‌بندی شبانه‌روز
+   آبادینو | کاروان‌ها، اسب‌ها، شترها و اهالی با InstancedMesh انیمیشن‌دار (village-citizens.js)
+   - کاهش Draw Call از ۱۲۰۰+ به حدود ۱۲ عدد ثابت (با حفظ کامل انیمیشن پا، دست، چرخ و رنگ لباس‌ها)
+   - حفظ کامل کاروان‌ها، ارابه‌ها، اسب‌سوارها، عابران جاده اصلی و رفت‌وآمد هوشمند اهالی در کوچه‌ها
+   - پشتیبانی کامل از getCaravanPositions()، refreshNetwork() و دور زدن میدان مرکزی
    ========================================================= */
 
 window.ABADINO_CITIZENS = (() => {
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-  const MAX_RESIDENTS = isMobileDevice ? 22 : 40;
+  const MAX_RESIDENTS = isMobileDevice ? 26 : 48;
+  const MAX_HUMANS = 200;
+  const MAX_HORSES = 48;
+  const MAX_CAMELS = 48;
+  const MAX_CARTS = 28;
+
   const GRID_SIZE = 36;
   const MAIN_ROAD_HALF_W = 108;
   const ROAD_SURFACE_Y = 2.65;
-  const PLAZA_INNER_R = 16 * 36; // 576
-  const PLAZA_OUTER_R = 19 * 36; // 684
-  const PLAZA_MID_R = (PLAZA_INNER_R + PLAZA_OUTER_R) * 0.5; // 630
-  const DETOUR_START_X = PLAZA_OUTER_R + 110; // 794
+  const PLAZA_INNER_R = 16 * 36;
+  const PLAZA_OUTER_R = 19 * 36;
+  const PLAZA_MID_R = (PLAZA_INNER_R + PLAZA_OUTER_R) * 0.5;
+  const DETOUR_START_X = PLAZA_OUTER_R + 110;
 
   let rootGroup = null;
-  let residentsGroup = null;
   let caravans = [];
   let roadWalkers = [];
   let residents = [];
@@ -27,18 +30,32 @@ window.ABADINO_CITIZENS = (() => {
   let walkerSpawnTimer = 1.8;
   let threeRef = null;
   let terrainHeightFn = () => 0;
-  let shared = null;
   let cachedHasPlaza = false;
   let plazaCheckTimer = 0;
 
   let navNodes = [];
   let navAdjacency = [];
   let poiBuckets = { home: [], farm: [], work: [], plaza: [], market: [], mosque: [], civic: [], alley: [] };
-  let lastBuildingsSig = "";
   let lastGraphCheckMs = 0;
+  let _navGraphDirty = true;
   let simDayHour = 8.5;
   let cachedRealDayNight = false;
   let lastSettingsCheckMs = 0;
+
+  // InstancedMesh pools (~12 DC total for ALL humans, horses, camels & carts)
+  let imHumanBody = null, imHumanHead = null, imHumanLegL = null, imHumanLegR = null, imHumanArmL = null, imHumanArmR = null;
+  let imHorseBody = null, imHorseLegA = null, imHorseLegB = null;
+  let imCamelBody = null, imCamelLegA = null, imCamelLegB = null;
+  let imCartBody = null, imCartWheels = null;
+
+  let _mParent = null, _mLocal = null, _mFinal = null;
+  let _tmpObj = null, _tmpLoc = null, _tmpColor = null;
+
+  const TUNIC_HEX = [0xd8c39c, 0x2a5c63, 0x94362e, 0xc48f35, 0x384b73, 0x456944, 0x784434];
+  const GUARD_HEX = 0x525c69;
+  const HORSE_HEX = [0x3b3836, 0xebe8e1, 0x7a4426];
+  const CAMEL_HEX = [0xcf944d, 0xc48a42, 0xd8a05c];
+  const HEAD_HEX  = [0xe7dcc5, 0xf2ead7, 0xd9c298, 0x1f5c63, 0x9e3428];
 
   function getSavedBuildingsSafe() {
     if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings();
@@ -109,14 +126,42 @@ window.ABADINO_CITIZENS = (() => {
     return out;
   }
 
-  function lpMat(THREE, colorHex, opts = {}) {
-    return new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: opts.roughness !== undefined ? opts.roughness : 0.85,
-      metalness: opts.metalness !== undefined ? opts.metalness : 0.05,
-      flatShading: true,
-      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
-    });
+  function mergeGeos(THREE, list) {
+    let total = 0;
+    const prepped = [];
+    for (let i = 0; i < list.length; i++) {
+      const { geo, mat4 } = list[i];
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      if (mat4) g.applyMatrix4(mat4);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      prepped.push(g);
+      total += g.attributes.position.count;
+    }
+    const pos = new Float32Array(total * 3);
+    const norm = new Float32Array(total * 3);
+    let off = 0;
+    for (let i = 0; i < prepped.length; i++) {
+      const g = prepped[i];
+      const c = g.attributes.position.count;
+      pos.set(g.attributes.position.array, off * 3);
+      norm.set(g.attributes.normal.array, off * 3);
+      off += c;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
+    out.computeBoundingSphere();
+    return out;
+  }
+
+  function mkM4(THREE, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
+    const o = new THREE.Object3D();
+    o.position.set(x, y, z);
+    o.scale.set(sx, sy, sz);
+    o.rotation.set(rx, ry, rz);
+    o.updateMatrix();
+    return o.matrix.clone();
   }
 
   function buildFacetedProfileGeo(THREE, pts, depth, bevelSize, bevelThick) {
@@ -131,423 +176,347 @@ window.ABADINO_CITIZENS = (() => {
     return geo;
   }
 
-  function initSharedAssets(THREE) {
-    if (shared) return shared;
-    const tunicMats = ["#d8c39c", "#2a5c63", "#94362e", "#c48f35", "#384b73", "#456944", "#784434"].map(c => lpMat(THREE, c, { roughness: 0.88 }));
-    const turbanMats = ["#e7dcc5", "#f2ead7", "#d9c298", "#1f5c63", "#9e3428"].map(c => lpMat(THREE, c, { roughness: 0.88 }));
-    const skinPairs = [
-      { main: lpMat(THREE, "#bd805e", { roughness: 0.82 }), light: lpMat(THREE, "#d99b73", { roughness: 0.82 }) },
-      { main: lpMat(THREE, "#c98d69", { roughness: 0.82 }), light: lpMat(THREE, "#e2a782", { roughness: 0.82 }) },
-      { main: lpMat(THREE, "#a96e4d", { roughness: 0.82 }), light: lpMat(THREE, "#c48764", { roughness: 0.82 }) }
+  function buildInstancedPools(THREE) {
+    _mParent = new THREE.Matrix4();
+    _mLocal = new THREE.Matrix4();
+    _mFinal = new THREE.Matrix4();
+    _tmpObj = new THREE.Object3D();
+    _tmpLoc = new THREE.Object3D();
+    _tmpColor = new THREE.Color();
+
+    const sph = new THREE.SphereGeometry(1, 8, 6);
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 7);
+    const box = new THREE.BoxGeometry(1, 1, 1);
+
+    // 1. Human Instanced Parts (scale 3.2 baked into geometry!)
+    const HS = 3.2;
+    const hBodyGeo = mergeGeos(THREE, [
+      { geo: new THREE.CylinderGeometry(0.43, 0.59, 1.65, 8), mat4: mkM4(THREE, 0, 2.16 * HS, 0, HS, HS, 0.78 * HS) },
+      { geo: sph, mat4: mkM4(THREE, 0, 2.88 * HS, 0, 0.55 * HS, 0.32 * HS, 0.43 * HS) },
+      { geo: new THREE.TorusGeometry(0.47, 0.075, 5, 10), mat4: mkM4(THREE, 0, 1.65 * HS, 0, HS, 0.78 * HS, HS, Math.PI * 0.5) }
+    ]);
+    const hHeadGeo = mergeGeos(THREE, [
+      { geo: sph, mat4: mkM4(THREE, 0, 3.72 * HS, 0.015 * HS, 0.43 * HS, 0.53 * HS, 0.39 * HS) },
+      { geo: sph, mat4: mkM4(THREE, 0, 4.18 * HS, 0, 0.49 * HS, 0.25 * HS, 0.43 * HS) }
+    ]);
+    const hLegGeo = mergeGeos(THREE, [
+      { geo: new THREE.CylinderGeometry(0.205, 0.155, 1.12, 6), mat4: mkM4(THREE, 0, -0.56 * HS, 0, HS, HS, HS) },
+      { geo: sph, mat4: mkM4(THREE, 0, -1.25 * HS, 0.20 * HS, 0.19 * HS, 0.14 * HS, 0.34 * HS) }
+    ]);
+    const hArmGeo = mergeGeos(THREE, [
+      { geo: new THREE.CylinderGeometry(0.18, 0.13, 0.72, 6), mat4: mkM4(THREE, 0, -0.36 * HS, 0, HS, HS, HS) },
+      { geo: new THREE.CylinderGeometry(0.11, 0.095, 0.42, 5), mat4: mkM4(THREE, 0, -0.92 * HS, 0.06 * HS, HS, HS, HS, 0.22) }
+    ]);
+
+    const matHumanBody = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.08, flatShading: true });
+    const matHumanHead = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.05, flatShading: true });
+    const matHumanLeg  = new THREE.MeshStandardMaterial({ color: 0x70543c, roughness: 0.90, metalness: 0.04, flatShading: true });
+    const matHumanArm  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.06, flatShading: true });
+
+    imHumanBody = new THREE.InstancedMesh(hBodyGeo, matHumanBody, MAX_HUMANS);
+    imHumanHead = new THREE.InstancedMesh(hHeadGeo, matHumanHead, MAX_HUMANS);
+    imHumanLegL = new THREE.InstancedMesh(hLegGeo, matHumanLeg, MAX_HUMANS);
+    imHumanLegR = new THREE.InstancedMesh(hLegGeo, matHumanLeg, MAX_HUMANS);
+    imHumanArmL = new THREE.InstancedMesh(hArmGeo, matHumanArm, MAX_HUMANS);
+    imHumanArmR = new THREE.InstancedMesh(hArmGeo, matHumanArm, MAX_HUMANS);
+
+    // 2. Horse Instanced Parts (scale 7.4 baked in)
+    const S_H = 7.4;
+    const hRump = buildFacetedProfileGeo(THREE, [[-0.80, 0.16], [-0.52, 0.40], [-0.14, 0.34], [-0.18, -0.22], [-0.56, -0.22], [-0.78, -0.06]], 0.28, 0.08, 0.10);
+    const hMid  = buildFacetedProfileGeo(THREE, [[-0.18, 0.34], [0.22, 0.31], [0.26, -0.24], [-0.20, -0.23]], 0.30, 0.085, 0.105);
+    const hChst = buildFacetedProfileGeo(THREE, [[0.20, 0.32], [0.56, 0.44], [0.76, 0.12], [0.64, -0.24], [0.22, -0.25]], 0.27, 0.08, 0.10);
+    const hNckL = buildFacetedProfileGeo(THREE, [[-0.16, 0.0], [0.24, -0.10], [0.34, 0.42], [-0.06, 0.42]], 0.15, 0.05, 0.07);
+    const hNckU = buildFacetedProfileGeo(THREE, [[-0.08, 0.38], [0.32, 0.38], [0.46, 0.74], [0.24, 0.90], [0.02, 0.78]], 0.13, 0.045, 0.065);
+    const hSkul = buildFacetedProfileGeo(THREE, [[-0.10, 0.20], [0.12, 0.24], [0.22, 0.02], [0.14, -0.18], [-0.08, -0.12]], 0.12, 0.04, 0.055);
+    const hMuzz = buildFacetedProfileGeo(THREE, [[0.18, 0.06], [0.44, -0.16], [0.36, -0.34], [0.12, -0.16]], 0.095, 0.035, 0.045);
+    const hTail = buildFacetedProfileGeo(THREE, [[0.0, 0.04], [-0.15, -0.08], [-0.24, -0.58], [-0.10, -0.62], [-0.04, -0.14]], 0.06, 0.025, 0.035);
+
+    const horseBodyGeo = mergeGeos(THREE, [
+      { geo: hRump, mat4: mkM4(THREE, 0, 1.36 * S_H, 0, S_H, S_H, S_H) },
+      { geo: hMid,  mat4: mkM4(THREE, 0, 1.36 * S_H, 0, S_H, S_H, S_H) },
+      { geo: hChst, mat4: mkM4(THREE, 0, 1.36 * S_H, 0, S_H, S_H, S_H) },
+      { geo: hNckL, mat4: mkM4(THREE, 0, 1.52 * S_H, 0.46 * S_H, S_H, S_H, S_H) },
+      { geo: hNckU, mat4: mkM4(THREE, 0, 1.52 * S_H, 0.46 * S_H, S_H, S_H, S_H) },
+      { geo: hSkul, mat4: mkM4(THREE, 0, 2.30 * S_H, 0.80 * S_H, S_H, S_H, S_H) },
+      { geo: hMuzz, mat4: mkM4(THREE, 0, 2.30 * S_H, 0.80 * S_H, S_H, S_H, S_H) },
+      { geo: hTail, mat4: mkM4(THREE, 0, 1.60 * S_H, -0.78 * S_H, S_H, S_H, S_H) },
+      { geo: box,   mat4: mkM4(THREE, 0, 1.72 * S_H, -0.02 * S_H, 0.56 * S_H, 0.14 * S_H, 0.72 * S_H) }
+    ]);
+    const hSingleLeg = new THREE.CylinderGeometry(0.11 * S_H, 0.065 * S_H, 1.05 * S_H, 5);
+    const horseLegAGeo = mergeGeos(THREE, [
+      { geo: hSingleLeg, mat4: mkM4(THREE,  0.16 * S_H, -0.52 * S_H,  0.48 * S_H) },
+      { geo: hSingleLeg, mat4: mkM4(THREE, -0.16 * S_H, -0.52 * S_H, -0.52 * S_H) }
+    ]);
+    const horseLegBGeo = mergeGeos(THREE, [
+      { geo: hSingleLeg, mat4: mkM4(THREE, -0.16 * S_H, -0.52 * S_H,  0.48 * S_H) },
+      { geo: hSingleLeg, mat4: mkM4(THREE,  0.16 * S_H, -0.52 * S_H, -0.52 * S_H) }
+    ]);
+    const matHorse = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.05, flatShading: true });
+    imHorseBody = new THREE.InstancedMesh(horseBodyGeo, matHorse, MAX_HORSES);
+    imHorseLegA = new THREE.InstancedMesh(horseLegAGeo, matHorse, MAX_HORSES);
+    imHorseLegB = new THREE.InstancedMesh(horseLegBGeo, matHorse, MAX_HORSES);
+
+    // 3. Camel Instanced Parts (scale 7.8 baked in)
+    const S_C = 7.8;
+    const cRump = buildFacetedProfileGeo(THREE, [[-0.84, 0.10], [-0.50, 0.42], [-0.16, 0.46], [-0.20, -0.26], [-0.62, -0.22], [-0.82, -0.08]], 0.30, 0.085, 0.105);
+    const cMid  = buildFacetedProfileGeo(THREE, [[-0.22, 0.46], [0.24, 0.34], [0.28, -0.28], [-0.22, -0.26]], 0.32, 0.09, 0.11);
+    const cChst = buildFacetedProfileGeo(THREE, [[0.20, 0.36], [0.58, 0.34], [0.76, 0.02], [0.60, -0.28], [0.22, -0.28]], 0.28, 0.08, 0.10);
+    const cHump = buildFacetedProfileGeo(THREE, [[-0.46, 0.34], [-0.16, 0.94], [0.06, 0.92], [0.28, 0.32]], 0.22, 0.07, 0.09);
+    const cNckL = buildFacetedProfileGeo(THREE, [[-0.12, -0.08], [0.24, -0.18], [0.48, 0.28], [0.16, 0.40]], 0.16, 0.05, 0.07);
+    const cNckU = buildFacetedProfileGeo(THREE, [[0.14, 0.34], [0.46, 0.24], [0.58, 0.88], [0.36, 0.96], [0.24, 0.72]], 0.13, 0.045, 0.065);
+    const cSkul = buildFacetedProfileGeo(THREE, [[-0.10, 0.18], [0.12, 0.22], [0.22, 0.02], [0.14, -0.14], [-0.08, -0.10]], 0.13, 0.04, 0.055);
+    const cMuzz = buildFacetedProfileGeo(THREE, [[0.16, 0.08], [0.46, -0.04], [0.42, -0.20], [0.12, -0.14]], 0.105, 0.035, 0.045);
+
+    const camelBodyGeo = mergeGeos(THREE, [
+      { geo: cRump, mat4: mkM4(THREE, 0, 1.54 * S_C, 0, S_C, S_C, S_C) },
+      { geo: cMid,  mat4: mkM4(THREE, 0, 1.54 * S_C, 0, S_C, S_C, S_C) },
+      { geo: cChst, mat4: mkM4(THREE, 0, 1.54 * S_C, 0, S_C, S_C, S_C) },
+      { geo: cHump, mat4: mkM4(THREE, 0, 1.54 * S_C, 0, S_C, S_C, S_C) },
+      { geo: cNckL, mat4: mkM4(THREE, 0, 1.56 * S_C, 0.56 * S_C, S_C, S_C, S_C) },
+      { geo: cNckU, mat4: mkM4(THREE, 0, 1.56 * S_C, 0.56 * S_C, S_C, S_C, S_C) },
+      { geo: cSkul, mat4: mkM4(THREE, 0, 2.44 * S_C, 1.00 * S_C, S_C, S_C, S_C) },
+      { geo: cMuzz, mat4: mkM4(THREE, 0, 2.44 * S_C, 1.00 * S_C, S_C, S_C, S_C) },
+      { geo: box,   mat4: mkM4(THREE, -0.44 * S_C, 1.84 * S_C, -0.08 * S_C, 0.34 * S_C, 0.46 * S_C, 0.68 * S_C) },
+      { geo: box,   mat4: mkM4(THREE,  0.44 * S_C, 1.84 * S_C, -0.08 * S_C, 0.34 * S_C, 0.46 * S_C, 0.68 * S_C) }
+    ]);
+    const cSingleLeg = new THREE.CylinderGeometry(0.11 * S_C, 0.065 * S_C, 1.24 * S_C, 5);
+    const camelLegAGeo = mergeGeos(THREE, [
+      { geo: cSingleLeg, mat4: mkM4(THREE,  0.20 * S_C, -0.62 * S_C,  0.48 * S_C) },
+      { geo: cSingleLeg, mat4: mkM4(THREE, -0.20 * S_C, -0.62 * S_C, -0.52 * S_C) }
+    ]);
+    const camelLegBGeo = mergeGeos(THREE, [
+      { geo: cSingleLeg, mat4: mkM4(THREE, -0.20 * S_C, -0.62 * S_C,  0.48 * S_C) },
+      { geo: cSingleLeg, mat4: mkM4(THREE,  0.20 * S_C, -0.62 * S_C, -0.52 * S_C) }
+    ]);
+    const matCamel = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.04, flatShading: true });
+    imCamelBody = new THREE.InstancedMesh(camelBodyGeo, matCamel, MAX_CAMELS);
+    imCamelLegA = new THREE.InstancedMesh(camelLegAGeo, matCamel, MAX_CAMELS);
+    imCamelLegB = new THREE.InstancedMesh(camelLegBGeo, matCamel, MAX_CAMELS);
+
+    // 4. Cart Instanced Parts (scale 1.12 baked in)
+    const S_CT = 1.12;
+    const cartBodyGeo = mergeGeos(THREE, [
+      { geo: box, mat4: mkM4(THREE, 0, 3.85 * S_CT, 0, 8.8 * S_CT, 0.65 * S_CT, 14.2 * S_CT) },
+      { geo: box, mat4: mkM4(THREE, -4.3 * S_CT, 5.2 * S_CT, 0, 0.42 * S_CT, 2.2 * S_CT, 14.2 * S_CT) },
+      { geo: box, mat4: mkM4(THREE,  4.3 * S_CT, 5.2 * S_CT, 0, 0.42 * S_CT, 2.2 * S_CT, 14.2 * S_CT) },
+      { geo: box, mat4: mkM4(THREE, 0, 5.2 * S_CT, -7.0 * S_CT, 8.8 * S_CT, 2.2 * S_CT, 0.42 * S_CT) },
+      { geo: box, mat4: mkM4(THREE, 0, 5.2 * S_CT,  7.0 * S_CT, 8.8 * S_CT, 2.2 * S_CT, 0.42 * S_CT) },
+      { geo: cyl, mat4: mkM4(THREE, -2.1 * S_CT, 5.3 * S_CT, 9.6 * S_CT, 0.28 * S_CT, 8.8 * S_CT, 0.28 * S_CT, Math.PI * 0.5) },
+      { geo: cyl, mat4: mkM4(THREE,  2.1 * S_CT, 5.3 * S_CT, 9.6 * S_CT, 0.28 * S_CT, 8.8 * S_CT, 0.28 * S_CT, Math.PI * 0.5) },
+      { geo: box, mat4: mkM4(THREE, -2.1 * S_CT, 5.35 * S_CT, -4.2 * S_CT, 2.6 * S_CT, 2.3 * S_CT, 2.6 * S_CT) },
+      { geo: box, mat4: mkM4(THREE,  2.0 * S_CT, 5.35 * S_CT, -4.0 * S_CT, 2.6 * S_CT, 2.3 * S_CT, 2.6 * S_CT) }
+    ]);
+    const wRim = new THREE.TorusGeometry(3.1 * S_CT, 0.34 * S_CT, 5, 10);
+    const wSpk = new THREE.BoxGeometry(0.24 * S_CT, 6.0 * S_CT, 0.24 * S_CT);
+    const cartWheelsGeo = mergeGeos(THREE, [
+      { geo: wRim, mat4: mkM4(THREE, -4.9 * S_CT, 0, 0, 1, 1, 1, 0, Math.PI * 0.5) },
+      { geo: wRim, mat4: mkM4(THREE,  4.9 * S_CT, 0, 0, 1, 1, 1, 0, Math.PI * 0.5) },
+      { geo: wSpk, mat4: mkM4(THREE, -4.9 * S_CT, 0, 0) },
+      { geo: wSpk, mat4: mkM4(THREE, -4.9 * S_CT, 0, 0, 1, 1, 1, Math.PI * 0.5) },
+      { geo: wSpk, mat4: mkM4(THREE,  4.9 * S_CT, 0, 0) },
+      { geo: wSpk, mat4: mkM4(THREE,  4.9 * S_CT, 0, 0, 1, 1, 1, Math.PI * 0.5) }
+    ]);
+    const matCartWood = new THREE.MeshStandardMaterial({ color: 0x7c502a, roughness: 0.92, metalness: 0.05, flatShading: true });
+    const matCartWheel = new THREE.MeshStandardMaterial({ color: 0x4a2f18, roughness: 0.90, metalness: 0.12, flatShading: true });
+    imCartBody = new THREE.InstancedMesh(cartBodyGeo, matCartWood, MAX_CARTS);
+    imCartWheels = new THREE.InstancedMesh(cartWheelsGeo, matCartWheel, MAX_CARTS);
+
+    const allIMs = [
+      imHumanBody, imHumanHead, imHumanLegL, imHumanLegR, imHumanArmL, imHumanArmR,
+      imHorseBody, imHorseLegA, imHorseLegB,
+      imCamelBody, imCamelLegA, imCamelLegB,
+      imCartBody, imCartWheels
     ];
-    const vestMat = lpMat(THREE, "#765039", { roughness: 0.88 });
-    const guardVestMat = lpMat(THREE, "#374151", { roughness: 0.55, metalness: 0.5 });
-    const trimMat = lpMat(THREE, "#b58a54", { roughness: 0.85 });
-    const trousersMat = lpMat(THREE, "#806044", { roughness: 0.9 });
-    const sashMat = lpMat(THREE, "#873f35", { roughness: 0.86 });
-    const hairMat = lpMat(THREE, "#34251f", { roughness: 0.94 });
-    const bootMat = lpMat(THREE, "#493326", { roughness: 0.86 });
-    const metalMat = lpMat(THREE, "#77766f", { roughness: 0.48, metalness: 0.55 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x211b18 });
-    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf4eadb });
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x30251d, transparent: true, opacity: 0.18, depthWrite: false });
-    const leatherMat = lpMat(THREE, 0x5c371c, { roughness: 0.85 });
-    const woodMat = lpMat(THREE, 0x784e2a, { roughness: 0.92 });
-    const darkWoodMat = lpMat(THREE, 0x4f3219, { roughness: 0.94 });
-    const crateMat = lpMat(THREE, 0x9c6e3b, { roughness: 0.92 });
-    const crateTrimMat = lpMat(THREE, 0x694520, { roughness: 0.94 });
-    const ironMat = lpMat(THREE, 0x333840, { roughness: 0.5, metalness: 0.72 });
-    const steelMat = lpMat(THREE, 0xe2e8f0, { roughness: 0.28, metalness: 0.8 });
-    const goldTrimMat = lpMat(THREE, 0xeab308, { roughness: 0.35, metalness: 0.7 });
-    const guardArmorMat = lpMat(THREE, 0x525c69, { roughness: 0.45, metalness: 0.6 });
-    const guardCapeMat = lpMat(THREE, 0x991b1b, { roughness: 0.9, doubleSide: true });
-    const sackMat = lpMat(THREE, 0xd4bc8e, { roughness: 0.95 });
-    const clayMat = lpMat(THREE, 0xbd683e, { roughness: 0.8 });
-    const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd26a });
-    const carpetMats = [0xa82525, 0x1f676e, 0xc48627, 0x752646].map(c => lpMat(THREE, c));
-
-    const horsePalettes = [
-      { main: lpMat(THREE, 0x3b3836, { roughness: 0.72 }), mid: lpMat(THREE, 0x2f2d2b, { roughness: 0.75 }), dark: lpMat(THREE, 0x22201e, { roughness: 0.78 }), mane: lpMat(THREE, 0x171615, { roughness: 0.82 }), sock: lpMat(THREE, 0xe2dfd9, { roughness: 0.76 }), hoof: lpMat(THREE, 0x9e9a93, { roughness: 0.68 }) },
-      { main: lpMat(THREE, 0xebe8e1, { roughness: 0.72 }), mid: lpMat(THREE, 0xdcd7ce, { roughness: 0.75 }), dark: lpMat(THREE, 0xc7c1b6, { roughness: 0.78 }), mane: lpMat(THREE, 0xd9d4ca, { roughness: 0.82 }), sock: lpMat(THREE, 0xffffff, { roughness: 0.76 }), hoof: lpMat(THREE, 0x4a453f, { roughness: 0.68 }) },
-      { main: lpMat(THREE, 0x7a4426, { roughness: 0.72 }), mid: lpMat(THREE, 0x63361d, { roughness: 0.75 }), dark: lpMat(THREE, 0x4b2814, { roughness: 0.78 }), mane: lpMat(THREE, 0x26140b, { roughness: 0.82 }), sock: lpMat(THREE, 0xebe4d8, { roughness: 0.76 }), hoof: lpMat(THREE, 0x36241a, { roughness: 0.68 }) }
-    ];
-    const camelPalette = { main: lpMat(THREE, 0xcf944d, { roughness: 0.82 }), mid: lpMat(THREE, 0xb67a36, { roughness: 0.84 }), dark: lpMat(THREE, 0x8a5620, { roughness: 0.86 }), light: lpMat(THREE, 0xe2b06f, { roughness: 0.80 }), hoof: lpMat(THREE, 0x3d2412, { roughness: 0.78 }) };
-
-    const horseRumpGeo = buildFacetedProfileGeo(THREE, [[-0.80, 0.16], [-0.52, 0.40], [-0.14, 0.34], [-0.18, -0.22], [-0.56, -0.22], [-0.78, -0.06]], 0.28, 0.08, 0.10);
-    const horseMidBackGeo = buildFacetedProfileGeo(THREE, [[-0.18, 0.34], [0.22, 0.31], [0.26, -0.24], [-0.20, -0.23]], 0.30, 0.085, 0.105);
-    const horseChestGeo = buildFacetedProfileGeo(THREE, [[0.20, 0.32], [0.56, 0.44], [0.76, 0.12], [0.64, -0.24], [0.22, -0.25]], 0.27, 0.08, 0.10);
-    const horseNeckLowerGeo = buildFacetedProfileGeo(THREE, [[-0.16, 0.0], [0.24, -0.10], [0.34, 0.42], [-0.06, 0.42]], 0.15, 0.05, 0.07);
-    const horseNeckUpperGeo = buildFacetedProfileGeo(THREE, [[-0.08, 0.38], [0.32, 0.38], [0.46, 0.74], [0.24, 0.90], [0.02, 0.78]], 0.13, 0.045, 0.065);
-    const horseManeUpperGeo = buildFacetedProfileGeo(THREE, [[-0.06, 0.42], [0.06, 0.78], [0.28, 0.94], [0.36, 0.88], [0.14, 0.74]], 0.055, 0.022, 0.03);
-    const horseManeLowerGeo = buildFacetedProfileGeo(THREE, [[-0.18, 0.20], [-0.08, 0.45], [0.02, 0.45], [-0.08, 0.24]], 0.055, 0.022, 0.03);
-    const horseSkullGeo = buildFacetedProfileGeo(THREE, [[-0.10, 0.20], [0.12, 0.24], [0.22, 0.02], [0.14, -0.18], [-0.08, -0.12]], 0.12, 0.04, 0.055);
-    const horseMuzzleGeo = buildFacetedProfileGeo(THREE, [[0.18, 0.06], [0.44, -0.16], [0.36, -0.34], [0.12, -0.16]], 0.095, 0.035, 0.045);
-    const horseTailTopGeo = buildFacetedProfileGeo(THREE, [[0.0, 0.04], [-0.15, -0.08], [-0.24, -0.44], [-0.12, -0.48], [-0.04, -0.14]], 0.06, 0.025, 0.035);
-    const horseTailTipGeo = buildFacetedProfileGeo(THREE, [[-0.23, -0.42], [-0.13, -0.46], [-0.02, -0.94], [-0.19, -0.86]], 0.055, 0.022, 0.032);
-
-    const camelRumpGeo = buildFacetedProfileGeo(THREE, [[-0.84, 0.10], [-0.50, 0.42], [-0.16, 0.46], [-0.20, -0.26], [-0.62, -0.22], [-0.82, -0.08]], 0.30, 0.085, 0.105);
-    const camelMidGeo = buildFacetedProfileGeo(THREE, [[-0.22, 0.46], [0.24, 0.34], [0.28, -0.28], [-0.22, -0.26]], 0.32, 0.09, 0.11);
-    const camelChestGeo = buildFacetedProfileGeo(THREE, [[0.20, 0.36], [0.58, 0.34], [0.76, 0.02], [0.60, -0.28], [0.22, -0.28]], 0.28, 0.08, 0.10);
-    const camelHumpGeo = buildFacetedProfileGeo(THREE, [[-0.46, 0.34], [-0.16, 0.94], [0.06, 0.92], [0.28, 0.32]], 0.22, 0.07, 0.09);
-    const camelNeckLowerGeo = buildFacetedProfileGeo(THREE, [[-0.12, -0.08], [0.24, -0.18], [0.48, 0.28], [0.16, 0.40]], 0.16, 0.05, 0.07);
-    const camelNeckUpperGeo = buildFacetedProfileGeo(THREE, [[0.14, 0.34], [0.46, 0.24], [0.58, 0.88], [0.36, 0.96], [0.24, 0.72]], 0.13, 0.045, 0.065);
-    const camelSkullGeo = buildFacetedProfileGeo(THREE, [[-0.10, 0.18], [0.12, 0.22], [0.22, 0.02], [0.14, -0.14], [-0.08, -0.10]], 0.13, 0.04, 0.055);
-    const camelMuzzleGeo = buildFacetedProfileGeo(THREE, [[0.16, 0.08], [0.46, -0.04], [0.42, -0.20], [0.12, -0.14]], 0.105, 0.035, 0.045);
-    const camelTailTopGeo = buildFacetedProfileGeo(THREE, [[0.0, 0.02], [-0.10, -0.08], [-0.16, -0.36], [-0.06, -0.38]], 0.045, 0.018, 0.025);
-    const camelTailTipGeo = buildFacetedProfileGeo(THREE, [[-0.16, -0.34], [-0.06, -0.36], [-0.02, -0.68], [-0.14, -0.62]], 0.042, 0.016, 0.022);
-
-    shared = {
-      sphereGeo: new THREE.SphereGeometry(1, 8, 6),
-      sphereHeadGeo: new THREE.SphereGeometry(1, 10, 8),
-      mats: {
-        tunicMats, turbanMats, skinPairs, vestMat, guardVestMat, trimMat, trousersMat, sashMat, hairMat, bootMat, metalMat,
-        eyeMat, eyeWhiteMat, shadowMat, leatherMat, woodMat, darkWoodMat, crateMat, crateTrimMat, ironMat, steelMat,
-        goldTrimMat, guardArmorMat, guardCapeMat, sackMat, clayMat, lanternGlowMat, carpetMats, horsePalettes, camelPalette
-      },
-      geos: {
-        shadowCircle: new THREE.CircleGeometry(0.72, 12),
-        trouserLeg: new THREE.CylinderGeometry(0.205, 0.155, 1.12, 7),
-        ankleWrap: new THREE.CylinderGeometry(0.16, 0.15, 0.18, 7),
-        bootSole: new THREE.BoxGeometry(0.35, 0.045, 0.48),
-        tunic: new THREE.CylinderGeometry(0.43, 0.59, 1.65, 9, 1, false),
-        collar: new THREE.TorusGeometry(0.205, 0.045, 5, 10),
-        vestPanel: new THREE.BoxGeometry(0.30, 1.20, 0.105),
-        waistBelt: new THREE.TorusGeometry(0.47, 0.075, 5, 12),
-        sashTail: new THREE.BoxGeometry(0.20, 0.63, 0.075),
-        sleeve: new THREE.CylinderGeometry(0.19, 0.145, 0.66, 7),
-        forearm: new THREE.CylinderGeometry(0.12, 0.105, 0.36, 6),
-        neck: new THREE.CylinderGeometry(0.17, 0.19, 0.30, 7),
-        turbanBand: new THREE.TorusGeometry(0.405, 0.052, 5, 12),
-        helmetSpike: new THREE.ConeGeometry(0.08, 0.38, 6),
-        cape: new THREE.PlaneGeometry(1.15, 2.2),
-        swordBlade: new THREE.BoxGeometry(0.06, 1.75, 0.16),
-        swordGuard: new THREE.BoxGeometry(0.10, 0.10, 0.50),
-        shield: new THREE.CylinderGeometry(0.68, 0.68, 0.10, 8),
-        staff: new THREE.CylinderGeometry(0.05, 0.06, 3.8, 5),
-        horseRumpGeo, horseMidBackGeo, horseChestGeo, horseNeckLowerGeo, horseNeckUpperGeo,
-        horseManeUpperGeo, horseManeLowerGeo, horseSkullGeo, horseMuzzleGeo, horseTailTopGeo, horseTailTipGeo,
-        horseThigh: new THREE.CylinderGeometry(0.13, 0.072, 0.34, 5),
-        horseGaskin: new THREE.CylinderGeometry(0.082, 0.056, 0.28, 5),
-        horseCannon: new THREE.CylinderGeometry(0.056, 0.044, 0.28, 5),
-        horseSock: new THREE.CylinderGeometry(0.052, 0.068, 0.15, 5),
-        horseHoof: new THREE.CylinderGeometry(0.066, 0.088, 0.10, 5),
-        horseEar: new THREE.ConeGeometry(0.045, 0.22, 4),
-        camelRumpGeo, camelMidGeo, camelChestGeo, camelHumpGeo, camelNeckLowerGeo, camelNeckUpperGeo,
-        camelSkullGeo, camelMuzzleGeo, camelTailTopGeo, camelTailTipGeo,
-        camelThigh: new THREE.CylinderGeometry(0.125, 0.075, 0.42, 5),
-        camelGaskin: new THREE.CylinderGeometry(0.078, 0.052, 0.38, 5),
-        camelCannon: new THREE.CylinderGeometry(0.052, 0.044, 0.36, 5),
-        camelHoof: new THREE.CylinderGeometry(0.075, 0.125, 0.10, 5),
-        camelEar: new THREE.ConeGeometry(0.04, 0.16, 4),
-        cartBed: new THREE.BoxGeometry(8.8, 0.65, 14.2),
-        cartSideRail: new THREE.BoxGeometry(0.42, 2.2, 14.2),
-        cartFrontRail: new THREE.BoxGeometry(8.8, 2.2, 0.42),
-        cartHandle: new THREE.CylinderGeometry(0.26, 0.3, 8.8, 5),
-        wheelRim: new THREE.TorusGeometry(3.1, 0.34, 6, 12),
-        wheelIron: new THREE.TorusGeometry(3.38, 0.12, 5, 12),
-        wheelHub: new THREE.CylinderGeometry(0.68, 0.68, 0.92, 6),
-        wheelSpoke: new THREE.CylinderGeometry(0.13, 0.13, 6.0, 4),
-        crate: new THREE.BoxGeometry(2.6, 2.3, 2.6),
-        crateSmall: new THREE.BoxGeometry(1.9, 1.7, 2.2),
-        carpetRoll: new THREE.CylinderGeometry(0.76, 0.76, 5.8, 7),
-        saddle: new THREE.BoxGeometry(3.3, 0.85, 3.7),
-        cargoPack: new THREE.BoxGeometry(2.2, 3.1, 4.5),
-        lantern: new THREE.CylinderGeometry(0.42, 0.36, 1.05, 5)
-      }
-    };
-    return shared;
-  }
-
-  function addEllipsoid(THREE, parent, x, y, z, sx, sy, sz, material, useHeadGeo = false, rz = 0) {
-    const s = initSharedAssets(THREE);
-    const mesh = new THREE.Mesh(useHeadGeo ? s.sphereHeadGeo : s.sphereGeo, material);
-    mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
-    if (rz) mesh.rotation.z = rz;
-    mesh.castShadow = true; parent.add(mesh); return mesh;
-  }
-
-  function addShared(geometry, material, parent, x, y, z, rx = 0, ry = 0, rz = 0) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
-    mesh.castShadow = true; parent.add(mesh); return mesh;
-  }
-
-  function createDetailedHuman(THREE, role = "merchant") {
-    const { mats, geos } = initSharedAssets(THREE);
-    const skinPair = mats.skinPairs[Math.floor(Math.random() * mats.skinPairs.length)];
-    const skin = skinPair.main, skinLight = skinPair.light;
-    const tunicMat = role === "guard" ? mats.guardArmorMat : mats.tunicMats[Math.floor(Math.random() * mats.tunicMats.length)];
-    const vestMat = role === "guard" ? mats.guardVestMat : mats.vestMat;
-    const trimMat = role === "guard" ? mats.goldTrimMat : mats.trimMat;
-    const turbanMat = mats.turbanMats[Math.floor(Math.random() * mats.turbanMats.length)];
-
-    const root = new THREE.Group(); root.scale.setScalar(3.2);
-    const shadow = new THREE.Mesh(geos.shadowCircle, mats.shadowMat);
-    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025; shadow.scale.set(1, 0.56, 1); root.add(shadow);
-
-    const bodyGroup = new THREE.Group(); bodyGroup.position.y = -1.14; root.add(bodyGroup);
-    const hips = new THREE.Group(); hips.position.set(0, 2.55, 0); bodyGroup.add(hips);
-    const legPivots = [];
-    [-1, 1].forEach(side => {
-      const pivot = new THREE.Group(); pivot.position.set(side * 0.27, 0, 0); hips.add(pivot); legPivots.push(pivot);
-      addShared(geos.trouserLeg, mats.trousersMat, pivot, 0, -0.56, 0);
-      addShared(geos.ankleWrap, trimMat, pivot, 0, -1.11, 0);
-      const foot = new THREE.Group(); foot.position.set(0, -1.22, 0.12); pivot.add(foot);
-      addEllipsoid(THREE, foot, 0, -0.06, 0.12, 0.19, 0.14, 0.34, mats.bootMat);
-      addShared(geos.bootSole, trimMat, foot, 0, -0.17, 0.17);
+    allIMs.forEach(im => {
+      im.count = 0;
+      im.frustumCulled = false;
+      rootGroup.add(im);
     });
 
-    const torso = new THREE.Group(); torso.position.y = 3.25; bodyGroup.add(torso);
-    const tunic = addShared(geos.tunic, tunicMat, torso, 0, 0.05, 0); tunic.scale.z = 0.78;
-    addEllipsoid(THREE, torso, 0, 0.77, 0, 0.55, 0.32, 0.43, tunicMat);
-    addShared(geos.collar, trimMat, torso, 0, 0.91, 0, Math.PI / 2, 0, 0);
-    addShared(geos.vestPanel, vestMat, torso, -0.235, 0.22, 0.405, 0, 0, -0.035);
-    addShared(geos.vestPanel, vestMat, torso, 0.235, 0.22, 0.405, 0, 0, 0.035);
-    const belt = addShared(geos.waistBelt, mats.sashMat, torso, 0, -0.46, 0, Math.PI / 2, 0, 0); belt.scale.set(1, 0.78, 1);
-    addShared(geos.sashTail, mats.sashMat, torso, 0.31, -0.83, 0.48, 0, 0, -0.17);
-    if (role === "guard") addShared(geos.cape, mats.guardCapeMat, torso, 0, -0.15, -0.48, 0.14, 0, 0);
-
-    const armPivots = [];
-    [-1, 1].forEach(side => {
-      const shoulder = new THREE.Group(); shoulder.position.set(side * 0.52, 0.70, 0); torso.add(shoulder); armPivots.push(shoulder);
-      addEllipsoid(THREE, shoulder, 0, 0, 0, 0.22, 0.25, 0.22, vestMat);
-      addShared(geos.sleeve, tunicMat, shoulder, side * 0.04, -0.40, 0.008, 0, 0, side * 0.12);
-      addShared(geos.forearm, skin, shoulder, side * 0.09, -0.93, 0.058, 0.24, 0, 0);
-      addEllipsoid(THREE, shoulder, side * 0.10, -1.16, 0.12, 0.115, 0.14, 0.105, skinLight);
-    });
-
-    addShared(geos.neck, skin, bodyGroup, 0, 4.25, 0);
-    const headPivot = new THREE.Group(); headPivot.position.set(0, 4.86, 0.015); bodyGroup.add(headPivot);
-    addEllipsoid(THREE, headPivot, 0, 0, 0, 0.43, 0.53, 0.39, skinLight, true);
-    if (!isMobileDevice) {
-      [-1, 1].forEach(side => {
-        addEllipsoid(THREE, headPivot, side * 0.17, 0.085, 0.333, 0.095, 0.078, 0.035, mats.eyeWhiteMat);
-        addEllipsoid(THREE, headPivot, side * 0.17, 0.083, 0.365, 0.040, 0.052, 0.022, mats.eyeMat);
-      });
-    }
-    addEllipsoid(THREE, headPivot, 0, -0.39, 0.20, 0.30, 0.26, 0.25, mats.hairMat);
-
-    if (!isMobileDevice) {
-      if (role === "guard") {
-        addEllipsoid(THREE, headPivot, 0, 0.32, 0, 0.48, 0.36, 0.44, mats.steelMat, true);
-        addShared(geos.helmetSpike, mats.goldTrimMat, headPivot, 0, 0.80, 0);
-      } else {
-        addEllipsoid(THREE, headPivot, 0, 0.48, -0.015, 0.49, 0.25, 0.43, turbanMat, true);
-        addShared(geos.turbanBand, trimMat, headPivot, 0, 0.49, 0, Math.PI / 2, 0, 0);
-      }
-    } else {
-      addEllipsoid(THREE, headPivot, 0, 0.46, -0.015, 0.47, 0.24, 0.42, role === "guard" ? mats.steelMat : turbanMat, true);
-    }
-
-    const [leftArm, rightArm] = armPivots, [leftLeg, rightLeg] = legPivots;
-    if (role === "guard") {
-      const swordGroup = new THREE.Group(); swordGroup.position.set(0.10, -1.16, 0.18); swordGroup.rotation.x = 0.92;
-      addShared(geos.swordBlade, mats.steelMat, swordGroup, 0, 0.85, 0);
-      addShared(geos.swordGuard, mats.goldTrimMat, swordGroup, 0, 0, 0);
-      rightArm.add(swordGroup);
-      addShared(geos.shield, mats.guardArmorMat, leftArm, -0.24, -0.95, 0.18, 0, 0, Math.PI * 0.5);
-    } else if (role === "merchant") {
-      addShared(geos.staff, mats.woodMat, rightArm, 0.10, -0.65, 0.22, 0.12, 0, 0);
-    } else if (role === "worker") {
-      leftArm.rotation.x = 0.55; rightArm.rotation.x = 0.55;
-    } else if (role === "rider") {
-      leftLeg.rotation.x = -0.95; leftLeg.rotation.z = -0.42;
-      rightLeg.rotation.x = -0.95; rightLeg.rotation.z = 0.42;
-      leftArm.rotation.x = -0.75; rightArm.rotation.x = -0.75;
-      shadow.visible = false;
-    }
-    return { mesh: root, bodyPivot: torso, baseTorsoY: 3.25, head: headPivot, leftLeg, rightLeg, leftArm, rightArm, isWalking: true, role };
+    // Dispose temp geometries
+    [sph, cyl, box, hRump, hMid, hChst, hNckL, hNckU, hSkul, hMuzz, hTail, hSingleLeg,
+     cRump, cMid, cChst, cHump, cNckL, cNckU, cSkul, cMuzz, cSingleLeg, wRim, wSpk].forEach(g => g.dispose());
   }
 
-  function createDetailedHorseWithRider(THREE, hasRider = true, isGuardRider = false) {
-    const { mats, geos } = initSharedAssets(THREE);
-    const pal = mats.horsePalettes[Math.floor(Math.random() * mats.horsePalettes.length)];
-    const root = new THREE.Group(), horse = new THREE.Group(), S = 7.4;
-    horse.scale.setScalar(S); horse.position.y = 0.04 * S; root.add(horse);
+  let hIdx = 0, hoIdx = 0, caIdx = 0, ctIdx = 0;
 
-    addShared(geos.horseRumpGeo, pal.main, horse, 0, 1.32, 0);
-    addShared(geos.horseMidBackGeo, pal.mid, horse, 0, 1.32, 0);
-    addShared(geos.horseChestGeo, pal.main, horse, 0, 1.32, 0);
+  function pushHumanInstance(x, y, z, yaw, bodyHex, headHex, legSwing, armLRotX, armRRotX, bobY = 0, isRider = false) {
+    if (hIdx >= MAX_HUMANS) return;
+    const i = hIdx++;
+    const HS = 3.2;
 
-    const neck = new THREE.Group(); neck.position.set(0, 1.48, 0.46); horse.add(neck);
-    addShared(geos.horseNeckLowerGeo, pal.main, neck, 0, 0, 0);
-    addShared(geos.horseNeckUpperGeo, pal.mid, neck, 0, 0, 0);
-    addShared(geos.horseManeLowerGeo, pal.mane, neck, 0, 0, 0);
-    addShared(geos.horseManeUpperGeo, pal.mane, neck, 0, 0, 0);
+    _tmpObj.position.set(x, y + bobY, z);
+    _tmpObj.rotation.set(0, yaw, 0);
+    _tmpObj.scale.set(1, 1, 1);
+    _tmpObj.updateMatrix();
+    _mParent.copy(_tmpObj.matrix);
 
-    const head = new THREE.Group(); head.position.set(0, 0.78, 0.34); neck.add(head);
-    addShared(geos.horseSkullGeo, pal.mid, head, 0, 0, 0);
-    addShared(geos.horseMuzzleGeo, pal.dark, head, 0, 0, 0);
-    addShared(geos.horseEar, pal.dark, head, 0.075, 0.28, -0.02, -0.18, 0, -0.14);
-    addShared(geos.horseEar, pal.dark, head, -0.075, 0.28, -0.02, -0.18, 0, 0.14);
+    imHumanBody.setMatrixAt(i, _mParent);
+    imHumanHead.setMatrixAt(i, _mParent);
 
-    const blanket = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-    blanket.scale.set(0.18, 0.08, 0.24); blanket.position.set(0, 1.66, -0.02);
-    const saddle = new THREE.Mesh(geos.saddle, mats.leatherMat);
-    saddle.scale.set(0.16, 0.10, 0.19); saddle.position.set(0, 1.72, -0.02);
-    horse.add(blanket, saddle);
+    _tmpColor.setHex(bodyHex);
+    imHumanBody.setColorAt(i, _tmpColor);
+    imHumanArmL.setColorAt(i, _tmpColor);
+    imHumanArmR.setColorAt(i, _tmpColor);
+    _tmpColor.setHex(headHex);
+    imHumanHead.setColorAt(i, _tmpColor);
 
-    const legs = [];
-    [[0.16, 1.14, 0.48], [-0.16, 1.14, 0.48], [0.16, 1.14, -0.52], [-0.16, 1.14, -0.52]].forEach((p, i) => {
-      const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); horse.add(hipPivot);
-      addShared(geos.horseThigh, i < 2 ? pal.main : pal.mid, hipPivot, 0, -0.17, 0);
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.34, 0); hipPivot.add(kneePivot);
-      addShared(geos.horseGaskin, pal.mid, kneePivot, 0, -0.14, 0);
-      const anklePivot = new THREE.Group(); anklePivot.position.set(0, -0.28, 0); kneePivot.add(anklePivot);
-      addShared(geos.horseCannon, pal.dark, anklePivot, 0, -0.14, 0);
-      addShared(geos.horseSock, pal.sock, anklePivot, 0, -0.32, 0);
-      addShared(geos.horseHoof, pal.hoof, anklePivot, 0, -0.43, 0.015);
-      legs.push({ hipPivot, kneePivot, anklePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
-    });
+    const legX = isRider ? -0.95 : legSwing;
+    const legZR = isRider ? 0.42 : 0;
+    const legZL = isRider ? -0.42 : 0;
 
-    const tail = new THREE.Group(); tail.position.set(0, 1.56, -0.78); horse.add(tail);
-    addShared(geos.horseTailTopGeo, pal.mane, tail, 0, 0, 0);
-    const tailTip = new THREE.Group(); tailTip.position.set(0, -0.44, -0.18); tail.add(tailTip);
-    addShared(geos.horseTailTipGeo, pal.mane, tailTip, 0, 0.44, 0.18);
+    _tmpLoc.position.set(-0.27 * HS, 1.41 * HS, 0);
+    _tmpLoc.rotation.set(legX, 0, legZL);
+    _tmpLoc.scale.set(1, 1, 1);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHumanLegL.setMatrixAt(i, _mFinal);
+
+    _tmpLoc.position.set(0.27 * HS, 1.41 * HS, 0);
+    _tmpLoc.rotation.set(isRider ? -0.95 : -legSwing, 0, legZR);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHumanLegR.setMatrixAt(i, _mFinal);
+
+    _tmpLoc.position.set(-0.52 * HS, 2.81 * HS, 0);
+    _tmpLoc.rotation.set(armLRotX, 0, 0);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHumanArmL.setMatrixAt(i, _mFinal);
+
+    _tmpLoc.position.set(0.52 * HS, 2.81 * HS, 0);
+    _tmpLoc.rotation.set(armRRotX, 0, 0);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHumanArmR.setMatrixAt(i, _mFinal);
+  }
+
+  function pushHorseInstance(x, y, z, yaw, coatHex, t, hasRider, riderBodyHex, riderHeadHex) {
+    if (hoIdx >= MAX_HORSES) return;
+    const i = hoIdx++;
+    const S_H = 7.4;
+    const bob = Math.abs(Math.sin(t)) * 0.22 * S_H;
+    const swing = Math.sin(t) * 0.34;
+
+    _tmpObj.position.set(x, y + bob, z);
+    _tmpObj.rotation.set(0, yaw, 0);
+    _tmpObj.scale.set(1, 1, 1);
+    _tmpObj.updateMatrix();
+    _mParent.copy(_tmpObj.matrix);
+
+    imHorseBody.setMatrixAt(i, _mParent);
+    _tmpColor.setHex(coatHex);
+    imHorseBody.setColorAt(i, _tmpColor);
+    imHorseLegA.setColorAt(i, _tmpColor);
+    imHorseLegB.setColorAt(i, _tmpColor);
+
+    _tmpLoc.position.set(0, 1.18 * S_H, 0);
+    _tmpLoc.rotation.set(swing, 0, 0);
+    _tmpLoc.scale.set(1, 1, 1);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHorseLegA.setMatrixAt(i, _mFinal);
+
+    _tmpLoc.rotation.set(-swing, 0, 0);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imHorseLegB.setMatrixAt(i, _mFinal);
 
     if (hasRider) {
-      const rider = createDetailedHuman(THREE, isGuardRider ? "guard" : "rider");
-      rider.mesh.position.set(0, 7.8, -0.1);
-      root.add(rider.mesh);
+      pushHumanInstance(x, y + bob + 7.8, z, yaw, riderBodyHex, riderHeadHex, 0, -0.75, -0.75, 0, true);
     }
-    return { mesh: root, bodyPivot: horse, baseY: 0.04 * S, neck, head, tail, tailTip, legs, type: "horse" };
   }
 
-  function createDetailedCamel(THREE, hasRider = true, hasCargo = true) {
-    const { mats, geos } = initSharedAssets(THREE);
-    const pal = mats.camelPalette;
-    const root = new THREE.Group(), camel = new THREE.Group(), S = 7.8;
-    camel.scale.setScalar(S); camel.position.y = 0.06 * S; root.add(camel);
+  function pushCamelInstance(x, y, z, yaw, coatHex, t, hasRider, riderBodyHex, riderHeadHex) {
+    if (caIdx >= MAX_CAMELS) return;
+    const i = caIdx++;
+    const S_C = 7.8;
+    const bob = Math.abs(Math.sin(t)) * 0.20 * S_C;
+    const swing = Math.sin(t) * 0.30;
 
-    addShared(geos.camelRumpGeo, pal.main, camel, 0, 1.48, 0);
-    addShared(geos.camelMidGeo, pal.mid, camel, 0, 1.48, 0);
-    addShared(geos.camelChestGeo, pal.light, camel, 0, 1.48, 0);
-    addShared(geos.camelHumpGeo, pal.dark, camel, 0, 1.48, 0);
+    _tmpObj.position.set(x, y + bob, z);
+    _tmpObj.rotation.set(0, yaw, 0);
+    _tmpObj.scale.set(1, 1, 1);
+    _tmpObj.updateMatrix();
+    _mParent.copy(_tmpObj.matrix);
 
-    const neck = new THREE.Group(); neck.position.set(0, 1.50, 0.56); camel.add(neck);
-    addShared(geos.camelNeckLowerGeo, pal.main, neck, 0, 0, 0);
-    addShared(geos.camelNeckUpperGeo, pal.light, neck, 0, 0, 0);
+    imCamelBody.setMatrixAt(i, _mParent);
+    _tmpColor.setHex(coatHex);
+    imCamelBody.setColorAt(i, _tmpColor);
+    imCamelLegA.setColorAt(i, _tmpColor);
+    imCamelLegB.setColorAt(i, _tmpColor);
 
-    const head = new THREE.Group(); head.position.set(0, 0.88, 0.44); neck.add(head);
-    addShared(geos.camelSkullGeo, pal.mid, head, 0, 0, 0);
-    addShared(geos.camelMuzzleGeo, pal.light, head, 0, 0, 0);
-    addShared(geos.camelEar, pal.dark, head, 0.08, 0.24, -0.02, -0.12, 0, -0.20);
-    addShared(geos.camelEar, pal.dark, head, -0.08, 0.24, -0.02, -0.12, 0, 0.20);
+    _tmpLoc.position.set(0, 1.30 * S_C, 0);
+    _tmpLoc.rotation.set(swing, 0, 0);
+    _tmpLoc.scale.set(1, 1, 1);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imCamelLegA.setMatrixAt(i, _mFinal);
 
-    const carpet = new THREE.Mesh(geos.saddle, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]);
-    carpet.scale.set(0.24, 0.10, 0.30); carpet.position.set(0, 2.02, -0.06); camel.add(carpet);
-
-    if (hasCargo) {
-      [-0.44, 0.44].forEach(sideX => {
-        const pack = new THREE.Mesh(geos.cargoPack, mats.sackMat); pack.scale.set(0.15, 0.15, 0.15); pack.position.set(sideX, 1.78, -0.08); camel.add(pack);
-        const roll = new THREE.Mesh(geos.carpetRoll, mats.carpetMats[Math.floor(Math.random() * mats.carpetMats.length)]); roll.rotation.x = Math.PI * 0.5; roll.scale.set(0.14, 0.13, 0.14); roll.position.set(sideX * 0.9, 2.06, -0.08); camel.add(roll);
-      });
-      const lantern = new THREE.Mesh(geos.lantern, mats.lanternGlowMat); lantern.scale.setScalar(0.15); lantern.position.set(0, 1.38, 0.86); camel.add(lantern);
-    }
-
-    const legs = [];
-    [[0.20, 1.24, 0.48], [-0.20, 1.24, 0.48], [0.20, 1.24, -0.52], [-0.20, 1.24, -0.52]].forEach((p, i) => {
-      const hipPivot = new THREE.Group(); hipPivot.position.set(p[0], p[1], p[2]); camel.add(hipPivot);
-      addShared(geos.camelThigh, i < 2 ? pal.main : pal.mid, hipPivot, 0, -0.21, 0);
-      const kneePivot = new THREE.Group(); kneePivot.position.set(0, -0.42, 0); hipPivot.add(kneePivot);
-      addShared(geos.camelGaskin, pal.light, kneePivot, 0, -0.19, 0);
-      const anklePivot = new THREE.Group(); anklePivot.position.set(0, -0.38, 0); kneePivot.add(anklePivot);
-      addShared(geos.camelCannon, pal.mid, anklePivot, 0, -0.18, 0);
-      addShared(geos.camelHoof, pal.hoof, anklePivot, 0, -0.39, 0.02);
-      legs.push({ hipPivot, kneePivot, anklePivot, phase: (i === 0 || i === 3) ? 0 : Math.PI });
-    });
-
-    const tail = new THREE.Group(); tail.position.set(0, 1.56, -0.82); camel.add(tail);
-    addShared(geos.camelTailTopGeo, pal.dark, tail, 0, 0, 0);
-    const tailTip = new THREE.Group(); tailTip.position.set(0, -0.36, -0.14); tail.add(tailTip);
-    addShared(geos.camelTailTipGeo, pal.hoof, tailTip, 0, 0.36, 0.14);
+    _tmpLoc.rotation.set(-swing, 0, 0);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imCamelLegB.setMatrixAt(i, _mFinal);
 
     if (hasRider) {
-      const rider = createDetailedHuman(THREE, "rider");
-      rider.mesh.position.set(0, 11.4, -0.06);
-      root.add(rider.mesh);
+      pushHumanInstance(x, y + bob + 11.4, z, yaw, riderBodyHex, riderHeadHex, 0, -0.75, -0.75, 0, true);
     }
-    return { mesh: root, bodyPivot: camel, baseY: 0.06 * S, neck, head, tail, tailTip, legs, type: "camel" };
   }
 
-  function createWorkerWithCart(THREE) {
-    const { mats, geos } = initSharedAssets(THREE);
-    const group = new THREE.Group();
-    const worker = createDetailedHuman(THREE, "worker"); worker.mesh.position.set(0, 0, 11.8); group.add(worker.mesh);
+  function pushCartInstance(x, y, z, yaw, wheelAngle, t, workerBodyHex, workerHeadHex) {
+    if (ctIdx >= MAX_CARTS) return;
+    const i = ctIdx++;
+    const S_CT = 1.12;
 
-    const cart = new THREE.Group(); cart.position.set(0, 3.85, 0);
-    const bed = new THREE.Mesh(geos.cartBed, mats.woodMat); bed.castShadow = true; cart.add(bed);
-    [-4.3, 4.3].forEach(sx => { const rail = new THREE.Mesh(geos.cartSideRail, mats.darkWoodMat); rail.position.set(sx, 1.35, 0); cart.add(rail); });
-    [-7.0, 7.0].forEach(sz => { const rail = new THREE.Mesh(geos.cartFrontRail, mats.darkWoodMat); rail.position.set(0, 1.35, sz); cart.add(rail); });
-    [-2.1, 2.1].forEach(hx => { const handle = new THREE.Mesh(geos.cartHandle, mats.darkWoodMat); handle.rotation.x = Math.PI * 0.5; handle.position.set(hx, 1.45, 9.6); cart.add(handle); });
+    _tmpObj.position.set(x, y, z);
+    _tmpObj.rotation.set(0, yaw, 0);
+    _tmpObj.scale.set(1, 1, 1);
+    _tmpObj.updateMatrix();
+    _mParent.copy(_tmpObj.matrix);
+    imCartBody.setMatrixAt(i, _mParent);
 
-    const crate1 = new THREE.Mesh(geos.crate, mats.crateMat); crate1.position.set(-2.1, 1.5, -4.2); crate1.castShadow = true;
-    const crate2 = new THREE.Mesh(geos.crateSmall, mats.crateTrimMat); crate2.position.set(-1.9, 3.4, -4.1); crate2.rotation.y = 0.25; crate2.castShadow = true;
-    const crate3 = new THREE.Mesh(geos.crate, mats.crateMat); crate3.position.set(2.0, 1.5, -4.0); crate3.castShadow = true;
-    cart.add(crate1, crate2, crate3);
+    _tmpLoc.position.set(0, 3.5 * S_CT, -0.4 * S_CT);
+    _tmpLoc.rotation.set(wheelAngle, 0, 0);
+    _tmpLoc.scale.set(1, 1, 1);
+    _tmpLoc.updateMatrix();
+    _mFinal.multiplyMatrices(_mParent, _tmpLoc.matrix);
+    imCartWheels.setMatrixAt(i, _mFinal);
 
-    const wheels = [];
-    [-4.9, 4.9].forEach(wx => {
-      const wGroup = new THREE.Group(); wGroup.position.set(wx, -0.35, -0.4);
-      const rim = new THREE.Mesh(geos.wheelRim, mats.darkWoodMat); rim.rotation.y = Math.PI * 0.5;
-      const iron = new THREE.Mesh(geos.wheelIron, mats.ironMat); iron.rotation.y = Math.PI * 0.5;
-      const hub = new THREE.Mesh(geos.wheelHub, mats.steelMat); hub.rotation.z = Math.PI * 0.5;
-      wGroup.add(rim, iron, hub);
-      for (let sp = 0; sp < 4; sp++) { const spoke = new THREE.Mesh(geos.wheelSpoke, mats.woodMat); spoke.rotation.x = (sp / 4) * Math.PI; wGroup.add(spoke); }
-      cart.add(wGroup); wheels.push(wGroup);
-    });
-
-    group.add(cart); group.scale.setScalar(1.12);
-    return { mesh: group, worker, wheels, type: "cart" };
+    // Worker pulling cart in front
+    const wx = x + Math.sin(yaw) * (11.8 * S_CT);
+    const wz = z + Math.cos(yaw) * (11.8 * S_CT);
+    const s = Math.sin(t * 1.15);
+    pushHumanInstance(wx, y, wz, yaw, workerBodyHex, workerHeadHex, s * 0.48, 0.55, 0.55, Math.abs(Math.sin(t * 2.3)) * 0.12, false);
   }
 
-  function animateJointedAnimal(obj, t) {
-    if (obj.bodyPivot) obj.bodyPivot.position.y = (obj.baseY || 0) + Math.abs(Math.sin(t)) * 0.22;
-    if (obj.legs) {
-      for (let l = 0; l < obj.legs.length; l++) {
-        const item = obj.legs[l];
-        item.hipPivot.rotation.x = Math.sin(t + item.phase) * 0.34;
-        item.kneePivot.rotation.x = Math.max(0, Math.sin(t + item.phase)) * 0.42;
-        if (item.anklePivot) item.anklePivot.rotation.x = -Math.max(0, Math.sin(t + item.phase + 0.5)) * 0.22;
-      }
-    }
-    if (obj.tail) obj.tail.rotation.z = Math.sin(t * 0.7) * 0.16;
-    if (obj.tailTip) obj.tailTip.rotation.x = Math.sin(t * 1.1) * 0.14;
-    if (obj.neck) obj.neck.rotation.x = Math.sin(t) * 0.05;
-  }
-
-  function animateHumanWalk(h, t) {
-    if (!h.isWalking) return;
-    const s = Math.sin(t);
-    h.leftLeg.rotation.x = s * 0.48; h.rightLeg.rotation.x = -s * 0.48;
-    h.leftArm.rotation.x = -s * 0.28; h.rightArm.rotation.x = s * 0.28;
-    h.bodyPivot.position.y = (h.baseTorsoY || 3.25) + Math.abs(Math.sin(t * 2)) * 0.035;
-    h.bodyPivot.rotation.z = Math.sin(t * 0.5) * 0.018;
-    if (h.head) h.head.rotation.z = Math.sin(t * 0.5) * 0.018;
-  }
-
-  function spawnCaravan(THREE, startX, dir = 1, size = "large") {
+  function spawnCaravan(startX, dir = 1, size = "large") {
     const laneZ = dir < 0 ? -52 : 52;
     const units = [];
     let offsetAlongPath = 0;
-    const addUnit = (unitObj, sideOffset = 0, gap = 30) => {
-      rootGroup.add(unitObj.mesh);
-      units.push({ obj: unitObj, sideOffset, offsetAlongPath, phase: Math.random() * 10 });
+    const pickCol = (isGuard) => isGuard ? GUARD_HEX : TUNIC_HEX[Math.floor(Math.random() * TUNIC_HEX.length)];
+    const pickHead = () => HEAD_HEX[Math.floor(Math.random() * HEAD_HEX.length)];
+    const addUnit = (u, sideOffset = 0, gap = 30) => {
+      units.push(Object.assign({ sideOffset, offsetAlongPath, phase: Math.random() * 10, wheelAngle: 0 }, u));
       offsetAlongPath -= gap;
     };
-    addUnit(createDetailedHorseWithRider(THREE, true, true), 0, 30);
+    addUnit({ kind: "horse", hasRider: true, coatHex: HORSE_HEX[0], bodyHex: GUARD_HEX, headHex: 0xd0d5dd }, 0, 30);
     const camelCount = size === "large" ? 4 : 2;
-    for (let i = 0; i < camelCount; i++) addUnit(createDetailedCamel(THREE, i % 2 === 0, true), i % 2 === 0 ? -8 : 8, 34);
+    for (let i = 0; i < camelCount; i++) {
+      addUnit({ kind: "camel", hasRider: i % 2 === 0, coatHex: CAMEL_HEX[i % CAMEL_HEX.length], bodyHex: pickCol(false), headHex: pickHead() }, i % 2 === 0 ? -8 : 8, 34);
+    }
     const cartCount = size === "large" ? 3 : 2;
-    for (let c = 0; c < cartCount; c++) addUnit(createWorkerWithCart(THREE), c % 2 === 0 ? -10 : 10, 36);
-    addUnit(createDetailedHuman(THREE, "merchant"), 12, 20);
-    addUnit(createDetailedHuman(THREE, "guard"), -12, 22);
-    if (size === "large") addUnit(createDetailedHorseWithRider(THREE, true, false), 10, 30);
+    for (let c = 0; c < cartCount; c++) {
+      addUnit({ kind: "cart", bodyHex: pickCol(false), headHex: pickHead() }, c % 2 === 0 ? -10 : 10, 36);
+    }
+    addUnit({ kind: "human", bodyHex: pickCol(false), headHex: pickHead() }, 12, 20);
+    addUnit({ kind: "human", bodyHex: GUARD_HEX, headHex: 0xd0d5dd }, -12, 22);
+    if (size === "large") {
+      addUnit({ kind: "horse", hasRider: true, coatHex: HORSE_HEX[2], bodyHex: pickCol(false), headHex: pickHead() }, 10, 30);
+    }
     caravans.push({ units, x: startX, laneZ, dir, speed: size === "large" ? 16 : 20 });
   }
 
-  function spawnRoadWalkers(THREE, initialX = null) {
+  function spawnRoadWalkers(initialX = null) {
     const dir = Math.random() > 0.5 ? 1 : -1;
     const isMounted = Math.random() < 0.28;
     const count = isMounted ? 1 : (Math.random() > 0.45 ? 2 : 1);
@@ -555,18 +524,21 @@ window.ABADINO_CITIZENS = (() => {
     const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
     const baseZ = (dir < 0 ? -84 : 84) + (Math.random() - 0.5) * 12;
     for (let i = 0; i < count; i++) {
-      let entity, kind = "human";
-      if (isMounted) {
-        if (Math.random() < 0.72) { entity = createDetailedHorseWithRider(THREE, true, Math.random() < 0.35); kind = "horse"; }
-        else { entity = createDetailedCamel(THREE, true, false); kind = "camel"; }
-      } else {
-        const role = Math.random() > 0.72 ? "guard" : (Math.random() > 0.45 ? "merchant" : "worker");
-        entity = createDetailedHuman(THREE, role);
-      }
+      const kind = isMounted ? (Math.random() < 0.72 ? "horse" : "camel") : "human";
+      const isGuard = Math.random() > 0.72;
       const wx = startX - dir * i * 11 + (Math.random() - 0.5) * 3;
       const wz = Math.max(-95, Math.min(95, baseZ + (Math.random() - 0.5) * 6));
-      rootGroup.add(entity.mesh);
-      roadWalkers.push({ entity, kind, x: wx, baseZ: wz, dir, speed: baseSpeed * (0.95 + Math.random() * 0.1), phase: Math.random() * Math.PI * 2 });
+      roadWalkers.push({
+        kind,
+        x: wx,
+        baseZ: wz,
+        dir,
+        speed: baseSpeed * (0.95 + Math.random() * 0.1),
+        phase: Math.random() * Math.PI * 2,
+        coatHex: kind === "horse" ? HORSE_HEX[Math.floor(Math.random() * HORSE_HEX.length)] : CAMEL_HEX[0],
+        bodyHex: isGuard ? GUARD_HEX : TUNIC_HEX[Math.floor(Math.random() * TUNIC_HEX.length)],
+        headHex: isGuard ? 0xd0d5dd : HEAD_HEX[Math.floor(Math.random() * HEAD_HEX.length)]
+      });
     }
   }
 
@@ -635,11 +607,7 @@ window.ABADINO_CITIZENS = (() => {
       for (let i = 0; i < RING_COUNT; i++) connectNodes(ringNodes[i], ringNodes[(i + 1) % RING_COUNT]);
       if (mainEast.length) connectNodes(mainEast[0], ringNodes[0]);
       if (mainWest.length) connectNodes(mainWest[mainWest.length - 1], ringNodes[RING_COUNT / 2]);
-
-      // مردم عادی فقط از مسیر حلقوی دور میدان مرکزی تردد می‌کنند و از وسط میدان رد نمی‌شوند
-      for (let i = 0; i < RING_COUNT; i += 2) {
-        poiBuckets.plaza.push(ringNodes[i]);
-      }
+      for (let i = 0; i < RING_COUNT; i += 2) poiBuckets.plaza.push(ringNodes[i]);
     }
 
     const NAV_CELL = 216;
@@ -689,7 +657,6 @@ window.ABADINO_CITIZENS = (() => {
       let best = -1, bestD = maxDist;
       for (let i = 0; i < navNodes.length; i++) {
         const n = navNodes[i];
-        if (n.kind === "plaza_inner" || n.kind === "plaza_hub") continue;
         const d = Math.hypot(px - n.x, pz - n.z) - Math.max(n.hw, n.hd) * 0.55;
         if (d < bestD) { bestD = d; best = i; }
       }
@@ -801,28 +768,22 @@ window.ABADINO_CITIZENS = (() => {
   }
 
   function syncResidentPool(phase) {
-    if (!threeRef || !residentsGroup) return;
-    if (!navNodes.length) {
-      for (const c of residents) c.entity.mesh.visible = false;
-      activeResidentsCount = 0;
-      return;
-    }
+    if (!navNodes.length) { activeResidentsCount = 0; return; }
     const totalTarget = calculateDesiredResidentCount();
     const desiredVisible = phase === "night" ? Math.max(2, Math.round(totalTarget * 0.28)) : totalTarget;
 
     while (residents.length < totalTarget) {
       const idx = residents.length;
       const role = idx % 3 === 0 ? "worker" : (idx % 5 === 0 ? "guard" : "merchant");
-      const entity = createDetailedHuman(threeRef, role);
-      residentsGroup.add(entity.mesh);
-
       const hPick = pickRandomFrom(poiBuckets.home);
       const pPick = pickRandomFrom(poiBuckets.plaza);
       const startNodeIdx = hPick >= 0 ? hPick : (pPick >= 0 ? pPick : (idx % navNodes.length));
       const startNode = navNodes[startNodeIdx] || { x: 0, z: 0 };
 
-      const cit = {
-        id: idx, role, entity,
+      residents.push({
+        id: idx, role,
+        bodyHex: role === "guard" ? GUARD_HEX : TUNIC_HEX[idx % TUNIC_HEX.length],
+        headHex: role === "guard" ? 0xd0d5dd : HEAD_HEX[idx % HEAD_HEX.length],
         x: startNode.x + (Math.random() - 0.5) * 16,
         z: startNode.z + (Math.random() - 0.5) * 16,
         rotY: Math.random() * Math.PI * 2,
@@ -834,22 +795,14 @@ window.ABADINO_CITIZENS = (() => {
         walkPhase: Math.random() * Math.PI * 2,
         companionIdx: (idx > 0 && idx % 5 === 0) ? (idx - 1) : -1,
         chatPartnerIdx: -1
-      };
-      entity.mesh.position.set(cit.x, terrainHeightFn(cit.x, cit.z) + ROAD_SURFACE_Y, cit.z);
-      residents.push(cit);
+      });
     }
 
     activeResidentsCount = desiredVisible;
     for (let i = 0; i < residents.length; i++) {
       const c = residents[i];
-      if (i >= activeResidentsCount) {
-        c.entity.mesh.visible = false;
-        c.state = "inside_home";
-      } else if (c.state === "inside_home") {
-        c.state = "idle";
-        c.stateTimer = 0.5 + Math.random() * 1.5;
-        c.entity.mesh.visible = true;
-      }
+      if (i >= activeResidentsCount) c.state = "inside_home";
+      else if (c.state === "inside_home") { c.state = "idle"; c.stateTimer = 0.5 + Math.random() * 1.5; }
     }
   }
 
@@ -878,7 +831,6 @@ window.ABADINO_CITIZENS = (() => {
     cit.state = "idle"; cit.stateTimer = 2.5 + Math.random() * 3.0;
   }
 
-  let _navGraphDirty = true;
   function checkAndRefreshGraphIfNeeded() {
     if (!_navGraphDirty) return;
     const now = performance.now();
@@ -894,18 +846,10 @@ window.ABADINO_CITIZENS = (() => {
     }
   }
 
-  function refreshNetwork() {
-    _navGraphDirty = true;
-  }
+  function refreshNetwork() { _navGraphDirty = true; }
 
   function updateVillageResidents(dt, nowSec, camDist) {
-    if (!residentsGroup || !threeRef) return;
-    if (camDist > 3500) {
-      if (residentsGroup.visible) residentsGroup.visible = false;
-      return;
-    }
-    if (!residentsGroup.visible) residentsGroup.visible = true;
-
+    if (camDist > 4200) return;
     checkAndRefreshGraphIfNeeded();
     const phase = getDayPhase(getCurrentHour(dt));
     syncResidentPool(phase);
@@ -914,7 +858,7 @@ window.ABADINO_CITIZENS = (() => {
     for (let i = 0; i < activeResidentsCount; i++) {
       const c = residents[i];
       if (!c) continue;
-      c.entity.mesh.visible = true;
+      let legSwing = 0, armL = 0, armR = 0, bob = 0;
 
       if (c.companionIdx >= 0 && c.companionIdx < activeResidentsCount) {
         const leader = residents[c.companionIdx];
@@ -928,18 +872,10 @@ window.ABADINO_CITIZENS = (() => {
             c.x += (dx / d) * step; c.z += (dz / d) * step;
             c.rotY = Math.atan2(dx, dz);
             c.walkPhase += dt * 7.5;
-            animateHumanWalk(c.entity, c.walkPhase);
-            if (cachedHasPlaza) {
-        const distP = Math.hypot(c.x, c.z);
-        if (distP < PLAZA_INNER_R + 18) {
-          const angP = distP > 1 ? Math.atan2(c.z, c.x) : (c.id * 0.7);
-          c.x = Math.cos(angP) * PLAZA_MID_R;
-          c.z = Math.sin(angP) * PLAZA_MID_R;
-        }
-      }
-      c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
-            c.entity.mesh.rotation.y = c.rotY;
+            const s = Math.sin(c.walkPhase);
+            legSwing = s * 0.48; armL = -s * 0.28; armR = s * 0.28; bob = Math.abs(Math.sin(c.walkPhase * 2)) * 0.12;
             c.currentNodeIdx = leader.currentNodeIdx;
+            pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
             continue;
           }
         }
@@ -962,8 +898,6 @@ window.ABADINO_CITIZENS = (() => {
           c.pathStep++;
           if (c.pathStep >= c.path.length) {
             c.path = [];
-            c.entity.leftLeg.rotation.x = 0; c.entity.rightLeg.rotation.x = 0;
-            c.entity.leftArm.rotation.x = 0; c.entity.rightArm.rotation.x = 0;
             if (c.intent === "plaza") {
               let partner = -1;
               for (let j = 0; j < activeResidentsCount; j++) {
@@ -989,26 +923,34 @@ window.ABADINO_CITIZENS = (() => {
           while (diff < -Math.PI) diff += Math.PI * 2;
           c.rotY += diff * Math.min(1, dt * 10);
           c.walkPhase += dt * (c.speed * 0.48);
-          animateHumanWalk(c.entity, c.walkPhase);
+          const s = Math.sin(c.walkPhase);
+          legSwing = s * 0.48; armL = -s * 0.28; armR = s * 0.28; bob = Math.abs(Math.sin(c.walkPhase * 2)) * 0.12;
         }
       } else if (c.state === "chatting") {
         c.stateTimer -= dt;
         const partner = c.chatPartnerIdx >= 0 ? residents[c.chatPartnerIdx] : null;
         if (partner) c.rotY = Math.atan2(partner.x - c.x, partner.z - c.z);
-        c.entity.rightArm.rotation.x = -0.3 + Math.sin(nowSec * 4.2 + c.id) * 0.25;
+        armR = -0.3 + Math.sin(nowSec * 4.2 + c.id) * 0.25;
         if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
       } else if (c.state === "working") {
         c.stateTimer -= dt;
-        c.entity.rightArm.rotation.x = -0.45 + Math.sin(nowSec * 5.5 + c.id) * 0.45;
-        c.entity.leftArm.rotation.x = -0.45 - Math.sin(nowSec * 5.5 + c.id) * 0.35;
+        armR = -0.45 + Math.sin(nowSec * 5.5 + c.id) * 0.45;
+        armL = -0.45 - Math.sin(nowSec * 5.5 + c.id) * 0.35;
         if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
       } else {
         c.stateTimer -= dt;
         if (c.stateTimer <= 0) assignNewResidentTask(c, phase);
       }
 
-      c.entity.mesh.position.set(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z);
-      c.entity.mesh.rotation.y = c.rotY;
+      if (cachedHasPlaza) {
+        const distP = Math.hypot(c.x, c.z);
+        if (distP < PLAZA_INNER_R + 18) {
+          const angP = distP > 1 ? Math.atan2(c.z, c.x) : (c.id * 0.7);
+          c.x = Math.cos(angP) * PLAZA_MID_R;
+          c.z = Math.sin(angP) * PLAZA_MID_R;
+        }
+      }
+      pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
     }
   }
 
@@ -1018,101 +960,145 @@ window.ABADINO_CITIZENS = (() => {
     if (typeof getTerrainHeight === "function") terrainHeightFn = getTerrainHeight;
     cachedHasPlaza = checkHasCentralPlaza();
 
-    if (rootGroup && scene) scene.remove(rootGroup);
-    if (residentsGroup && scene) scene.remove(residentsGroup);
+    if (rootGroup && scene) {
+      scene.remove(rootGroup);
+      rootGroup.traverse(ch => {
+        if (ch.isInstancedMesh) {
+          ch.geometry?.dispose?.();
+          ch.material?.dispose?.();
+          ch.dispose?.();
+        }
+      });
+    }
     rootGroup = new THREE.Group();
-    residentsGroup = new THREE.Group();
-    scene.add(rootGroup, residentsGroup);
+    scene.add(rootGroup);
+    buildInstancedPools(THREE);
+
     caravans = [];
     roadWalkers = [];
     residents = [];
     activeResidentsCount = 0;
 
-    spawnCaravan(THREE, -2400, 1, "large");
-    spawnCaravan(THREE, 2400, -1, "large");
-    spawnCaravan(THREE, -9500, 1, "small");
-    spawnCaravan(THREE, 9500, -1, "small");
+    spawnCaravan(-2400, 1, "large");
+    spawnCaravan(2400, -1, "large");
+    spawnCaravan(-9500, 1, "small");
+    spawnCaravan(9500, -1, "small");
     spawnTimer = 20;
 
-    for (let k = 0; k < 24; k++) spawnRoadWalkers(THREE, (Math.random() - 0.5) * 76000);
+    for (let k = 0; k < 24; k++) spawnRoadWalkers((Math.random() - 0.5) * 76000);
     walkerSpawnTimer = 1.8;
 
     refreshNetwork();
   }
 
   function update(dt, nowSec, opts = {}) {
-    if (!rootGroup || !threeRef) return;
+    if (!rootGroup || !threeRef || !imHumanBody) return;
     const { camDist = 5000 } = opts;
-    rootGroup.visible = camDist < (isMobileDevice ? 7500 : 14000);
-    if (rootGroup.visible) {
-      plazaCheckTimer -= dt;
-      if (plazaCheckTimer <= 0) {
-        cachedHasPlaza = checkHasCentralPlaza();
-        plazaCheckTimer = 1.5;
-      }
+    const showRoadEntities = camDist < (isMobileDevice ? 7500 : 14000);
+    rootGroup.visible = showRoadEntities;
+    if (!showRoadEntities) return;
 
-      spawnTimer -= dt;
-      if (spawnTimer <= 0 && caravans.length < 6) {
-        const dir = Math.random() > 0.5 ? 1 : -1;
-        spawnCaravan(threeRef, dir > 0 ? -48000 : 48000, dir, Math.random() > 0.45 ? "large" : "small");
-        spawnTimer = 24 + Math.random() * 16;
-      }
+    plazaCheckTimer -= dt;
+    if (plazaCheckTimer <= 0) {
+      cachedHasPlaza = checkHasCentralPlaza();
+      plazaCheckTimer = 1.5;
+    }
 
-      walkerSpawnTimer -= dt;
-      if (walkerSpawnTimer <= 0 && roadWalkers.length < 44) {
-        spawnRoadWalkers(threeRef, null);
-        walkerSpawnTimer = 1.6 + Math.random() * 1.8;
-      }
+    spawnTimer -= dt;
+    if (spawnTimer <= 0 && caravans.length < 6) {
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      spawnCaravan(dir > 0 ? -48000 : 48000, dir, Math.random() > 0.45 ? "large" : "small");
+      spawnTimer = 24 + Math.random() * 16;
+    }
 
-      for (let i = caravans.length - 1; i >= 0; i--) {
-        const cv = caravans[i];
-        cv.x += cv.dir * cv.speed * dt;
-        if (Math.abs(cv.x) > 52000) {
-          cv.units.forEach(u => rootGroup.remove(u.obj.mesh));
-          caravans.splice(i, 1);
-          continue;
-        }
-        const stepFreq = cv.speed * 0.36;
-        for (let u = 0; u < cv.units.length; u++) {
-          const item = cv.units[u], obj = item.obj;
-          const t = nowSec * stepFreq + item.phase;
-          const unitX = cv.x + cv.dir * item.offsetAlongPath;
-          const tr = getSmartRoadTransform(unitX, cv.laneZ + item.sideOffset, cv.dir);
-          obj.mesh.position.set(unitX, terrainHeightFn(unitX, tr.z) + ROAD_SURFACE_Y, tr.z);
-          obj.mesh.rotation.y = tr.yaw;
-          if (obj.type === "horse" || obj.type === "camel") animateJointedAnimal(obj, t);
-          else if (obj.type === "cart") {
-            if (obj.wheels) for (let w = 0; w < obj.wheels.length; w++) obj.wheels[w].rotation.x += (cv.speed * dt) / 3.2;
-            if (obj.worker) animateHumanWalk(obj.worker, t * 1.15);
-          } else if (obj.leftLeg && obj.rightLeg) {
-            animateHumanWalk(obj, t * 1.15);
-          }
-        }
-      }
+    walkerSpawnTimer -= dt;
+    if (walkerSpawnTimer <= 0 && roadWalkers.length < 44) {
+      spawnRoadWalkers(null);
+      walkerSpawnTimer = 1.6 + Math.random() * 1.8;
+    }
 
-      for (let w = roadWalkers.length - 1; w >= 0; w--) {
-        const rw = roadWalkers[w];
-        rw.x += rw.dir * rw.speed * dt;
-        const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
-        rw.entity.mesh.position.set(rw.x, terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y, tr.z);
-        rw.entity.mesh.rotation.y = tr.yaw;
-        if (rw.kind === "horse" || rw.kind === "camel") animateJointedAnimal(rw.entity, nowSec * (rw.speed * 0.34) + rw.phase);
-        else animateHumanWalk(rw.entity, nowSec * (rw.speed * 0.48) + rw.phase);
-        if (Math.abs(rw.x) > 51500) {
-          rootGroup.remove(rw.entity.mesh);
-          roadWalkers.splice(w, 1);
+    hIdx = 0; hoIdx = 0; caIdx = 0; ctIdx = 0;
+
+    for (let i = caravans.length - 1; i >= 0; i--) {
+      const cv = caravans[i];
+      cv.x += cv.dir * cv.speed * dt;
+      if (Math.abs(cv.x) > 52000) { caravans.splice(i, 1); continue; }
+      const stepFreq = cv.speed * 0.36;
+      for (let u = 0; u < cv.units.length; u++) {
+        const item = cv.units[u];
+        const t = nowSec * stepFreq + item.phase;
+        const unitX = cv.x + cv.dir * item.offsetAlongPath;
+        const tr = getSmartRoadTransform(unitX, cv.laneZ + item.sideOffset, cv.dir);
+        const y = terrainHeightFn(unitX, tr.z) + ROAD_SURFACE_Y;
+        if (item.kind === "horse") {
+          pushHorseInstance(unitX, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
+        } else if (item.kind === "camel") {
+          pushCamelInstance(unitX, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
+        } else if (item.kind === "cart") {
+          item.wheelAngle += (cv.speed * dt) / 3.2;
+          pushCartInstance(unitX, y, tr.z, tr.yaw, item.wheelAngle, t, item.bodyHex, item.headHex);
+        } else {
+          const s = Math.sin(t * 1.15);
+          pushHumanInstance(unitX, y, tr.z, tr.yaw, item.bodyHex, item.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(t * 2.3)) * 0.12, false);
         }
       }
     }
 
+    for (let w = roadWalkers.length - 1; w >= 0; w--) {
+      const rw = roadWalkers[w];
+      rw.x += rw.dir * rw.speed * dt;
+      if (Math.abs(rw.x) > 51500) { roadWalkers.splice(w, 1); continue; }
+      const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
+      const y = terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y;
+      if (rw.kind === "horse") {
+        pushHorseInstance(rw.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
+      } else if (rw.kind === "camel") {
+        pushCamelInstance(rw.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
+      } else {
+        const wt = nowSec * (rw.speed * 0.48) + rw.phase;
+        const s = Math.sin(wt);
+        pushHumanInstance(rw.x, y, tr.z, tr.yaw, rw.bodyHex, rw.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(wt * 2)) * 0.12, false);
+      }
+    }
+
     try { updateVillageResidents(dt, nowSec, camDist); } catch (e) {}
+
+    // Commit counts & dirty flags
+    imHumanBody.count = imHumanHead.count = imHumanLegL.count = imHumanLegR.count = imHumanArmL.count = imHumanArmR.count = hIdx;
+    imHorseBody.count = imHorseLegA.count = imHorseLegB.count = hoIdx;
+    imCamelBody.count = imCamelLegA.count = imCamelLegB.count = caIdx;
+    imCartBody.count = imCartWheels.count = ctIdx;
+
+    if (hIdx > 0) {
+      imHumanBody.instanceMatrix.needsUpdate = imHumanHead.instanceMatrix.needsUpdate = true;
+      imHumanLegL.instanceMatrix.needsUpdate = imHumanLegR.instanceMatrix.needsUpdate = true;
+      imHumanArmL.instanceMatrix.needsUpdate = imHumanArmR.instanceMatrix.needsUpdate = true;
+      if (imHumanBody.instanceColor) imHumanBody.instanceColor.needsUpdate = true;
+      if (imHumanHead.instanceColor) imHumanHead.instanceColor.needsUpdate = true;
+      if (imHumanArmL.instanceColor) imHumanArmL.instanceColor.needsUpdate = true;
+      if (imHumanArmR.instanceColor) imHumanArmR.instanceColor.needsUpdate = true;
+    }
+    if (hoIdx > 0) {
+      imHorseBody.instanceMatrix.needsUpdate = imHorseLegA.instanceMatrix.needsUpdate = imHorseLegB.instanceMatrix.needsUpdate = true;
+      if (imHorseBody.instanceColor) imHorseBody.instanceColor.needsUpdate = true;
+      if (imHorseLegA.instanceColor) imHorseLegA.instanceColor.needsUpdate = true;
+      if (imHorseLegB.instanceColor) imHorseLegB.instanceColor.needsUpdate = true;
+    }
+    if (caIdx > 0) {
+      imCamelBody.instanceMatrix.needsUpdate = imCamelLegA.instanceMatrix.needsUpdate = imCamelLegB.instanceMatrix.needsUpdate = true;
+      if (imCamelBody.instanceColor) imCamelBody.instanceColor.needsUpdate = true;
+      if (imCamelLegA.instanceColor) imCamelLegA.instanceColor.needsUpdate = true;
+      if (imCamelLegB.instanceColor) imCamelLegB.instanceColor.needsUpdate = true;
+    }
+    if (ctIdx > 0) {
+      imCartBody.instanceMatrix.needsUpdate = imCartWheels.instanceMatrix.needsUpdate = true;
+    }
   }
 
   return {
     buildAll,
     update,
     refreshNetwork,
-    getCaravanPositions,
-    builders: { createDetailedHuman, createDetailedHorseWithRider, createDetailedCamel, createWorkerWithCart }
+    getCaravanPositions
   };
 })();
