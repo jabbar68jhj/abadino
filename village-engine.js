@@ -2367,7 +2367,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         cityWalls.push(b);
       }
     }
-    if (!roads.length && !bridges.length && !farmRoads.length && !qanatChs.length && !cityWalls.length) return null;
+    if (!list.length) return null;
 
     if (!_instancedRoadUnitGeo) {
       _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -2675,8 +2675,9 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
   function updateInstancedRoadsLOD(camDist) {
     if (!_instancedRoadGroup) return;
-    const showDetails = camDist < 12000;
-    const showFarProxy = camDist > 11000;
+    const showDetails = camDist < 14000;
+    const nonRoadCnt = getNonRoadBuildings().length;
+    const showFarProxy = nonRoadCnt > 60 && camDist > 26000;
     const children = _instancedRoadGroup.children;
     for (let i = 0; i < children.length; i++) {
       const ch = children[i];
