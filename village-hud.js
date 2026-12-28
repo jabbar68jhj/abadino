@@ -1136,7 +1136,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-di-txt { display:flex; flex-direction:column; gap:1px; min-width:0; }
       .ab-di-title { font-size:11.2px; font-weight:900; color:#fff8e7; }
       .ab-di-sub { font-size:9.2px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ab-drawer-knob { height:24px; min-width:34px; padding:0 7px 1px 7px; display:flex; align-items:center; justify-content:center; gap:2px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
+      .ab-drawer-knob { height:24px; width:46px; padding:0 5px 1px 5px; display:flex; align-items:center; justify-content:center; gap:4px; background:linear-gradient(180deg, rgba(26, 28, 38, 0.78), rgba(12, 13, 18, 0.86)); border:1.6px solid rgba(250, 204, 21, 0.75); border-top:none; border-left:none; border-radius:0 0 11px 0; color:#fef08a; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
       .ab-knob-dot { width:5px; height:5px; border-radius:50%; background:#38bdf8; transition:background 0.2s ease, box-shadow 0.2s ease; }
       .ab-knob-dot.alert { background:#f97316; box-shadow:0 0 8px #f97316; }
       .ab-knob-badge { padding:0 5px; min-width:16px; height:15px; border-radius:999px; background:#ef4444; color:#fff; font-size:9px; font-weight:900; display:none; align-items:center; justify-content:center; }
@@ -1340,17 +1340,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
     return hudRoot.querySelector(`#ab-notif-${slot}`);
   }
 
-  function dismissNotif(entry) {
+  function dismissNotif(entry, fromSwipe = false) {
     if (!entry || entry.dismissed) return;
     entry.dismissed = true;
     clearTimeout(entry.timer);
     if (entry.el) {
-      entry.el.classList.add("exiting");
+      if (!fromSwipe) entry.el.classList.add("exiting");
       setTimeout(() => {
         entry.el?.remove();
         activeNotifs = activeNotifs.filter(x => x !== entry);
         flushNotifQueue();
-      }, 250);
+      }, fromSwipe ? 210 : 250);
     } else {
       activeNotifs = activeNotifs.filter(x => x !== entry);
       flushNotifQueue();
@@ -1387,10 +1387,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (_swX0 === null) return;
       _swX0 = null;
       card.style.transition = "transform 0.18s ease, opacity 0.18s ease";
-      if (Math.abs(_swDx) >= 52) {
-        card.style.transform = `translateX(${_swDx > 0 ? 220 : -220}px)`;
+      if (Math.abs(_swDx) >= 48) {
+        card.style.animation = "none";
+        card.style.transform = `translateX(${_swDx > 0 ? 280 : -280}px)`;
         card.style.opacity = "0";
-        dismissNotif(entry);
+        dismissNotif(entry, true);
       } else {
         card.style.transform = "translateX(0)";
         card.style.opacity = "1";
@@ -1506,8 +1507,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
   function renderNotStartedBox(icon, title, sub) { return `<div class="ab-lock-box"><div class="lb-ico">${icon}</div><div class="lb-title">${title}</div><div class="lb-sub">${sub}</div></div>`; }
   function syncDrawer() {
-    const c = hudRoot?.querySelector("#ab-drawer-corner");
+    const c = hudRoot?.querySelector("#ab-drawer-corner"), a = hudRoot?.querySelector("#ab-drawer-arrow");
     if (c) c.classList.toggle("open", isDrawerOpen);
+    if (a) a.textContent = isDrawerOpen ? "▲" : "▼";
   }
   function closeDrawer() {
     if (!isDrawerOpen) return;
@@ -3580,7 +3582,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">${SVG_ICONS.drawerVillages}</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها، پیمان‌ها و پیام‌ها</span></span><span class="ab-di-badge" id="ab-db-villages">۰</span></button>
           <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">${SVG_ICONS.drawerReset}</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی</span></span></button>
         </div>
-        <button class="ab-drawer-knob" id="ab-drawer-knob"><span class="ab-knob-badge" id="ab-knob-badge">۰</span></button>
+        <button class="ab-drawer-knob" id="ab-drawer-knob"><span id="ab-drawer-arrow" style="font-size:9px;line-height:1;">▼</span><span class="ab-knob-badge" id="ab-knob-badge">۰</span></button>
       </div>
       <div class="ab-build-dock ab-ptr" id="ab-build-dock">
         <button class="ab-cov-btn" id="ab-btn-cov-all" title="نمایش پوشش کلی خدمات">
