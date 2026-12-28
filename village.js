@@ -2260,7 +2260,8 @@ window.ABADINO_VILLAGE = (() => {
         try { eng()?.updateInstancedRoadsLOD?.(camDist); } catch (e) {}
         const lodMaxSq = _autoLowQuality ? 0 : (3500 * 3500);
         const allowLodByZoom = !_autoLowQuality && camDist < 6500;
-        const cullDist = Math.max(9500, camDist * 2.2);
+        const useFarProxy = camDist > 11000;
+        const cullDist = Math.min(12500, Math.max(4200, camDist * 1.65));
         const cullDistSq = cullDist * cullDist;
         const shadowActive = !isMobileDevice && Boolean(sunLight && sunLight.castShadow);
         const shadowDistSq = 3200 * 3200;
@@ -2272,7 +2273,7 @@ window.ABADINO_VILLAGE = (() => {
           const dz = m.position.z - targetZ;
           const dSq = dx * dx + dz * dz;
 
-          const vis = dSq <= cullDistSq;
+          const vis = !useFarProxy && (dSq <= cullDistSq);
           if (m.visible !== vis) m.visible = vis;
           if (!vis) continue;
 
