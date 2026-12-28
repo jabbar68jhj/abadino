@@ -3810,10 +3810,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     saveZeroLockFlag(false);
     try {
       window.ABADINO_VILLAGE?.cancelBuildingPlacement?.();
-      window.ABADINO_VILLAGE?.setBuildings?.(items);
+      localStorage.setItem("abadino_placed_buildings_v1", JSON.stringify(items));
     } catch (e) {}
     window.ABADINO_VILLAGE_ENGINE?.invalidateCache?.();
     window.ABADINO_ECONOMY?.invalidateServiceCache?.();
+    try {
+      window.ABADINO_VILLAGE?.syncBuildingsFromStorage?.();
+    } catch (e) {}
     performFullSave({ skipCloud: true });
     renderHUD(getSafeEconomyState());
     toast(`🧪 کل نقشه پر شد! (${fmtNum(items.length)} قطعه: ${fmtNum(bIdx)} سازه + ${fmtNum(fIdx)} مزرعه + دیوار و راه‌ها)`);
