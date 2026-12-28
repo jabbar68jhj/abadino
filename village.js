@@ -1990,6 +1990,7 @@ window.ABADINO_VILLAGE = (() => {
       window.ABADINO_AUDIO?.stopAll?.();
     } else {
       lastTime = performance.now();
+      _perfHudFrames = 0; _perfHudLastMs = 0;
       const stage = document.getElementById("stage-village");
       if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
         if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
@@ -2001,7 +2002,10 @@ window.ABADINO_VILLAGE = (() => {
 
   function setModalPaused(paused) {
     isModalPaused = Boolean(paused);
-    if (!isModalPaused && isVillageOpen && !isPageHidden && !animId) { lastTime = performance.now(); animId = requestAnimationFrame(animate); }
+    if (!isModalPaused) {
+      _perfHudFrames = 0; _perfHudLastMs = 0;
+      if (isVillageOpen && !isPageHidden && !animId) { lastTime = performance.now(); animId = requestAnimationFrame(animate); }
+    }
   }
 
   function getAmbientVolumeScale() {
@@ -2260,8 +2264,8 @@ window.ABADINO_VILLAGE = (() => {
         try { eng()?.updateInstancedRoadsLOD?.(camDist); } catch (e) {}
         const lodMaxSq = _autoLowQuality ? 0 : (3500 * 3500);
         const allowLodByZoom = !_autoLowQuality && camDist < 6500;
-        const useFarProxy = camDist > 11000;
-        const cullDist = Math.min(12500, Math.max(4200, camDist * 1.65));
+        const useFarProxy = nonRoadMeshes.length > 60 && camDist > 26000;
+        const cullDist = nonRoadMeshes.length <= 60 ? Math.max(28000, camDist * 2.4) : Math.min(28000, Math.max(9500, camDist * 1.9));
         const cullDistSq = cullDist * cullDist;
         const shadowActive = !isMobileDevice && Boolean(sunLight && sunLight.castShadow);
         const shadowDistSq = 3200 * 3200;
@@ -2388,6 +2392,7 @@ window.ABADINO_VILLAGE = (() => {
           if (!isActive) { saveSessionState(true); handleVisibilityChange(); }
           else {
             isPageHidden = false; lastTime = performance.now();
+            _perfHudFrames = 0; _perfHudLastMs = 0;
             const stage = document.getElementById("stage-village");
             if (isVillageOpen && stage && !stage.classList.contains("hidden")) {
               if (bgmPausedByHide) { bgmPausedByHide = false; ensureBgmPlaying(); }
