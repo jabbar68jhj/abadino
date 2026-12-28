@@ -2392,8 +2392,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       const startZ = b.z - ((td - 1) * GRID_SIZE) * 0.5;
       for (let ix = 0; ix < tw; ix++) {
         for (let iz = 0; iz < td; iz++) {
-          const cx = Math.round((startX + ix * GRID_SIZE) / GRID_SIZE);
-          const cz = Math.round((startZ + iz * GRID_SIZE) / GRID_SIZE);
+          const cx = Math.floor((startX + ix * GRID_SIZE) / GRID_SIZE);
+          const cz = Math.floor((startZ + iz * GRID_SIZE) / GRID_SIZE);
           walkableCellSet.add(cx + "_" + cz);
         }
       }
@@ -2407,8 +2407,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         const dist = Math.hypot(px, pz);
         if (dist >= PLAZA_INNER_R - 8 && dist <= PLAZA_OUTER_R + 8) return true;
       }
-      const cx = Math.round(px / GRID_SIZE);
-      const cz = Math.round(pz / GRID_SIZE);
+      const cx = Math.floor(px / GRID_SIZE);
+      const cz = Math.floor(pz / GRID_SIZE);
       return walkableCellSet.has(cx + "_" + cz);
     };
 
@@ -2558,16 +2558,24 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       makeBatch(fSlabs, getSharedMat(THREE, 0xb89660, { roughness: 0.94, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), true);
     }
 
-    // Instanced qanat_channel
+    // Instanced qanat_channel (supports merged runs)
     if (qanatChs.length) {
       const qSlabs = [], qRims = [], qHoles = [];
       for (let i = 0; i < qanatChs.length; i++) {
         const b = qanatChs[i];
-        const info = getTerrainInfoFn(b.x, b.z, 1, 1);
+        const tw = Math.max(1, Number(b.tilesW) || 1), td = Math.max(1, Number(b.tilesD) || 1);
+        const info = getTerrainInfoFn(b.x, b.z, tw, td);
         const baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
-        qSlabs.push(b.x, baseY + 1.2, b.z, GRID_SIZE, 2.4, GRID_SIZE);
-        qRims.push(b.x, baseY + 3.2, b.z, 6.4, 2.2, 6.4);
-        qHoles.push(b.x, baseY + 3.3, b.z, 3.4, 2.5, 3.4);
+        qSlabs.push(b.x, baseY + 1.2, b.z, tw * GRID_SIZE, 2.4, td * GRID_SIZE);
+        const sx = b.x - ((tw - 1) * GRID_SIZE) * 0.5;
+        const sz = b.z - ((td - 1) * GRID_SIZE) * 0.5;
+        for (let ix = 0; ix < tw; ix += 2) {
+          for (let iz = 0; iz < td; iz += 2) {
+            const hx = sx + ix * GRID_SIZE, hz = sz + iz * GRID_SIZE;
+            qRims.push(hx, baseY + 3.2, hz, 6.4, 2.2, 6.4);
+            qHoles.push(hx, baseY + 3.3, hz, 3.4, 2.5, 3.4);
+          }
+        }
       }
       makeBatch(qSlabs, makeRoadMat(getDirtRoadTexture(THREE, 1, 1)), true);
       makeCylBatch(qRims, getSharedMat(THREE, 0xa68252, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }));
@@ -2591,10 +2599,24 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         wBodies.push(b.x, baseY + wallH * 0.5, b.z, w, wallH, d);
         // Top cornice / walkway rim
         wCaps.push(b.x, baseY + wallH + 4, b.z, w + 4, 8, d + 4);
-        // Corner crenellations (کنگره‌های دفاعی)
-        const ox = w * 0.36, oz = d * 0.36;
-        wMerlons.push(b.x - ox, baseY + wallH + 15, b.z - oz, 14, 16, 14);
-        wMerlons.push(b.x + ox, baseY + wallH + 15, b.z + oz, 14, 16, 14);
+        // Spaced crenellations (کنگره‌های دفاعی) along merged wall
+        if (tw >= td) {
+          const steps = Math.max(1, Math.floor(tw / 2));
+          const startX = b.x - w * 0.5 + GRID_SIZE;
+          for (let s = 0; s < steps; s++) {
+            const mx = startX + s * GRID_SIZE * 2;
+            wMerlons.push(mx, baseY + wallH + 15, b.z - d * 0.36, 14, 16, 14);
+            wMerlons.push(mx, baseY + wallH + 15, b.z + d * 0.36, 14, 16, 14);
+          }
+        } else {
+          const steps = Math.max(1, Math.floor(td / 2));
+          const startZ = b.z - d * 0.5 + GRID_SIZE;
+          for (let s = 0; s < steps; s++) {
+            const mz = startZ + s * GRID_SIZE * 2;
+            wMerlons.push(b.x - w * 0.36, baseY + wallH + 15, mz, 14, 16, 14);
+            wMerlons.push(b.x + w * 0.36, baseY + wallH + 15, mz, 14, 16, 14);
+          }
+        }
       }
       makeBatch(wBodies, getSharedMat(THREE, 0xd8b47c, { map: getKahgelTexture(THREE), roughness: 0.9 }), true);
       makeBatch(wCaps, getSharedMat(THREE, 0xb88e56, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }), false);
