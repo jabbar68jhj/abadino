@@ -3543,6 +3543,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">${SVG_ICONS.drawerDivan}</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه، محله‌ها، مالیات و فرمان</span></span><span class="ab-di-badge" id="ab-db-divan">۰</span></button>
           <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">${SVG_ICONS.drawerCaravan}</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">بازارچه، اعزام، در راه، فروش خودکار</span></span><span class="ab-di-badge" id="ab-db-caravan">۰</span></button>
           <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">${SVG_ICONS.drawerVillages}</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها، پیمان‌ها و پیام‌ها</span></span><span class="ab-di-badge" id="ab-db-villages">۰</span></button>
+          <button class="ab-drawer-item" data-act="stress_fill" style="--neon-col:#22c55e;"><span class="ab-di-ico">🧪</span><span class="ab-di-txt"><span class="ab-di-title">پر کردن کل نقشه (تست سنگین)</span><span class="ab-di-sub">دیوار دور نقشه، هزار سازه، راه، جوی و مزرعه</span></span></button>
           <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">${SVG_ICONS.drawerReset}</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی</span></span></button>
         </div>
         <button class="ab-drawer-knob" id="ab-drawer-knob"><span class="ab-knob-dot" id="ab-knob-dot"></span><span class="ab-knob-badge" id="ab-knob-badge">۰</span><span id="ab-drawer-arrow">▼</span></button>
@@ -3602,6 +3603,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
       else if (act === "divan") openDivanModal("petitions");
       else if (act === "caravan") openCaravanModal("bazaar");
       else if (act === "villages") openVillagesModal();
+      else if (act === "stress_fill") confirmStressFill();
       else if (act === "test_reset") confirmTestReset();
     }));
 
@@ -3611,6 +3613,210 @@ window.ABADINO_VILLAGE_HUD = (() => {
     renderHUD(getSafeEconomyState());
     if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 400); }
     setTimeout(syncTutorialFlow, 260);
+  }
+
+  function confirmStressFill() {
+    const box = openModal("🧪 پر کردن کل نقشه (تست سنگین)", `
+      <div style="font-size:12px;color:#fde68a;line-height:1.7;margin-bottom:12px;">
+        کل نقشه با <strong>دیوار دور تا دور، دروازه‌ها، بیش از ۱۰٬۰۰۰ قطعه راه و جوی آب، بیش از ۱٬۰۰۰ سازه متنوع در شمال و مرکز، و بیش از ۸۰۰ مزرعه بزرگ آبیاری‌شده در جنوب (نزدیک رودخانه)</strong> پر می‌شود.<br>
+        <span style="color:#94a3b8;font-size:11px;">(ساخت صحنه ممکن است چند ثانیه طول بکشد؛ هر زمان خواستید با «ریست کامل» صفر می‌شود.)</span>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="ab-btn-dark" id="ab-sf-cancel">انصراف</button>
+        <button class="ab-btn-gold" id="ab-sf-ok">🧪 پر کردن کل نقشه</button>
+      </div>
+    `);
+    if (!box) return;
+    box.querySelector("#ab-sf-cancel").addEventListener("click", closeModal);
+    box.querySelector("#ab-sf-ok").addEventListener("click", () => {
+      closeModal();
+      toast("🧪 در حال ساخت کل نقشه (حدود ۱۶٬۰۰۰ قطعه)...");
+      setTimeout(() => runHeavyStressFill(), 80);
+    });
+  }
+
+  function runHeavyStressFill() {
+    const GRID = 36, MAIN_ROAD_HALF_W = 108, PLAZA_OUTER_R = 684, CELL = 720;
+    const snapFor = (v, t) => (t % 2 === 1 ? Math.floor(v / GRID) * GRID + GRID * 0.5 : Math.round(v / GRID) * GRID);
+    const items = [];
+    const spatial = new Map();
+
+    const canPlace = (x, z, tw, td) => {
+      const hw = tw * GRID * 0.5, hd = td * GRID * 0.5;
+      if (Math.abs(z) < MAIN_ROAD_HALF_W + hd + 4) return false;
+      if (Math.hypot(x, z) < PLAZA_OUTER_R + Math.max(hw, hd) + 36) return false;
+      const minCx = Math.floor((x - hw) / CELL), maxCx = Math.floor((x + hw) / CELL);
+      const minCz = Math.floor((z - hd) / CELL), maxCz = Math.floor((z + hd) / CELL);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cz = minCz; cz <= maxCz; cz++) {
+          const arr = spatial.get(cx + "_" + cz);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const o = arr[i];
+            if (Math.abs(x - o[0]) < (hw + o[2] - 1) && Math.abs(z - o[1]) < (hd + o[3] - 1)) return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    const addItem = (obj, check = true) => {
+      const tw = obj.tilesW, td = obj.tilesD, x = obj.x, z = obj.z;
+      if (check && !canPlace(x, z, tw, td)) return false;
+      const hw = tw * GRID * 0.5, hd = td * GRID * 0.5;
+      const minCx = Math.floor((x - hw) / CELL), maxCx = Math.floor((x + hw) / CELL);
+      const minCz = Math.floor((z - hd) / CELL), maxCz = Math.floor((z + hd) / CELL);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cz = minCz; cz <= maxCz; cz++) {
+          const k = cx + "_" + cz;
+          let arr = spatial.get(k);
+          if (!arr) { arr = []; spatial.set(k, arr); }
+          arr.push([x, z, hw, hd]);
+        }
+      }
+      items.push(obj);
+      return true;
+    };
+
+    // ۱. سازه‌های ثابت مرکز
+    addItem({ id: "st_plaza", type: "central_plaza", name: "میدان مرکزی", level: 3, tilesW: 32, tilesD: 32, rotY: 0, x: 0, z: 0 }, false);
+    addItem({ id: "st_darol", type: "darol_hokomeh", name: "دارالحکومه", level: 15, tilesW: 20, tilesD: 20, rotY: 0, x: 0, z: -1044 }, false);
+    addItem({ id: "st_mosque", type: "mosque", name: "مسجد جامع", level: 3, tilesW: 20, tilesD: 20, rotY: 0, x: 0, z: 1044 }, false);
+
+    // ۲. دیوار حصار کامل دور تا دور کل دشت + دروازه‌های شرق و غرب + برج‌های دیده‌بانی
+    const WALL_MIN_X = -44640, WALL_MAX_X = 44640, WALL_MIN_Z = -33120, WALL_MAX_Z = 44640;
+    let wIdx = 0;
+    for (let wx = WALL_MIN_X; wx <= WALL_MAX_X; wx += 72) {
+      addItem({ id: `stw_n_${wIdx}`, type: "city_wall", name: "دیوار بزرگ خشتی", level: 3, tilesW: 2, tilesD: 2, rotY: 0, x: wx, z: WALL_MIN_Z }, false);
+      addItem({ id: `stw_s_${wIdx}`, type: "city_wall", name: "دیوار بزرگ خشتی", level: 3, tilesW: 2, tilesD: 2, rotY: 0, x: wx, z: WALL_MAX_Z }, false);
+      wIdx++;
+    }
+    for (let wz = WALL_MIN_Z + 72; wz < WALL_MAX_Z; wz += 72) {
+      if (Math.abs(wz) <= 288) continue;
+      addItem({ id: `stw_w_${wIdx}`, type: "city_wall", name: "دیوار بزرگ خشتی", level: 3, tilesW: 2, tilesD: 2, rotY: 0, x: WALL_MIN_X, z: wz }, false);
+      addItem({ id: `stw_e_${wIdx}`, type: "city_wall", name: "دیوار بزرگ خشتی", level: 3, tilesW: 2, tilesD: 2, rotY: 0, x: WALL_MAX_X, z: wz }, false);
+      wIdx++;
+    }
+    addItem({ id: "st_gate_w", type: "city_gate", name: "دروازه بزرگ شهر", level: 3, tilesW: 14, tilesD: 2, rotY: Math.PI * 0.5, x: WALL_MIN_X, z: 0 }, false);
+    addItem({ id: "st_gate_e", type: "city_gate", name: "دروازه بزرگ شهر", level: 3, tilesW: 14, tilesD: 2, rotY: Math.PI * 0.5, x: WALL_MAX_X, z: 0 }, false);
+    [[WALL_MIN_X + 216, WALL_MIN_Z + 216], [WALL_MAX_X - 216, WALL_MIN_Z + 216], [WALL_MIN_X + 216, WALL_MAX_Z - 216], [WALL_MAX_X - 216, WALL_MAX_Z - 216]].forEach(([tx, tz], ti) => {
+      addItem({ id: `st_wt_${ti}`, type: "watchtower", name: "برج دیده‌بانی", level: 3, tilesW: 2, tilesD: 2, rotY: 0, x: tx, z: tz });
+    });
+
+    // ۳. شبکه کامل راه‌ها و جوی‌های آب جاری در کل نقشه (متصل به جاده اصلی و رودخانه)
+    const aveXs = [], aveZs = [];
+    for (let ax = -38880; ax <= 38880; ax += 6480) aveXs.push(ax);
+    for (let az = -28080; az <= 42120; az += 5400) if (Math.abs(az) > 600) aveZs.push(az);
+    let rIdx = 0;
+    for (let i = 0; i < aveXs.length; i++) {
+      const ax = aveXs[i];
+      for (let rz = -32400; rz < 44280; rz += 216) {
+        if (Math.abs(rz) <= 216) continue;
+        addItem({ id: `str_v_${rIdx++}`, type: "road_big", name: "جاده کاروان‌رو", level: 1, tilesW: 6, tilesD: 6, rotY: 0, x: ax, z: rz, hasChannel: true });
+      }
+    }
+    for (let i = 0; i < aveZs.length; i++) {
+      const az = aveZs[i];
+      for (let rx = -43848; rx <= 43848; rx += 216) {
+        addItem({ id: `str_h_${rIdx++}`, type: "road_big", name: "جاده کاروان‌رو", level: 1, tilesW: 6, tilesD: 6, rotY: 0, x: rx, z: az, hasChannel: true });
+      }
+    }
+
+    // ۴. سازه‌های متنوع شهری در کل نیمه شمالی و بخش بالایی نیمه جنوبی (هر سازه چسبیده به راه و جوی)
+    const cityPalette = [
+      ["house", "خانه خشتی", 3, 3], ["house", "خانه خشتی", 3, 3], ["noble_house", "عمارت اعیانی", 4, 4],
+      ["bazaar", "بازارچه", 6, 3], ["caravanserai", "کاروانسرا", 8, 8], ["fortress", "قلعه آبادی", 8, 8],
+      ["darugheh", "داروغه‌خانه", 6, 6], ["bathhouse", "حمام عمومی", 4, 4], ["warehouse", "انبار مصالح", 3, 3],
+      ["ab_anbar", "آب‌انبار سنتی", 3, 3], ["water_well", "چاه آب سنتی", 1, 1], ["windcatcher", "بادگیر سنتی", 1, 1],
+      ["bakery", "نانوایی عمومی", 3, 3], ["blacksmith", "آهنگری", 3, 3], ["maktab", "مکتب‌خانه", 3, 3],
+      ["zurkhaneh", "زورخانه", 4, 4], ["chaykhaneh", "چای‌خانه", 3, 3], ["hosseiniyeh", "حسینیه", 5, 5],
+      ["small_mosque", "مسجد محله", 5, 5], ["darolshafa", "دارالشفا", 5, 5], ["pharmacy", "داروخانه سنتی", 4, 3],
+      ["library", "کتابخانه", 5, 3], ["observatory", "رصدخانه", 4, 4], ["timcheh", "تیمچه", 5, 5],
+      ["mint", "ضرابخانه", 6, 5], ["treasury_house", "خزانه‌خانه", 4, 4], ["divan_house", "دیوان‌خانه", 4, 4],
+      ["court_house", "محکمه", 4, 4], ["tax_office", "دفتر مالیات", 3, 3], ["post_office", "پست‌خانه", 3, 3],
+      ["chapar", "چاپارخانه", 5, 5], ["builders_hall", "سرای بناها", 3, 3], ["persian_garden", "باغ ایرانی", 6, 6],
+      ["pleasure_garden", "باغ تفرج", 5, 5], ["wrestling_arena", "میدان کشتی", 5, 5], ["horse_racing", "میدان اسب‌دوانی", 10, 6],
+      ["naqqalkhaneh", "نقال‌خانه", 4, 4], ["royal_menagerie", "وحش سلطنتی", 6, 6], ["kababi", "کبابی سنتی", 3, 3],
+      ["yakhchal", "یخچال خشتی", 5, 5], ["brickworks", "خشت‌مالی", 3, 3], ["tileworks", "کاشی‌پزی", 3, 3],
+      ["weaving_workshop", "کارگاه بافندگی", 3, 3], ["carpet_workshop", "قالی‌بافی", 4, 3], ["dyehouse", "رنگرزخانه", 3, 3],
+      ["rosewater_workshop", "گلاب‌گیری", 3, 3], ["coppersmith", "مسگری", 3, 3], ["pottery", "سفالگری", 3, 3],
+      ["small_plaza", "میدان کوچک", 8, 8]
+    ];
+    const cityAzs = [0].concat(aveZs.filter(z => z <= 16000));
+    let bIdx = 0;
+    for (let i = 0; i < cityAzs.length; i++) {
+      const az = cityAzs[i];
+      const offBase = az === 0 ? MAIN_ROAD_HALF_W : 108;
+      for (const side of [-1, 1]) {
+        for (let fx = -42000; fx < 42000; fx += 1440) {
+          const [tp, nm, tw, td] = cityPalette[bIdx % cityPalette.length];
+          const bx = snapFor(fx, tw);
+          const bz = snapFor(az + side * (offBase + td * GRID * 0.5 + 8), td);
+          if (addItem({ id: `stb_${bIdx}`, type: tp, name: nm, level: (bIdx % 3) + 1, tilesW: tw, tilesD: td, rotY: 0, x: bx, z: bz })) {
+            bIdx++;
+          }
+        }
+      }
+    }
+
+    // ۵. پهنه عظیم کشاورزی و مزارع در نیمه جنوبی (تا نزدیک رودخانه)
+    const crops = ["wheat", "barley", "saffron", "cotton", "grape", "pomegranate", "rice", "pistachio"];
+    let fIdx = 0;
+    for (let fz = 17500; fz < 43500; fz += 1440) {
+      for (let fx = -42500; fx < 42500; fx += 1440) {
+        const tw = 24, td = 24;
+        const bx = snapFor(fx, tw), bz = snapFor(fz, td);
+        const crop = crops[fIdx % crops.length];
+        if (addItem({
+          id: `stf_${fIdx}`, type: "farm", name: "مزرعه", level: 3,
+          tilesW: tw, tilesD: td, rotY: 0, x: bx, z: bz,
+          cropType: crop, cropProgress: 0.45 + (fIdx % 5) * 0.12,
+          farmState: "growing", visualStage: 3, hasIrrigation: true
+        })) {
+          fIdx++;
+        }
+      }
+    }
+
+    // سازه‌های پشتیبان کشاورزی در کنار مزارع جنوب
+    const farmSup = [
+      ["threshing_floor", "خرمنگاه سنتی", 2, 2], ["windmill", "آسیاب بادی", 3, 3],
+      ["granary", "انبار غله", 3, 3], ["hay_barn", "کاه‌انبار", 3, 3],
+      ["livestock_pen", "آغل عمومی", 4, 4], ["stable", "طویله", 4, 3], ["coop", "مرغداری", 2, 3]
+    ];
+    let fsIdx = 0;
+    for (let i = 0; i < aveXs.length; i++) {
+      const ax = aveXs[i];
+      for (let fz = 17000; fz < 43000; fz += 5400) {
+        const [tp, nm, tw, td] = farmSup[fsIdx % farmSup.length];
+        const bx = snapFor(ax + 108 + tw * GRID * 0.5 + 8, tw);
+        const bz = snapFor(fz, td);
+        if (addItem({ id: `stfs_${fsIdx}`, type: tp, name: nm, level: 3, tilesW: tw, tilesD: td, rotY: 0, x: bx, z: bz })) {
+          fsIdx++;
+        }
+      }
+    }
+
+    // ۶. فعال‌سازی جوی دور میدان و جاده اصلی + ذخیره و بازسازی صحنه
+    try { window.ABADINO_VILLAGE_ENGINE?.activateFullPlazaRingChannels?.(); } catch (e) {}
+    try {
+      const mainBlocks = [];
+      for (let bi = -205; bi <= 205; bi++) mainBlocks.push(bi);
+      window.ABADINO_VILLAGE_ENGINE?.saveMainRoadChannels?.(mainBlocks);
+    } catch (e) {}
+
+    setTutorialState("done");
+    clearTutorialOverlay();
+    saveZeroLockFlag(false);
+    try {
+      window.ABADINO_VILLAGE?.cancelBuildingPlacement?.();
+      window.ABADINO_VILLAGE?.setBuildings?.(items);
+    } catch (e) {}
+    window.ABADINO_VILLAGE_ENGINE?.invalidateCache?.();
+    window.ABADINO_ECONOMY?.invalidateServiceCache?.();
+    performFullSave({ skipCloud: true });
+    renderHUD(getSafeEconomyState());
+    toast(`🧪 کل نقشه پر شد! (${fmtNum(items.length)} قطعه: ${fmtNum(bIdx)} سازه + ${fmtNum(fIdx)} مزرعه + دیوار و راه‌ها)`);
   }
 
   function confirmTestReset() {
