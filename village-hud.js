@@ -8,6 +8,16 @@
    ========================================================= */
 
 window.ABADINO_VILLAGE_HUD = (() => {
+  // بازیابی خودکار در صورت گیر کردن تست سنگین قبلی در حافظه موبایل
+  try {
+    const _rawB = localStorage.getItem("abadino_placed_buildings_v1") || "";
+    if (_rawB.includes('"stb_500"') || _rawB.includes('"stf_300"')) {
+      localStorage.removeItem("abadino_placed_buildings_v1");
+      localStorage.removeItem("abadino_plaza_ring_channels_v1");
+      localStorage.removeItem("abadino_main_road_channels_v1");
+      localStorage.setItem("abadino_zero_lock_v1", "1");
+    }
+  } catch (e) {}
   let hudRoot = null, styleEl = null, popoverEl = null, toastEl = null, toastTimer = null;
   let unsubEco = null, fallbackTickTimer = null, visibilitySyncTimer = null, workTimerInterval = null;
   let isDrawerOpen = false, activePopover = null, callbacks = {}, lastSavedTimeStr = "", isModalLocked = false, activeAccountKey = null;
@@ -3618,7 +3628,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
   function confirmStressFill() {
     const box = openModal("🧪 پر کردن کل نقشه (تست سنگین)", `
       <div style="font-size:12px;color:#fde68a;line-height:1.7;margin-bottom:12px;">
-        کل نقشه با <strong>دیوار دور تا دور، دروازه‌ها، بیش از ۱۰٬۰۰۰ قطعه راه و جوی آب، بیش از ۱٬۰۰۰ سازه متنوع در شمال و مرکز، و بیش از ۸۰۰ مزرعه بزرگ آبیاری‌شده در جنوب (نزدیک رودخانه)</strong> پر می‌شود.<br>
+        کل نقشه با <strong>دیوار دور تا دور، دروازه‌ها، بیش از ۱۰٬۰۰۰ قطعه راه و جوی آب، ۱۴۰ سازه متنوع در شمال و مرکز، و ۶۰ مزرعه بزرگ آبیاری‌شده در جنوب (نزدیک رودخانه — استاندارد رم موبایل)</strong> پر می‌شود.<br>
         <span style="color:#94a3b8;font-size:11px;">(ساخت صحنه ممکن است چند ثانیه طول بکشد؛ هر زمان خواستید با «ریست کامل» صفر می‌شود.)</span>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -3744,11 +3754,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
     ];
     const cityAzs = [0].concat(aveZs.filter(z => z <= 16000));
     let bIdx = 0;
-    for (let i = 0; i < cityAzs.length; i++) {
+    const MAX_CITY_BLDS = 140;
+    for (let i = 0; i < cityAzs.length && bIdx < MAX_CITY_BLDS; i++) {
       const az = cityAzs[i];
       const offBase = az === 0 ? MAIN_ROAD_HALF_W : 108;
       for (const side of [-1, 1]) {
-        for (let fx = -42000; fx < 42000; fx += 1440) {
+        for (let fx = -41000; fx < 41000 && bIdx < MAX_CITY_BLDS; fx += 5760) {
           const [tp, nm, tw, td] = cityPalette[bIdx % cityPalette.length];
           const bx = snapFor(fx, tw);
           const bz = snapFor(az + side * (offBase + td * GRID * 0.5 + 8), td);
@@ -3759,11 +3770,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
       }
     }
 
-    // ۵. پهنه عظیم کشاورزی و مزارع در نیمه جنوبی (تا نزدیک رودخانه)
+    // ۵. پهنه کشاورزی و مزارع در نیمه جنوبی (تا نزدیک رودخانه — متناسب با رم موبایل)
     const crops = ["wheat", "barley", "saffron", "cotton", "grape", "pomegranate", "rice", "pistachio"];
     let fIdx = 0;
-    for (let fz = 17500; fz < 43500; fz += 1440) {
-      for (let fx = -42500; fx < 42500; fx += 1440) {
+    const MAX_FARMS = 60;
+    for (let fz = 17500; fz < 43500 && fIdx < MAX_FARMS; fz += 4320) {
+      for (let fx = -41000; fx < 41000 && fIdx < MAX_FARMS; fx += 8640) {
         const tw = 24, td = 24;
         const bx = snapFor(fx, tw), bz = snapFor(fz, td);
         const crop = crops[fIdx % crops.length];
@@ -3785,9 +3797,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
       ["livestock_pen", "آغل عمومی", 4, 4], ["stable", "طویله", 4, 3], ["coop", "مرغداری", 2, 3]
     ];
     let fsIdx = 0;
-    for (let i = 0; i < aveXs.length; i++) {
+    for (let i = 0; i < aveXs.length && fsIdx < 20; i += 2) {
       const ax = aveXs[i];
-      for (let fz = 17000; fz < 43000; fz += 5400) {
+      for (let fz = 17000; fz < 43000 && fsIdx < 20; fz += 10800) {
         const [tp, nm, tw, td] = farmSup[fsIdx % farmSup.length];
         const bx = snapFor(ax + 108 + tw * GRID * 0.5 + 8, tw);
         const bz = snapFor(fz, td);
