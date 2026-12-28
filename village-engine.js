@@ -423,23 +423,66 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const allNodes = Array.from(nodesMap.values());
     const wateredKeys = new Set();
+
+    // Spatial grid for O(N) channel BFS (prevents 5-minute freeze with 10,000+ channels)
+    const CH_CELL = 252;
+    const chGrid = new Map();
+    const specialNodes = [];
+    for (let i = 0; i < allNodes.length; i++) {
+      const n = allNodes[i];
+      if (n.kind === "plaza_ring") {
+        specialNodes.push(n);
+      } else {
+        const cx = Math.floor((n.x || 0) / CH_CELL);
+        const cz = Math.floor((n.z || 0) / CH_CELL);
+        const k = cx + "_" + cz;
+        let bucket = chGrid.get(k);
+        if (!bucket) { bucket = []; chGrid.set(k, bucket); }
+        bucket.push(n);
+      }
+    }
+    const forEachCandidateNeighbor = (cur, fn) => {
+      for (let i = 0; i < specialNodes.length; i++) fn(specialNodes[i]);
+      if (cur.kind === "plaza_ring") {
+        const minC = Math.floor((-PLAZA_OUTER_R - 260) / CH_CELL);
+        const maxC = Math.floor((PLAZA_OUTER_R + 260) / CH_CELL);
+        for (let cx = minC; cx <= maxC; cx++) {
+          for (let cz = minC; cz <= maxC; cz++) {
+            const b = chGrid.get(cx + "_" + cz);
+            if (b) for (let j = 0; j < b.length; j++) fn(b[j]);
+          }
+        }
+        return;
+      }
+      const cx = Math.floor((cur.x || 0) / CH_CELL);
+      const cz = Math.floor((cur.z || 0) / CH_CELL);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const b = chGrid.get((cx + dx) + "_" + (cz + dz));
+          if (b) for (let j = 0; j < b.length; j++) fn(b[j]);
+        }
+      }
+    };
+
     const queue = [];
+    let qHead = 0;
 
     // الف) منابع نامحدود (رودخانه، قنات، آب‌انبار پُر)
-    for (const node of allNodes) {
+    for (let i = 0; i < allNodes.length; i++) {
+      const node = allNodes[i];
       if (isChannelNodeDirectlyFed(node, activeOutlets, filledAbAnbars, drought)) {
         wateredKeys.add(node.key);
         queue.push(node);
       }
     }
-    while (queue.length > 0) {
-      const cur = queue.shift();
-      for (const other of allNodes) {
+    while (qHead < queue.length) {
+      const cur = queue[qHead++];
+      forEachCandidateNeighbor(cur, (other) => {
         if (!wateredKeys.has(other.key) && channelNodesTouch(cur, other)) {
           wateredKeys.add(other.key);
           queue.push(other);
         }
-      }
+      });
     }
 
     // ب) چاه‌های آب: فقط جوی‌های داخل شعاع پوشش هر چاه را آب‌رسانی می‌کنند
@@ -447,24 +490,33 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       const maxR = getWellRadiusCells(w.level || 1) * GRID_SIZE;
       const wVisited = new Set();
       const wQueue = [];
-      for (const node of allNodes) {
-        if (nodeTouchesBuildingBox(node, w, 26)) {
-          wVisited.add(node.key);
-          wateredKeys.add(node.key);
-          wQueue.push(node);
+      let wHead = 0;
+      const wCx = Math.floor((w.x || 0) / CH_CELL), wCz = Math.floor((w.z || 0) / CH_CELL);
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          const b = chGrid.get((wCx + dx) + "_" + (wCz + dz));
+          if (!b) continue;
+          for (let j = 0; j < b.length; j++) {
+            const node = b[j];
+            if (!wVisited.has(node.key) && nodeTouchesBuildingBox(node, w, 26)) {
+              wVisited.add(node.key);
+              wateredKeys.add(node.key);
+              wQueue.push(node);
+            }
+          }
         }
       }
-      while (wQueue.length > 0) {
-        const cur = wQueue.shift();
-        for (const other of allNodes) {
-          if (wVisited.has(other.key)) continue;
+      while (wHead < wQueue.length) {
+        const cur = wQueue[wHead++];
+        forEachCandidateNeighbor(cur, (other) => {
+          if (wVisited.has(other.key)) return;
           const distToWell = Math.hypot((other.x || 0) - w.x, (other.z || 0) - w.z);
           if (distToWell <= maxR && channelNodesTouch(cur, other)) {
             wVisited.add(other.key);
             wateredKeys.add(other.key);
             wQueue.push(other);
           }
-        }
+        });
       }
     }
 
@@ -2522,22 +2574,31 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       makeCylBatch(qHoles, getSharedMat(THREE, 0x1c140d, { roughness: 0.98 }));
     }
 
-    // Instanced city_wall
+    // Instanced city_wall (full 4-tile height = 144 units + fortified parapet & crenellations matching city_gate)
     if (cityWalls.length) {
-      const wBodies = [], wCaps = [];
+      const wBodies = [], wCaps = [], wMerlons = [];
+      const wallH = 4 * GRID_SIZE; // 144 units (4 tiles high)
       for (let i = 0; i < cityWalls.length; i++) {
         const b = cityWalls[i];
         const tw = Math.max(1, Number(b.tilesW) || 2), td = Math.max(1, Number(b.tilesD) || 2);
         const w = tw * GRID_SIZE, d = td * GRID_SIZE;
-        const lvl = Math.max(1, Math.min(3, Number(b.level) || 1));
-        const wallH = lvl === 3 ? 42 : (lvl === 2 ? 34 : 26);
-        const info = getTerrainInfoFn(b.x, b.z, tw, td);
-        const baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
-        wBodies.push(b.x, baseY + wallH * 0.5, b.z, w - 2, wallH, d - 2);
-        wCaps.push(b.x, baseY + wallH + 2.5, b.z, w, 5, d);
+        let baseY = 0;
+        if (b.z <= foothillStart + 250) {
+          const info = getTerrainInfoFn(b.x, b.z, tw, td);
+          baseY = (info.drop > 0.45 || b.z <= foothillStart + 250) ? (info.maxY + 0.55) : info.centerY;
+        }
+        // Main fortified mudbrick wall body
+        wBodies.push(b.x, baseY + wallH * 0.5, b.z, w, wallH, d);
+        // Top cornice / walkway rim
+        wCaps.push(b.x, baseY + wallH + 4, b.z, w + 4, 8, d + 4);
+        // Corner crenellations (کنگره‌های دفاعی)
+        const ox = w * 0.36, oz = d * 0.36;
+        wMerlons.push(b.x - ox, baseY + wallH + 15, b.z - oz, 14, 16, 14);
+        wMerlons.push(b.x + ox, baseY + wallH + 15, b.z + oz, 14, 16, 14);
       }
-      makeBatch(wBodies, getSharedMat(THREE, 0xc9a875, { map: getKahgelTexture(THREE), roughness: 0.9 }), true);
-      makeBatch(wCaps, getSharedMat(THREE, 0xa88450, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }), false);
+      makeBatch(wBodies, getSharedMat(THREE, 0xd8b47c, { map: getKahgelTexture(THREE), roughness: 0.9 }), true);
+      makeBatch(wCaps, getSharedMat(THREE, 0xb88e56, { map: getKahgelDarkTexture(THREE), roughness: 0.92 }), false);
+      makeBatch(wMerlons, getSharedMat(THREE, 0xc79e64, { map: getKahgelDarkTexture(THREE), roughness: 0.9 }), false, true);
     }
 
 
@@ -2560,22 +2621,68 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       makeBatch(brPosts, getSharedMat(THREE, 0x4e2e14, { roughness: 0.92, metalness: 0.02 }), false);
     }
 
+    // Far-view Building & Farm Proxy (renders ALL buildings in 2 draw calls when zoomed out > 11000)
+    const proxyBlds = [], proxyFarms = [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || isRoadType(b.type) || b.type === "farm_road" || b.type === "qanat_channel" || b.type === "city_wall") continue;
+      const tw = Math.max(1, Number(b.tilesW) || 2), td = Math.max(1, Number(b.tilesD) || 2);
+      const w = tw * GRID_SIZE * 0.92, d = td * GRID_SIZE * 0.92;
+      if (b.type === "farm") {
+        proxyFarms.push(b.x, 4, b.z, w, 6, d);
+      } else {
+        const ph = (b.type === "darol_hokomeh" || b.type === "mosque" || b.type === "fortress") ? 130 : (b.type === "central_plaza" ? 28 : 68);
+        proxyBlds.push(b.x, ph * 0.5, b.z, w, ph, d);
+      }
+    }
+    if (proxyBlds.length) {
+      const count = proxyBlds.length / 6;
+      const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, getSharedMat(THREE, 0xd4aa70, { roughness: 0.92 }), count);
+      im.frustumCulled = false;
+      im.visible = false;
+      im.userData.farOnly = true;
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        dummy.position.set(proxyBlds[o], proxyBlds[o + 1], proxyBlds[o + 2]);
+        dummy.scale.set(proxyBlds[o + 3], proxyBlds[o + 4], proxyBlds[o + 5]);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      group.add(im);
+    }
+    if (proxyFarms.length) {
+      const count = proxyFarms.length / 6;
+      const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, getSharedMat(THREE, 0x5c7c32, { roughness: 0.95 }), count);
+      im.frustumCulled = false;
+      im.visible = false;
+      im.userData.farOnly = true;
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        dummy.position.set(proxyFarms[o], proxyFarms[o + 1], proxyFarms[o + 2]);
+        dummy.scale.set(proxyFarms[o + 3], proxyFarms[o + 4], proxyFarms[o + 5]);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      group.add(im);
+    }
+
     scene.add(group);
     _instancedRoadGroup = group;
     return group;
   }
 
-
-
   function updateInstancedRoadsLOD(camDist) {
     if (!_instancedRoadGroup) return;
     const showDetails = camDist < 12000;
+    const showFarProxy = camDist > 11000;
     const children = _instancedRoadGroup.children;
     for (let i = 0; i < children.length; i++) {
       const ch = children[i];
-      if (ch.userData && ch.userData.farHide && ch.visible !== showDetails) {
-        ch.visible = showDetails;
-      }
+      if (!ch.userData) continue;
+      if (ch.userData.farHide && ch.visible !== showDetails) ch.visible = showDetails;
+      if (ch.userData.farOnly && ch.visible !== showFarProxy) ch.visible = showFarProxy;
     }
   }
 
