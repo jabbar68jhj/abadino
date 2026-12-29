@@ -2856,7 +2856,8 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   const _NON_INSTANCED_ANIM_TYPES = new Set([
     "central_plaza", "darol_hokomeh", "mosque", "farm", "threshing_floor",
     "windmill", "watermill", "observatory", "horse_racing", "royal_menagerie",
-    "persian_garden", "decor_fountain", "small_plaza", "qanat_mother_well", "qanat_outlet"
+    "persian_garden", "decor_fountain", "small_plaza", "qanat_mother_well", "qanat_outlet",
+    "chapar", "caravanserai", "livestock_pen", "stable", "coop", "darugheh", "fortress"
   ]);
   const _buildingTemplateCache = new Map();
   let _instancedBuildingsGroup = null;
