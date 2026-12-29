@@ -156,9 +156,30 @@ window.ABADINO_VISUALS = (() => {
           ctx.fill();
         }
       }
-      requestAnimationFrame(draw);
+      ambRafId = requestAnimationFrame(draw);
     }
-    requestAnimationFrame(draw);
+    let ambRafId = null;
+    let ambLastDraw = 0;
+    const origDraw = draw;
+    draw = function(t) {
+      if (document.hidden) { ambRafId = null; return; }
+      const cfg = getSettings ? getSettings() : { highGraphics: true };
+      const minInterval = cfg.highGraphics ? 0 : 66; // ~15fps in low-gfx
+      if (minInterval && (t - ambLastDraw) < minInterval) {
+        ambRafId = requestAnimationFrame(draw);
+        return;
+      }
+      ambLastDraw = t;
+      origDraw(t);
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (ambRafId) { cancelAnimationFrame(ambRafId); ambRafId = null; }
+      } else if (!ambRafId) {
+        ambRafId = requestAnimationFrame(draw);
+      }
+    });
+    ambRafId = requestAnimationFrame(draw);
   }
 
   // ۲. موتور انیمیشن ۶ پرده «داستان» هماهنگ با story.mp3
@@ -172,8 +193,11 @@ window.ABADINO_VISUALS = (() => {
     const timeLabel = document.getElementById("story-time-label");
 
     let active = false;
+    let rafId = null;
     let activeSceneIdx = 0;
     let lastRenderedIdx = -1;
+    let lastTimeText = "";
+    let lastPctText = "";
     let sceneStartTime = 0;
     let particles = [];
 
@@ -227,10 +251,12 @@ window.ABADINO_VISUALS = (() => {
     function updateSync() {
       const cur = audioEl.currentTime || 0;
       const dur = (audioEl.duration && isFinite(audioEl.duration)) ? audioEl.duration : 0;
-      timeLabel.textContent = `${formatMMSS(cur)} / ${formatMMSS(dur)}`;
+      const nextTime = `${formatMMSS(cur)} / ${formatMMSS(dur)}`;
+      if (nextTime !== lastTimeText) { lastTimeText = nextTime; timeLabel.textContent = nextTime; }
       if (dur > 0) {
         const p = Math.min(1, cur / dur);
-        progressFill.style.width = `${(p * 100).toFixed(1)}%`;
+        const nextPct = `${(p * 100).toFixed(1)}%`;
+        if (nextPct !== lastPctText) { lastPctText = nextPct; progressFill.style.width = nextPct; }
         const idx = STORY_THRESHOLDS.findIndex(th => p < th);
         applyScene(idx === -1 ? STORY_TEXTS.length - 1 : idx);
       }
@@ -354,19 +380,33 @@ window.ABADINO_VISUALS = (() => {
       }
 
       updateSync();
-      requestAnimationFrame(drawFrame);
+      if (active && !document.hidden) rafId = requestAnimationFrame(drawFrame);
+      else rafId = null;
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!active) return;
+      if (document.hidden) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    });
 
     return {
       start() {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
         lastRenderedIdx = -1;
+        lastTimeText = "";
+        lastPctText = "";
         applyScene(0);
         progressFill.style.width = "0%";
         active = true;
-        requestAnimationFrame(drawFrame);
+        if (!document.hidden) rafId = requestAnimationFrame(drawFrame);
       },
       stop() {
         active = false;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       }
     };
   }
