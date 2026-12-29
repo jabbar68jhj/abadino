@@ -42,6 +42,12 @@ window.ABADINO_CITIZENS = (() => {
   let cachedRealDayNight = false;
   let lastSettingsCheckMs = 0;
 
+  const TUNIC_HEX = [0xd8c39c, 0x2a5c63, 0x94362e, 0xc48f35, 0x384b73, 0x456944, 0x784434];
+  const GUARD_HEX = 0x525c69;
+  const HORSE_HEX = [0x3b3836, 0xebe8e1, 0x7a4426];
+  const CAMEL_HEX = [0xcf944d, 0xc48a42, 0xd8a05c];
+  const HEAD_HEX  = [0xe7dcc5, 0xf2ead7, 0xd9c298, 0x1f5c63, 0x9e3428];
+
   // 4 InstancedMeshes total: 1 DC Humans, 1 DC Horses, 1 DC Camels, 1 DC Carts (vertexColors baked -> 100% visible)
   let imHuman = null, imHorse = null, imCamel = null, imCart = null;
   let _tmpObj = null;
