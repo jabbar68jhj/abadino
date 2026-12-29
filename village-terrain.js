@@ -22,7 +22,7 @@ window.ABADINO_TERRAIN = (() => {
   const FOOTHILL_MAX_BUILD_Z = -41500;       // سقف ساخت‌وساز داخل کوهپایه (قبل از صخره‌های تند کوه)
 
   const TERRAIN_SIZE = 200000;
-  const TERRAIN_SEGS = isMobileDevice ? 150 : 220;
+  const TERRAIN_SEGS = isMobileDevice ? 112 : 168;
 
   let terrainMesh = null;
   let terrainHeightGrid = null;
@@ -345,50 +345,96 @@ window.ABADINO_TERRAIN = (() => {
     g.fillStyle = grad; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
   }
 
-  // جنگل جنوب با بهینه‌سازی ویژه موبایل (جلوگیری از فشار شدید به GPU و بسته شدن ناگهانی اپ)
+  // جنگل جنوب یکپارچه با ۱ Draw Call (تنه + تاج درختان با vertexColors، بدون افت ظاهر از نمای دور و نزدیک)
   function buildSouthVastForest(THREE, scene) {
-    const trunkGeo = new THREE.CylinderGeometry(4.0, 8.0, 46, isMobileDevice ? 5 : 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.92, flatShading: true });
-    const icoDetail = isMobileDevice ? 0 : 1;
-    const canopyGeo = new THREE.IcosahedronGeometry(34, icoDetail);
-    const cyTierGeo = new THREE.IcosahedronGeometry(25, icoDetail);
-    const undergrowthGeo = new THREE.IcosahedronGeometry(17, 0);
-    const dummy = new THREE.Object3D(), forestSpanX = TERRAIN_SIZE * 0.94;
-    const sizeBoost = isMobileDevice ? 1.28 : 1.0;
+    const mergeColored = (parts) => {
+      let total = 0;
+      const prepped = [];
+      for (let i = 0; i < parts.length; i++) {
+        const { geo, mat4, color } = parts[i];
+        const g = geo.index ? geo.toNonIndexed() : geo.clone();
+        if (mat4) g.applyMatrix4(mat4);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        prepped.push({ g, c: new THREE.Color(color) });
+        total += g.attributes.position.count;
+      }
+      const pos = new Float32Array(total * 3);
+      const norm = new Float32Array(total * 3);
+      const col = new Float32Array(total * 3);
+      let off = 0;
+      for (let i = 0; i < prepped.length; i++) {
+        const { g, c } = prepped[i];
+        const cnt = g.attributes.position.count;
+        pos.set(g.attributes.position.array, off * 3);
+        norm.set(g.attributes.normal.array, off * 3);
+        for (let k = 0; k < cnt; k++) {
+          const idx = (off + k) * 3;
+          col[idx] = c.r; col[idx + 1] = c.g; col[idx + 2] = c.b;
+        }
+        off += cnt;
+        g.dispose();
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      out.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
+      out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      out.computeBoundingSphere();
+      return out;
+    };
 
-    const oakCount = isMobileDevice ? 600 : 3800;
-    const oakLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#2f661e", "#4e8f30", "#18380e"), roughness: 0.82, flatShading: true });
-    const oakTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, oakCount);
-    const oakC1 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    const oakC2 = new THREE.InstancedMesh(canopyGeo, oakLeafMat, oakCount);
-    for (let i = 0; i < oakCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 200 + Math.pow(Math.random(), 0.85) * getSouthForestDepth(tx), ty = getRenderedTerrainHeight(tx, tz), sc = (0.9 + Math.random() * 1.65) * sizeBoost, rot = Math.random() * Math.PI * 2;
-      dummy.position.set(tx, ty + 21 * sc, tz); dummy.rotation.set(0, rot, 0); dummy.scale.set(sc, sc, sc); dummy.updateMatrix(); oakTrunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx, ty + 56 * sc, tz); dummy.scale.set(sc * 1.2, sc * 0.94, sc * 1.14); dummy.updateMatrix(); oakC1.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx + Math.cos(rot) * 18 * sc, ty + 45 * sc, tz + Math.sin(rot) * 18 * sc); dummy.scale.set(sc * 0.86, sc * 0.76, sc * 0.86); dummy.updateMatrix(); oakC2.setMatrixAt(i, dummy.matrix);
-    }
-    [oakTrunks, oakC1, oakC2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); forestMeshes.push(m); });
+    const mkM4 = (x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const o = new THREE.Object3D();
+      o.position.set(x, y, z);
+      o.scale.set(sx, sy, sz);
+      o.updateMatrix();
+      return o.matrix.clone();
+    };
 
-    const cypressCount = isMobileDevice ? 400 : 3000;
-    const cyLeafMat = new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#204d1b", "#387330", "#102b0d"), roughness: 0.84, flatShading: true });
-    const cyTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cypressCount);
-    const cyT1 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
-    const cyT2 = new THREE.InstancedMesh(cyTierGeo, cyLeafMat, cypressCount);
-    for (let i = 0; i < cypressCount; i++) {
-      const tx = (Math.random() - 0.5) * forestSpanX, tz = riverCenterZ(tx) + riverHalfWidth(tx) + 240 + Math.pow(Math.random(), 0.9) * getSouthForestDepth(tx), ty = getRenderedTerrainHeight(tx, tz), sc = (0.95 + Math.random() * 1.7) * sizeBoost;
-      dummy.position.set(tx, ty + 23 * sc, tz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 0.86, sc * 1.34, sc * 0.86); dummy.updateMatrix(); cyTrunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx, ty + 54 * sc, tz); dummy.scale.set(sc * 1.14, sc * 1.44, sc * 1.14); dummy.updateMatrix(); cyT1.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx, ty + 88 * sc, tz); dummy.scale.set(sc * 0.74, sc * 1.38, sc * 0.74); dummy.updateMatrix(); cyT2.setMatrixAt(i, dummy.matrix);
-    }
-    [cyTrunks, cyT1, cyT2].forEach(m => { m.instanceMatrix.needsUpdate = true; freezeStatic(m); scene.add(m); forestMeshes.push(m); });
+    const trunkGeo = new THREE.CylinderGeometry(4.2, 8.0, 44, 5);
+    const canopyGeo = new THREE.IcosahedronGeometry(34, 0);
+    const mergedTreeGeo = mergeColored([
+      { geo: trunkGeo,  mat4: mkM4(0, 22, 0, 1, 1, 1),          color: 0x5c3a1e },
+      { geo: canopyGeo, mat4: mkM4(0, 58, 0, 1.22, 0.96, 1.18), color: 0x2a5f1d },
+      { geo: canopyGeo, mat4: mkM4(14, 46, 10, 0.85, 0.78, 0.85), color: 0x3b7a27 }
+    ]);
+    trunkGeo.dispose();
+    canopyGeo.dispose();
 
-    const undergrowthCount = isMobileDevice ? 300 : 2200;
-    const undergrowth = new THREE.InstancedMesh(undergrowthGeo, new THREE.MeshStandardMaterial({ map: createFoliageTexture(THREE, "#285c1e", "#468531", "#14330e"), roughness: 0.88, flatShading: true }), undergrowthCount);
-    for (let i = 0; i < undergrowthCount; i++) {
-      const ux = (Math.random() - 0.5) * forestSpanX, uz = riverCenterZ(ux) + riverHalfWidth(ux) + 180 + Math.random() * getSouthForestDepth(ux), uy = getRenderedTerrainHeight(ux, uz), sc = (0.85 + Math.random() * 1.6) * sizeBoost;
-      dummy.position.set(ux, uy + 7.5 * sc, uz); dummy.rotation.set(0, Math.random() * 6, 0); dummy.scale.set(sc * 1.4, sc * 0.7, sc * 1.3); dummy.updateMatrix(); undergrowth.setMatrixAt(i, dummy.matrix);
+    const treeMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    const totalTrees = isMobileDevice ? 1100 : 4800;
+    const forestSpanX = TERRAIN_SIZE * 0.94;
+    const sizeBoost = isMobileDevice ? 1.32 : 1.05;
+    const dummy = new THREE.Object3D();
+
+    const forestIM = new THREE.InstancedMesh(mergedTreeGeo, treeMat, totalTrees);
+    forestIM.frustumCulled = false;
+
+    for (let i = 0; i < totalTrees; i++) {
+      const tx = (Math.random() - 0.5) * forestSpanX;
+      const tz = riverCenterZ(tx) + riverHalfWidth(tx) + 200 + Math.pow(Math.random(), 0.85) * getSouthForestDepth(tx);
+      const ty = getRenderedTerrainHeight(tx, tz);
+      const sc = (0.9 + Math.random() * 1.7) * sizeBoost;
+      const isTallCypress = (i % 3 === 0);
+      dummy.position.set(tx, ty, tz);
+      dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+      dummy.scale.set(
+        sc * (isTallCypress ? 0.82 : 1.08),
+        sc * (isTallCypress ? 1.38 : 0.98),
+        sc * (isTallCypress ? 0.82 : 1.08)
+      );
+      dummy.updateMatrix();
+      forestIM.setMatrixAt(i, dummy.matrix);
     }
-    undergrowth.instanceMatrix.needsUpdate = true; freezeStatic(undergrowth); scene.add(undergrowth); forestMeshes.push(undergrowth);
+    forestIM.instanceMatrix.needsUpdate = true;
+    freezeStatic(forestIM);
+    scene.add(forestIM);
+    forestMeshes.push(forestIM);
   }
 
   function buildWeatherEffects(THREE, scene) {
@@ -552,7 +598,7 @@ window.ABADINO_TERRAIN = (() => {
     freezeStatic(terrainMesh);
     scene.add(terrainMesh);
 
-    const waterSegs = isMobileDevice ? 160 : 280;
+    const waterSegs = isMobileDevice ? 110 : 180;
     const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, 2, waterSegs, 2);
     waterGeo.rotateX(-Math.PI * 0.5);
     const wPos = waterGeo.attributes.position;
