@@ -2861,8 +2861,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
   const _NON_INSTANCED_ANIM_TYPES = new Set([
     "central_plaza", "darol_hokomeh", "mosque", "farm", "threshing_floor",
     "windmill", "watermill", "observatory", "horse_racing", "royal_menagerie",
-    "persian_garden", "decor_fountain", "small_plaza", "qanat_mother_well", "qanat_outlet",
-    "chapar", "caravanserai", "livestock_pen", "stable", "coop", "darugheh", "fortress"
+    "persian_garden", "decor_fountain", "small_plaza", "qanat_mother_well", "qanat_outlet"
   ]);
   const _buildingTemplateCache = new Map();
   let _instancedBuildingsGroup = null;
@@ -2967,6 +2966,150 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     }
   }
 
+  let _instancedFarmsGroup = null;
+  let _farmCropMeshes = new Map();
+  const CROP_COLORS = {
+    wheat: 0xd9a834,
+    barley: 0xc2b25c,
+    saffron: 0x8b44c9,
+    rice: 0x5ea342,
+    cotton: 0xeae6dc,
+    sugarcane: 0x4b8f3a,
+    date: 0x7c5328,
+    pomegranate: 0xb8352e,
+    pistachio: 0x6f9446,
+    grape: 0x5c3673
+  };
+
+  function buildInstancedFarms(THREE, scene, allList, helpers = {}) {
+    if (!THREE || !scene) return null;
+    if (_instancedFarmsGroup) {
+      scene.remove(_instancedFarmsGroup);
+      _instancedFarmsGroup.traverse(ch => {
+        if (ch.isInstancedMesh) {
+          ch.geometry?.dispose?.();
+          ch.dispose?.();
+        }
+      });
+      _instancedFarmsGroup = null;
+      _farmCropMeshes.clear();
+    }
+    const list = (Array.isArray(allList) ? allList : getSavedBuildings()).filter(b => b && b.type === "farm");
+    if (!list.length) return null;
+
+    if (!_instancedRoadUnitGeo) {
+      _instancedRoadUnitGeo = new THREE.BoxGeometry(1, 1, 1);
+      _instancedRoadUnitGeo.userData = { isShared: true };
+    }
+    const getTerrainH = helpers.getTerrainHeight || (() => 0);
+    const grp = new THREE.Group();
+    grp.name = "abadinoInstancedFarmsGroup";
+    const dummy = new THREE.Object3D();
+
+    // 1. ALL farm soil beds -> 1 DC
+    const soilMat = getSharedMat(THREE, 0x6e4d2c, { roughness: 0.96, metalness: 0.0 });
+    const soilIM = new THREE.InstancedMesh(_instancedRoadUnitGeo, soilMat, list.length);
+    soilIM.receiveShadow = true;
+    soilIM.frustumCulled = false;
+
+    // 2. ALL farm irrigation channels -> 1 DC (4 thin strips per irrigated farm)
+    const irrigList = list.filter(b => b.hasIrrigation);
+    let irrigIM = null;
+    if (irrigList.length) {
+      const chMat = getSharedChannelWaterMaterial(THREE);
+      irrigIM = new THREE.InstancedMesh(_instancedRoadUnitGeo, chMat, irrigList.length * 4);
+      irrigIM.frustumCulled = false;
+    }
+
+    const byCrop = new Map();
+    let irIdx = 0;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const w = (b.tilesW || 2) * GRID_SIZE;
+      const d = (b.tilesD || 2) * GRID_SIZE;
+      const y = getTerrainH(b.x, b.z);
+      dummy.position.set(b.x, y + 1.2, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(w - 2, 2.4, d - 2);
+      dummy.updateMatrix();
+      soilIM.setMatrixAt(i, dummy.matrix);
+
+      if (b.hasIrrigation && irrigIM) {
+        const chW = 3.2;
+        const strips = [
+          [b.x, y + 2.6, b.z - d * 0.5 + chW * 0.5, w, 0.8, chW],
+          [b.x, y + 2.6, b.z + d * 0.5 - chW * 0.5, w, 0.8, chW],
+          [b.x - w * 0.5 + chW * 0.5, y + 2.6, b.z, chW, 0.8, d],
+          [b.x + w * 0.5 - chW * 0.5, y + 2.6, b.z, chW, 0.8, d]
+        ];
+        for (let s = 0; s < 4; s++) {
+          const [sx, sy, sz, sw, sh, sd] = strips[s];
+          dummy.position.set(sx, sy, sz);
+          dummy.scale.set(sw, sh, sd);
+          dummy.updateMatrix();
+          irrigIM.setMatrixAt(irIdx++, dummy.matrix);
+        }
+      }
+
+      if (b.cropType) {
+        if (!byCrop.has(b.cropType)) byCrop.set(b.cropType, []);
+        byCrop.get(b.cropType).push(b);
+      }
+    }
+    soilIM.instanceMatrix.needsUpdate = true;
+    grp.add(soilIM);
+    if (irrigIM) {
+      irrigIM.instanceMatrix.needsUpdate = true;
+      grp.add(irrigIM);
+    }
+
+    // 3. 1 DC per cropType (e.g. ALL wheat farms = 1 DC, ALL saffron farms = 1 DC)
+    byCrop.forEach((farms, cropType) => {
+      const col = CROP_COLORS[cropType] || 0x5ea342;
+      const cMat = getSharedMat(THREE, col, { roughness: 0.88, metalness: 0.02 });
+      const im = new THREE.InstancedMesh(_instancedRoadUnitGeo, cMat, farms.length);
+      im.frustumCulled = false;
+      for (let i = 0; i < farms.length; i++) {
+        const b = farms[i];
+        const w = (b.tilesW || 2) * GRID_SIZE * 0.86;
+        const d = (b.tilesD || 2) * GRID_SIZE * 0.86;
+        const y = getTerrainH(b.x, b.z);
+        dummy.position.set(b.x, y + 4.8, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(w, 4.5, d);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      grp.add(im);
+      _farmCropMeshes.set(cropType, { im, farms, getTerrainH });
+    });
+
+    scene.add(grp);
+    _instancedFarmsGroup = grp;
+    return grp;
+  }
+
+  function updateInstancedFarmsAnim(nowSec) {
+    if (!_farmCropMeshes.size) return;
+    const dummy = new THREE.Object3D();
+    _farmCropMeshes.forEach(({ im, farms, getTerrainH }) => {
+      const sway = Math.sin(nowSec * 2.2) * 0.025;
+      for (let i = 0; i < farms.length; i++) {
+        const b = farms[i];
+        const w = (b.tilesW || 2) * GRID_SIZE * 0.86;
+        const d = (b.tilesD || 2) * GRID_SIZE * 0.86;
+        const y = getTerrainH(b.x, b.z);
+        dummy.position.set(b.x, y + 4.8, b.z);
+        dummy.rotation.set(sway, 0, sway * 0.5);
+        dummy.scale.set(w, 4.5, d);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   return {
     GRID_SIZE, MAIN_ROAD_TILES, MAIN_ROAD_HALF_W, MAIN_ROAD_CHANNEL_BLOCK_TILES, MAIN_ROAD_CHANNEL_BLOCK_SIZE,
     PLAZA_INNER_R, PLAZA_OUTER_R, PLAZA_RING_SEGMENTS,
@@ -2980,6 +3123,6 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
     isPointAtMainRoadIntersection, getDirtRoadTexture, updateWaterChannels,
     getKahgelTexture, getKahgelDarkTexture, getFiredBrickTexture, getDressedStoneTexture,
     getLatticeWindowTexture, getSharedMat, getSharedChannelWaterMaterial, getSharedPoolWaterMaterial,
-    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads, mergeStaticBuildingMeshes, isInstancedBuildingCandidate, buildInstancedBuildings, updateInstancedBuildingsVisibility
+    setNightLighting, createWarningSprites, createBuildingMeshByType, createConstructionOverlay, buildTiledMainRoad, buildInstancedRoads, mergeStaticBuildingMeshes, isInstancedBuildingCandidate, buildInstancedBuildings, updateInstancedBuildingsVisibility, buildInstancedFarms, updateInstancedFarmsAnim
   };
 })();
