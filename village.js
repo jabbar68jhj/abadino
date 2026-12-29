@@ -227,6 +227,7 @@ window.ABADINO_VILLAGE = (() => {
     const rz = riverCenterZSafe(x), rw = riverHalfWidthSafe(x);
     if (Math.abs(z - rz) < rw + 120) return rawH;
     const foothillStart = t.FOOTHILL_START_Z || -34000;
+    if (!Number.isFinite(rawH)) return 0;
     if (z > foothillStart + 200 && Math.abs(rawH) < 1.5) return 0;
     return rawH;
   }
@@ -2243,6 +2244,19 @@ window.ABADINO_VILLAGE = (() => {
 
   function updateCamera(dt) {
     if (!camera) return;
+    if (!Number.isFinite(desiredTargetX)) desiredTargetX = 0;
+    if (!Number.isFinite(desiredTargetZ)) desiredTargetZ = 0;
+    if (!Number.isFinite(targetX)) targetX = desiredTargetX;
+    if (!Number.isFinite(targetZ)) targetZ = desiredTargetZ;
+    if (!Number.isFinite(panVelX)) panVelX = 0;
+    if (!Number.isFinite(panVelZ)) panVelZ = 0;
+    if (!Number.isFinite(targetCamDist)) targetCamDist = 3000;
+    if (!Number.isFinite(camDist)) camDist = targetCamDist;
+    if (!Number.isFinite(targetCamYaw)) targetCamYaw = 0;
+    if (!Number.isFinite(camYaw)) camYaw = targetCamYaw;
+    if (!Number.isFinite(targetPitchOffset)) targetPitchOffset = 0;
+    if (!Number.isFinite(userPitchOffset)) userPitchOffset = 0;
+    if (!Number.isFinite(currentLookY)) currentLookY = 0;
     if (!isDragging && !isDraggingBuilding && (Math.abs(panVelX) > 0.35 || Math.abs(panVelZ) > 0.35)) {
       desiredTargetX += panVelX * dt; desiredTargetZ += panVelZ * dt;
       const friction = Math.exp(-5.4 * dt); panVelX *= friction; panVelZ *= friction;
@@ -2335,6 +2349,7 @@ window.ABADINO_VILLAGE = (() => {
       animId = requestAnimationFrame(animate);
       return;
     }
+    animId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now; const nowSec = now * 0.001, nowMs = Date.now(); frameCounter++;
     if (renderer && scene && camera) {
@@ -2394,9 +2409,9 @@ window.ABADINO_VILLAGE = (() => {
         eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
       }
       const _tEco0 = performance.now();
-      if (window.ABADINO_ECONOMY) window.ABADINO_ECONOMY.tick(dt);
+      if (window.ABADINO_ECONOMY) { try { window.ABADINO_ECONOMY.tick(dt); } catch (e) { _lastSpikeText = 'EcoErr: ' + (e?.message || e); _lastSpikeMs = now; } }
       const _tEco = performance.now() - _tEco0;
-      if (shouldAnimateStructures) { for (const f of animatedFlags) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22; }
+      if (shouldAnimateStructures) { for (const f of animatedFlags) { if (f && f.mesh) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22; } }
       let completedIds = [];
       for (const site of activeWorkSites) {
         const b = site.building, total = Math.max(1000, (b.buildEndAt || 0) - (b.buildStartAt || 0)), pct = Math.min(1, Math.max(0, (nowMs - (b.buildStartAt || 0)) / total));
@@ -2407,16 +2422,18 @@ window.ABADINO_VILLAGE = (() => {
       if (completedIds.length) completedIds.forEach(id => finishBuildingWorkNow(id));
       const t = getTerrain();
       const _tTer0 = performance.now();
-      if (t) t.update(dt, nowSec, {
+      if (t) { try { t.update(dt, nowSec, {
         THREE: THREE_LIB, scene, camera, sunLight, hemiLight, lightningLight, targetX, targetZ, currentLookY, camDist,
         onLightning: () => { if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.playThunder(); if (api && api.onLightningFlash) api.onLightningFlash(); },
         onWeatherRainChange: r => { currentRainIntensity = r; },
         onDroughtChange: active => { window.ABADINO_ECONOMY?.setExternalDrought?.(active); updateWaterSensitiveMeshes(); window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(active); }
-      });
+      }); } catch (e) { _lastSpikeText = 'TerErr: ' + (e?.message || e); _lastSpikeMs = now; } }
       const _tTer = performance.now() - _tTer0;
       if (window.ABADINO_AUDIO && (!isMobileDevice || frameCounter % 3 === 0)) {
-        window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
-        window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: (eng()?.getNonRoadBuildings ? eng().getNonRoadBuildings() : villageBuildings), caravans: getMovingCaravanPositions() });
+        try {
+          window.ABADINO_AUDIO.updateScheduledEvents(new Date(), hasMosqueBuilt());
+          window.ABADINO_AUDIO.updateSpatial(dt * (isMobileDevice ? 3 : 1), { targetX, targetZ, camDist, minCamDist: MIN_CAM_DIST, riverZAtX: 9999999, rainIntensity: currentRainIntensity, buildings: (eng()?.getNonRoadBuildings ? eng().getNonRoadBuildings() : villageBuildings), caravans: getMovingCaravanPositions() });
+        } catch (e) { _lastSpikeText = 'AudErr: ' + (e?.message || e); _lastSpikeMs = now; }
       }
       const _tWild0 = performance.now();
       if (window.ABADINO_WILDLIFE) {
@@ -2443,8 +2460,7 @@ window.ABADINO_VILLAGE = (() => {
       updatePerfHud(now);
       saveSessionState(false);
     }
-    renderClouds(dt);
-    animId = requestAnimationFrame(animate);
+    try { renderClouds(dt); } catch (e) {}
   }
 
   function handleCanvasTap(clientX, clientY) {
