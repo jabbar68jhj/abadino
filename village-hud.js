@@ -1373,9 +1373,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
       ${entry.actionLabel ? `<button class="ab-notif-act" style="margin-top:5px;padding:4px 8px;font-size:10px;">${entry.actionLabel}</button>` : ""}
     `;
     let _swX0 = null, _swDx = 0;
+    card.addEventListener("animationend", () => { card.style.animation = "none"; }, { once: true });
     card.addEventListener("pointerdown", (e) => {
       if (e.target && e.target.closest("button")) return;
-      _swX0 = e.clientX; _swDx = 0; card.style.transition = "none";
+      _swX0 = e.clientX; _swDx = 0;
+      card.style.animation = "none";
+      card.style.transition = "none";
+      if (card.setPointerCapture) { try { card.setPointerCapture(e.pointerId); } catch (err) {} }
     });
     card.addEventListener("pointermove", (e) => {
       if (_swX0 === null) return;
@@ -1386,10 +1390,10 @@ window.ABADINO_VILLAGE_HUD = (() => {
     const _endSwipe = () => {
       if (_swX0 === null) return;
       _swX0 = null;
-      card.style.transition = "transform 0.18s ease, opacity 0.18s ease";
-      if (Math.abs(_swDx) >= 48) {
+      card.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+      if (Math.abs(_swDx) >= 42) {
         card.style.animation = "none";
-        card.style.transform = `translateX(${_swDx > 0 ? 280 : -280}px)`;
+        card.style.transform = `translateX(${_swDx > 0 ? 320 : -320}px)`;
         card.style.opacity = "0";
         dismissNotif(entry, true);
       } else {
