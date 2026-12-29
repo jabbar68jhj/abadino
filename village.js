@@ -163,7 +163,7 @@ window.ABADINO_VILLAGE = (() => {
   let cachedCompassArrowEl = null;
   let lastSessionSaveMs = 0, lastSavedCamSig = "";
   let frameCounter = 0;
-  let farmTickAccum = 0;
+  let farmTickAccum = 0, ecoTickAccum = 0;
   let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _autoLowQuality = false;
   let _perfHudEl = null, _perfHudExpanded = true, _perfHudFrames = 0, _perfHudLastMs = 0;
   let _lastSpikeText = "", _lastSpikeMs = 0;
@@ -2409,7 +2409,12 @@ window.ABADINO_VILLAGE = (() => {
         eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
       }
       const _tEco0 = performance.now();
-      if (window.ABADINO_ECONOMY) { try { window.ABADINO_ECONOMY.tick(dt); } catch (e) { _lastSpikeText = 'EcoErr: ' + (e?.message || e); _lastSpikeMs = now; } }
+      ecoTickAccum += dt;
+      if (window.ABADINO_ECONOMY && ecoTickAccum >= 0.5) {
+        const ecoStep = ecoTickAccum;
+        ecoTickAccum = 0;
+        try { window.ABADINO_ECONOMY.tick(ecoStep); } catch (e) { _lastSpikeText = 'EcoErr: ' + (e?.message || e); _lastSpikeMs = now; }
+      }
       const _tEco = performance.now() - _tEco0;
       if (shouldAnimateStructures) { for (const f of animatedFlags) { if (f && f.mesh) f.mesh.rotation.y = Math.sin(nowSec * 3.2 + f.phase) * 0.22; } }
       let completedIds = [];
