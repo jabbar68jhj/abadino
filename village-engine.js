@@ -1751,16 +1751,20 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
 
     const baseCylinder = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 10, 12, 36), matStoneDark); baseCylinder.position.y = 6; baseCylinder.receiveShadow = !isPreview;
     const innerFloor = new THREE.Mesh(new THREE.CylinderGeometry(R - 18, R - 18, 2.5, 36), matKahgel); innerFloor.position.y = 13.5; innerFloor.receiveShadow = !isPreview;
-    const walk1 = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, 2.0, 74), matStone); walk1.position.y = 15.6;
-    const walk2 = new THREE.Mesh(new THREE.BoxGeometry(74, 2.0, R * 1.9), matStone); walk2.position.y = 16.4;
+    const walk1 = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, 1.8, 74), matStone); walk1.position.y = 15.7;
+    const walk2 = new THREE.Mesh(new THREE.BoxGeometry(74, 1.8, R * 1.9), matStone); walk2.position.y = 16.1;
     buildingGroup.add(baseCylinder, innerFloor, walk1, walk2);
 
     const wallH = 14, wallSegCount = 32;
+    const segLenExact = (2 * Math.PI * (R - 10)) / wallSegCount - 0.8;
     for (let i = 0; i < wallSegCount; i++) {
       const ang = (i / wallSegCount) * Math.PI * 2;
       if ([0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].some(c => Math.abs(Math.atan2(Math.sin(ang - c), Math.cos(ang - c))) < 0.14)) continue;
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(14, wallH, (2 * Math.PI * R) / wallSegCount + 4), i % 2 === 0 ? matKahgelDark : matStone);
-      seg.position.set(Math.cos(ang) * (R - 10), 12 + wallH * 0.5, Math.sin(ang) * (R - 10)); seg.rotation.y = -ang;
+      const alt = i % 2 === 0;
+      const rOff = R - (alt ? 10 : 10.6);
+      const hOff = wallH + (alt ? 0.35 : 0);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(13.5, hOff, segLenExact), alt ? matKahgelDark : matStone);
+      seg.position.set(Math.cos(ang) * rOff, 12.2 + hOff * 0.5, Math.sin(ang) * rOff); seg.rotation.y = -ang;
       if (!isPreview) { seg.castShadow = true; seg.receiveShadow = true; }
       buildingGroup.add(seg);
     }
@@ -2005,11 +2009,11 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       if (hasPortraits) {
         const frameMat = lvl >= 10 ? matGold : matKahgelDark;
         const frameL = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameL.position.set(-gW * 0.5 + 12, gH * 0.52, 13.8);
-        const picL = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khomeiniMat); picL.position.set(-gW * 0.5 + 12, gH * 0.52, 15.0);
+        const picL = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khomeiniMat); picL.position.set(-gW * 0.5 + 12, gH * 0.52, 15.6);
         const frameR = new THREE.Mesh(new THREE.BoxGeometry(20, 30, 1.8), frameMat); frameR.position.set(gW * 0.5 - 12, gH * 0.52, 13.8);
-        const picR = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khameneiMat); picR.position.set(gW * 0.5 - 12, gH * 0.52, 15.0);
+        const picR = new THREE.Mesh(new THREE.PlaneGeometry(17, 27), khameneiMat); picR.position.set(gW * 0.5 - 12, gH * 0.52, 15.6);
         const frameC = new THREE.Mesh(new THREE.BoxGeometry(24, 30, 2), matGold); frameC.position.set(0, gH + 19, 13.8);
-        const picC = new THREE.Mesh(new THREE.PlaneGeometry(21, 27), mojtabaMat); picC.position.set(0, gH + 19, 15.1);
+        const picC = new THREE.Mesh(new THREE.PlaneGeometry(21, 27), mojtabaMat); picC.position.set(0, gH + 19, 15.8);
         g.add(frameL, picL, frameR, picR, frameC, picC);
       }
       inner.add(g);
@@ -2648,13 +2652,14 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
         const tw = Math.max(1, Number(b.tilesW) || (b.type === "road_big" ? 6 : 1));
         const td = Math.max(1, Number(b.tilesD) || (b.type === "road_big" ? 6 : 1));
         const w = tw * GRID_SIZE, d = td * GRID_SIZE;
-        brDecks.push(b.x, 1.4, b.z, w, 2.2, d);
-        brRails.push(b.x - w * 0.5 + 1.5, 4.2, b.z, 2.4, 3.4, d);
-        brRails.push(b.x + w * 0.5 - 1.5, 4.2, b.z, 2.4, 3.4, d);
-        brPosts.push(b.x - w * 0.42, -16, b.z, 3.4, 34, 3.4);
-        brPosts.push(b.x + w * 0.42, -16, b.z, 3.4, 34, 3.4);
+        // Solid deep bridge deck (top flush at +2.5, extends down to -10.5 so river NEVER bleeds through from afar)
+        brDecks.push(b.x, -4.0, b.z, w + 1.5, 13.0, d + 1.5);
+        brRails.push(b.x - w * 0.5 + 1.5, 4.4, b.z, 2.6, 3.8, d);
+        brRails.push(b.x + w * 0.5 - 1.5, 4.4, b.z, 2.6, 3.8, d);
+        brPosts.push(b.x - w * 0.42, -16, b.z, 3.6, 34, 3.6);
+        brPosts.push(b.x + w * 0.42, -16, b.z, 3.6, 34, 3.6);
       }
-      makeBatch(brDecks, getSharedMat(THREE, 0x8b5a2b, { roughness: 0.88, metalness: 0.02 }), true);
+      makeBatch(brDecks, getSharedMat(THREE, 0x8b5a2b, { roughness: 0.88, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), true);
       makeBatch(brRails, getSharedMat(THREE, 0x6b421f, { roughness: 0.9, metalness: 0.02 }), false);
       makeBatch(brPosts, getSharedMat(THREE, 0x4e2e14, { roughness: 0.92, metalness: 0.02 }), false);
     }
