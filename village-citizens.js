@@ -301,8 +301,10 @@ window.ABADINO_CITIZENS = (() => {
 
     _sharedVcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
     _sharedVcMat.userData = { isShared: true };
+    // Dedicated material for imHumanBody ONLY so instanceColor never affects other InstancedMeshes in Three.js r128
+    const _humanBodyColorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
 
-    imHumanBody  = new THREE.InstancedMesh(hBodyGeo,      _sharedVcMat, MAX_HUMANS);
+    imHumanBody  = new THREE.InstancedMesh(hBodyGeo,      _humanBodyColorMat, MAX_HUMANS);
     imHumanHead  = new THREE.InstancedMesh(hHeadGeo,      _sharedVcMat, MAX_HUMANS);
     imWoman      = new THREE.InstancedMesh(womanGeo,      _sharedVcMat, MAX_RESIDENTS);
     imHumanLegL  = new THREE.InstancedMesh(hLegGeo,       _sharedVcMat, MAX_HUMANS);
