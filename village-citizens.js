@@ -278,19 +278,22 @@ window.ABADINO_CITIZENS = (() => {
       { geo: wSpk, mat4: mkM4(THREE,  4.9 * S_CT, 0, 0, 1, 1, 1, Math.PI * 0.5), color: 0x694220 }
     ]);
 
-    // 5. Persian Woman in Chador (1 DC total, graceful traditional chador silhouette)
+    // 5. Persian Woman in Chador (1 DC total, smaller stature 0.82x, warm natural look)
+    const WS = HS * 0.82;
     const womanGeo = mergeColoredGeos(THREE, [
-      // Flowing chador body (dark navy-charcoal for natural Persian chador look)
-      { geo: new THREE.CylinderGeometry(0.32, 0.72, 2.95, 8), mat4: mkM4(THREE, 0, 1.52 * HS, 0, HS, HS, 0.88 * HS), color: 0x1e222b },
-      // Chador shoulders & shawl drape
-      { geo: sph, mat4: mkM4(THREE, 0, 2.92 * HS, 0, 0.56 * HS, 0.38 * HS, 0.50 * HS), color: 0x181c24 },
-      // Head wrapped in chador
-      { geo: sph, mat4: mkM4(THREE, 0, 3.50 * HS, -0.04 * HS, 0.44 * HS, 0.48 * HS, 0.44 * HS), color: 0x1e222b },
-      // Face (front)
-      { geo: sph, mat4: mkM4(THREE, 0, 3.46 * HS, 0.14 * HS, 0.28 * HS, 0.32 * HS, 0.26 * HS), color: 0xd99b73 },
-      // Shoes peeking under chador
-      { geo: sph, mat4: mkM4(THREE, -0.18 * HS, 0.12 * HS, 0.12 * HS, 0.14 * HS, 0.10 * HS, 0.24 * HS), color: 0x3b281c },
-      { geo: sph, mat4: mkM4(THREE,  0.18 * HS, 0.12 * HS, 0.12 * HS, 0.14 * HS, 0.10 * HS, 0.24 * HS), color: 0x3b281c }
+      // Flowing chador cloak (soft dark indigo-slate, natural in sunlight)
+      { geo: new THREE.CylinderGeometry(0.36, 0.66, 2.75, 8), mat4: mkM4(THREE, 0, 1.44 * WS, 0, WS, WS, 0.86 * WS), color: 0x2c3345 },
+      // Soft patterned inner shawl / collar trim
+      { geo: new THREE.CylinderGeometry(0.26, 0.38, 0.55, 7), mat4: mkM4(THREE, 0, 2.76 * WS, 0.12 * WS, WS, WS, 0.72 * WS), color: 0x6b7b96 },
+      // Shoulders drape
+      { geo: sph, mat4: mkM4(THREE, 0, 2.78 * WS, -0.02 * WS, 0.52 * WS, 0.32 * WS, 0.46 * WS), color: 0x252b3b },
+      // Head scarf / chador hood
+      { geo: sph, mat4: mkM4(THREE, 0, 3.36 * WS, -0.05 * WS, 0.40 * WS, 0.42 * WS, 0.40 * WS), color: 0x2c3345 },
+      // Warm face
+      { geo: sph, mat4: mkM4(THREE, 0, 3.32 * WS, 0.14 * WS, 0.26 * WS, 0.29 * WS, 0.24 * WS), color: 0xe0a680 },
+      // Shoes
+      { geo: sph, mat4: mkM4(THREE, -0.16 * WS, 0.12 * WS, 0.10 * WS, 0.13 * WS, 0.09 * WS, 0.22 * WS), color: 0x4a3324 },
+      { geo: sph, mat4: mkM4(THREE,  0.16 * WS, 0.12 * WS, 0.10 * WS, 0.13 * WS, 0.09 * WS, 0.22 * WS), color: 0x4a3324 }
     ]);
 
     _sharedVcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
@@ -638,7 +641,7 @@ window.ABADINO_CITIZENS = (() => {
       const td = Math.max(1, Number(b.tilesD) || 1);
       const kindStr = b.type === "farm_road" ? "farm_road" : "road";
       // Subdivide merged/long roads into waypoints every 4 tiles so residents walk all along them and connect at both ends!
-      const stepTiles = 4;
+      const stepTiles = 2;
       const nx = Math.max(1, Math.ceil(tw / stepTiles));
       const nz = Math.max(1, Math.ceil(td / stepTiles));
       const subW = (tw * GRID_SIZE) / nx;
@@ -667,9 +670,9 @@ window.ABADINO_CITIZENS = (() => {
     const spanMin = Math.max(-42000, Math.floor((minBuiltX - 650) / 216) * 216);
     const spanMax = Math.min(42000, Math.ceil((maxBuiltX + 650) / 216) * 216);
     const mainWest = [], mainEast = [];
-    for (let mx = spanMin; mx <= spanMax; mx += 216) {
+    for (let mx = spanMin; mx <= spanMax; mx += 108) {
       if (hasPlaza && Math.abs(mx) < PLAZA_OUTER_R - 40) continue;
-      const idx = addNode(mx, 0, 108, MAIN_ROAD_HALF_W, "main_road");
+      const idx = addNode(mx, 0, 54, MAIN_ROAD_HALF_W, "main_road");
       if (mx < 0) mainWest.push(idx); else mainEast.push(idx);
       poiBuckets.alley.push(idx);
     }
@@ -719,7 +722,7 @@ window.ABADINO_CITIZENS = (() => {
         }
       }
       if (Math.abs(nA.z) - nA.hd <= MAIN_ROAD_HALF_W + 24) {
-        let bestMain = -1, bestD = 150;
+        let bestMain = -1, bestD = 125;
         for (const mIdx of mainWest.concat(mainEast)) {
           const d = Math.hypot(nA.x - navNodes[mIdx].x, nA.z - navNodes[mIdx].z);
           if (d < bestD) { bestD = d; bestMain = mIdx; }
@@ -727,7 +730,7 @@ window.ABADINO_CITIZENS = (() => {
         if (bestMain >= 0) connectNodes(nA.id, bestMain);
       }
       if (hasPlaza && ringNodes.length && Math.hypot(nA.x, nA.z) - Math.max(nA.hw, nA.hd) <= PLAZA_OUTER_R + 36) {
-        let bestRing = -1, bestD = 155;
+        let bestRing = -1, bestD = 125;
         for (const rIdx of ringNodes) {
           const d = Math.hypot(nA.x - navNodes[rIdx].x, nA.z - navNodes[rIdx].z);
           if (d < bestD) { bestD = d; bestRing = rIdx; }
@@ -866,7 +869,7 @@ window.ABADINO_CITIZENS = (() => {
       const startNodeIdx = hPick >= 0 ? hPick : (pPick >= 0 ? pPick : (idx % navNodes.length));
       const startNode = navNodes[startNodeIdx] || { x: 0, z: 0 };
 
-      const isWoman = (idx % 5 === 1 || idx % 5 === 3);
+      const isWoman = (idx % 10 === 2);
       residents.push({
         id: idx, role, isWoman,
         bodyHex: role === "guard" ? GUARD_HEX : TUNIC_HEX[idx % TUNIC_HEX.length],
@@ -878,9 +881,9 @@ window.ABADINO_CITIZENS = (() => {
         path: [], pathStep: 0, intent: "alley", state: "idle",
         stateTimer: 0.6 + Math.random() * 2.5,
         speed: 14 + Math.random() * 7,
-        laneOffset: (Math.random() - 0.5) * 9,
+        laneOffset: (Math.random() - 0.5) * 5,
         walkPhase: Math.random() * Math.PI * 2,
-        companionIdx: (idx > 0 && idx % 5 === 0) ? (idx - 1) : -1,
+        companionIdx: -1,
         chatPartnerIdx: -1
       });
     }
@@ -981,7 +984,7 @@ window.ABADINO_CITIZENS = (() => {
         const destZ = targetNode.z + (dirX / dirLen) * effOffset;
         const dx = destX - c.x, dz = destZ - c.z, dist = Math.hypot(dx, dz);
 
-        if (dist <= 6.5) {
+        if (dist <= 3.5) {
           c.currentNodeIdx = targetNodeIdx;
           c.pathStep++;
           if (c.pathStep >= c.path.length) {
