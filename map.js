@@ -70,6 +70,7 @@ window.ABADINO_MAP = (() => {
 
     markersLayer = L.layerGroup().addTo(map);
     map.on("zoomend", renderMarkers);
+    map.on("moveend", () => { if (map && map.getZoom() >= 7) renderMarkers(); });
     setTimeout(() => map.invalidateSize(), 160);
   }
 
@@ -135,6 +136,7 @@ window.ABADINO_MAP = (() => {
         cityBuckets[key].push(a);
       });
 
+      const viewBounds = map.getBounds ? map.getBounds().pad(0.15) : null;
       Object.values(cityBuckets).forEach(group => {
         group.forEach((ab, idx) => {
           let [lat, lng] = getCityCoords(ab.province, ab.city);
@@ -143,6 +145,7 @@ window.ABADINO_MAP = (() => {
             lat += Math.cos(angle) * 0.035;
             lng += Math.sin(angle) * 0.035;
           }
+          if (viewBounds && !viewBounds.contains([lat, lng])) return;
 
           const isMine = !!(curUser && ab.uid === curUser.uid);
           const isSelected = selectedUid === ab.uid;
