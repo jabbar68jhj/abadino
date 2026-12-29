@@ -2842,6 +2842,7 @@ window.ABADINO_VILLAGE_ENGINE = (() => {
       const mergedMesh = new THREE.Mesh(mergedGeo, mat);
       mergedMesh.castShadow = anyCast;
       mergedMesh.receiveShadow = anyRecv;
+      mergedMesh.frustumCulled = false;
       body.add(mergedMesh);
     });
 
