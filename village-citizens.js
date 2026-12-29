@@ -87,23 +87,34 @@ window.ABADINO_CITIZENS = (() => {
     return "night";
   }
 
-  function getSmartRoadTransform(x, baseZ, dir) {
+  // Exact constant-speed arc-length transform along main road + central plaza ring (zero sliding, zero off-road cutting)
+  function getSmartRoadTransform(s, baseZ, dir) {
     const baseYaw = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    if (!cachedHasPlaza || Math.abs(x) >= DETOUR_START_X) return { z: baseZ, yaw: baseYaw };
+    if (!cachedHasPlaza) return { x: s, z: baseZ, yaw: baseYaw };
     const sideSign = baseZ < 0 ? -1 : 1;
-    const laneOffset = Math.max(-34, Math.min(34, (Math.abs(baseZ) - 54) * 0.65));
-    const targetR = PLAZA_MID_R + laneOffset;
-    const getZAt = (px) => {
-      const ax = Math.abs(px);
-      if (ax >= DETOUR_START_X) return baseZ;
-      if (ax <= targetR * 0.98) return sideSign * Math.sqrt(Math.max(1, targetR * targetR - ax * ax));
-      const t = (DETOUR_START_X - ax) / Math.max(1, DETOUR_START_X - targetR * 0.98);
-      const smooth = t * t * (3 - 2 * t);
-      const arcEdgeZ = sideSign * Math.sqrt(Math.max(1, targetR * targetR - (targetR * 0.98) * (targetR * 0.98)));
-      return baseZ + (arcEdgeZ - baseZ) * smooth;
-    };
-    const zNow = getZAt(x), zNext = getZAt(x + dir * 10);
-    return { z: zNow, yaw: Math.atan2(dir * 10, zNext - zNow) };
+    const laneOffset = Math.max(-32, Math.min(32, (Math.abs(baseZ) - 54) * 0.6));
+    const R = PLAZA_MID_R + laneOffset;
+    const absZ = Math.min(R - 4, Math.abs(baseZ));
+    const x0 = Math.sqrt(Math.max(1, R * R - absZ * absZ));
+    const alpha0 = Math.asin(absZ / R);
+    const arcAngle = Math.PI - 2 * alpha0;
+    const halfArcLen = 0.5 * R * arcAngle;
+
+    if (s <= -halfArcLen) {
+      return { x: -x0 + (s + halfArcLen), z: baseZ, yaw: baseYaw };
+    }
+    if (s >= halfArcLen) {
+      return { x: x0 + (s - halfArcLen), z: baseZ, yaw: baseYaw };
+    }
+    // On the circular plaza ring road at constant linear speed
+    const u = (s + halfArcLen) / (2 * halfArcLen); // 0 at west (-x0), 1 at east (+x0)
+    const theta = (Math.PI - alpha0) - u * arcAngle;
+    const px = R * Math.cos(theta);
+    const pz = sideSign * R * Math.sin(theta);
+    // Tangent along increasing s (west -> east): dx/du > 0, dz/du = -sideSign * cos(theta)
+    const dxd = Math.sin(theta) * dir;
+    const dzd = -sideSign * Math.cos(theta) * dir;
+    return { x: px, z: pz, yaw: Math.atan2(dxd, dzd) };
   }
 
   function getCaravanPositions() {
@@ -112,13 +123,13 @@ window.ABADINO_CITIZENS = (() => {
       const cv = caravans[i];
       if (!cv) continue;
       const tr = getSmartRoadTransform(cv.x, cv.laneZ, cv.dir);
-      out.push({ x: cv.x, z: tr.z, dir: cv.dir });
+      out.push({ x: tr.x, z: tr.z, dir: cv.dir });
     }
     return out;
   }
 
   // 13 InstancedMeshes total: real articulated legs, arms & rotating wheels (vertexColors baked -> 100% visible, 0 setColorAt bugs)
-  let imHumanBody = null, imHumanLegL = null, imHumanLegR = null, imHumanArmL = null, imHumanArmR = null;
+  let imHumanBody = null, imHumanLegL = null, imHumanLegR = null, imHumanArmL = null, imHumanArmR = null, imWoman = null;
   let imHorseBody = null, imHorseLegA = null, imHorseLegB = null;
   let imCamelBody = null, imCamelLegA = null, imCamelLegB = null;
   let imCartBody = null, imCartWheels = null;
@@ -133,7 +144,7 @@ window.ABADINO_CITIZENS = (() => {
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       if (mat4) g.applyMatrix4(mat4);
       if (!g.attributes.normal) g.computeVertexNormals();
-      prepped.push({ g, c: new THREE.Color(color) });
+      prepped.push({ g, c: color !== null && color !== undefined ? new THREE.Color(color) : null });
       total += g.attributes.position.count;
     }
     const pos = new Float32Array(total * 3);
@@ -145,9 +156,15 @@ window.ABADINO_CITIZENS = (() => {
       const cnt = g.attributes.position.count;
       pos.set(g.attributes.position.array, off * 3);
       norm.set(g.attributes.normal.array, off * 3);
-      for (let k = 0; k < cnt; k++) {
-        const idx = (off + k) * 3;
-        col[idx] = c.r; col[idx + 1] = c.g; col[idx + 2] = c.b;
+      const srcCol = (!c && g.attributes.color) ? g.attributes.color.array : null;
+      if (srcCol) {
+        col.set(srcCol, off * 3);
+      } else {
+        const cr = c ? c.r : 1, cg = c ? c.g : 1, cb = c ? c.b : 1;
+        for (let k = 0; k < cnt; k++) {
+          const idx = (off + k) * 3;
+          col[idx] = cr; col[idx + 1] = cg; col[idx + 2] = cb;
+        }
       }
       off += cnt;
       g.dispose();
@@ -261,10 +278,26 @@ window.ABADINO_CITIZENS = (() => {
       { geo: wSpk, mat4: mkM4(THREE,  4.9 * S_CT, 0, 0, 1, 1, 1, Math.PI * 0.5), color: 0x694220 }
     ]);
 
+    // 5. Persian Woman in Chador (1 DC total, graceful traditional chador silhouette)
+    const womanGeo = mergeColoredGeos(THREE, [
+      // Flowing chador body (dark navy-charcoal for natural Persian chador look)
+      { geo: new THREE.CylinderGeometry(0.32, 0.72, 2.95, 8), mat4: mkM4(THREE, 0, 1.52 * HS, 0, HS, HS, 0.88 * HS), color: 0x1e222b },
+      // Chador shoulders & shawl drape
+      { geo: sph, mat4: mkM4(THREE, 0, 2.92 * HS, 0, 0.56 * HS, 0.38 * HS, 0.50 * HS), color: 0x181c24 },
+      // Head wrapped in chador
+      { geo: sph, mat4: mkM4(THREE, 0, 3.50 * HS, -0.04 * HS, 0.44 * HS, 0.48 * HS, 0.44 * HS), color: 0x1e222b },
+      // Face (front)
+      { geo: sph, mat4: mkM4(THREE, 0, 3.46 * HS, 0.14 * HS, 0.28 * HS, 0.32 * HS, 0.26 * HS), color: 0xd99b73 },
+      // Shoes peeking under chador
+      { geo: sph, mat4: mkM4(THREE, -0.18 * HS, 0.12 * HS, 0.12 * HS, 0.14 * HS, 0.10 * HS, 0.24 * HS), color: 0x3b281c },
+      { geo: sph, mat4: mkM4(THREE,  0.18 * HS, 0.12 * HS, 0.12 * HS, 0.14 * HS, 0.10 * HS, 0.24 * HS), color: 0x3b281c }
+    ]);
+
     _sharedVcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
     _sharedVcMat.userData = { isShared: true };
 
     imHumanBody  = new THREE.InstancedMesh(hBodyGeo,      _sharedVcMat, MAX_HUMANS);
+    imWoman      = new THREE.InstancedMesh(womanGeo,      _sharedVcMat, MAX_RESIDENTS);
     imHumanLegL  = new THREE.InstancedMesh(hLegGeo,       _sharedVcMat, MAX_HUMANS);
     imHumanLegR  = new THREE.InstancedMesh(hLegGeo,       _sharedVcMat, MAX_HUMANS);
     imHumanArmL  = new THREE.InstancedMesh(hArmGeo,       _sharedVcMat, MAX_HUMANS);
@@ -280,7 +313,7 @@ window.ABADINO_CITIZENS = (() => {
 
     const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
     [
-      imHumanBody, imHumanLegL, imHumanLegR, imHumanArmL, imHumanArmR,
+      imHumanBody, imHumanLegL, imHumanLegR, imHumanArmL, imHumanArmR, imWoman,
       imHorseBody, imHorseLegA, imHorseLegB,
       imCamelBody, imCamelLegA, imCamelLegB,
       imCartBody, imCartWheels
@@ -294,11 +327,11 @@ window.ABADINO_CITIZENS = (() => {
 
     // Save merged geometries for building builders (chapar, caravanserai, livestock, etc.)
     _sharedHumanGeo = mergeColoredGeos(THREE, [
-      { geo: hBodyGeo, mat4: null, color: 0xffffff },
-      { geo: hLegGeo, mat4: mkM4(THREE, -0.26 * HS, 1.38 * HS, 0), color: 0xffffff },
-      { geo: hLegGeo, mat4: mkM4(THREE,  0.26 * HS, 1.38 * HS, 0), color: 0xffffff },
-      { geo: hArmGeo, mat4: mkM4(THREE, -0.54 * HS, 2.72 * HS, 0), color: 0xffffff },
-      { geo: hArmGeo, mat4: mkM4(THREE,  0.54 * HS, 2.72 * HS, 0), color: 0xffffff }
+      { geo: hBodyGeo, mat4: null, color: null },
+      { geo: hLegGeo, mat4: mkM4(THREE, -0.26 * HS, 1.38 * HS, 0), color: null },
+      { geo: hLegGeo, mat4: mkM4(THREE,  0.26 * HS, 1.38 * HS, 0), color: null },
+      { geo: hArmGeo, mat4: mkM4(THREE, -0.54 * HS, 2.72 * HS, 0), color: null },
+      { geo: hArmGeo, mat4: mkM4(THREE,  0.54 * HS, 2.72 * HS, 0), color: null }
     ]);
     _sharedHorseGeo = horseBodyGeo;
     _sharedCamelGeo = camelBodyGeo;
@@ -307,25 +340,27 @@ window.ABADINO_CITIZENS = (() => {
     sph.dispose(); cyl.dispose(); box.dispose(); wRim.dispose(); wSpk.dispose();
   }
 
-  // Lightweight builders for chapar, caravanserai, livestock_pen, etc.
+  // Lightweight builders for chapar, caravanserai, livestock_pen, etc. (noMerge=true keeps vertexColors bright & never black!)
   function ensureBuilderAssets(THREE) {
-    if (!_sharedVcMat) {
-      _sharedVcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
-      _sharedVcMat.userData = { isShared: true };
+    if (!imHorseBody) {
+      const prevRoot = rootGroup;
+      if (!rootGroup) rootGroup = new THREE.Group();
+      buildInstancedPools(THREE);
+      if (!prevRoot) rootGroup = null;
     }
-    if (!imHorseBody && rootGroup) buildInstancedPools(THREE);
+  }
+
+  function mkSafeMesh(THREE, geo, mat) {
+    const m = new THREE.Mesh(geo, mat);
+    m.userData = { noMerge: true };
+    return m;
   }
 
   function createDetailedHuman(THREE, role = "merchant") {
     ensureBuilderAssets(THREE);
     const root = new THREE.Group();
-    if (_sharedHumanGeo) {
-      const m = new THREE.Mesh(_sharedHumanGeo, _sharedVcMat);
-      root.add(m);
-    } else {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 9, 6), new THREE.MeshStandardMaterial({ color: 0x2f636b, flatShading: true }));
-      m.position.y = 4.5; root.add(m);
-    }
+    const m = mkSafeMesh(THREE, _sharedHumanGeo, _sharedVcMat);
+    root.add(m);
     const dummyPivot = new THREE.Group();
     return { mesh: root, bodyPivot: root, baseTorsoY: 0, head: dummyPivot, leftLeg: dummyPivot, rightLeg: dummyPivot, leftArm: dummyPivot, rightArm: dummyPivot, isWalking: false, role };
   }
@@ -334,15 +369,10 @@ window.ABADINO_CITIZENS = (() => {
     ensureBuilderAssets(THREE);
     const root = new THREE.Group();
     const S_H = 7.4;
-    if (imHorseBody && imHorseLegA && imHorseLegB) {
-      const bodyM = new THREE.Mesh(imHorseBody.geometry, _sharedVcMat);
-      const legA = new THREE.Mesh(imHorseLegA.geometry, _sharedVcMat); legA.position.y = 1.14 * S_H;
-      const legB = new THREE.Mesh(imHorseLegB.geometry, _sharedVcMat); legB.position.y = 1.14 * S_H;
-      root.add(bodyM, legA, legB);
-    } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(4, 5, 11), new THREE.MeshStandardMaterial({ color: 0x6b3d22, flatShading: true }));
-      m.position.y = 6; root.add(m);
-    }
+    const bodyM = mkSafeMesh(THREE, imHorseBody.geometry, _sharedVcMat);
+    const legA = mkSafeMesh(THREE, imHorseLegA.geometry, _sharedVcMat); legA.position.y = 1.14 * S_H;
+    const legB = mkSafeMesh(THREE, imHorseLegB.geometry, _sharedVcMat); legB.position.y = 1.14 * S_H;
+    root.add(bodyM, legA, legB);
     if (hasRider) {
       const r = createDetailedHuman(THREE, isGuardRider ? "guard" : "rider");
       r.mesh.position.set(0, 8.2, 0);
@@ -355,15 +385,10 @@ window.ABADINO_CITIZENS = (() => {
     ensureBuilderAssets(THREE);
     const root = new THREE.Group();
     const S_C = 7.8;
-    if (imCamelBody && imCamelLegA && imCamelLegB) {
-      const bodyM = new THREE.Mesh(imCamelBody.geometry, _sharedVcMat);
-      const legA = new THREE.Mesh(imCamelLegA.geometry, _sharedVcMat); legA.position.y = 1.26 * S_C;
-      const legB = new THREE.Mesh(imCamelLegB.geometry, _sharedVcMat); legB.position.y = 1.26 * S_C;
-      root.add(bodyM, legA, legB);
-    } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(4.5, 6, 12), new THREE.MeshStandardMaterial({ color: 0xcf944d, flatShading: true }));
-      m.position.y = 7; root.add(m);
-    }
+    const bodyM = mkSafeMesh(THREE, imCamelBody.geometry, _sharedVcMat);
+    const legA = mkSafeMesh(THREE, imCamelLegA.geometry, _sharedVcMat); legA.position.y = 1.26 * S_C;
+    const legB = mkSafeMesh(THREE, imCamelLegB.geometry, _sharedVcMat); legB.position.y = 1.26 * S_C;
+    root.add(bodyM, legA, legB);
     if (hasRider) {
       const r = createDetailedHuman(THREE, "rider");
       r.mesh.position.set(0, 11.8, 0);
@@ -375,18 +400,25 @@ window.ABADINO_CITIZENS = (() => {
   function createWorkerWithCart(THREE) {
     ensureBuilderAssets(THREE);
     const root = new THREE.Group();
-    if (imCartBody && imCartWheels) {
-      const bM = new THREE.Mesh(imCartBody.geometry, _sharedVcMat);
-      const wM = new THREE.Mesh(imCartWheels.geometry, _sharedVcMat); wM.position.set(0, 3.5 * 1.12, -0.4 * 1.12);
-      root.add(bM, wM);
-    }
+    const bM = mkSafeMesh(THREE, imCartBody.geometry, _sharedVcMat);
+    const wM = mkSafeMesh(THREE, imCartWheels.geometry, _sharedVcMat); wM.position.set(0, 3.5 * 1.12, -0.4 * 1.12);
+    root.add(bM, wM);
     const worker = createDetailedHuman(THREE, "worker");
     worker.mesh.position.set(0, 0, 13.2);
     root.add(worker.mesh);
     return { mesh: root, worker, wheels: [], type: "cart" };
   }
 
-  let hIdx = 0, hoIdx = 0, caIdx = 0, ctIdx = 0;
+  let hIdx = 0, wIdx = 0, hoIdx = 0, caIdx = 0, ctIdx = 0;
+
+  function pushWomanInstance(x, y, z, yaw, walkSwing = 0, bobY = 0) {
+    if (wIdx >= MAX_RESIDENTS || !imWoman) return;
+    _tmpObj.position.set(x, y + bobY, z);
+    _tmpObj.rotation.set(0, yaw, walkSwing * 0.06, "YXZ");
+    _tmpObj.scale.set(1, 1, 1);
+    _tmpObj.updateMatrix();
+    imWoman.setMatrixAt(wIdx++, _tmpObj.matrix);
+  }
 
   function pushHumanInstance(x, y, z, yaw, bodyHex, headHex, legSwing, armLRotX, armRRotX, bobY = 0, isRider = false) {
     if (hIdx >= MAX_HUMANS) return;
@@ -677,14 +709,17 @@ window.ABADINO_CITIZENS = (() => {
           if (!bkt) continue;
           for (let j = 0; j < bkt.length; j++) {
             const nB = bkt[j];
-            if (nB.id > nA.id && boxesTouchCoords(nA.x, nA.z, nA.hw, nA.hd, nB.x, nB.z, nB.hw, nB.hd, 14)) {
-              connectNodes(nA.id, nB.id);
+            if (nB.id > nA.id && boxesTouchCoords(nA.x, nA.z, nA.hw, nA.hd, nB.x, nB.z, nB.hw, nB.hd, 6)) {
+              const dxAB = Math.abs(nA.x - nB.x), dzAB = Math.abs(nA.z - nB.z);
+              const overlapX = dxAB < (nA.hw + nB.hw - 4);
+              const overlapZ = dzAB < (nA.hd + nB.hd - 4);
+              if (overlapX || overlapZ) connectNodes(nA.id, nB.id);
             }
           }
         }
       }
       if (Math.abs(nA.z) - nA.hd <= MAIN_ROAD_HALF_W + 24) {
-        let bestMain = -1, bestD = 280;
+        let bestMain = -1, bestD = 150;
         for (const mIdx of mainWest.concat(mainEast)) {
           const d = Math.hypot(nA.x - navNodes[mIdx].x, nA.z - navNodes[mIdx].z);
           if (d < bestD) { bestD = d; bestMain = mIdx; }
@@ -692,7 +727,7 @@ window.ABADINO_CITIZENS = (() => {
         if (bestMain >= 0) connectNodes(nA.id, bestMain);
       }
       if (hasPlaza && ringNodes.length && Math.hypot(nA.x, nA.z) - Math.max(nA.hw, nA.hd) <= PLAZA_OUTER_R + 36) {
-        let bestRing = -1, bestD = 260;
+        let bestRing = -1, bestD = 155;
         for (const rIdx of ringNodes) {
           const d = Math.hypot(nA.x - navNodes[rIdx].x, nA.z - navNodes[rIdx].z);
           if (d < bestD) { bestD = d; bestRing = rIdx; }
@@ -831,8 +866,9 @@ window.ABADINO_CITIZENS = (() => {
       const startNodeIdx = hPick >= 0 ? hPick : (pPick >= 0 ? pPick : (idx % navNodes.length));
       const startNode = navNodes[startNodeIdx] || { x: 0, z: 0 };
 
+      const isWoman = (idx % 5 === 1 || idx % 5 === 3);
       residents.push({
-        id: idx, role,
+        id: idx, role, isWoman,
         bodyHex: role === "guard" ? GUARD_HEX : TUNIC_HEX[idx % TUNIC_HEX.length],
         headHex: role === "guard" ? 0xd0d5dd : HEAD_HEX[idx % HEAD_HEX.length],
         x: startNode.x + (Math.random() - 0.5) * 16,
@@ -842,7 +878,7 @@ window.ABADINO_CITIZENS = (() => {
         path: [], pathStep: 0, intent: "alley", state: "idle",
         stateTimer: 0.6 + Math.random() * 2.5,
         speed: 14 + Math.random() * 7,
-        laneOffset: (Math.random() - 0.5) * 18,
+        laneOffset: (Math.random() - 0.5) * 9,
         walkPhase: Math.random() * Math.PI * 2,
         companionIdx: (idx > 0 && idx % 5 === 0) ? (idx - 1) : -1,
         chatPartnerIdx: -1
@@ -926,7 +962,8 @@ window.ABADINO_CITIZENS = (() => {
             const s = Math.sin(c.walkPhase);
             legSwing = s * 0.48; armL = -s * 0.28; armR = s * 0.28; bob = Math.abs(Math.sin(c.walkPhase * 2)) * 0.12;
             c.currentNodeIdx = leader.currentNodeIdx;
-            pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
+            if (c.isWoman) pushWomanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, legSwing, bob);
+            else pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
             continue;
           }
         }
@@ -1001,7 +1038,8 @@ window.ABADINO_CITIZENS = (() => {
           c.z = Math.sin(angP) * PLAZA_MID_R;
         }
       }
-      pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
+      if (c.isWoman) pushWomanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, legSwing, bob);
+            else pushHumanInstance(c.x, terrainHeightFn(c.x, c.z) + ROAD_SURFACE_Y, c.z, c.rotY, c.bodyHex, c.headHex, legSwing, armL, armR, bob, false);
     }
   }
 
@@ -1071,7 +1109,7 @@ window.ABADINO_CITIZENS = (() => {
       walkerSpawnTimer = 1.6 + Math.random() * 1.8;
     }
 
-    hIdx = 0; hoIdx = 0; caIdx = 0; ctIdx = 0;
+    hIdx = 0; wIdx = 0; hoIdx = 0; caIdx = 0; ctIdx = 0;
 
     for (let i = caravans.length - 1; i >= 0; i--) {
       const cv = caravans[i];
@@ -1081,19 +1119,19 @@ window.ABADINO_CITIZENS = (() => {
       for (let u = 0; u < cv.units.length; u++) {
         const item = cv.units[u];
         const t = nowSec * stepFreq + item.phase;
-        const unitX = cv.x + cv.dir * item.offsetAlongPath;
-        const tr = getSmartRoadTransform(unitX, cv.laneZ + item.sideOffset, cv.dir);
-        const y = terrainHeightFn(unitX, tr.z) + ROAD_SURFACE_Y;
+        const unitS = cv.x + cv.dir * item.offsetAlongPath;
+        const tr = getSmartRoadTransform(unitS, cv.laneZ + item.sideOffset, cv.dir);
+        const y = terrainHeightFn(tr.x, tr.z) + ROAD_SURFACE_Y;
         if (item.kind === "horse") {
-          pushHorseInstance(unitX, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
+          pushHorseInstance(tr.x, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
         } else if (item.kind === "camel") {
-          pushCamelInstance(unitX, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
+          pushCamelInstance(tr.x, y, tr.z, tr.yaw, item.coatHex, t, item.hasRider, item.bodyHex, item.headHex);
         } else if (item.kind === "cart") {
           item.wheelAngle += (cv.speed * dt) / 3.2;
-          pushCartInstance(unitX, y, tr.z, tr.yaw, item.wheelAngle, t, item.bodyHex, item.headHex);
+          pushCartInstance(tr.x, y, tr.z, tr.yaw, item.wheelAngle, t, item.bodyHex, item.headHex);
         } else {
           const s = Math.sin(t * 1.15);
-          pushHumanInstance(unitX, y, tr.z, tr.yaw, item.bodyHex, item.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(t * 2.3)) * 0.12, false);
+          pushHumanInstance(tr.x, y, tr.z, tr.yaw, item.bodyHex, item.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(t * 2.3)) * 0.12, false);
         }
       }
     }
@@ -1103,15 +1141,15 @@ window.ABADINO_CITIZENS = (() => {
       rw.x += rw.dir * rw.speed * dt;
       if (Math.abs(rw.x) > 14000) { rw.x = rw.dir > 0 ? -13000 : 13000; }
       const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
-      const y = terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y;
+      const y = terrainHeightFn(tr.x, tr.z) + ROAD_SURFACE_Y;
       if (rw.kind === "horse") {
-        pushHorseInstance(rw.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
+        pushHorseInstance(tr.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
       } else if (rw.kind === "camel") {
-        pushCamelInstance(rw.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
+        pushCamelInstance(tr.x, y, tr.z, tr.yaw, rw.coatHex, nowSec * (rw.speed * 0.34) + rw.phase, true, rw.bodyHex, rw.headHex);
       } else {
         const wt = nowSec * (rw.speed * 0.48) + rw.phase;
         const s = Math.sin(wt);
-        pushHumanInstance(rw.x, y, tr.z, tr.yaw, rw.bodyHex, rw.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(wt * 2)) * 0.12, false);
+        pushHumanInstance(tr.x, y, tr.z, tr.yaw, rw.bodyHex, rw.headHex, s * 0.48, -s * 0.28, s * 0.28, Math.abs(Math.sin(wt * 2)) * 0.12, false);
       }
     }
 
@@ -1148,6 +1186,8 @@ window.ABADINO_CITIZENS = (() => {
     imHumanLegR.instanceMatrix.needsUpdate = true;
     imHumanArmL.instanceMatrix.needsUpdate = true;
     imHumanArmR.instanceMatrix.needsUpdate = true;
+    for (let i = wIdx; i < MAX_RESIDENTS; i++) imWoman.setMatrixAt(i, _zm);
+    imWoman.instanceMatrix.needsUpdate = true;
     imHorseBody.instanceMatrix.needsUpdate = true;
     imHorseLegA.instanceMatrix.needsUpdate = true;
     imHorseLegB.instanceMatrix.needsUpdate = true;
