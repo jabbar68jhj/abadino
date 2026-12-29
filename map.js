@@ -20,7 +20,17 @@ window.ABADINO_MAP = (() => {
       setTimeout(() => map.invalidateSize(), 120);
       return;
     }
-    if (typeof L === "undefined") return;
+    const mapEl = document.getElementById("iran-leaflet-map");
+    if (typeof L === "undefined") {
+      if (mapEl && !mapEl.querySelector(".map-offline-fallback")) {
+        mapEl.innerHTML = `<div class="map-offline-fallback" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fde68a;font-size:0.86rem;line-height:1.8;">
+          <div style="font-size:2rem;margin-bottom:6px;">🗺️</div>
+          <strong>نقشه آنلاین در دسترس نیست</strong>
+          <span style="color:#9ca3af;font-size:0.78rem;">ارتباط با سرویس نقشه برقرار نشد، اما فهرست آبادی‌ها و ورود به آبادی شما کاملاً فعال است.</span>
+        </div>`;
+      }
+      return;
+    }
 
     map = L.map("iran-leaflet-map", {
       center: IRAN_CENTER,
@@ -33,10 +43,21 @@ window.ABADINO_MAP = (() => {
       attributionControl: false
     });
 
-    // لایه نقشه کاملاً رایگان و بدون API Key (OpenStreetMap)
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // لایه نقشه کاملاً رایگان و بدون API Key (OpenStreetMap) با مدیریت خطای قطع اینترنت
+    let tileErrCount = 0;
+    const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 14
     }).addTo(map);
+    osmLayer.on("tileerror", () => {
+      tileErrCount++;
+      if (tileErrCount === 4 && mapEl && !mapEl.querySelector(".map-tile-warn")) {
+        const warn = document.createElement("div");
+        warn.className = "map-tile-warn";
+        warn.style.cssText = "position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:510;background:rgba(15,18,25,0.9);border:1px solid rgba(245,185,66,0.5);color:#fde68a;padding:5px 12px;border-radius:999px;font-size:0.74rem;pointer-events:none;white-space:nowrap;";
+        warn.textContent = "⚠️ بارگذاری کاشی‌های نقشه کند یا قطع است (آبادی شما فعال است)";
+        mapEl.appendChild(warn);
+      }
+    });
 
     if (window.ABADINO_DATA && window.ABADINO_DATA.SILK_ROAD_COORDS) {
       L.polyline(window.ABADINO_DATA.SILK_ROAD_COORDS, {
