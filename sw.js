@@ -1,10 +1,29 @@
 /* =========================================================
-   آبادینو | Service Worker (Network-First برای آپدیت خودکار)
+   آبادینو | Service Worker (Network-First + کش اولیه امن)
    ========================================================= */
-const CACHE_NAME = "abadino-live-v1";
+const CACHE_NAME = "abadino-live-v2";
+const CORE_SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./style.css?v=32",
+  "./manifest.json",
+  "./data.js?v=32",
+  "./story.js?v=32",
+  "./map.js?v=32"
+];
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        CORE_SHELL_ASSETS.map((url) =>
+          fetch(url, { cache: "no-store" })
+            .then((res) => (res && res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    ).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -19,7 +38,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || !req.url.startsWith("http")) return;
 
-  // فقط فایل‌های محلی خود سایت را مدیریت کن (مزاحم فایربیس و فونت‌ها نشود)
+  // فقط فایل‌های محلی خود سایت را مدیریت کن (مزاحم فایربیس، نقشه و فونت‌ها نشود)
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
