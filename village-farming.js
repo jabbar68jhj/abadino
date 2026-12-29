@@ -481,6 +481,7 @@ window.ABADINO_WORKFORCE = (() => {
   }
 
   function getPlacedBuildingsSafe() {
+    if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings();
     try {
       const l = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
       return Array.isArray(l) ? l : [];
