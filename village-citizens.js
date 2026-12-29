@@ -722,15 +722,15 @@ window.ABADINO_CITIZENS = (() => {
         }
       }
       if (Math.abs(nA.z) - nA.hd <= MAIN_ROAD_HALF_W + 24) {
-        let bestMain = -1, bestD = 125;
+        let bestMain = -1, bestDx = nA.hw + 80;
         for (const mIdx of mainWest.concat(mainEast)) {
-          const d = Math.hypot(nA.x - navNodes[mIdx].x, nA.z - navNodes[mIdx].z);
-          if (d < bestD) { bestD = d; bestMain = mIdx; }
+          const dx = Math.abs(nA.x - navNodes[mIdx].x);
+          if (dx < bestDx) { bestDx = dx; bestMain = mIdx; }
         }
         if (bestMain >= 0) connectNodes(nA.id, bestMain);
       }
       if (hasPlaza && ringNodes.length && Math.hypot(nA.x, nA.z) - Math.max(nA.hw, nA.hd) <= PLAZA_OUTER_R + 36) {
-        let bestRing = -1, bestD = 125;
+        let bestRing = -1, bestD = Math.max(nA.hw, nA.hd) + 145;
         for (const rIdx of ringNodes) {
           const d = Math.hypot(nA.x - navNodes[rIdx].x, nA.z - navNodes[rIdx].z);
           if (d < bestD) { bestD = d; bestRing = rIdx; }
@@ -929,10 +929,18 @@ window.ABADINO_CITIZENS = (() => {
     _navGraphDirty = false;
     try { rebuildNavGraph(); } catch (e) {}
     for (const c of residents) {
-      if (c.currentNodeIdx >= navNodes.length) {
-        c.currentNodeIdx = navNodes.length ? (c.id % navNodes.length) : -1;
-        c.path = []; c.state = "idle"; c.stateTimer = 0.5;
+      if (!navNodes.length) { c.currentNodeIdx = -1; c.path = []; c.state = "idle"; continue; }
+      let bestIdx = 0, bestD = Infinity;
+      for (let i = 0; i < navNodes.length; i++) {
+        const d = Math.hypot(c.x - navNodes[i].x, c.z - navNodes[i].z);
+        if (d < bestD) { bestD = d; bestIdx = i; }
       }
+      c.currentNodeIdx = bestIdx;
+      if (bestD > 120) {
+        c.x = navNodes[bestIdx].x;
+        c.z = navNodes[bestIdx].z;
+      }
+      c.path = []; c.pathStep = 0; c.state = "idle"; c.stateTimer = 0.4 + Math.random() * 1.0;
     }
   }
 
