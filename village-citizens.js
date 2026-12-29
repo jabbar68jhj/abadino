@@ -48,6 +48,75 @@ window.ABADINO_CITIZENS = (() => {
   const CAMEL_HEX = [0xcf944d, 0xc48a42, 0xd8a05c];
   const HEAD_HEX  = [0xe7dcc5, 0xf2ead7, 0xd9c298, 0x1f5c63, 0x9e3428];
 
+  function getSavedBuildingsSafe() {
+    if (window.ABADINO_VILLAGE_ENGINE?.getSavedBuildings) return window.ABADINO_VILLAGE_ENGINE.getSavedBuildings();
+    try {
+      const list = JSON.parse(localStorage.getItem("abadino_placed_buildings_v1") || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function checkHasCentralPlaza() {
+    return getSavedBuildingsSafe().some(b => b.type === "central_plaza");
+  }
+
+  function isRealDayNightOn() {
+    const now = performance.now();
+    if (now - lastSettingsCheckMs < 2500) return cachedRealDayNight;
+    lastSettingsCheckMs = now;
+    try {
+      const s = JSON.parse(localStorage.getItem("abadino_settings_v2") || "null");
+      cachedRealDayNight = Boolean(s && s.realDayNight);
+    } catch (e) { cachedRealDayNight = false; }
+    return cachedRealDayNight;
+  }
+
+  function getCurrentHour(dt) {
+    if (isRealDayNightOn()) {
+      const d = new Date();
+      return d.getHours() + d.getMinutes() / 60;
+    }
+    simDayHour = (simDayHour + dt / 24) % 24;
+    return simDayHour;
+  }
+
+  function getDayPhase(hour) {
+    if (hour >= 6 && hour < 11) return "morning";
+    if (hour >= 11 && hour < 17) return "midday";
+    if (hour >= 17 && hour < 21) return "evening";
+    return "night";
+  }
+
+  function getSmartRoadTransform(x, baseZ, dir) {
+    const baseYaw = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    if (!cachedHasPlaza || Math.abs(x) >= DETOUR_START_X) return { z: baseZ, yaw: baseYaw };
+    const sideSign = baseZ < 0 ? -1 : 1;
+    const laneOffset = Math.max(-34, Math.min(34, (Math.abs(baseZ) - 54) * 0.65));
+    const targetR = PLAZA_MID_R + laneOffset;
+    const getZAt = (px) => {
+      const ax = Math.abs(px);
+      if (ax >= DETOUR_START_X) return baseZ;
+      if (ax <= targetR * 0.98) return sideSign * Math.sqrt(Math.max(1, targetR * targetR - ax * ax));
+      const t = (DETOUR_START_X - ax) / Math.max(1, DETOUR_START_X - targetR * 0.98);
+      const smooth = t * t * (3 - 2 * t);
+      const arcEdgeZ = sideSign * Math.sqrt(Math.max(1, targetR * targetR - (targetR * 0.98) * (targetR * 0.98)));
+      return baseZ + (arcEdgeZ - baseZ) * smooth;
+    };
+    const zNow = getZAt(x), zNext = getZAt(x + dir * 10);
+    return { z: zNow, yaw: Math.atan2(dir * 10, zNext - zNow) };
+  }
+
+  function getCaravanPositions() {
+    const out = [];
+    for (let i = 0; i < caravans.length; i++) {
+      const cv = caravans[i];
+      if (!cv) continue;
+      const tr = getSmartRoadTransform(cv.x, cv.laneZ, cv.dir);
+      out.push({ x: cv.x, z: tr.z, dir: cv.dir });
+    }
+    return out;
+  }
+
   // 4 InstancedMeshes total: 1 DC Humans, 1 DC Horses, 1 DC Camels, 1 DC Carts (vertexColors baked -> 100% visible)
   let imHuman = null, imHorse = null, imCamel = null, imCart = null;
   let _tmpObj = null;
