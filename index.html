@@ -444,6 +444,11 @@
     }
 
     const isCapacitorNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if ("serviceWorker" in navigator && !isCapacitorNative() && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
     if (!isCapacitorNative() && /Telegram|WebView|wv|Instagram|Eitaa/i.test(navigator.userAgent || "")) {
       document.getElementById("webview-banner").classList.remove("hidden");
     }
@@ -788,9 +793,28 @@
         });
       }
 
-      function applyCloudSnapshotToLocal(uid, data) {
+      function validateCloudSnapshot(data) {
         if (!data || typeof data !== "object") return false;
+        if (data.buildings !== undefined && !Array.isArray(data.buildings)) return false;
+        if (data.updatedAtMs !== undefined && !Number.isFinite(Number(data.updatedAtMs))) return false;
+        return true;
+      }
+
+      function applyCloudSnapshotToLocal(uid, data) {
+        if (!validateCloudSnapshot(data)) return false;
         try {
+          // ذخیره یک نسخه پشتیبان محلی معتبر پیش از جایگزینی
+          const curLocalB = safeReadJson("abadino_placed_buildings_v1", []);
+          if (Array.isArray(curLocalB) && curLocalB.length > 0) {
+            try {
+              localStorage.setItem("abadino_local_backup_v1", JSON.stringify({
+                savedAtMs: Date.now(),
+                uid: readMeta().uid || uid,
+                buildings: curLocalB,
+                fullSave: safeReadJson("abadino_full_save_v1", null)
+              }));
+            } catch (bkErr) {}
+          }
           const buildings = Array.isArray(data.buildings) ? data.buildings : [];
           const plazaRingChannels = Array.isArray(data.plazaRingChannels) ? data.plazaRingChannels : [];
           const mainRoadChannels = Array.isArray(data.mainRoadChannels) ? data.mainRoadChannels : [];
@@ -1119,7 +1143,11 @@
           duckMusic(false);
           await loadUserAndOpenMenu(user);
         });
-      } catch (e) {}
+      } catch (e) {
+        authResolved = true;
+        const stEl = document.getElementById("auth-status");
+        if (stEl) showStatus(stEl, "ارتباط با سرور گوگل/فایربیس برقرار نشد. اینترنت یا فیلترشکن را بررسی کنید.", true);
+      }
     }
     initFirebase();
 
