@@ -7,8 +7,8 @@
 
 window.ABADINO_CITIZENS = (() => {
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-  const MAX_RESIDENTS = isMobileDevice ? 36 : 64;
-  const MAX_HUMANS = 240;
+  const MAX_RESIDENTS = isMobileDevice ? 160 : 240;
+  const MAX_HUMANS = isMobileDevice ? 280 : 380;
   const MAX_HORSES = 48;
   const MAX_CAMELS = 48;
   const MAX_CARTS = 28;
@@ -129,11 +129,11 @@ window.ABADINO_CITIZENS = (() => {
   }
 
   // 13 InstancedMeshes total: real articulated legs, arms & rotating wheels (vertexColors baked -> 100% visible, 0 setColorAt bugs)
-  let imHumanBody = null, imHumanLegL = null, imHumanLegR = null, imHumanArmL = null, imHumanArmR = null, imWoman = null;
+  let imHumanBody = null, imHumanHead = null, imHumanLegL = null, imHumanLegR = null, imHumanArmL = null, imHumanArmR = null, imWoman = null;
   let imHorseBody = null, imHorseLegA = null, imHorseLegB = null;
   let imCamelBody = null, imCamelLegA = null, imCamelLegB = null;
   let imCartBody = null, imCartWheels = null;
-  let _tmpObj = null, _tmpLoc = null, _mParent = null, _mFinal = null;
+  let _tmpObj = null, _tmpLoc = null, _mParent = null, _mFinal = null, _tmpColor = null;
   let _sharedVcMat = null, _sharedHumanGeo = null, _sharedHorseGeo = null, _sharedCamelGeo = null, _sharedCartGeo = null;
 
   function mergeColoredGeos(THREE, list) {
@@ -196,11 +196,14 @@ window.ABADINO_CITIZENS = (() => {
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 6);
     const box = new THREE.BoxGeometry(1, 1, 1);
 
-    // 1. Human Articulated Parts (5 DC total: Body+Head, LegL, LegR, ArmL, ArmR)
+    _tmpColor = new THREE.Color();
+    // 1. Human Articulated Parts (6 DC total: Tunic [colored per person], Head+Turban, LegL, LegR, ArmL, ArmR)
     const HS = 3.2;
     const hBodyGeo = mergeColoredGeos(THREE, [
-      { geo: new THREE.CylinderGeometry(0.42, 0.56, 1.65, 7), mat4: mkM4(THREE, 0, 2.15 * HS, 0, HS, HS, 0.80 * HS), color: 0x2f636b },
-      { geo: box, mat4: mkM4(THREE, 0, 1.62 * HS, 0, 0.96 * HS, 0.22 * HS, 0.78 * HS), color: 0x9c3d32 },
+      { geo: new THREE.CylinderGeometry(0.42, 0.56, 1.65, 7), mat4: mkM4(THREE, 0, 2.15 * HS, 0, HS, HS, 0.80 * HS), color: 0xffffff },
+      { geo: box, mat4: mkM4(THREE, 0, 1.62 * HS, 0, 0.96 * HS, 0.22 * HS, 0.78 * HS), color: 0xb8b0a4 }
+    ]);
+    const hHeadGeo = mergeColoredGeos(THREE, [
       { geo: sph, mat4: mkM4(THREE, 0, 3.42 * HS, 0, 0.40 * HS, 0.46 * HS, 0.38 * HS), color: 0xd99b73 },
       { geo: sph, mat4: mkM4(THREE, 0, 3.86 * HS, 0, 0.48 * HS, 0.26 * HS, 0.44 * HS), color: 0xefe5ce }
     ]);
@@ -300,6 +303,7 @@ window.ABADINO_CITIZENS = (() => {
     _sharedVcMat.userData = { isShared: true };
 
     imHumanBody  = new THREE.InstancedMesh(hBodyGeo,      _sharedVcMat, MAX_HUMANS);
+    imHumanHead  = new THREE.InstancedMesh(hHeadGeo,      _sharedVcMat, MAX_HUMANS);
     imWoman      = new THREE.InstancedMesh(womanGeo,      _sharedVcMat, MAX_RESIDENTS);
     imHumanLegL  = new THREE.InstancedMesh(hLegGeo,       _sharedVcMat, MAX_HUMANS);
     imHumanLegR  = new THREE.InstancedMesh(hLegGeo,       _sharedVcMat, MAX_HUMANS);
@@ -315,8 +319,11 @@ window.ABADINO_CITIZENS = (() => {
     imCartWheels = new THREE.InstancedMesh(cartWheelsGeo, _sharedVcMat, MAX_CARTS);
 
     const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+    const _initCol = new THREE.Color(0xd8c39c);
+    for (let i = 0; i < MAX_HUMANS; i++) imHumanBody.setColorAt(i, _initCol);
+    if (imHumanBody.instanceColor) imHumanBody.instanceColor.needsUpdate = true;
     [
-      imHumanBody, imHumanLegL, imHumanLegR, imHumanArmL, imHumanArmR, imWoman,
+      imHumanBody, imHumanHead, imHumanLegL, imHumanLegR, imHumanArmL, imHumanArmR, imWoman,
       imHorseBody, imHorseLegA, imHorseLegB,
       imCamelBody, imCamelLegA, imCamelLegB,
       imCartBody, imCartWheels
@@ -330,7 +337,8 @@ window.ABADINO_CITIZENS = (() => {
 
     // Save merged geometries for building builders (chapar, caravanserai, livestock, etc.)
     _sharedHumanGeo = mergeColoredGeos(THREE, [
-      { geo: hBodyGeo, mat4: null, color: null },
+      { geo: hBodyGeo, mat4: null, color: 0x2f636b },
+      { geo: hHeadGeo, mat4: null, color: null },
       { geo: hLegGeo, mat4: mkM4(THREE, -0.26 * HS, 1.38 * HS, 0), color: null },
       { geo: hLegGeo, mat4: mkM4(THREE,  0.26 * HS, 1.38 * HS, 0), color: null },
       { geo: hArmGeo, mat4: mkM4(THREE, -0.54 * HS, 2.72 * HS, 0), color: null },
@@ -434,6 +442,9 @@ window.ABADINO_CITIZENS = (() => {
     _tmpObj.updateMatrix();
     _mParent.copy(_tmpObj.matrix);
     imHumanBody.setMatrixAt(i, _mParent);
+    imHumanHead.setMatrixAt(i, _mParent);
+    _tmpColor.setHex(bodyHex || 0x2f636b);
+    imHumanBody.setColorAt(i, _tmpColor);
 
     const legX = isRider ? -0.95 : legSwing;
     const legZR = isRider ? 0.38 : 0;
@@ -766,11 +777,11 @@ window.ABADINO_CITIZENS = (() => {
 
       if (b.type === "house" || b.type === "noble_house") poiBuckets.home.push(bestNode);
       else if (b.type === "farm") poiBuckets.farm.push(bestNode);
-      else if (b.type === "threshing_floor" || b.type === "qanat_mother_well" || b.type === "builders_hall") poiBuckets.work.push(bestNode);
-      else if (b.type === "warehouse" || b.type === "ab_anbar" || b.type === "water_well" || b.type === "windcatcher" || b.type === "caravanserai" || b.type === "chapar") poiBuckets.market.push(bestNode);
-      else if (b.type === "small_plaza") poiBuckets.plaza.push(bestNode);
-      else if (b.type === "mosque") poiBuckets.mosque.push(bestNode);
-      else if (b.type === "darol_hokomeh" || b.type === "darugheh" || b.type === "fortress") poiBuckets.civic.push(bestNode);
+      else if (b.type === "mosque" || b.type === "small_mosque" || b.type === "hosseiniyeh") poiBuckets.mosque.push(bestNode);
+      else if (b.type === "small_plaza" || b.type === "persian_garden" || b.type === "pleasure_garden") poiBuckets.plaza.push(bestNode);
+      else if (b.type === "bakery" || b.type === "bazaar" || b.type === "dokan" || b.type === "kababi" || b.type === "timcheh" || b.type === "chaykhaneh" || b.type === "bathhouse" || b.type === "warehouse" || b.type === "ab_anbar" || b.type === "water_well" || b.type === "saqakhaneh" || b.type === "caravanserai" || b.type === "chapar") poiBuckets.market.push(bestNode);
+      else if (b.type === "darol_hokomeh" || b.type === "darugheh" || b.type === "fortress" || b.type === "divan_house" || b.type === "court_house" || b.type === "tax_office" || b.type === "post_office" || b.type === "maktab" || b.type === "library" || b.type === "darolshafa" || b.type === "pharmacy") poiBuckets.civic.push(bestNode);
+      else poiBuckets.work.push(bestNode);
     }
   }
 
@@ -809,51 +820,35 @@ window.ABADINO_CITIZENS = (() => {
 
   function chooseDestinationForResident(cit, phase) {
     const r = Math.random();
-    let bucketKey = "alley";
-    // 50% chance to explore any player-built road (even without houses on it!)
-    if (poiBuckets.builtRoads && poiBuckets.builtRoads.length && r < 0.52) {
-      return { nodeIdx: pickRandomFrom(poiBuckets.builtRoads), intent: "alley" };
-    }
+    // Purposeful commuting ONLY between real buildings (no wandering on empty roads!)
+    let order = [];
     if (phase === "night") {
-      if (poiBuckets.home.length && r < 0.78) bucketKey = "home";
-      else if (poiBuckets.plaza.length && r < 0.92) bucketKey = "plaza";
+      order = ["home", "mosque", "plaza", "market", "civic", "work", "farm"];
     } else if (phase === "morning") {
-      if (cit.role === "worker" && poiBuckets.farm.length && r < 0.72) bucketKey = "farm";
-      else if (poiBuckets.work.length && r < 0.68) bucketKey = "work";
-      else if (poiBuckets.market.length && r < 0.82) bucketKey = "market";
-      else if (poiBuckets.plaza.length && r < 0.94) bucketKey = "plaza";
+      order = cit.role === "worker"
+        ? (r < 0.55 ? ["work", "farm", "market", "home", "plaza", "civic", "mosque"] : ["farm", "work", "market", "civic", "home", "plaza", "mosque"])
+        : (r < 0.55 ? ["market", "civic", "mosque", "work", "plaza", "home", "farm"] : ["work", "market", "plaza", "home", "civic", "mosque", "farm"]);
     } else if (phase === "midday") {
-      if (poiBuckets.plaza.length && r < 0.68) bucketKey = "plaza";
-      else if (poiBuckets.market.length && r < 0.78) bucketKey = "market";
-      else if (poiBuckets.civic.length && r < 0.86) bucketKey = "civic";
-      else if (poiBuckets.mosque.length && r < 0.94) bucketKey = "mosque";
+      order = r < 0.45 ? ["market", "plaza", "mosque", "civic", "work", "farm", "home"] : ["mosque", "market", "civic", "work", "plaza", "home", "farm"];
     } else {
-      if (poiBuckets.plaza.length && r < 0.70) bucketKey = "plaza";
-      else if (poiBuckets.mosque.length && r < 0.82) bucketKey = "mosque";
-      else if (poiBuckets.home.length && r < 0.94) bucketKey = "home";
+      order = r < 0.50 ? ["home", "market", "mosque", "plaza", "civic", "work", "farm"] : ["plaza", "mosque", "home", "market", "civic", "work", "farm"];
     }
-    let targetIdx = pickRandomFrom(poiBuckets[bucketKey]);
-    if (targetIdx < 0 && poiBuckets.builtRoads && poiBuckets.builtRoads.length) targetIdx = pickRandomFrom(poiBuckets.builtRoads);
-    if (targetIdx < 0) targetIdx = pickRandomFrom(poiBuckets.plaza);
-    if (targetIdx < 0) targetIdx = pickRandomFrom(poiBuckets.alley);
-    if (targetIdx < 0 && navNodes.length) targetIdx = Math.floor(Math.random() * navNodes.length);
-    return { nodeIdx: targetIdx, intent: bucketKey };
+    for (let i = 0; i < order.length; i++) {
+      const k = order[i];
+      if (poiBuckets[k] && poiBuckets[k].length) {
+        return { nodeIdx: pickRandomFrom(poiBuckets[k]), intent: k };
+      }
+    }
+    return { nodeIdx: -1, intent: "idle" };
   }
 
   function calculateDesiredResidentCount() {
-    const list = getSavedBuildingsSafe();
-    if (!list.length) return 0;
-    let housesPop = 0, hubs = 0, farms = 0;
-    const now = Date.now();
-    for (const b of list) {
-      if (b.workMode === "build" && b.buildEndAt && b.buildEndAt > now) continue;
-      if (b.type === "house") housesPop += 3 + (b.level || 1);
-      else if (b.type === "noble_house") housesPop += 5 + (b.level || 1) * 2;
-      else if (b.type === "central_plaza" || b.type === "darol_hokomeh" || b.type === "mosque") hubs += 2;
-      else if (b.type === "farm" || b.type === "threshing_floor") farms += 2;
-    }
+    const ecoPop = Number(window.ABADINO_ECONOMY?.getState?.()?.population || 0);
     const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
-    return Math.min(MAX_RESIDENTS, Math.max(hubs > 0 ? 10 : 0, Math.round(housesPop * 0.9 + hubs * 2 + farms + hired)));
+    if (ecoPop <= 0 && hired <= 0) return 0;
+    // Rule: ~1 person out walking per 6 residents (1 per house of 6) + hired workers
+    const fromPop = ecoPop > 0 ? Math.max(1, Math.ceil(ecoPop / 6)) : 0;
+    return Math.min(MAX_RESIDENTS, fromPop + hired);
   }
 
   function syncResidentPool(phase) {
@@ -1173,6 +1168,7 @@ window.ABADINO_CITIZENS = (() => {
     const _zm = _tmpObj.matrix;
     for (let i = hIdx; i < MAX_HUMANS; i++) {
       imHumanBody.setMatrixAt(i, _zm);
+      imHumanHead.setMatrixAt(i, _zm);
       imHumanLegL.setMatrixAt(i, _zm);
       imHumanLegR.setMatrixAt(i, _zm);
       imHumanArmL.setMatrixAt(i, _zm);
@@ -1193,6 +1189,8 @@ window.ABADINO_CITIZENS = (() => {
       imCartWheels.setMatrixAt(i, _zm);
     }
     imHumanBody.instanceMatrix.needsUpdate = true;
+    if (imHumanBody.instanceColor) imHumanBody.instanceColor.needsUpdate = true;
+    imHumanHead.instanceMatrix.needsUpdate = true;
     imHumanLegL.instanceMatrix.needsUpdate = true;
     imHumanLegR.instanceMatrix.needsUpdate = true;
     imHumanArmL.instanceMatrix.needsUpdate = true;
