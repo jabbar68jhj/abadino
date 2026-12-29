@@ -184,9 +184,12 @@ window.ABADINO_CITIZENS = (() => {
     imCamel = new THREE.InstancedMesh(camelGeo, vcMat, MAX_CAMELS);
     imCart  = new THREE.InstancedMesh(cartGeo,  vcMat, MAX_CARTS);
 
+    const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
     [imHuman, imHorse, imCamel, imCart].forEach(im => {
-      im.count = 0;
       im.frustumCulled = false;
+      if (im.instanceMatrix && im.instanceMatrix.setUsage) im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < im.count; i++) im.setMatrixAt(i, _zeroM);
+      im.instanceMatrix.needsUpdate = true;
       rootGroup.add(im);
     });
 
@@ -743,6 +746,7 @@ window.ABADINO_CITIZENS = (() => {
     walkerSpawnTimer = 1.5;
 
     refreshNetwork();
+    try { update(0.016, 0, { camDist: 2000 }); } catch (e) {}
   }
 
   function update(dt, nowSec, opts = {}) {
@@ -817,14 +821,19 @@ window.ABADINO_CITIZENS = (() => {
 
     try { updateVillageResidents(dt, nowSec, camDist); } catch (e) {}
 
-    imHuman.count = hIdx;
-    imHorse.count = hoIdx;
-    imCamel.count = caIdx;
-    imCart.count  = ctIdx;
-    if (hIdx > 0)  imHuman.instanceMatrix.needsUpdate = true;
-    if (hoIdx > 0) imHorse.instanceMatrix.needsUpdate = true;
-    if (caIdx > 0) imCamel.instanceMatrix.needsUpdate = true;
-    if (ctIdx > 0) imCart.instanceMatrix.needsUpdate = true;
+    _tmpObj.position.set(0, -9999, 0);
+    _tmpObj.rotation.set(0, 0, 0);
+    _tmpObj.scale.set(0, 0, 0);
+    _tmpObj.updateMatrix();
+    const _zm = _tmpObj.matrix;
+    for (let i = hIdx;  i < MAX_HUMANS; i++) imHuman.setMatrixAt(i, _zm);
+    for (let i = hoIdx; i < MAX_HORSES; i++) imHorse.setMatrixAt(i, _zm);
+    for (let i = caIdx; i < MAX_CAMELS; i++) imCamel.setMatrixAt(i, _zm);
+    for (let i = ctIdx; i < MAX_CARTS;  i++) imCart.setMatrixAt(i, _zm);
+    imHuman.instanceMatrix.needsUpdate = true;
+    imHorse.instanceMatrix.needsUpdate = true;
+    imCamel.instanceMatrix.needsUpdate = true;
+    imCart.instanceMatrix.needsUpdate = true;
   }
 
   return {
