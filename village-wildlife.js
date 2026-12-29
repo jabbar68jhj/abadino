@@ -84,10 +84,10 @@ window.ABADINO_WILDLIFE = (() => {
     const box = new THREE.BoxGeometry(1, 1, 1);
 
     const birdGeo = mergeColoredGeos(THREE, [
-      { geo: sph, mat4: m4(THREE, 0, 0, 0, 0.72, 0.55, 2.4), color: 0xe2e8f0 },
-      { geo: ico, mat4: m4(THREE, 0, 0.24, 2.9, 0.24, 0.20, 0.55), color: 0xeab308 },
-      { geo: box, mat4: m4(THREE, -2.0, 0.15, 0.1, 3.2, 0.12, 1.05, 0, 0, 0.18), color: 0x64748b },
-      { geo: box, mat4: m4(THREE,  2.0, 0.15, 0.1, 3.2, 0.12, 1.05, 0, 0, -0.18), color: 0x64748b }
+      { geo: sph, mat4: m4(THREE, 0, 0, 0, 0.76, 0.58, 2.45), color: 0x1c1714 },
+      { geo: ico, mat4: m4(THREE, 0, 0.24, 2.95, 0.28, 0.22, 0.65), color: 0xf97316 },
+      { geo: box, mat4: m4(THREE, -2.1, 0.15, 0.1, 3.4, 0.12, 1.10, 0, 0, 0.18), color: 0x14110f },
+      { geo: box, mat4: m4(THREE,  2.1, 0.15, 0.1, 3.4, 0.12, 1.10, 0, 0, -0.18), color: 0x14110f }
     ]);
     const fishGeo = mergeColoredGeos(THREE, [
       { geo: sph, mat4: m4(THREE, 0, 0, 0, 0.82, 1.2, 3.3), color: 0xd97706 },
@@ -102,7 +102,7 @@ window.ABADINO_WILDLIFE = (() => {
     for (let i = 0; i < birdCount; i++) {
       const isEagle = i % 6 === 0, isNearCenter = i < Math.ceil(birdCount * 0.52);
       birds.push({
-        scale: isEagle ? 3.8 : 2.5,
+        scale: 3.1 + (i % 3) * 0.45,
         centerX: isNearCenter ? (Math.random() - 0.5) * 12000 : (Math.random() - 0.5) * 42000,
         centerZ: isNearCenter ? (Math.random() - 0.5) * 12000 : (Math.random() - 0.5) * 42000,
         radius: isNearCenter ? (450 + Math.random() * 1400) : (1000 + Math.random() * 3000),
