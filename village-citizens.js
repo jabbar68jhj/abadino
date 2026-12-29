@@ -265,7 +265,7 @@ window.ABADINO_CITIZENS = (() => {
     if (size === "large") {
       addUnit({ kind: "horse", hasRider: true, coatHex: HORSE_HEX[2], bodyHex: pickCol(false), headHex: pickHead() }, 10, 30);
     }
-    caravans.push({ units, x: startX, laneZ, dir, speed: size === "large" ? 16 : 20 });
+    caravans.push({ units, x: startX, laneZ, dir, speed: size === "large" ? 26 : 32 });
   }
 
   function spawnRoadWalkers(initialX = null) {
@@ -273,7 +273,7 @@ window.ABADINO_CITIZENS = (() => {
     const isMounted = Math.random() < 0.28;
     const count = isMounted ? 1 : (Math.random() > 0.45 ? 2 : 1);
     const baseSpeed = isMounted ? (20 + Math.random() * 6) : (12 + Math.random() * 4);
-    const startX = initialX !== null ? initialX : (dir > 0 ? -46000 : 46000);
+    const startX = initialX !== null ? initialX : (dir > 0 ? -11000 : 11000);
     const baseZ = (dir < 0 ? -84 : 84) + (Math.random() - 0.5) * 12;
     for (let i = 0; i < count; i++) {
       const kind = isMounted ? (Math.random() < 0.72 ? "horse" : "camel") : "human";
@@ -516,7 +516,7 @@ window.ABADINO_CITIZENS = (() => {
       else if (b.type === "farm" || b.type === "threshing_floor") farms += 2;
     }
     const hired = window.ABADINO_WORKFORCE?.getAllHired ? window.ABADINO_WORKFORCE.getAllHired().length : 0;
-    return Math.min(MAX_RESIDENTS, Math.max(hubs > 0 ? 3 : 0, Math.round(housesPop * 0.4 + hubs + farms * 0.5 + hired * 0.7)));
+    return Math.min(MAX_RESIDENTS, Math.max(hubs > 0 ? 10 : 0, Math.round(housesPop * 0.9 + hubs * 2 + farms + hired)));
   }
 
   function syncResidentPool(phase) {
@@ -601,7 +601,7 @@ window.ABADINO_CITIZENS = (() => {
   function refreshNetwork() { _navGraphDirty = true; }
 
   function updateVillageResidents(dt, nowSec, camDist) {
-    if (camDist > 4200) return;
+    if (camDist > 14000) return;
     checkAndRefreshGraphIfNeeded();
     const phase = getDayPhase(getCurrentHour(dt));
     syncResidentPool(phase);
@@ -731,14 +731,16 @@ window.ABADINO_CITIZENS = (() => {
     residents = [];
     activeResidentsCount = 0;
 
-    spawnCaravan(-2400, 1, "large");
-    spawnCaravan(2400, -1, "large");
-    spawnCaravan(-9500, 1, "small");
-    spawnCaravan(9500, -1, "small");
-    spawnTimer = 20;
+    spawnCaravan(-900, 1, "large");
+    spawnCaravan(1100, -1, "large");
+    spawnCaravan(-3600, 1, "small");
+    spawnCaravan(4200, -1, "small");
+    spawnCaravan(-7800, 1, "large");
+    spawnCaravan(8400, -1, "small");
+    spawnTimer = 14;
 
-    for (let k = 0; k < 24; k++) spawnRoadWalkers((Math.random() - 0.5) * 76000);
-    walkerSpawnTimer = 1.8;
+    for (let k = 0; k < 36; k++) spawnRoadWalkers((Math.random() - 0.5) * 18000);
+    walkerSpawnTimer = 1.5;
 
     refreshNetwork();
   }
@@ -746,7 +748,7 @@ window.ABADINO_CITIZENS = (() => {
   function update(dt, nowSec, opts = {}) {
     if (!rootGroup || !threeRef || !imHuman) return;
     const { camDist = 5000 } = opts;
-    const showRoadEntities = camDist < (isMobileDevice ? 7500 : 14000);
+    const showRoadEntities = camDist < (isMobileDevice ? 18000 : 28000);
     rootGroup.visible = showRoadEntities;
     if (!showRoadEntities) return;
 
@@ -759,7 +761,7 @@ window.ABADINO_CITIZENS = (() => {
     spawnTimer -= dt;
     if (spawnTimer <= 0 && caravans.length < 6) {
       const dir = Math.random() > 0.5 ? 1 : -1;
-      spawnCaravan(dir > 0 ? -48000 : 48000, dir, Math.random() > 0.45 ? "large" : "small");
+      spawnCaravan(dir > 0 ? -13000 : 13000, dir, Math.random() > 0.45 ? "large" : "small");
       spawnTimer = 24 + Math.random() * 16;
     }
 
@@ -774,7 +776,7 @@ window.ABADINO_CITIZENS = (() => {
     for (let i = caravans.length - 1; i >= 0; i--) {
       const cv = caravans[i];
       cv.x += cv.dir * cv.speed * dt;
-      if (Math.abs(cv.x) > 52000) { caravans.splice(i, 1); continue; }
+      if (Math.abs(cv.x) > 15000) { cv.x = cv.dir > 0 ? -14000 : 14000; }
       const stepFreq = cv.speed * 0.36;
       for (let u = 0; u < cv.units.length; u++) {
         const item = cv.units[u];
@@ -799,7 +801,7 @@ window.ABADINO_CITIZENS = (() => {
     for (let w = roadWalkers.length - 1; w >= 0; w--) {
       const rw = roadWalkers[w];
       rw.x += rw.dir * rw.speed * dt;
-      if (Math.abs(rw.x) > 51500) { roadWalkers.splice(w, 1); continue; }
+      if (Math.abs(rw.x) > 14000) { rw.x = rw.dir > 0 ? -13000 : 13000; }
       const tr = getSmartRoadTransform(rw.x, rw.baseZ, rw.dir);
       const y = terrainHeightFn(rw.x, tr.z) + ROAD_SURFACE_Y;
       if (rw.kind === "horse") {
