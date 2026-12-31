@@ -2147,8 +2147,12 @@ window.ABADINO_VILLAGE = (() => {
   function loadThreeJS() {
     return new Promise((resolve, reject) => {
       if (window.THREE) return resolve(window.THREE);
-      const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
-      s.onload = () => resolve(window.THREE); s.onerror = () => reject(new Error("Three.js load failed")); document.head.appendChild(s);
+      const loadCdn = () => {
+        const s2 = document.createElement("script"); s2.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+        s2.onload = () => resolve(window.THREE); s2.onerror = () => reject(new Error("Three.js load failed")); document.head.appendChild(s2);
+      };
+      const s = document.createElement("script"); s.src = "vendor/three.min.js";
+      s.onload = () => resolve(window.THREE); s.onerror = loadCdn; document.head.appendChild(s);
     });
   }
 
