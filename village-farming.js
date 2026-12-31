@@ -183,6 +183,7 @@ window.ABADINO_FARMING = (() => {
 
   function getCropSuitability(cropId, provinceName) {
     const prof = getProvinceProfile(provinceName);
+    const climFarmSpd = Number(window.ABADINO_DATA?.getProvinceClimate?.(provinceName)?.mods?.farmSpeedMult) || 1.0;
     if (prof.excellent.includes(cropId)) {
       return {
         tier: "excellent",
@@ -190,7 +191,7 @@ window.ABADINO_FARMING = (() => {
         shortBadge: "★ عالی",
         color: "#facc15",
         yieldMult: 1.4,
-        speedMult: 1.2,
+        speedMult: Number((1.2 * climFarmSpd).toFixed(2)),
         note: `سازگاری عالی با اقلیم ${prof.name} (+۴۰٪ محصول، +۲۰٪ سرعت رشد)`
       };
     }
@@ -201,7 +202,7 @@ window.ABADINO_FARMING = (() => {
         shortBadge: "✓ سازگار",
         color: "#4ade80",
         yieldMult: 1.0,
-        speedMult: 1.0,
+        speedMult: Number((1.0 * climFarmSpd).toFixed(2)),
         note: `رشد استاندارد و مطمئن در اقلیم ${prof.name}`
       };
     }
@@ -211,7 +212,7 @@ window.ABADINO_FARMING = (() => {
       shortBadge: "⚠️ کم‌بازده",
       color: "#fca5a5",
       yieldMult: 0.55,
-      speedMult: 0.75,
+      speedMult: Number((0.75 * climFarmSpd).toFixed(2)),
       note: `اقلیم ${prof.name} برای این محصول ایده‌آل نیست (-۴۵٪ محصول)؛ بهتر است از کاروان‌ها بخرید.`
     };
   }
