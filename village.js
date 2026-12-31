@@ -2478,10 +2478,35 @@ window.ABADINO_VILLAGE = (() => {
         }
       }
 
-      // کاهش خودکار کیفیت غیرفعال شد تا وضوح تصویر روی موبایل حفظ شود
+      // چرخه ۴مرحله‌ای شب و روز (صبح، ظهر، غروب، شب) فقط با تغییر رنگ نور و مه (بدون نور پویا و بدون افت FPS)
       if (frameCounter % 30 === 0) {
-        const s = getCachedSettings(), hr = new Date().getHours();
-        eng()?.setNightLighting?.(Boolean(s && s.realDayNight && (hr < 6 || hr >= 19)));
+        const s = getCachedSettings();
+        const useRealDN = Boolean(s && s.realDayNight);
+        const hr = useRealDN ? new Date().getHours() : 12;
+        const isNight = useRealDN && (hr < 6 || hr >= 20);
+        eng()?.setNightLighting?.(isNight);
+        if (scene && sunLight && hemiLight) {
+          let bgHex = 0xc8a96e, sunHex = 0xf9dda0, sunInt = 0.76, hemiSky = 0xf6e3bc, hemiGnd = 0x8a6a3d, hemiInt = 0.58;
+          if (useRealDN) {
+            if (hr >= 6 && hr < 10) {
+              // صبح: نور گرم و ملایم طلایی
+              bgHex = 0xd9b68c; sunHex = 0xffd29d; sunInt = 0.70; hemiSky = 0xffe4c4; hemiGnd = 0x7c5f3b; hemiInt = 0.56;
+            } else if (hr >= 10 && hr < 17) {
+              // ظهر: نور روشن‌تر
+              bgHex = 0xc8a96e; sunHex = 0xfff1c4; sunInt = 0.82; hemiSky = 0xf8e9c8; hemiGnd = 0x8f7044; hemiInt = 0.62;
+            } else if (hr >= 17 && hr < 20) {
+              // غروب: نور نارنجی و گرم
+              bgHex = 0xb56b45; sunHex = 0xff8c42; sunInt = 0.64; hemiSky = 0xf5a97f; hemiGnd = 0x5c3c2e; hemiInt = 0.48;
+            } else {
+              // شب: آسمان سرمه‌ای تیره و مهتاب آرام
+              bgHex = 0x162033; sunHex = 0x8ab4f8; sunInt = 0.28; hemiSky = 0x334155; hemiGnd = 0x0f172a; hemiInt = 0.34;
+            }
+          }
+          if (scene.background && scene.background.isColor) scene.background.setHex(bgHex);
+          if (scene.fog && scene.fog.color) scene.fog.color.setHex(bgHex);
+          sunLight.color.setHex(sunHex); sunLight.intensity = sunInt;
+          hemiLight.color.setHex(hemiSky); hemiLight.groundColor.setHex(hemiGnd); hemiLight.intensity = hemiInt;
+        }
       }
       const _tEco0 = performance.now();
       ecoTickAccum += dt;
