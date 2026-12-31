@@ -63,7 +63,13 @@
     <h1 class="intro-logo">آبادینو</h1>
     <p class="intro-tagline">از یک خشتِ نخست تا یک تمدنِ ماندگار</p>
     <div class="gold-line-wrap"><div class="gold-line"></div><div class="gold-diamond"></div><div class="gold-line"></div></div>
-    <p class="tap-hint">برای آغاز سفر لمس کنید</p>
+    <div id="intro-loading-wrap" style="width:min(82%,320px);margin-top:16px;text-align:center;">
+      <div id="intro-loading-text" style="font-family:Vazirmatn,sans-serif;font-size:0.86rem;color:#fde68a;margin-bottom:8px;min-height:1.4em;text-shadow:0 1px 4px rgba(0,0,0,0.65);">در حال گشودن دروازه‌های آبادینو...</div>
+      <div style="width:100%;height:12px;background:rgba(15,23,42,0.78);border:1.5px solid rgba(245,185,66,0.75);border-radius:999px;padding:2px;box-shadow:0 4px 16px rgba(0,0,0,0.45),inset 0 1px 4px rgba(0,0,0,0.7);overflow:hidden;">
+        <div id="intro-loading-fill" style="width:0%;height:100%;border-radius:999px;background:linear-gradient(90deg,#b45309 0%,#f5b942 50%,#fef08a 100%);box-shadow:0 0 10px rgba(245,185,66,0.7);transition:width 0.25s ease-out;"></div>
+      </div>
+      <div id="intro-loading-pct" style="font-family:Vazirmatn,sans-serif;font-size:0.82rem;font-weight:700;color:#fff8cc;margin-top:6px;text-shadow:0 1px 3px rgba(0,0,0,0.65);">۰٪</div>
+    </div>
   </div>
 
   <!-- مرحله ۲: حاج کریم -->
@@ -555,10 +561,10 @@
       duckMusic(true); safePlayAudio(narratorAudio);
     }
 
-    screens.intro.addEventListener("click", async () => {
+    async function finishIntroLoading() {
+      if (passedIntro) return;
       passedIntro = true;
-      playUiChime(523.25, 0.12);
-      preloadStoryToMemory();
+      try { playUiChime(523.25, 0.12); } catch (e) {}
       startBgm();
 
       let wasRegistered = false;
@@ -573,7 +579,45 @@
       } else {
         showScreen("auth");
       }
-    });
+    }
+
+    (function startIntroLoadingBar() {
+      const fillEl = document.getElementById("intro-loading-fill");
+      const pctEl = document.getElementById("intro-loading-pct");
+      const textEl = document.getElementById("intro-loading-text");
+      if (!fillEl || !pctEl || !textEl) return;
+
+      preloadStoryToMemory();
+
+      const LOAD_MS = 12000;
+      const startMs = performance.now();
+      const msgs = [
+        [0, "در حال گشودن دروازه‌های آبادینو..."],
+        [20, "در حال آماده‌سازی فونت‌ها و نقشه ایران..."],
+        [45, "در حال بررسی حساب کاربری و ذخیره ابری..."],
+        [70, "در حال بیدار کردن آبادی و چرخ‌های اقتصاد..."],
+        [90, "تقریباً آماده است..."]
+      ];
+      let lastMsg = "";
+
+      function step(now) {
+        if (passedIntro) return;
+        const p = Math.min(100, ((now - startMs) / LOAD_MS) * 100);
+        fillEl.style.width = p.toFixed(1) + "%";
+        pctEl.textContent = toFa(Math.round(p)) + "٪";
+        let m = msgs[0][1];
+        for (let i = 0; i < msgs.length; i++) {
+          if (p >= msgs[i][0]) m = msgs[i][1];
+        }
+        if (m !== lastMsg) { lastMsg = m; textEl.textContent = m; }
+        if (p >= 100) {
+          finishIntroLoading();
+        } else {
+          requestAnimationFrame(step);
+        }
+      }
+      requestAnimationFrame(step);
+    })();
 
     document.getElementById("btn-open-story").addEventListener("click", async () => {
       playUiChime(587.33, 0.11); showScreen("story"); duckMusic(true);
