@@ -1,1 +1,29 @@
+/* =========================================================
+   آبادینو | فونت‌های محلی Vazirmatn و Lalezar (vendor/fonts.css)
+   فایل‌های .woff2 را کنار همین فایل داخل پوشه vendor/ قرار دهید
+   ========================================================= */
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('./Vazirmatn-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('./Vazirmatn-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Lalezar';
+  src: url('./Lalezar-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
