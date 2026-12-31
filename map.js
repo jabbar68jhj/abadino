@@ -265,16 +265,34 @@ window.ABADINO_MAP = (() => {
     const [lat, lng] = window.ABADINO_DATA.getCityCoords(provName, cityName);
     const silkKm = window.ABADINO_DATA.getDistanceToSilkRoad(lat, lng);
     const locLabel = cityName ? `فاصله ${cityName} تا راه ابریشم` : `فاصله تا راه ابریشم`;
+    const clim = window.ABADINO_DATA.getProvinceClimate ? window.ABADINO_DATA.getProvinceClimate(provName) : null;
+
+    const climateHtml = clim ? `
+      <div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.62);border:1px solid ${clim.color}55;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
+          <strong style="color:${clim.color};font-size:0.86rem;">${clim.icon} اقلیم منطقه: ${clim.name}</strong>
+          <span style="font-size:0.74rem;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.08);color:#fde68a;">دشواری شروع: ${clim.difficulty}</span>
+        </div>
+        <div style="font-size:0.77rem;color:#cbd5e1;margin-bottom:5px;">💧 <b>وضعیت آب:</b> ${clim.waterStatus}</div>
+        <div style="font-size:0.75rem;color:#86efac;margin-bottom:4px;">
+          <b>✓ مزایا:</b> ${clim.pros.map(p => `• ${p}`).join(" &nbsp; ")}
+        </div>
+        <div style="font-size:0.75rem;color:#fca5a5;margin-bottom:4px;">
+          <b>⚠ چالش‌ها:</b> ${clim.cons.map(c => `• ${c}`).join(" &nbsp; ")}
+        </div>
+        <div style="font-size:0.74rem;color:#fef08a;font-style:italic;">💡 ${clim.summary}</div>
+      </div>` : "";
 
     box.innerHTML = `
       <div class="province-intel-top">
-        <strong>🏔️ اقلیم: ${prov.terrain}</strong>
+        <strong>🏔️ جغرافیا: ${prov.terrain}</strong>
         <span>✦ ${locLabel}: ${api.toFa(silkKm)} کیلومتر</span>
       </div>
+      ${climateHtml}
       <div><b>صنایع دستی:</b> ${prov.crafts}</div>
       <div><b>سوغات بومی:</b> ${prov.souvenirs}</div>
       <div><b>آثار تاریخی:</b> ${prov.landmarks}</div>
-      <div><b>محصولات:</b> ${prov.products}</div>`;
+      <div><b>محصولات بومی:</b> ${prov.products}</div>`;
     box.classList.remove("hidden");
   }
 
@@ -420,7 +438,9 @@ window.ABADINO_MAP = (() => {
     document.getElementById("ins-reputation").textContent = `${api.toFa(endorsedList.length)} نشان`;
     document.getElementById("ins-mood").textContent = `${ab.size || "روستای نوپا"} • ${ab.mood || "شاد"}`;
     document.getElementById("ins-silk").textContent = `${api.toFa(silkKm)} کیلومتر`;
+    const climAb = window.ABADINO_DATA.getProvinceClimate ? window.ABADINO_DATA.getProvinceClimate(ab.province) : null;
     document.getElementById("ins-heritage-box").innerHTML = `
+      ${climAb ? `<div style="margin-bottom:4px;color:${climAb.color};"><b>${climAb.icon} اقلیم:</b> ${climAb.name} (${climAb.difficulty})</div>` : ""}
       <div><b>آثار تاریخی:</b> ${prov.landmarks}</div>
       <div><b>صنایع دستی:</b> ${prov.crafts}</div>
       <div><b>محصولات بومی:</b> ${prov.products}</div>`;
