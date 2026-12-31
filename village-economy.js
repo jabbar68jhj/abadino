@@ -571,10 +571,12 @@ window.ABADINO_ECONOMY = (() => {
   function getProviderRadiusTiles(type, level = 1) {
     const def = SERVICE_PROVIDERS[type];
     if (!def) return 0;
-    if (def.singleLevel) return def.radii[0];
-    const lvl = Math.max(1, Number(level) || 1);
-    if (lvl <= def.radii.length) return def.radii[lvl - 1];
-    return Math.round(def.radii[0] * (1 + 0.25 * (lvl - 1)));
+    let baseR = def.singleLevel ? def.radii[0] : (Math.max(1, Number(level) || 1) <= def.radii.length ? def.radii[Math.max(1, Number(level) || 1) - 1] : Math.round(def.radii[0] * (1 + 0.25 * (Math.max(1, Number(level) || 1) - 1))));
+    if (type === "qanat_outlet") {
+      const cMods = getCurrentClimate()?.mods;
+      baseR += (Number(cMods?.qanatRadiusBonus) || 0);
+    }
+    return baseR;
   }
 
   // محاسبه فاصله از لبه بیرونی سازه تأمین‌کننده تا لبه بیرونی سازه هدف (بر حسب واحد بازی)
@@ -1116,7 +1118,8 @@ window.ABADINO_ECONOMY = (() => {
       }
     });
     const pactTrade = getNeighborPactBonuses().tradeBonus || 0;
-    return bestCaravanserai + Math.min(0.50, extraTrade) + pactTrade;
+    const climTrade = Number(getCurrentClimate()?.mods?.tradeBonus) || 0;
+    return bestCaravanserai + Math.min(0.50, extraTrade) + pactTrade + climTrade;
   }
 
   // مختصات جغرافیایی و صادرات تمام ۳۱ استان ایران (برای محاسبه فاصله واقعی و کاروان‌های ورودی/خروجی)
@@ -1156,6 +1159,15 @@ window.ABADINO_ECONOMY = (() => {
 
   const INCOMING_CARAVAN_KEY = "abadino_incoming_caravans_v1";
   let currentProvinceName = "خراسان رضوی";
+  function getCurrentClimate() {
+    if (window.ABADINO_DATA && typeof window.ABADINO_DATA.getProvinceClimate === "function") {
+      return window.ABADINO_DATA.getProvinceClimate(currentProvinceName);
+    }
+    return {
+      id: "desert", name: "کویری و نیمه‌خشک", icon: "🏜️", color: "#f59e0b",
+      mods: { droughtCycleMult: 1, droughtDurMult: 1, waterUseMult: 1, waterWellMult: 1, qanatRadiusBonus: 0, windcatcherSatBonus: 0, brickProdMult: 1, woodProdMult: 1, stoneProdMult: 1, fishProdMult: 1, livestockProdMult: 1, tradeBonus: 0, caravanSpeedMult: 1, winterFarmMult: 1, farmSpeedMult: 1 }
+    };
+  }
   let incomingSpawnAccum = 0;
 
   function findProvinceInfo(name) {
@@ -1180,7 +1192,8 @@ window.ABADINO_ECONOMY = (() => {
 
   function calcRoundTripSeconds(destProvince) {
     const oneWayMin = calcOneWayMinutes(currentProvinceName, destProvince);
-    const speedMult = getBuildingBonusMultiplier("caravanSpeed");
+    const climSpd = Number(getCurrentClimate()?.mods?.caravanSpeedMult) || 1.0;
+    const speedMult = getBuildingBonusMultiplier("caravanSpeed") * climSpd;
     return Math.max(20, Math.round((oneWayMin * 2 * 60) / speedMult));
   }
 
@@ -1378,7 +1391,12 @@ window.ABADINO_ECONOMY = (() => {
   }
 
   function getCurrentSeason() {
-    return SEASONS[state.seasonIndex] || SEASONS[0];
+    const base = SEASONS[state.seasonIndex] || SEASONS[0];
+    if (base.id === "winter") {
+      const wMult = Number(getCurrentClimate()?.mods?.winterFarmMult) || 1.0;
+      return { ...base, farmBonus: Math.max(0.2, Math.min(1.0, Number((base.farmBonus * wMult).toFixed(2)))) };
+    }
+    return base;
   }
 
   function recalcCaps() {
@@ -1408,7 +1426,11 @@ window.ABADINO_ECONOMY = (() => {
       else if (b.type === "mint") coinsCap += 500 * (lvlIdx + 1);
       else if (b.type === "treasury_house") coinsCap += 1000 * (lvlIdx + 1);
       else if (b.type === "oil_storage") fuelCap += 200 * (lvlIdx + 1);
-      if (SAT_BONUS_BY_TYPE[b.type]) satBonus += SAT_BONUS_BY_TYPE[b.type];
+      if (SAT_BONUS_BY_TYPE[b.type]) {
+        let sb = SAT_BONUS_BY_TYPE[b.type];
+        if (b.type === "windcatcher") sb = Math.max(2, sb + (Number(getCurrentClimate()?.mods?.windcatcherSatBonus) || 0));
+        satBonus += sb;
+      }
     });
     satBonus = Math.min(40, satBonus);
 
@@ -1710,10 +1732,17 @@ window.ABADINO_ECONOMY = (() => {
           const lvlMult = lvl === 3 ? 2.0 : (lvl === 2 ? 1.45 : 1.0);
           const needEff = evaluateBuildingNeeds(b)?.efficiency ?? 1.0;
           const mult = lvlMult * effMult * needEff * totalProdMult;
-          if (baseRate.water && !isDroughtNow()) waterPerMin += Math.round(baseRate.water * lvlMult);
-          if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult);
-          if (baseRate.brick) brickPerMin += Math.round(baseRate.brick * mult);
-          if (baseRate.food) foodPerMin += Math.round(baseRate.food * mult * season.farmBonus);
+          const cMods = getCurrentClimate()?.mods || {};
+          if (baseRate.water && !isDroughtNow()) waterPerMin += Math.round(baseRate.water * lvlMult * (Number(cMods.waterWellMult) || 1.0));
+          if (baseRate.wood) woodPerMin += Math.round(baseRate.wood * mult * (Number(cMods.woodProdMult) || 1.0));
+          if (baseRate.brick) {
+            const bClim = b.type === "stone_quarry" ? (Number(cMods.stoneProdMult) || 1.0) : (Number(cMods.brickProdMult) || 1.0);
+            brickPerMin += Math.round(baseRate.brick * mult * bClim);
+          }
+          if (baseRate.food) {
+            const fClim = b.type === "fishery" ? (Number(cMods.fishProdMult) || 1.0) : ((b.type === "livestock_pen" || b.type === "coop") ? (Number(cMods.livestockProdMult) || 1.0) : 1.0);
+            foodPerMin += Math.round(baseRate.food * mult * season.farmBonus * fClim);
+          }
           if (baseRate.fuel) fuelPerMin += Math.round(baseRate.fuel * mult);
           if (baseRate.coins) workshopCoinsPerMin += Math.round(baseRate.coins * mult);
         }
@@ -1722,7 +1751,7 @@ window.ABADINO_ECONOMY = (() => {
 
     const foodNeedPerMin = Math.round(state.population * 0.5);
     return {
-      waterNet: waterPerMin - Math.round(state.population * 0.6),
+      waterNet: waterPerMin - Math.round(state.population * 0.6 * (Number(getCurrentClimate()?.mods?.waterUseMult) || 1.0)),
       foodProdPerMin: foodPerMin,
       foodNeedPerMin,
       foodNet: foodPerMin - foodNeedPerMin,
@@ -1941,14 +1970,17 @@ window.ABADINO_ECONOMY = (() => {
         try { window.ABADINO_VILLAGE_HUD?.onDroughtChange?.(false); } catch (e) {}
       }
     } else {
+      const cModsDr = getCurrentClimate()?.mods || {};
+      const effDroughtCycle = Math.round(DROUGHT_CYCLE_SEC * (Number(cModsDr.droughtCycleMult) || 1.0));
+      const effDroughtDur = Math.round(DROUGHT_DURATION_SEC * (Number(cModsDr.droughtDurMult) || 1.0));
       state.droughtSecAccum = (Number(state.droughtSecAccum) || 0) + dt;
-      if (!state.droughtWarned && state.droughtSecAccum >= (DROUGHT_CYCLE_SEC - DROUGHT_WARN_BEFORE)) {
+      if (!state.droughtWarned && state.droughtSecAccum >= (effDroughtCycle - DROUGHT_WARN_BEFORE)) {
         state.droughtWarned = true;
         try { window.ABADINO_VILLAGE_HUD?.onDroughtIncoming?.("۲ دقیقه"); } catch (e) {}
       }
-      if (state.droughtSecAccum >= DROUGHT_CYCLE_SEC) {
+      if (state.droughtSecAccum >= effDroughtCycle) {
         state.droughtActive = true;
-        state.droughtRemSec = DROUGHT_DURATION_SEC;
+        state.droughtRemSec = effDroughtDur;
         invalidateServiceCache();
         state.droughtSecAccum = 0;
         destroyUnwateredFarmsForDrought();
@@ -2221,6 +2253,7 @@ window.ABADINO_ECONOMY = (() => {
     getDarolLevel,
     getDateString,
     getCurrentSeason,
+    getCurrentClimate,
     getUpgradeCost,
     getProductionRates,
     getTradeBonusRate,
