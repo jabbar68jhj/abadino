@@ -136,6 +136,7 @@ window.ABADINO_VILLAGE = (() => {
   const MIN_CAM_DIST = 95;
   let userPitchOffset = 0, targetPitchOffset = 0, lastCamNear = 3;
   let camYaw = 0, targetCamYaw = 0;
+  let cinematicState = null;
 
   let isDragging = false, isRightRotating = false, isDraggingBuilding = false;
   let dragStartX = 0, dragStartY = 0, pointerDownX = 0, pointerDownY = 0;
@@ -2276,7 +2277,43 @@ window.ABADINO_VILLAGE = (() => {
     }
   }
 
+  function playCinematicShot(opts = {}) {
+    const durationMs = Math.max(1200, Number(opts.durationMs) || 4000);
+    cinematicState = {
+      startMs: performance.now(),
+      durationMs,
+      orbitSpeed: Number(opts.orbitSpeed) || 0,
+      onDone: typeof opts.onDone === "function" ? opts.onDone : null
+    };
+    isDragging = false;
+    isRightRotating = false;
+    isDraggingBuilding = false;
+    panVelX = 0;
+    panVelZ = 0;
+    if (typeof opts.x === "number") desiredTargetX = opts.x;
+    if (typeof opts.z === "number") desiredTargetZ = opts.z;
+    if (typeof opts.dist === "number") targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), opts.dist));
+    if (typeof opts.yaw === "number") targetCamYaw = opts.yaw;
+    if (typeof opts.pitchOffset === "number") targetPitchOffset = opts.pitchOffset;
+  }
+
+  function stopCinematicShot(invokeDone = false) {
+    if (!cinematicState) return;
+    const cb = cinematicState.onDone;
+    cinematicState = null;
+    if (invokeDone && typeof cb === "function") {
+      try { cb(); } catch (e) {}
+    }
+  }
+
   function updateCamera(dt) {
+    if (cinematicState) {
+      const elapsed = performance.now() - cinematicState.startMs;
+      if (cinematicState.orbitSpeed) targetCamYaw += cinematicState.orbitSpeed * dt;
+      if (elapsed >= cinematicState.durationMs) {
+        stopCinematicShot(true);
+      }
+    }
     if (!camera) return;
     if (!Number.isFinite(desiredTargetX)) desiredTargetX = 0;
     if (!Number.isFinite(desiredTargetZ)) desiredTargetZ = 0;
@@ -2569,6 +2606,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function handleCanvasTap(clientX, clientY) {
+    if (cinematicState) return;
     if (placementState) { if (placementState.isFixed) return; const hit = raycastGroundPoint(clientX, clientY); if (hit) updatePlacementPreviewPos(hit.x, hit.z); return; }
     if (!globalCoverageMode.active) hideCoverageOverlay(false);
     const bld = pickPlacedBuildingAt(clientX, clientY);
@@ -2631,6 +2669,7 @@ window.ABADINO_VILLAGE = (() => {
 
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     canvas.addEventListener("mousedown", e => {
+      if (cinematicState) return;
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       pointerDownX = dragStartX = e.clientX; pointerDownY = dragStartY = e.clientY;
       panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
@@ -2655,6 +2694,7 @@ window.ABADINO_VILLAGE = (() => {
     canvas.addEventListener("wheel", e => { e.preventDefault(); if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio(); targetCamDist = Math.max(MIN_CAM_DIST, Math.min(getDynamicMaxCamDist(), targetCamDist * (e.deltaY > 0 ? 1.24 : 0.78))); }, { passive: false });
 
     canvas.addEventListener("touchstart", e => {
+      if (cinematicState) return;
       if (window.ABADINO_AUDIO) window.ABADINO_AUDIO.init(); ensureAmbientAudio();
       if (e.touches.length === 1) {
         twoFingerMode = null; panVelX = 0; panVelZ = 0; smoothVelX = 0; smoothVelZ = 0; lastPanMoveTime = performance.now();
@@ -2739,7 +2779,7 @@ window.ABADINO_VILLAGE = (() => {
 
   return {
     init(callbacks) { api = callbacks; canvas = document.getElementById("village-canvas"); if (!canvas) return; setupVillageHUD(); bindControls(); },
-    applyGraphicsQuality, setModalPaused, startBuildingPlacement, getActivePlacementType: () => placementState?.def?.type || null, confirmBuildingPlacement, cancelBuildingPlacement,
+    applyGraphicsQuality, setModalPaused, playCinematicShot, stopCinematicShot, startBuildingPlacement, getActivePlacementType: () => placementState?.def?.type || null, confirmBuildingPlacement, cancelBuildingPlacement,
     nudgePlacement, rotatePlacement, startMovingExistingBuilding, setRoadStartPoint, clearRoadStartPoint, confirmRoadLine,
     plantCropOnFarm, harvestFarmNow, transferSheavesToThreshing, activateFarmIrrigation,
     isBuildingConnectedToRoad, hasBuildingWaterAccess,
