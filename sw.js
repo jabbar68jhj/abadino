@@ -1,7 +1,7 @@
 /* =========================================================
    آبادینو | Service Worker (Network-First + کش اولیه امن)
    ========================================================= */
-const CACHE_NAME = "abadino-live-v2";
+const CACHE_NAME = "abadino-live-v3";
 const CORE_SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -9,7 +9,11 @@ const CORE_SHELL_ASSETS = [
   "./manifest.json",
   "./data.js?v=32",
   "./story.js?v=32",
-  "./map.js?v=32"
+  "./map.js?v=32",
+  "./vendor/fonts.css",
+  "./vendor/leaflet.min.css",
+  "./vendor/leaflet.min.js",
+  "./vendor/three.min.js"
 ];
 
 self.addEventListener("install", (event) => {
