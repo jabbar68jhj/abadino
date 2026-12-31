@@ -819,13 +819,200 @@ window.ABADINO_DATA = (() => {
     return prov.center;
   }
 
+
+  // سیستم ۴ اقلیم ایران با ضرایب واقعی گیم‌پلی و توضیحات شفاف برای بازیکن
+  const CLIMATE_TYPES = {
+    desert: {
+      id: "desert",
+      name: "کویری و نیمه‌خشک",
+      icon: "🏜️",
+      color: "#f59e0b",
+      difficulty: "چالشی",
+      waterStatus: "کمیاب (مدیریت آب و قنات حیاتی)",
+      pros: [
+        "شعاع پوشش مظهر قنات بیشتر (+۲ خانه) و اثر بادگیر بالاتر",
+        "تولید خشت و آجر سریع‌تر (+۱۵٪)",
+        "سود تجارت کاروانی بیشتر (+۸٪) و کشت ممتاز پسته، زعفران و خرما"
+      ],
+      cons: [
+        "چرخه خشکسالی کوتاه‌تر و احتمال کم‌آبی بیشتر",
+        "مصرف آب جمعیت در گرما بالاتر (+۱۵٪)"
+      ],
+      summary: "مناسب کدخداهایی که مدیریت آب، ساخت قنات و آب‌انبار و تجارت کالاهای ارزشمند کویری را دوست دارند.",
+      mods: {
+        droughtCycleMult: 0.78,
+        droughtDurMult: 1.15,
+        waterUseMult: 1.15,
+        waterWellMult: 0.9,
+        qanatRadiusBonus: 2,
+        windcatcherSatBonus: 2,
+        brickProdMult: 1.15,
+        woodProdMult: 0.9,
+        stoneProdMult: 1.0,
+        fishProdMult: 0.85,
+        livestockProdMult: 0.95,
+        tradeBonus: 0.08,
+        caravanSpeedMult: 1.0,
+        winterFarmMult: 1.05,
+        farmSpeedMult: 1.0
+      }
+    },
+    mountain: {
+      id: "mountain",
+      name: "کوهستانی و سردسیر",
+      icon: "⛰️",
+      color: "#60a5fa",
+      difficulty: "متعادل",
+      waterStatus: "مناسب (چشمه‌سار و قنات پرآب)",
+      pros: [
+        "استخراج سنگ از معدن بیشتر (+۲۰٪)",
+        "تولید دامداری و مرغداری بیشتر (+۲۰٪)",
+        "چاه‌ها و قنات‌ها پرآب‌تر (+۱۵٪ آب چاه و +۱ شعاع قنات)"
+      ],
+      cons: [
+        "زمستان‌های سردتر و کاهش بیشتر رشد مزارع در فصل زمستان",
+        "سرعت حرکت کاروان‌ها در مسیر کوهستانی کمی کمتر (−۱۰٪)"
+      ],
+      summary: "مناسب برای اقتصاد معدنی، دامپروری و ساخت‌وساز مستحکم با منابع آبی مطمئن.",
+      mods: {
+        droughtCycleMult: 1.2,
+        droughtDurMult: 0.85,
+        waterUseMult: 0.95,
+        waterWellMult: 1.15,
+        qanatRadiusBonus: 1,
+        windcatcherSatBonus: 0,
+        brickProdMult: 1.0,
+        woodProdMult: 1.05,
+        stoneProdMult: 1.2,
+        fishProdMult: 0.9,
+        livestockProdMult: 1.2,
+        tradeBonus: 0.0,
+        caravanSpeedMult: 0.9,
+        winterFarmMult: 0.75,
+        farmSpeedMult: 0.95
+      }
+    },
+    temperate: {
+      id: "temperate",
+      name: "معتدل و پرباران",
+      icon: "🌿",
+      color: "#22c55e",
+      difficulty: "آسان (مناسب شروع)",
+      waterStatus: "فراوان (خشکسالی بسیار نادر)",
+      pros: [
+        "تولید چوب و هیزم‌شکن بیشتر (+۲۵٪)",
+        "سرعت رشد مزارع بیشتر (+۱۵٪) و صیادی پربازده (+۱۵٪)",
+        "خشکسالی بسیار نادر و کوتاه و مصرف آب کمتر (−۱۵٪)"
+      ],
+      cons: [
+        "تولید خشت و آجر کمی کندتر (−۱۰٪)",
+        "نیاز کمتر به بادگیر در اقلیم مرطوب"
+      ],
+      summary: "بهترین انتخاب برای شروع روان، کشاورزی پررونق و دسترسی همیشگی به آب و چوب.",
+      mods: {
+        droughtCycleMult: 1.65,
+        droughtDurMult: 0.65,
+        waterUseMult: 0.85,
+        waterWellMult: 1.1,
+        qanatRadiusBonus: 0,
+        windcatcherSatBonus: -1,
+        brickProdMult: 0.9,
+        woodProdMult: 1.25,
+        stoneProdMult: 0.95,
+        fishProdMult: 1.15,
+        livestockProdMult: 1.1,
+        tradeBonus: 0.0,
+        caravanSpeedMult: 1.0,
+        winterFarmMult: 1.15,
+        farmSpeedMult: 1.15
+      }
+    },
+    coastal: {
+      id: "coastal",
+      name: "گرمسیر و ساحلی",
+      icon: "🌴",
+      color: "#14b8a6",
+      difficulty: "متعادل رو به چالشی",
+      waterStatus: "متوسط تا شرجی (نیازمند آب‌انبار)",
+      pros: [
+        "صیادی و ماهیگیری بسیار پررونق (+۳۰٪)",
+        "سود تجارت کاروانی و بندری بالاتر (+۱۲٪)",
+        "زمستان‌های ملایم بدون افت شدید کشت و اثر بالاتر بادگیر"
+      ],
+      cons: [
+        "مصرف آب در گرما بالاتر (+۱۵٪)",
+        "نیاز بیشتر به آب‌انبار و بادگیر برای آسایش مردم"
+      ],
+      summary: "عالی برای تجارت پررونق، صیادی و کشت‌های گرمسیری مانند خرما و نیشکر.",
+      mods: {
+        droughtCycleMult: 0.92,
+        droughtDurMult: 1.05,
+        waterUseMult: 1.15,
+        waterWellMult: 0.95,
+        qanatRadiusBonus: 0,
+        windcatcherSatBonus: 2,
+        brickProdMult: 1.0,
+        woodProdMult: 0.95,
+        stoneProdMult: 0.95,
+        fishProdMult: 1.3,
+        livestockProdMult: 0.95,
+        tradeBonus: 0.12,
+        caravanSpeedMult: 1.05,
+        winterFarmMult: 1.35,
+        farmSpeedMult: 1.05
+      }
+    }
+  };
+
+  const PROVINCE_CLIMATE_MAP = {
+    "اصفهان": "desert",
+    "خراسان جنوبی": "desert",
+    "خراسان رضوی": "desert",
+    "سمنان": "desert",
+    "سیستان و بلوچستان": "desert",
+    "قم": "desert",
+    "کرمان": "desert",
+    "مرکزی": "desert",
+    "یزد": "desert",
+    "آذربایجان شرقی": "mountain",
+    "آذربایجان غربی": "mountain",
+    "اردبیل": "mountain",
+    "البرز": "mountain",
+    "ایلام": "mountain",
+    "تهران": "mountain",
+    "چهارمحال و بختیاری": "mountain",
+    "خراسان شمالی": "mountain",
+    "زنجان": "mountain",
+    "قزوین": "mountain",
+    "کردستان": "mountain",
+    "کرمانشاه": "mountain",
+    "کهگیلویه و بویراحمد": "mountain",
+    "لرستان": "mountain",
+    "همدان": "mountain",
+    "گیلان": "temperate",
+    "مازندران": "temperate",
+    "گلستان": "temperate",
+    "فارس": "temperate",
+    "بوشهر": "coastal",
+    "خوزستان": "coastal",
+    "هرمزگان": "coastal"
+  };
+
+  function getProvinceClimate(provinceName) {
+    const key = PROVINCE_CLIMATE_MAP[String(provinceName || "").trim()] || "desert";
+    return CLIMATE_TYPES[key] || CLIMATE_TYPES.desert;
+  }
+
   return {
     SILK_ROAD_COORDS,
     PROVINCES,
+    CLIMATE_TYPES,
+    PROVINCE_CLIMATE_MAP,
     FOUNDING_FACTS,
     QUICK_MESSAGES,
     DIPLOMACY_PACTS,
     getCityCoords,
-    getDistanceToSilkRoad
+    getDistanceToSilkRoad,
+    getProvinceClimate
   };
 })();
