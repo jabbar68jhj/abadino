@@ -164,7 +164,10 @@ window.ABADINO_VILLAGE = (() => {
   let lastSessionSaveMs = 0, lastSavedCamSig = "";
   let frameCounter = 0;
   let farmTickAccum = 0, ecoTickAccum = 0;
-  let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _autoLowQuality = false;
+  let _fpsFrames = 0, _fpsLastMs = 0, _fpsLowStreak = 0, _fpsHighStreak = 0, _autoLowQuality = false;
+  let _basePixelRatio = currentPixelRatio, _dynScaleIdx = 0;
+  const _DYN_SCALES = [1.0, 0.85, 0.72];
+  let _perfHudVisible = false, _perfTapCount = 0, _perfTapResetMs = 0;
   let _perfHudEl = null, _perfHudExpanded = true, _perfHudFrames = 0, _perfHudLastMs = 0;
   let _lastSpikeText = "", _lastSpikeMs = 0;
   let sharedRaycaster = null, sharedNdcVec = null, sharedGroundPlane = null, sharedHitVec = null;
@@ -530,11 +533,22 @@ window.ABADINO_VILLAGE = (() => {
     return "balanced";
   }
 
+  function applyDynamicPixelRatio() {
+    const minPR = isMobileDevice ? 0.65 : 0.75;
+    currentPixelRatio = Math.max(minPR, Number((_basePixelRatio * _DYN_SCALES[_dynScaleIdx]).toFixed(2)));
+    if (renderer) { renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); }
+  }
+
   function applyGraphicsQuality(quality) {
     graphicsQuality = quality === "low" || quality === "high" ? quality : "balanced";
     const dpr = window.devicePixelRatio || 1;
-    currentPixelRatio = graphicsQuality === "low" ? Math.min(dpr, isMobileDevice ? 0.75 : 1.0) : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.0 : 1.5) : Math.min(dpr, isMobileDevice ? 0.9 : 1.3));
-    if (renderer) { renderer.setPixelRatio(currentPixelRatio); renderer.setSize(window.innerWidth, window.innerHeight, false); renderer.shadowMap.enabled = !isMobileDevice && graphicsQuality !== "low"; }
+    _basePixelRatio = graphicsQuality === "low" ? Math.min(dpr, isMobileDevice ? 0.75 : 1.0) : (graphicsQuality === "high" ? Math.min(dpr, isMobileDevice ? 1.0 : 1.5) : Math.min(dpr, isMobileDevice ? 0.9 : 1.3));
+    _dynScaleIdx = 0;
+    _fpsLowStreak = 0;
+    _fpsHighStreak = 0;
+    _autoLowQuality = false;
+    applyDynamicPixelRatio();
+    if (renderer) { renderer.shadowMap.enabled = !isMobileDevice && graphicsQuality !== "low"; }
     if (sunLight) sunLight.castShadow = !isMobileDevice && graphicsQuality !== "low" && camDist < (graphicsQuality === "high" ? 9000 : 6200);
   }
 
@@ -2176,7 +2190,23 @@ window.ABADINO_VILLAGE = (() => {
     const compassBtn = document.createElement("button"); compassBtn.id = "village-north-compass"; compassBtn.className = "map-ctrl-btn"; compassBtn.title = "بازگشت به شمال";
     compassBtn.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;line-height:1;";
     compassBtn.innerHTML = '<svg id="village-compass-arrow" width="14" height="14" viewBox="0 0 24 24" style="filter:drop-shadow(0 1px 2px #000)"><polygon points="12,1 19,12 12,9 5,12" fill="#ef4444"/><polygon points="12,23 19,12 12,15 5,12" fill="#e2e8f0"/><circle cx="12" cy="12" r="2.2" fill="#facc15"/></svg><span style="font-family:Vazirmatn,sans-serif;font-size:8.5px;font-weight:900;color:#fef08a;text-shadow:0 1px 2px #000;">شمال</span>';
-    compassBtn.addEventListener("click", () => { targetCamYaw = 0; });
+    compassBtn.addEventListener("click", () => {
+      targetCamYaw = 0;
+      const now = performance.now();
+      if (now - _perfTapResetMs > 1800) _perfTapCount = 0;
+      _perfTapResetMs = now;
+      _perfTapCount++;
+      if (_perfTapCount >= 5) {
+        _perfTapCount = 0;
+        _perfHudVisible = !_perfHudVisible;
+        if (_perfHudVisible) {
+          ensurePerfHud();
+        } else if (_perfHudEl && _perfHudEl.parentNode) {
+          _perfHudEl.parentNode.removeChild(_perfHudEl);
+          _perfHudEl = null;
+        }
+      }
+    });
     zoomInBtn.parentElement.insertBefore(compassBtn, zoomInBtn);
     cachedCompassArrowEl = document.getElementById("village-compass-arrow");
   }
@@ -2288,6 +2318,7 @@ window.ABADINO_VILLAGE = (() => {
   }
 
   function ensurePerfHud() {
+    if (!_perfHudVisible) return null;
     if (_perfHudEl) return _perfHudEl;
     const el = document.createElement("div");
     el.id = "abadino-perf-debug-bar";
@@ -2309,10 +2340,50 @@ window.ABADINO_VILLAGE = (() => {
     _perfHudEl = null;
     _perfHudFrames = 0;
     _perfHudLastMs = 0;
+    _fpsFrames = 0;
+    _fpsLastMs = 0;
+  }
+
+  function updateDynamicResolution(now) {
+    if (!isVillageOpen || !renderer || isPageHidden || isModalPaused) return;
+    _fpsFrames++;
+    if (!_fpsLastMs) { _fpsLastMs = now; return; }
+    const elapsed = now - _fpsLastMs;
+    if (elapsed < 1000) return;
+    const fps = (_fpsFrames * 1000) / Math.max(1, elapsed);
+    _fpsFrames = 0;
+    _fpsLastMs = now;
+
+    if (fps < 26) {
+      _fpsLowStreak++;
+      _fpsHighStreak = 0;
+      if (_fpsLowStreak >= 5) {
+        _fpsLowStreak = 0;
+        if (_dynScaleIdx < _DYN_SCALES.length - 1) {
+          _dynScaleIdx++;
+          applyDynamicPixelRatio();
+        }
+        if (_dynScaleIdx === _DYN_SCALES.length - 1) _autoLowQuality = true;
+      }
+    } else if (fps >= 52) {
+      _fpsHighStreak++;
+      _fpsLowStreak = 0;
+      if (_fpsHighStreak >= 8 && _dynScaleIdx > 0) {
+        _fpsHighStreak = 0;
+        _dynScaleIdx--;
+        if (_dynScaleIdx === 0) _autoLowQuality = false;
+        applyDynamicPixelRatio();
+      }
+    } else {
+      _fpsLowStreak = Math.max(0, _fpsLowStreak - 1);
+      _fpsHighStreak = 0;
+    }
   }
 
   function updatePerfHud(now) {
     if (!isVillageOpen || !renderer) return;
+    updateDynamicResolution(now);
+    if (!_perfHudVisible) return;
     _perfHudFrames++;
     if (!_perfHudLastMs) { _perfHudLastMs = now; return; }
     const elapsed = now - _perfHudLastMs;
@@ -2322,11 +2393,11 @@ window.ABADINO_VILLAGE = (() => {
     _perfHudLastMs = now;
 
     const el = ensurePerfHud();
+    if (!el) return;
     const info = renderer.info || {};
     const calls = info.render?.calls ?? 0;
     const tris = info.render?.triangles ?? 0;
     const geos = info.memory?.geometries ?? 0;
-    const texs = info.memory?.textures ?? 0;
 
     const fpsColor = fps >= 45 ? "#4ade80" : (fps >= 25 ? "#facc15" : "#f87171");
     const dcColor = calls <= 300 ? "#4ade80" : (calls <= 700 ? "#facc15" : "#f87171");
@@ -2336,7 +2407,7 @@ window.ABADINO_VILLAGE = (() => {
         `<span style="color:${fpsColor};font-weight:700">FPS: ${fps}</span> | ` +
         `<span style="color:${dcColor};font-weight:700">DC: ${calls}</span> | ` +
         `Tri: ${(tris / 1000).toFixed(1)}K<br>` +
-        `Mesh: ${placedMeshes.length} (All:${villageBuildings.length}) | Geo: ${geos} | Q: ${graphicsQuality}` +
+        `Mesh: ${placedMeshes.length} (All:${villageBuildings.length}) | Geo: ${geos} | PR: ${currentPixelRatio}` +
         (_lastSpikeText && (now - _lastSpikeMs) < 12000 ? `<br><span style="color:#fb923c;font-weight:700">Spike: ${_lastSpikeText}</span>` : "");
     } else {
       el.innerHTML =
