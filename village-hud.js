@@ -38,7 +38,7 @@ window.ABADINO_VILLAGE_HUD = (() => {
     "abadino_placed_buildings_v1", "abadino_rocks_v1",
     "abadino_plaza_ring_channels_v1", "abadino_main_road_channels_v1",
     "abadino_village_active_session_v1", "abadino_farm_crops_v1", "abadino_workforce_v1",
-    "abadino_tutorial_v2", "abadino_chronicle_v1"
+    "abadino_tutorial_v2"
   ];
 
   const ICON_BY_TYPE = {
@@ -1277,16 +1277,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
       .ab-tut-lift { z-index:295 !important; }
       .ab-tut-target { position:relative; z-index:296 !important; pointer-events:auto !important; animation:abTutPulse 1.3s ease-in-out infinite !important; }
       .ab-tut-dim { opacity:0.32 !important; filter:grayscale(0.85) !important; pointer-events:none !important; }
-      .ab-cine-top, .ab-cine-bot { position:fixed; left:0; right:0; height:10vh; min-height:54px; max-height:92px; background:#050608; z-index:340; pointer-events:auto; transition:transform 0.45s ease; }
-      .ab-cine-top { top:0; border-bottom:1.5px solid rgba(250,204,21,0.45); }
-      .ab-cine-bot { bottom:0; border-top:1.5px solid rgba(250,204,21,0.45); display:flex; align-items:center; justify-content:space-between; padding:0 16px; gap:10px; }
-      .ab-cine-sub { flex:1; color:#fef9c3; font-size:12px; font-weight:800; line-height:1.55; text-align:center; text-shadow:0 1px 4px #000; }
-      .ab-tut-quest { position:fixed; top:52px; left:50%; transform:translateX(-50%); z-index:262; width:min(360px, 92vw); padding:9px 12px; border-radius:15px; background:linear-gradient(180deg, rgba(32,28,20,0.90), rgba(14,13,10,0.94)); border:1.6px solid rgba(250,204,21,0.8); box-shadow:0 10px 24px rgba(0,0,0,0.68); color:#fffbeb; pointer-events:auto; }
-      .ab-tut-quest-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px; }
-      .ab-tut-quest-title { font-size:11.5px; font-weight:900; color:#fde047; }
-      .ab-tut-quest-badge { font-size:9.5px; padding:1px 7px; border-radius:999px; background:rgba(250,204,21,0.18); border:1px solid rgba(250,204,21,0.5); color:#fef08a; font-weight:800; }
-      .ab-tut-quest-desc { font-size:10.6px; color:#e2e8f0; line-height:1.55; margin-bottom:6px; }
-      .ab-tut-quest-acts { display:flex; gap:6px; }
     `;
     document.head.appendChild(styleEl);
   }
@@ -2535,321 +2525,9 @@ window.ABADINO_VILLAGE_HUD = (() => {
 
 
   /* =========================================================
-     دفتر تاریخ آبادی (Chronicle) + مسیر آموزشی ۱۳مرحله‌ای حاج کریم با صحنه‌های سینمایی
-     - فیلدهای audioSrc و subtitle در هر مرحله برای اضافه کردن صدای روایتگری خودت آماده است
+     سیستم آموزش اجباری (Tutorial) — ۶ مرحله ساخت ۳ سازه اصلی
      ========================================================= */
-  const CHRONICLE_KEY = "abadino_chronicle_v1";
   const TUTORIAL_KEY = "abadino_tutorial_v2";
-  const TUTORIAL_DONE_IDS_KEY = "abadino_tut_done_ids_v1";
-  let activeCineAudio = null;
-  let isPlayingCinematic = false;
-
-  function loadChronicle() {
-    try {
-      const list = JSON.parse(localStorage.getItem(CHRONICLE_KEY) || "[]");
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
-  }
-
-  function addChronicleEntry(title, desc, icon = "📜", uniqueKey = null) {
-    const list = loadChronicle();
-    if (uniqueKey && list.some(e => e.key === uniqueKey)) return;
-    const ir = getIranianDateInfo();
-    list.unshift({
-      id: "chr_" + Date.now() + "_" + Math.floor(Math.random() * 99),
-      key: uniqueKey || null,
-      icon,
-      title,
-      desc,
-      dateStr: ir.formatted,
-      season: ir.season?.name || "بهار",
-      ts: Date.now()
-    });
-    if (list.length > 80) list.length = 80;
-    try { localStorage.setItem(CHRONICLE_KEY, JSON.stringify(list)); } catch (e) {}
-  }
-
-  function openChronicleModal() {
-    const list = loadChronicle();
-    const html = list.length
-      ? list.map(e => `
-          <div class="ab-row-item" style="flex-direction:column;align-items:stretch;gap:4px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="color:#fde047;font-size:12px;">${e.icon || "📜"} ${e.title}</strong>
-              <span style="font-size:10px;color:#7dd3fc;">🗓️ ${e.dateStr}</span>
-            </div>
-            <div style="font-size:11px;color:#e2e8f0;line-height:1.55;">${e.desc}</div>
-          </div>
-        `).join("")
-      : renderNotStartedBox("📜", "دفتر تاریخ آبادی هنوز سفید است", "با گذاشتن نخستین خشت و ساخت سازه‌های آبادی، رویدادهای تاریخی سرزمین تو اینجا ثبت می‌شوند.");
-    openModal("📜 دفتر تاریخ آبادی", html);
-  }
-
-  function playTutorialCinematic(cineOpts, onDone) {
-    if (!cineOpts || !hudRoot) { if (onDone) onDone(); return; }
-    if (isPlayingCinematic) { if (onDone) onDone(); return; }
-    isPlayingCinematic = true;
-    clearTutorialOverlay();
-    hudRoot.querySelector("#ab-tut-quest")?.remove();
-
-    const topBar = document.createElement("div");
-    topBar.className = "ab-cine-top";
-    topBar.id = "ab-cine-top";
-
-    const botBar = document.createElement("div");
-    botBar.className = "ab-cine-bot";
-    botBar.id = "ab-cine-bot";
-    const subTxt = cineOpts.subtitle || "";
-    botBar.innerHTML = `<div class="ab-cine-sub">${subTxt}</div><button class="ab-btn-dark" id="ab-cine-skip" style="flex-shrink:0;">رد کردن ⏭️</button>`;
-
-    hudRoot.appendChild(topBar);
-    hudRoot.appendChild(botBar);
-
-    const finishCine = () => {
-      if (!isPlayingCinematic) return;
-      isPlayingCinematic = false;
-      if (activeCineAudio) { try { activeCineAudio.pause(); activeCineAudio.currentTime = 0; } catch (e) {} activeCineAudio = null; }
-      topBar.remove();
-      botBar.remove();
-      window.ABADINO_VILLAGE?.stopCinematicShot?.(false);
-      if (onDone) onDone();
-    };
-
-    botBar.querySelector("#ab-cine-skip").onclick = finishCine;
-
-    if (cineOpts.audioSrc) {
-      try {
-        activeCineAudio = new Audio(cineOpts.audioSrc);
-        activeCineAudio.play().catch(() => {});
-      } catch (e) {}
-    }
-
-    if (window.ABADINO_VILLAGE?.playCinematicShot) {
-      window.ABADINO_VILLAGE.playCinematicShot({
-        x: cineOpts.x,
-        z: cineOpts.z,
-        dist: cineOpts.dist || 1800,
-        yaw: cineOpts.yaw || 0,
-        pitchOffset: cineOpts.pitchOffset || -0.15,
-        durationMs: cineOpts.durationMs || 4200,
-        orbitSpeed: cineOpts.orbitSpeed || 0.22,
-        onDone: finishCine
-      });
-    } else {
-      setTimeout(finishCine, cineOpts.durationMs || 3500);
-    }
-  }
-
-  // ۱۳ مرحله کامل آموزش حاج کریم (جای فایل صوتی و دیالوگ برای روایتگری خودت آماده است)
-  const TUTORIAL_STEPS = [
-    {
-      id: "central_plaza",
-      strict: true,
-      type: "central_plaza",
-      cat: "public",
-      cardId: "#ab-build-plaza",
-      title: "سنگ‌بنای آبادی: میدان مرکزی",
-      audioSrc: "", // مسیر فایل صوتی روایتگری تو
-      subtitle: "", // متن دیالوگ روایتگری تو
-      stepHint: "روی دکمه «ساخت‌وساز» بزن تا میدان مرکزی (قلب آبادی) را بنا کنی.",
-      cardHint: "روی کارت «میدان مرکزی» بزن.",
-      confirmHint: "میدان مرکزی در مرکز دشت ثابت است. تأیید ساخت را بزن.",
-      checkDone: (placed) => placed.some(b => b.type === "central_plaza"),
-      reward: { coins: 200, xp: 30 },
-      chronicle: { icon: "⛲", title: "بنیان‌گذاری میدان مرکزی", desc: "نخستین خشت آبادی در قلب دشت گذاشته شد." },
-      cinematic: { x: 0, z: 0, dist: 1900, yaw: 0.2, durationMs: 3800, orbitSpeed: 0.35, audioSrc: "", subtitle: "" }
-    },
-    {
-      id: "darol_hokomeh",
-      strict: true,
-      type: "darol_hokomeh",
-      cat: "management",
-      cardId: "#ab-build-darol",
-      title: "جایگاه کدخدا: دارالحکومه",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "حالا «دارالحکومه» را در شمال میدان مرکزی بنا کن.",
-      cardHint: "روی کارت «دارالحکومه» بزن.",
-      confirmHint: "دارالحکومه در جای ثابت خود (شمال میدان) قرار دارد. تأیید کن.",
-      checkDone: (placed) => placed.some(b => b.type === "darol_hokomeh"),
-      reward: { coins: 250, xp: 40 },
-      chronicle: { icon: "🏰", title: "گشایش دارالحکومه", desc: "مرکز فرماندهی و دیوان کدخدا در شمال میدان برپا شد." },
-      cinematic: { x: 0, z: -1044, dist: 1650, yaw: -0.25, durationMs: 4000, orbitSpeed: 0.28, audioSrc: "", subtitle: "" }
-    },
-    {
-      id: "mosque",
-      strict: true,
-      type: "mosque",
-      cat: "management",
-      cardId: "#ab-build-mosque",
-      title: "کانون آرامش: مسجد جامع",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "حالا «مسجد جامع» را در جنوب میدان مرکزی بنا کن.",
-      cardHint: "روی کارت «مسجد جامع» بزن.",
-      confirmHint: "مسجد جامع در جای ثابت خود (جنوب میدان) قرار دارد. تأیید کن.",
-      checkDone: (placed) => placed.some(b => b.type === "mosque"),
-      reward: { coins: 300, xp: 50 },
-      chronicle: { icon: "🕌", title: "بنای مسجد جامع", desc: "ستون‌های اصلی آبادی (میدان، دارالحکومه و مسجد جامع) تکمیل شدند." },
-      cinematic: { x: 0, z: 1044, dist: 1650, yaw: 0.25, durationMs: 4200, orbitSpeed: -0.25, audioSrc: "", subtitle: "" }
-    },
-    {
-      id: "first_house",
-      strict: false,
-      type: "house",
-      cat: "residential",
-      cardId: "#ab-build-house",
-      title: "نخستین خانه کاه‌گلی",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "از تب «مسکونی» یک «خانه خشتی» در محله بساز تا مسافران سرپناه داشته باشند.",
-      checkDone: (placed) => placed.some(b => b.type === "house"),
-      reward: { coins: 150, xp: 25 },
-      chronicle: { icon: "🏠", title: "ساخت نخستین خانه", desc: "اولین سرپناه خشتی برای سکونت خانواده‌ها آماده شد." }
-    },
-    {
-      id: "small_road",
-      strict: false,
-      type: "road_small",
-      cat: "public",
-      cardId: "#ab-build-road-s",
-      title: "کوچه‌کشی با راه کوچک (مبدأ و مقصد)",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "از تب «راه‌ها و عمومی»، «راه خاکی کوچه» را انتخاب کن؛ دکمه «ثبت مبدا» را کنار خانه بزن و تا راه اصلی بکش و «ساخت تا مقصد» را بزن.",
-      checkDone: (placed) => placed.some(b => b.type === "road_small"),
-      reward: { coins: 120, xp: 20 },
-      chronicle: { icon: "🛣️", title: "گشایش نخستین کوچه", desc: "نخستین خانه با راه کوچک به جاده اصلی متصل شد." }
-    },
-    {
-      id: "big_road_river",
-      strict: false,
-      type: "road_big",
-      cat: "public",
-      cardId: "#ab-build-road-b",
-      title: "جاده بزرگ از پشت مسجد تا رودخانه",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "برای آب‌کشی از رودخانه، «جاده کاروان‌رو» (راه بزرگ) را انتخاب کن؛ مبدأ را دقیقاً وسط پشت مسجد جامع بگذار و مقصد را تا نزدیک رودخانه بکش.",
-      checkDone: (placed) => placed.some(b => b.type === "road_big" && b.z > 1200),
-      reward: { coins: 200, xp: 30 },
-      chronicle: { icon: "🛤️", title: "احداث جاده رودخانه", desc: "جاده عریض کاروان‌رو از پشت مسجد جامع به سوی رودخانه کشیده شد." }
-    },
-    {
-      id: "water_channel_river",
-      strict: false,
-      type: "water_channel",
-      cat: "public",
-      cardId: "#ab-build-channel",
-      title: "جوی آب جاری روی راه (آب‌رسانی از رود)",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "«جوی آب جاری» را انتخاب کن (جوی فقط روی راه‌های ساخته‌شده نصب می‌شود). مبدأ را کنار رودخانه روی راه بزرگ بزن و مقصد را تا آبادی بکش تا کل مسیر پرآب شود!",
-      checkDone: (placed) => placed.some(b => b.hasChannel),
-      reward: { coins: 250, xp: 40 },
-      chronicle: { icon: "💧", title: "جاری شدن آب و ورود نخستین ساکنان", desc: "آب گوارا در جوی‌های آبادی جاری شد و نخستین خانواده‌ها ساکن شدند." },
-      cinematic: { x: 0, z: 1800, dist: 1500, yaw: 0.15, durationMs: 4500, orbitSpeed: 0.2, audioSrc: "", subtitle: "" }
-    },
-    {
-      id: "qanat_mother",
-      strict: false,
-      type: "qanat_mother_well",
-      cat: "climate",
-      cardId: "#ab-build-mother-well",
-      title: "آب‌رسانی از کوهستان: مادرچاه قنات",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "روش دوم آب‌رسانی قنات است! از پشت دارالحکومه یک راه بزرگ به سمت کوهپایه بکش و از تب «آب و اقلیم»، «مادرچاه قنات» را در کوهپایه قهوه‌ای حفر کن.",
-      checkDone: (placed) => placed.some(b => b.type === "qanat_mother_well"),
-      reward: { coins: 250, xp: 35 },
-      chronicle: { icon: "⛏️", title: "حفر مادرچاه قنات", desc: "سفره آب زیرزمینی کوهستان برای تأمین آب پایدار کشف شد." }
-    },
-    {
-      id: "qanat_outlet",
-      strict: false,
-      type: "qanat_outlet",
-      cat: "climate",
-      cardId: "#ab-build-qanat-out",
-      title: "رشته قنات و مظهر قنات",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "از تب «آب و اقلیم»، با «رشته قنات» از مادرچاه به سمت دشت بیا و در انتهای آن «مظهر قنات» بگذار تا آب قنات روی سطح جاری شود.",
-      checkDone: (placed) => placed.some(b => b.type === "qanat_outlet"),
-      reward: { coins: 250, xp: 35 },
-      chronicle: { icon: "🌊", title: "گشایش مظهر قنات", desc: "آب قنات کوهستان به دشت رسید و آماده اتصال به جوی‌های آبادی شد." }
-    },
-    {
-      id: "first_farm",
-      strict: false,
-      type: "farm",
-      cat: "farming",
-      cardId: "#ab-build-farm",
-      title: "نخستین مزرعه (نظم آبادی را حفظ کن!)",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "از تب «کشاورزی و آذوقه»، «مزرعه سنتی» را انتخاب و با گوشه اول و دوم ترسیم کن. ⚠️ تذکر مهم: آبادی را منظم بچین و مزرعه را کنار جاده اصلی نگذار؛ چون برخلاف بقیه سازه‌ها، مزرعه قابل جابه‌جایی نیست!",
-      checkDone: (placed) => placed.some(b => b.type === "farm"),
-      reward: { coins: 200, xp: 30 },
-      chronicle: { icon: "🌾", title: "آغاز کشاورزی در دشت", desc: "نخستین زمین کشاورزی آبادی آماده بذرپاشی شد." }
-    },
-    {
-      id: "farm_irrigation",
-      strict: false,
-      type: "farm_irrigation",
-      cat: "farming",
-      cardId: "#ab-build-farm-irrig",
-      title: "جوی آبیاری دور مزرعه",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "برای رشد کامل محصول، روی مزرعه بزن و دکمه «آبیاری» را فعال کن (یا از تب کشاورزی ابزار «جوی آبیاری» را روی مزرعه متصل به آب بزن).",
-      checkDone: (placed) => placed.some(b => b.type === "farm" && b.hasIrrigation),
-      reward: { coins: 200, xp: 30 },
-      chronicle: { icon: "💧", title: "آبیاری نخستین کشتزار", desc: "جوی آبیاری دور مزرعه فعال شد." }
-    },
-    {
-      id: "threshing_floor",
-      strict: false,
-      type: "threshing_floor",
-      cat: "farming",
-      cardId: "#ab-build-thresh",
-      title: "خرمنگاه و انبار آذوقه",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "غلات پس از درو به‌صورت «بافه» در مزرعه می‌مانند و باید در «خرمنگاه» کوبیده شوند. از تب کشاورزی یک «خرمنگاه سنتی» بساز.",
-      checkDone: (placed) => placed.some(b => b.type === "threshing_floor"),
-      reward: { coins: 250, xp: 35 },
-      chronicle: { icon: "⚙️", title: "بنای خرمنگاه سنتی", desc: "چرخه برداشت و خرمن‌کوبی غلات آبادی کامل شد." }
-    },
-    {
-      id: "bazaar_and_finish",
-      strict: false,
-      type: "bazaar",
-      cat: "management",
-      cardId: "#ab-build-bazaar",
-      title: "بازارچه، استخدام نیرو و پوشش خدمات",
-      audioSrc: "",
-      subtitle: "",
-      stepHint: "یک «بازارچه» بساز تا تجارت رونق بگیرد. یادت باشد از منوی کشویی بالا-چپ «استخدام و نیروی کار» کارگر جذب کنی و با دکمه «📡 پوشش کلی» نیازهای هر سازه را بررسی کنی!",
-      checkDone: (placed) => placed.some(b => b.type === "bazaar"),
-      reward: { coins: 400, xp: 60 },
-      chronicle: { icon: "🏪", title: "گشایش بازارچه و پایان دوران بنیان‌گذاری", desc: "آبادی رسماً به یک جامعه زنده و پررونق تبدیل شد." },
-      cinematic: { x: 0, z: 0, dist: 4200, yaw: 0.4, durationMs: 4800, orbitSpeed: 0.3, audioSrc: "", subtitle: "" }
-    }
-  ];
-
-  function getTutorialDoneIds() {
-    try {
-      const arr = JSON.parse(localStorage.getItem(TUTORIAL_DONE_IDS_KEY) || "[]");
-      return Array.isArray(arr) ? arr : [];
-    } catch (e) { return []; }
-  }
-  function markTutorialStepDone(id) {
-    const arr = getTutorialDoneIds();
-    if (!arr.includes(id)) {
-      arr.push(id);
-      try { localStorage.setItem(TUTORIAL_DONE_IDS_KEY, JSON.stringify(arr)); } catch (e) {}
-    }
-  }
 
   function getTutorialState() {
     try { return localStorage.getItem(TUTORIAL_KEY) || "0"; } catch (e) { return "0"; }
@@ -2861,21 +2539,13 @@ window.ABADINO_VILLAGE_HUD = (() => {
     return getTutorialState() !== "done";
   }
 
-  function getCurrentTutorialStep() {
-    if (!isTutorialActive()) return null;
-    const doneIds = getTutorialDoneIds();
-    for (let i = 0; i < TUTORIAL_STEPS.length; i++) {
-      if (!doneIds.includes(TUTORIAL_STEPS[i].id)) return { step: TUTORIAL_STEPS[i], index: i };
-    }
-    return { step: { id: "complete", type: "complete", strict: false }, index: TUTORIAL_STEPS.length };
-  }
-
   function getTutorialRequiredBuilding() {
-    const cur = getCurrentTutorialStep();
-    if (!cur) return null;
-    if (cur.step.type === "complete") return { type: "complete" };
-    if (cur.step.strict) return cur.step;
-    return null;
+    if (!isTutorialActive()) return null;
+    const placed = getPlacedBuildings();
+    if (!placed.some(b => b.type === "central_plaza")) return { type: "central_plaza", cat: "public", cardId: "#ab-build-plaza", stepHint: "روی این دکمه بزن تا منوی ساخت باز شود.", cardHint: "میدان مرکزی قلب آبادی است. روی آن بزن.", confirmHint: "میدان در مرکز ثابت است. تأیید کن." };
+    if (!placed.some(b => b.type === "darol_hokomeh")) return { type: "darol_hokomeh", cat: "management", cardId: "#ab-build-darol", stepHint: "حالا دارالحکومه را بساز؛ مرکز فرماندهی آبادی است.", cardHint: "روی کارت «دارالحکومه» بزن.", confirmHint: "دارالحکومه در جای ثابت خود قرار دارد. تأیید کن." };
+    if (!placed.some(b => b.type === "mosque")) return { type: "mosque", cat: "management", cardId: "#ab-build-mosque", stepHint: "مسجد جامع مرکز معنوی آبادی است. آن را بنا کن.", cardHint: "روی کارت «مسجد جامع» بزن.", confirmHint: "مسجد جامع در جای ثابت خود قرار دارد. تأیید کن." };
+    return { type: "complete" };
   }
 
   function clearTutorialOverlay() {
@@ -2906,75 +2576,26 @@ window.ABADINO_VILLAGE_HUD = (() => {
     if (targetEl) targetEl.classList.add("ab-tut-target");
   }
 
-  function renderFloatingQuestCard(step, index) {
-    if (!hudRoot) return;
-    hudRoot.querySelector("#ab-tut-quest")?.remove();
-    const card = document.createElement("div");
-    card.id = "ab-tut-quest";
-    card.className = "ab-tut-quest";
-    card.innerHTML = `
-      <div class="ab-tut-quest-head">
-        <span class="ab-tut-quest-title">👴🏻 ${step.title}</span>
-        <span class="ab-tut-quest-badge">مرحله ${toFa(index + 1)} از ${toFa(TUTORIAL_STEPS.length)}</span>
-      </div>
-      <div class="ab-tut-quest-desc">${step.stepHint}</div>
-      <div class="ab-tut-quest-acts">
-        <button class="ab-btn-gold" id="ab-tq-go" style="flex:1;font-size:10.5px;padding:5px 8px;">🏛️ باز کردن بخش ساخت</button>
-        <button class="ab-btn-dark" id="ab-tq-skip" style="font-size:10px;padding:5px 8px;">رد کردن این مرحله</button>
-      </div>
-    `;
-    hudRoot.appendChild(card);
-    card.querySelector("#ab-tq-go").onclick = () => openBuildModal(step.cat || "public");
-    card.querySelector("#ab-tq-skip").onclick = () => {
-      markTutorialStepDone(step.id);
-      if (step.chronicle) addChronicleEntry(step.chronicle.title, step.chronicle.desc, step.chronicle.icon, "tut_" + step.id);
-      syncTutorialFlow();
-    };
-  }
-
   function syncTutorialFlow() {
-    if (!hudRoot || !isTutorialActive() || isPlayingCinematic) {
-      if (!isTutorialActive()) { clearTutorialOverlay(); hudRoot?.querySelector("#ab-tut-quest")?.remove(); }
-      return;
-    }
+    if (!hudRoot || !isTutorialActive()) { clearTutorialOverlay(); return; }
+    closeDrawer();
+    const req = getTutorialRequiredBuilding();
+    if (!req) { clearTutorialOverlay(); return; }
 
-    const cur = getCurrentTutorialStep();
-    if (!cur) { clearTutorialOverlay(); hudRoot.querySelector("#ab-tut-quest")?.remove(); return; }
-
-    // بررسی تکمیل خودکار مرحله فعلی
-    if (cur.step.type !== "complete" && typeof cur.step.checkDone === "function") {
-      const placed = getPlacedBuildings();
-      if (cur.step.checkDone(placed, getSafeEconomyState())) {
-        markTutorialStepDone(cur.step.id);
-        if (cur.step.reward) unlockProgressAndApplyDelta(cur.step.reward, true);
-        if (cur.step.chronicle) addChronicleEntry(cur.step.chronicle.title, cur.step.chronicle.desc, cur.step.chronicle.icon, "tut_" + cur.step.id);
-        toast(`✅ مرحله «${cur.step.title}» تکمیل شد! (+${fmtNum(cur.step.reward?.coins || 0)} سکه)`);
-        if (cur.step.cinematic) {
-          playTutorialCinematic(cur.step.cinematic, () => syncTutorialFlow());
-          return;
-        }
-        syncTutorialFlow();
-        return;
-      }
-    }
-
-    if (cur.step.type === "complete") {
+    if (req.type === "complete") {
       clearTutorialOverlay();
-      hudRoot.querySelector("#ab-tut-quest")?.remove();
       const box = openModal("🎉 تبریک کدخدا!", `
         <div class="ab-pop-note" style="margin-top:0;margin-bottom:12px;text-align:center;font-size:12.5px;color:#fef08a;">
-          آفرین کدخدا! تمام مراحل بنیان‌گذاری آبادی را با موفقیت پشت سر گذاشتی. از این پس تاریخ این سرزمین در دستان توست.
+          آفرین کدخدا! حالا آبادی‌ات را اداره کن.
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <button class="ab-btn-dark" id="ab-tut-chron" style="width:100%;padding:10px;border-color:#38bdf8;color:#7dd3fc;">📜 مشاهده دفتر تاریخ آبادی</button>
-          <button class="ab-btn-gold" id="ab-tut-finish" style="width:100%;padding:11px;font-size:13px;">🏡 ادامه بازی آزاد</button>
+          <button class="ab-btn-dark" id="ab-tut-video" style="width:100%;padding:10px;border-color:#38bdf8;color:#7dd3fc;">🎬 تماشای ویدیوی آموزشی</button>
+          <button class="ab-btn-gold" id="ab-tut-finish" style="width:100%;padding:11px;font-size:13px;">🏡 شروع بازی</button>
         </div>
       `, true);
       if (box) {
-        box.querySelector("#ab-tut-chron")?.addEventListener("click", () => {
-          setTutorialState("done");
-          closeModal();
-          openChronicleModal();
+        box.querySelector("#ab-tut-video")?.addEventListener("click", () => {
+          toast("🎬 ویدیوی آموزشی به‌زودی اضافه می‌شود!");
         });
         box.querySelector("#ab-tut-finish")?.addEventListener("click", () => {
           setTutorialState("done");
@@ -2987,33 +2608,25 @@ window.ABADINO_VILLAGE_HUD = (() => {
       return;
     }
 
-    if (cur.step.id === "central_plaza" && getTutorialState() === "0") {
+    if (req.type === "central_plaza" && getTutorialState() === "0") {
       clearTutorialOverlay();
       const box = openModal("🏡 خوش آمدی کدخدا!", `
         <div class="ab-pop-note" style="margin-top:0;margin-bottom:12px;text-align:center;font-size:12.5px;color:#fef08a;">
-          درود کدخدا! بیا قدم‌به‌قدم سرزمین آبادینو را از نو بسازیم.
+          درود کدخدا! بیا اولین آبادی‌ات را بسازیم.
         </div>
         <button class="ab-btn-gold" id="ab-tut-start-btn" style="width:100%;padding:11px;font-size:13px;">✨ شروع آموزش</button>
       `, true);
       box?.querySelector("#ab-tut-start-btn")?.addEventListener("click", () => {
         setTutorialState("1");
-        addChronicleEntry("آغاز سفر کدخدا", "کدخدای تازه پا به دشت خاموش گذاشت تا آبادی را از نو بنا کند.", "✨", "tut_start");
         closeModal();
         syncTutorialFlow();
       });
       return;
     }
 
-    if (cur.step.strict) {
-      closeDrawer();
-      hudRoot.querySelector("#ab-tut-quest")?.remove();
-      const dock = hudRoot.querySelector("#ab-build-dock");
-      const btn = hudRoot.querySelector("#ab-btn-build");
-      showTutorialGuide(cur.step.stepHint, dock, btn, true);
-    } else {
-      clearTutorialOverlay();
-      renderFloatingQuestCard(cur.step, cur.index);
-    }
+    const dock = hudRoot.querySelector("#ab-build-dock");
+    const btn = hudRoot.querySelector("#ab-btn-build");
+    showTutorialGuide(req.stepHint, dock, btn, true);
   }
 
   function openBuildModal(cat = null) {
@@ -3971,7 +3584,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
           <button class="ab-drawer-item" data-act="divan" style="--neon-col:#facc15;"><span class="ab-di-ico">${SVG_ICONS.drawerDivan}</span><span class="ab-di-txt"><span class="ab-di-title">دیوان کدخدا</span><span class="ab-di-sub">عریضه، محله‌ها، مالیات و فرمان</span></span><span class="ab-di-badge" id="ab-db-divan">۰</span></button>
           <button class="ab-drawer-item" data-act="caravan" style="--neon-col:#fb923c;"><span class="ab-di-ico">${SVG_ICONS.drawerCaravan}</span><span class="ab-di-txt"><span class="ab-di-title">کاروان‌سرا و تجارت</span><span class="ab-di-sub">بازارچه، اعزام، در راه، فروش خودکار</span></span><span class="ab-di-badge" id="ab-db-caravan">۰</span></button>
           <button class="ab-drawer-item" data-act="villages" style="--neon-col:#4ade80;"><span class="ab-di-ico">${SVG_ICONS.drawerVillages}</span><span class="ab-di-txt"><span class="ab-di-title">آبادی‌ها و همسایگان</span><span class="ab-di-sub">فهرست آبادی‌ها، پیمان‌ها و پیام‌ها</span></span><span class="ab-di-badge" id="ab-db-villages">۰</span></button>
-          <button class="ab-drawer-item" data-act="chronicle" style="--neon-col:#38bdf8;"><span class="ab-di-ico">📜</span><span class="ab-di-txt"><span class="ab-di-title">دفتر تاریخ آبادی</span><span class="ab-di-sub">ثبت رویدادها و افتخارات سرزمین</span></span></button>
           <button class="ab-drawer-item" data-act="test_reset" style="--neon-col:#f87171;"><span class="ab-di-ico">${SVG_ICONS.drawerReset}</span><span class="ab-di-txt"><span class="ab-di-title">ریست کامل (موقت تست)</span><span class="ab-di-sub">صفر کردن کل آبادی</span></span></button>
         </div>
         <button class="ab-drawer-knob" id="ab-drawer-knob"><span id="ab-drawer-arrow" style="font-size:9px;line-height:1;">▼</span><span class="ab-knob-badge" id="ab-knob-badge">۰</span></button>
@@ -4031,13 +3643,12 @@ window.ABADINO_VILLAGE_HUD = (() => {
       else if (act === "divan") { markDrawerSectionSeen("divan"); openDivanModal("petitions"); }
       else if (act === "caravan") { markDrawerSectionSeen("caravan"); openCaravanModal("bazaar"); }
       else if (act === "villages") { markDrawerSectionSeen("villages"); openVillagesModal(); }
-      else if (act === "chronicle") openChronicleModal();
       else if (act === "test_reset") confirmTestReset();
     }));
 
     modalEl.addEventListener("click", e => { if (e.target === modalEl && !isModalLocked) closeModal(); });
     clearInterval(visibilitySyncTimer); visibilitySyncTimer = setInterval(syncHudVisibilityWithVillageStage, 650);
-    clearInterval(workTimerInterval); workTimerInterval = setInterval(() => { updateActiveWorkBanner(); if (isTutorialActive() && !isPlayingCinematic) { const cur = getCurrentTutorialStep(); if (cur && cur.step && !cur.step.strict && typeof cur.step.checkDone === "function" && cur.step.checkDone(getPlacedBuildings(), getSafeEconomyState())) syncTutorialFlow(); } }, 1000); updateActiveWorkBanner();
+    clearInterval(workTimerInterval); workTimerInterval = setInterval(updateActiveWorkBanner, 1000); updateActiveWorkBanner();
     renderHUD(getSafeEconomyState());
     if (!attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = setInterval(() => { if (attachEconomyListener()) { clearInterval(fallbackTickTimer); fallbackTickTimer = null; } }, 400); }
     setTimeout(syncTutorialFlow, 260);
@@ -5104,6 +4715,6 @@ window.ABADINO_VILLAGE_HUD = (() => {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
     onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onFoodSupplyLowAlert, updatePlacementCoverageInfo, toggleGlobalServiceCoverage, hideCoverageMapBar, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
-    openChronicleModal, addChronicleEntry, TUTORIAL_STEPS, resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
+    resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
