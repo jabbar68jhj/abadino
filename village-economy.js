@@ -2055,7 +2055,41 @@ window.ABADINO_ECONOMY = (() => {
   let ecoAccum = 0;
   let famineNotified = false;
   let emptyTreasuryNotified = false;
+  let storageFullNotified = false;
+  let waterDeficitNotified = false;
   const PAYROLL_INTERVAL_SEC = 600; // پرداخت خودکار دستمزد هر ۱۰ دقیقه واقعی
+  const EMERGENCY_AID_COOLDOWN_MS = 10 * 60 * 1000; // هر ۱۰ دقیقه یک‌بار
+
+  function getEmergencyAidStatus() {
+    const now = Date.now();
+    const lastAt = Number(state.lastEmergencyAidAt || 0);
+    const remMs = Math.max(0, (lastAt + EMERGENCY_AID_COOLDOWN_MS) - now);
+    const inCrisis = (Number(state.coins || 0) < 50) || Boolean(state.famineActive) || ((Number(state.water || 0) < 15) && state.population > 0);
+    return {
+      inCrisis,
+      ready: remMs <= 0,
+      remSec: Math.ceil(remMs / 1000)
+    };
+  }
+
+  function requestEmergencyAid() {
+    const stAid = getEmergencyAidStatus();
+    if (!stAid.ready) {
+      return { ok: false, reason: `کمک اضطراری تا ${Math.ceil(stAid.remSec / 60)} دقیقه دیگر در دسترس خواهد بود.` };
+    }
+    state.lastEmergencyAidAt = Date.now();
+    state.coins = Math.min(state.coinsCap, (Number(state.coins) || 0) + 250);
+    state.water = Math.min(state.waterCap, (Number(state.water) || 0) + 30);
+    const freeSpace = Math.max(0, state.storageCap - getStorageUsed());
+    const foodAdd = Math.min(freeSpace, 30);
+    state.storage.food = (Number(state.storage.food) || 0) + foodAdd;
+    state.famineActive = false;
+    state.famineDays = 0;
+    recalcCaps();
+    save();
+    emit();
+    return { ok: true, coins: 250, water: 30, food: foodAdd };
+  }
 
 
 
@@ -2191,7 +2225,7 @@ window.ABADINO_ECONOMY = (() => {
     processIncomingCaravans(6);
     processArrivedCaravans();
 
-    // هشدار بحرانی خزانه خالی (بخش ۱۲.۴) — هشدار قحطی دقیقاً در updateDailyChallenges (بخش ۱۳.۲) مدیریت می‌شود
+    // هشدار بحرانی خزانه خالی (بخش ۱۲.۴) + هشدارهای هوشمند پیش از بحران (انبار پر و کسری آب)
     const startedNow = getPlacedBuildingsSafe().length > 0;
     if (startedNow && (state.coins || 0) <= 0) {
       if (!emptyTreasuryNotified) {
@@ -2200,6 +2234,25 @@ window.ABADINO_ECONOMY = (() => {
       }
     } else if ((state.coins || 0) >= 50) {
       emptyTreasuryNotified = false;
+    }
+
+    const usedRatio = state.storageCap > 0 ? (getStorageUsed() / state.storageCap) : 0;
+    if (startedNow && usedRatio >= 0.90) {
+      if (!storageFullNotified) {
+        storageFullNotified = true;
+        try { window.ABADINO_VILLAGE_HUD?.onStorageNearFullAlert?.(Math.round(usedRatio * 100)); } catch (e) {}
+      }
+    } else if (usedRatio < 0.78) {
+      storageFullNotified = false;
+    }
+
+    if (startedNow && rates.waterNet < 0 && (state.water || 0) < 35) {
+      if (!waterDeficitNotified) {
+        waterDeficitNotified = true;
+        try { window.ABADINO_VILLAGE_HUD?.onWaterDeficitAlert?.(rates.waterNet); } catch (e) {}
+      }
+    } else if (rates.waterNet >= 0 || (state.water || 0) >= 50) {
+      waterDeficitNotified = false;
     }
 
     // بررسی ارتقای لیگ (بخش ۱۴) در طول بازی
@@ -2299,6 +2352,8 @@ window.ABADINO_ECONOMY = (() => {
     getActiveDivanBonuses,
     getNeighborPactBonuses,
     invalidateDiplomacyCache,
+    getEmergencyAidStatus,
+    requestEmergencyAid,
     setTutorialStep,
     tick,
     subscribe,
