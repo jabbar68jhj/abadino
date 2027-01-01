@@ -1036,9 +1036,33 @@ window.ABADINO_VILLAGE_HUD = (() => {
       level: "critical",
       icon: "🪙",
       title: "خزانه خالی شد!",
-      details: "موجودی سکه شما به صفر رسید؛ محصولات انبار را بفروشید تا کارگران ترک نکنند.",
-      actionLabel: "فروش محصولات",
-      onAction: () => openCaravanModal("bazaar")
+      details: "موجودی سکه شما به صفر رسید؛ محصولات انبار را بفروشید یا از همسایگان کمک اضطراری بگیرید.",
+      actionLabel: "🆘 کمک اضطراری",
+      onAction: () => openDivanModal("decrees")
+    });
+  }
+
+  function onStorageNearFullAlert(pct = 90) {
+    notify({
+      type: "storage_near_full",
+      level: "high",
+      icon: "📦",
+      title: `ظرفیت انبار نزدیک به تکمیل است (${toFa(pct)}٪)!`,
+      details: "انبار جدید بسازید، انبار را ارتقا دهید یا بخشی از کالاها را به کاروان‌ها بفروشید.",
+      actionLabel: "ساخت انبار",
+      onAction: () => openBuildModal("farming")
+    });
+  }
+
+  function onWaterDeficitAlert(waterNet = -1) {
+    notify({
+      type: "water_deficit",
+      level: "high",
+      icon: "💧",
+      title: "مصرف آب از میزان تأمین بیشتر شده است!",
+      details: `تراز آب منفی است (${toFa(waterNet)}/دقیقه). پیش از کم‌آبی، چاه آب، قنات یا آب‌انبار بسازید.`,
+      actionLabel: "ساخت سازه آب",
+      onAction: () => openBuildModal("climate")
     });
   }
 
@@ -1868,14 +1892,11 @@ window.ABADINO_VILLAGE_HUD = (() => {
       else if (farmInfo?.stage === "sheaves") btnsHtml += `<button class="ab-sq-btn up-btn" id="ab-act-thresh">${ACTION_SVGS.thresh}<span class="ab-sq-lbl">خرمنگاه</span></button>`;
     }
 
-    if (!isFixed && !isRoadLike && !isFarm) {
-      btnsHtml += `<button class="ab-sq-btn move-btn" id="ab-act-move">${ACTION_SVGS.move}<span class="ab-sq-lbl">جابه‌جایی</span></button>`;
-    }
     if (isRoadLike) {
       btnsHtml += `<button class="ab-sq-btn danger-btn" id="ab-act-del-line">${ACTION_SVGS.roadDel}<span class="ab-sq-lbl">حذف مسیر</span></button>`;
     }
     if (!isFixed) {
-      btnsHtml += `<button class="ab-sq-btn danger-btn" id="ab-act-del">${ACTION_SVGS.trash}<span class="ab-sq-lbl">حذف</span></button>`;
+      btnsHtml += `<button class="ab-sq-btn danger-btn" id="ab-act-del">${ACTION_SVGS.trash}<span class="ab-sq-lbl">تخریب</span></button>`;
     }
 
     bar.innerHTML = `<div class="ab-sel-title">${titleLabel}</div><div class="ab-sel-row">${btnsHtml}</div>`;
@@ -1901,15 +1922,33 @@ window.ABADINO_VILLAGE_HUD = (() => {
       if (res && res.ok) { toast(`⚙️ بافه‌های ${res.cropName} به خرمنگاه منتقل شدند!`); showBuildingActionBar(fresh); }
       else toast(res?.reason || "خرمنگاه خالی در دسترس نیست", true);
     });
-    bar.querySelector("#ab-act-move")?.addEventListener("click", () => {
-      hideBuildingActionBar();
-      if (window.ABADINO_VILLAGE?.startMovingExistingBuilding(fresh)) showPlacementBar(fresh.name, false, 0, true, false, false, false, false, false, false);
-    });
     bar.querySelector("#ab-act-del-line")?.addEventListener("click", () => startRoadDeleteTool(fresh.x, fresh.z));
     bar.querySelector("#ab-act-del")?.addEventListener("click", () => {
+      const costObj = BUILDING_L1_COSTS[fresh.type] || null;
+      let refCoins = 0, refWood = 0, refBrick = 0;
+      if (costObj) {
+        refCoins = Math.round((costObj.coins || 0) * 0.5);
+        refWood = Math.round((costObj.wood || 0) * 0.5);
+        refBrick = Math.round((costObj.brick || 0) * 0.5);
+        const ecoSt = window.ABADINO_ECONOMY?.getState?.();
+        if (ecoSt) {
+          ecoSt.coins = Math.min(Number(ecoSt.coinsCap || 5000), (Number(ecoSt.coins) || 0) + refCoins);
+          ecoSt.storage = ecoSt.storage || { wood: 0, brick: 0, food: 0 };
+          const freeSp = Math.max(0, (Number(ecoSt.storageCap) || 500) - (window.ABADINO_ECONOMY?.getStorageUsed?.() || 0));
+          const addW = Math.min(freeSp, refWood);
+          const addB = Math.min(Math.max(0, freeSp - addW), refBrick);
+          ecoSt.storage.wood = (Number(ecoSt.storage.wood) || 0) + addW;
+          ecoSt.storage.brick = (Number(ecoSt.storage.brick) || 0) + addB;
+          refWood = addW; refBrick = addB;
+        }
+      }
       window.ABADINO_VILLAGE?.removeBuildingById(fresh.id);
       performFullSave(); renderHUD(getSafeEconomyState()); hideBuildingActionBar();
-      toast(`${fresh.name || "سازه"} حذف شد.`);
+      const parts = [];
+      if (refCoins > 0) parts.push(`🪙 +${fmtNum(refCoins)}`);
+      if (refWood > 0) parts.push(`🪵 +${fmtNum(refWood)}`);
+      if (refBrick > 0) parts.push(`🧱 +${fmtNum(refBrick)}`);
+      toast(parts.length ? `${fresh.name || "سازه"} تخریب شد (بازگشت ۵۰٪ مصالح: ${parts.join(" • ")})` : `${fresh.name || "سازه"} حذف شد.`);
     });
   }
 
@@ -3930,6 +3969,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
           </div>
           ${mobRem > 0 ? `<span style="font-size:10.5px;color:#7dd3fc;font-weight:800;">فعال (${formatDuration(mobRem)})</span>` : `<button class="ab-btn-gold" id="ab-dec-mob">🪙 ۲۰۰</button>`}
         </div>
+        ${(() => {
+          const aid = window.ABADINO_ECONOMY?.getEmergencyAidStatus?.() || { ready: true, remSec: 0, inCrisis: false };
+          return `<div class="ab-sec-label">🆘 سیستم نجات اضطراری (جلوگیری از بن‌بست)</div>
+          <div class="ab-row-item" style="border-color:${aid.inCrisis ? "rgba(248,113,113,0.75)" : "rgba(56,189,248,0.45)"};background:${aid.inCrisis ? "rgba(185,28,28,0.18)" : "rgba(14,165,233,0.08)"};">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <strong style="color:#fecaca;">🤝 درخواست کمک اضطراری همسایگان</strong>
+              <span style="font-size:10px;color:#cbd5e1;">+۲۵۰ سکه • +۳۰ غذا • +۳۰ آب (هر ۱۰ دقیقه یک‌بار)</span>
+            </div>
+            ${aid.ready ? `<button class="ab-btn-gold" id="ab-dec-aid">دریافت کمک</button>` : `<span style="font-size:10px;color:#94a3b8;font-weight:800;">⏳ ${formatDuration(aid.remSec)}</span>`}
+          </div>`;
+        })()}
       `;
 
       const applyTax = (val) => {
@@ -3974,6 +4024,17 @@ window.ABADINO_VILLAGE_HUD = (() => {
         performFullSave();
         toast("🛡️ فرمان آماده‌باش دفاعی صادر شد! قدرت دفاعی آبادی +۴۰ شد.");
         openDivanModal("decrees");
+      });
+      body.querySelector("#ab-dec-aid")?.addEventListener("click", () => {
+        const res = window.ABADINO_ECONOMY?.requestEmergencyAid?.();
+        if (res && res.ok) {
+          performFullSave();
+          renderHUD(getSafeEconomyState());
+          toast(`🤝 محموله کمک اضطراری رسید! (+🪙 ${fmtNum(res.coins)} • +🍞 ${fmtNum(res.food)} • +💧 ${fmtNum(res.water)})`);
+          openDivanModal("decrees");
+        } else {
+          toast(res?.reason || "فعلاً امکان دریافت کمک اضطراری نیست.", true);
+        }
       });
     }
     box.querySelectorAll(".ab-tab-btn").forEach(b => b.addEventListener("click", () => openDivanModal(b.dataset.t)));
@@ -4714,7 +4775,8 @@ window.ABADINO_VILLAGE_HUD = (() => {
   return {
     init, showFirstTimeWelcome, showBuildingActionBar, hideBuildingActionBar, showBuildingInspectCard, showBuildingUpgradeModal,
     updateAreaPreviewLabel, openCropSelectModal, openWorkforceModal, getBuildSpeedMultiplier,
-    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onFoodSupplyLowAlert, updatePlacementCoverageInfo, toggleGlobalServiceCoverage, hideCoverageMapBar, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
+    onBuildingWorkFinished, onDroughtChange, onSeasonChange, onPopulationLeave, onCriticalHouseEvacuation, onFoodSupplyLowAlert, updatePlacementCoverageInfo, toggleGlobalServiceCoverage, hideCoverageMapBar, onWorkersUnpaid, onPayrollWarning, onWorkersQuitUnpaid, onCaravanReturned, onIncomingCaravanArrived, onAutoSellCrop, onNewPetition, onNewApplicants, onRaidWarning, onRaidRepelled, onDroughtIncoming, onFamineAlert, onTreasuryEmptyAlert, onStorageNearFullAlert, onWaterDeficitAlert, onPestAlert, onCaravanAttacked, onRaidDefeat, onLeaguePromoted, notify, showRockClearCard, onRockCleared,
     resetAccountProgress, unlockProgressAndApplyDelta, hasVillageStarted, performFullSave, toast, close
   };
 })();
+7
